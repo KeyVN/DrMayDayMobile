@@ -1,0 +1,124 @@
+# DrMayDayMobile — Kế hoạch Phân công Công việc (4 Dev × 5 Wave)
+
+> Tài liệu phân công và đặc tả chi tiết toàn bộ 12 hạng mục (`EPIC-01` → `EPIC-12`) từ `docs/epic/TICKETS.md`, chia đều cho **4 lập trình viên (Dev 1, Dev 2, Dev 3, Dev 4)** xuyên suốt **5 đợt (Wave 0 → Wave 4)**, bảo đảm **tập file sở hữu rời nhau hoàn toàn trong cùng một Wave**.
+
+## 1. Tài liệu tham chiếu bắt buộc
+
+- Ngữ cảnh tổng quan: `docs/epic/HANDOFF.md`
+- Danh sách 12 ticket gốc & tiêu chí nghiệm thu: `docs/epic/TICKETS.md`
+- Thuật ngữ miền (Ubiquitous Language): `GLOSSARY.md`
+- Quyết định kiến trúc (ADR): `docs/adr/0001-react-native-cli-typescript.md` → `docs/adr/0006-two-step-media-upload-and-ai-fallback.md`
+- Mẫu gọi API Backend thật: `../DrMayDayBackend/api-requests.http`
+
+---
+
+## 2. Mục lục mô tả chi tiết theo từng Wave
+
+| Wave                  | Tài liệu chi tiết        | Mục tiêu chốt Wave (Merge Gate)                                                                                                                                         |
+| --------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Wave 0.0 & Wave 0** | [WAVE-0.md](./WAVE-0.md) | Cài thư viện dùng chung + chốt toàn bộ `src/core/**` & `src/contracts/*.contract.ts` trước khi viết tính năng                                                           |
+| **Wave 1**            | [WAVE-1.md](./WAVE-1.md) | Hoàn thiện Auth (`EPIC-02`), Media Upload 2 bước (`EPIC-04`), UAS7 & Biểu đồ (`EPIC-07`), Profile (`EPIC-03`)                                                           |
+| **Wave 2**            | [WAVE-2.md](./WAVE-2.md) | Hoàn thiện Doctor Directory (`EPIC-10a`), Dynamic Form Engine (`EPIC-05`), Notification Inbox & Deep-link (`EPIC-12a`), Lesion 3 cấp & Body Map (`EPIC-08`)             |
+| **Wave 3**            | [WAVE-3.md](./WAVE-3.md) | Hoàn thiện Doctor Cases & Close (`EPIC-10b`), Patient Medical Record/Offline/Lab/Rx (`EPIC-06`), Doctor Lab & Prescription (`EPIC-11`), AI Predict & Wiring (`EPIC-09`) |
+| **Wave 4**            | [WAVE-4.md](./WAVE-4.md) | Tích hợp Firebase Native SDK + HTTPS/TLS (`EPIC-12b1`), E2E & UAT Bệnh nhân (`EPIC-12b2`), E2E & UAT Bác sĩ (`EPIC-12b3`), HDSD & Báo cáo phát hành (`EPIC-12b4`)       |
+
+---
+
+## 3. Bảng phân công tổng thể
+
+| #   | Đầu việc                                                                                                                                            | Người phụ trách | Nhánh Git                                        | Phạm vi File/State (Rời nhau trong cùng Wave)                                                                                                                                                                                                        | Cỡ  | Phụ thuộc (Blocked by)             | Wave         |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ---------------------------------- | ------------ |
+| 0.0 | **EPIC-01 (Bootstrap)**: Cài thư viện chung, cấu hình TS/Jest & provider stubs mỏng                                                                 | **Dev 1**       | `chore/w0-dev1-epic01-bootstrap`                 | `package.json`, `package-lock.json`, `tsconfig.json`, `jest.config.js`, `src/core/session/sessionStore.ts` (stub), `src/core/storage/QueryPersistProvider.tsx` (stub), `src/core/theme/ThemeProvider.tsx` (stub), `src/core/api/apiClient.ts` (stub) | S   | _(Không có)_                       | **Wave 0.0** |
+| 1   | **EPIC-01a**: Root Navigation Shell, Feature Navigator stubs & Contracts Auth/Profile/Notification                                                  | **Dev 1**       | `feat/w0-dev1-epic01a-navigation-contracts`      | `App.tsx`, `src/core/navigation/**`, `src/features/*/navigation/*Navigator.tsx`, `src/contracts/auth.contract.ts`, `src/contracts/profile.contract.ts`, `src/contracts/notification.contract.ts`, `__tests__/core/navigation/**`                     | M   | `#0.0`                             | **Wave 0**   |
+| 2   | **EPIC-01b**: Axios Client, Interceptors, Mapper mã `1000/1001/1002..9998/2xxx-3xxx`, Zod Coercion, `USE_MOCK` & Contracts API/Media/Template       | **Dev 2**       | `feat/w0-dev2-epic01b-api-zod-contracts`         | `src/core/api/**`, `src/core/config/mockConfig.ts`, `src/contracts/api.contract.ts`, `src/contracts/media.contract.ts`, `src/contracts/template.contract.ts`, `__tests__/core/api/**`                                                                | M   | `#0.0`                             | **Wave 0**   |
+| 3   | **EPIC-01c**: MMKV Encrypted Storage & Query Persister (`Read-only`), Keychain JWT, Zustand `sessionStore` & Contracts MedicalRecord/UAS7           | **Dev 3**       | `feat/w0-dev3-epic01c-storage-session-contracts` | `src/core/storage/**`, `src/core/session/**`, `src/contracts/medicalRecord.contract.ts`, `src/contracts/uas7.contract.ts`, `__tests__/core/storage/**`, `__tests__/core/session/**`                                                                  | M   | `#0.0`                             | **Wave 0**   |
+| 4   | **EPIC-01d**: Design System (nút lớn, `ErrorBanner`, `OfflineBanner`, `FormField`) & Contracts Lesion (`AiPredictPort`) / Clinical                  | **Dev 4**       | `feat/w0-dev4-epic01d-design-system-contracts`   | `src/core/theme/**`, `src/core/ui/**`, `src/contracts/lesion.contract.ts`, `src/contracts/clinical.contract.ts`, `__tests__/core/ui/**`                                                                                                              | M   | `#0.0`                             | **Wave 0**   |
+| 5   | **EPIC-02**: A1 — Xác thực, Lưu JWT, Quên MK/OTP & Đổi MK                                                                                           | **Dev 1**       | `feat/w1-dev1-epic02-auth-jwt-otp`               | `src/features/auth/**`, `__tests__/features/auth/**`                                                                                                                                                                                                 | M   | Wave 0 (`#1–#4`)                   | **Wave 1**   |
+| 6   | **EPIC-04**: D5 — `MediaUploadQueue` 2 bước (tối đa 10 ảnh, song song 3, retry)                                                                     | **Dev 2**       | `feat/w1-dev2-epic04-media-upload-queue`         | `src/features/media/**`, `__tests__/features/media/**`                                                                                                                                                                                               | M   | Wave 0 (`#1–#4`)                   | **Wave 1**   |
+| 7   | **EPIC-07**: A4 — UAS7 hằng ngày (`HSS7`/`ISS7`/`note`), chặn lặp `1010` & Biểu đồ                                                                  | **Dev 3**       | `feat/w1-dev3-epic07-uas7-charts`                | `src/features/uas7/**`, `__tests__/features/uas7/**`                                                                                                                                                                                                 | M   | Wave 0 (`#1–#4`) _(soft: `#5`)_    | **Wave 1**   |
+| 8   | **EPIC-03**: A1 — Hồ sơ cá nhân (mapper 2 chiều SLIDE 2 ↔ Backend) & Cấu hình thông báo                                                             | **Dev 4**       | `feat/w1-dev4-epic03-profile-notif-config`       | `src/features/profile/**`, `__tests__/features/profile/**`                                                                                                                                                                                           | M   | Wave 0 (`#1–#4`) _(soft: `#5`)_    | **Wave 1**   |
+| 9   | **EPIC-10a**: B — Luồng Bác sĩ (Phần 1): Tìm kiếm (`docpat01`) & Tạo mới Bệnh nhân (`docpat02`)                                                     | **Dev 1**       | `feat/w2-dev1-epic10a-doctor-patients`           | `src/features/doctor/patients/**`, `src/features/doctor/api/doctorPatient*.ts`, `src/features/doctor/navigation/DoctorWorkspaceNavigator.tsx`, `__tests__/features/doctor/patients/**`                                                               | M   | Wave 1 (`#5`)                      | **Wave 2**   |
+| 10  | **EPIC-05**: A2 — Dynamic Form Engine 4 tầng, `filled_by`, `trigger_image_upload`, rẽ nhánh giữ-rồi-strip, `< 500ms` & Cache MMKV                   | **Dev 2**       | `feat/w2-dev2-epic05-dynamic-form-engine`        | `src/features/dynamic-form/**`, `__tests__/features/dynamic-form/**`                                                                                                                                                                                 | L   | Wave 1 (`#6`)                      | **Wave 2**   |
+| 11  | **EPIC-12a**: D — `PushMessagingAdapter` (No-op/Mock), `token01`, Inbox Thông báo (`notif01/02/04`) & Deep-link Router                              | **Dev 3**       | `feat/w2-dev3-epic12a-notifications-deeplink`    | `src/features/notifications/**`, `__tests__/features/notifications/**`                                                                                                                                                                               | M   | Wave 1 (`#5`, `#8`)                | **Wave 2**   |
+| 12  | **EPIC-08**: A3 — Theo dõi tổn thương da 3 cấp (`Episode → Location/Body Map SVG → Photo 3 mốc`)                                                    | **Dev 4**       | `feat/w2-dev4-epic08-lesion-bodymap`             | `src/features/lesion/**`, `__tests__/features/lesion/**`                                                                                                                                                                                             | L   | Wave 1 (`#5`, `#6`)                | **Wave 2**   |
+| 13  | **EPIC-10b**: B — Luồng Bác sĩ (Phần 2): Pending (`medrec04/06/07`), Sửa `doctor/patdoc` (`medrec08/10`), Xem UAS7/Lesion & Chốt/Hủy (`medrec11`)   | **Dev 1**       | `feat/w3-dev1-epic10b-doctor-cases-close`        | `src/features/doctor/cases/**`, `src/features/doctor/api/doctorCase*.ts`, `src/features/doctor/navigation/DoctorWorkspaceNavigator.tsx`, `__tests__/features/doctor/cases/**`                                                                        | L   | Wave 2 (`#9`, `#10`, `#12`), `#7`  | **Wave 3**   |
+| 14  | **EPIC-06**: A2 — Bệnh nhân: Phân loại & Tạo Bệnh án (`medrec03`), Lịch sử/Upsert (`medrec13/06/10`) Offline MMKV, Kết quả XN (`lab02`) & Đơn thuốc | **Dev 2**       | `feat/w3-dev2-epic06-patient-medical-record`     | `src/features/medical-record/**`, `__tests__/features/medical-record/**`                                                                                                                                                                             | M   | Wave 2 (`#10`), `#5`               | **Wave 3**   |
+| 15  | **EPIC-11**: B — Bác sĩ: Chỉ định Xét nghiệm (`lab01/02`), Nhập kết quả XN & Kê đơn thuốc (`rx01`, chặn `1009`)                                     | **Dev 3**       | `feat/w3-dev3-epic11-doctor-lab-prescription`    | `src/features/clinical/**`, `__tests__/features/clinical/**`                                                                                                                                                                                         | M   | Wave 2 (`#9`), Wave 0 (`#4`)       | **Wave 3**   |
+| 16  | **EPIC-09**: A3 — `AiPredictClient` (timeout 5s, fallback tự nhập) & Nối trực tiếp vào `LesionPhotoScreen` (`lphoto01`)                             | **Dev 4**       | `feat/w3-dev4-epic09-ai-predict-fallback`        | `src/features/ai-predict/**`, `src/features/lesion/screens/LesionPhotoScreen.tsx`, `__tests__/features/ai-predict/**`                                                                                                                                | M   | Wave 2 (`#12`)                     | **Wave 3**   |
+| 17  | **EPIC-12b1**: D — Tích hợp `@react-native-firebase/app` & `messaging` (No-op guard), tự gọi `token01` sau Login, build Android/iOS & HTTPS/TLS     | **Dev 1**       | `feat/w4-dev1-epic12b1-firebase-native-tls`      | `package.json`, `package-lock.json`, `android/**`, `ios/**`, `src/features/notifications/adapters/firebaseMessagingAdapter.ts`, `src/features/auth/hooks/usePostLoginDeviceToken.ts`, `src/features/auth/screens/LoginScreen.tsx`                    | M   | Wave 3 (`#13–#16`), `#11`          | **Wave 4**   |
+| 18  | **EPIC-12b2**: D — Kiểm thử tích hợp & UAT Luồng Bệnh nhân + Benchmark Dynamic Form `< 500ms` + Deep-link                                           | **Dev 2**       | `test/w4-dev2-epic12b2-uat-patient-flow`         | `__tests__/integration/patientFlow.test.tsx`, `docs/uat/UAT_PATIENT.md`                                                                                                                                                                              | S   | Wave 3 (`#14`, `#16`), `#7`, `#11` | **Wave 4**   |
+| 19  | **EPIC-12b3**: D — Kiểm thử tích hợp & UAT Luồng Bác sĩ + Cô lập Role & Bảo mật `401/9998/1009/1010`                                                | **Dev 3**       | `test/w4-dev3-epic12b3-uat-doctor-flow`          | `__tests__/integration/doctorFlow.test.tsx`, `docs/uat/UAT_DOCTOR.md`                                                                                                                                                                                | S   | Wave 3 (`#13`, `#15`)              | **Wave 4**   |
+| 20  | **EPIC-12b4**: D — HDSD (Patient & Doctor), Báo cáo tổng kết, Checklist tắt `USE_MOCK` & PR Release                                                 | **Dev 4**       | `docs/w4-dev4-epic12b4-guides-release-pr`        | `docs/USER_GUIDE.md`, `docs/RELEASE_REPORT.md`, `docs/BACKEND_SWITCH_CHECKLIST.md`, `README.md`                                                                                                                                                      | S   | Wave 3 (`#13–#16`)                 | **Wave 4**   |
+
+---
+
+## 4. Biểu đồ phụ thuộc theo Wave
+
+```mermaid
+flowchart LR
+  subgraph W00["Wave 0.0 (Bootstrap)"]
+    E00["#0.0 Dev 1\nDeps + Stubs"]
+  end
+
+  subgraph W0["Wave 0 (Core & Contracts)"]
+    E01a["#1 Dev 1\nEPIC-01a Nav"]
+    E01b["#2 Dev 2\nEPIC-01b API/Zod"]
+    E01c["#3 Dev 3\nEPIC-01c MMKV/Session"]
+    E01d["#4 Dev 4\nEPIC-01d UI/Contracts"]
+  end
+
+  subgraph W1["Wave 1 (Core Features)"]
+    E02["#5 Dev 1\nEPIC-02 Auth"]
+    E04["#6 Dev 2\nEPIC-04 Media"]
+    E07["#7 Dev 3\nEPIC-07 UAS7"]
+    E03["#8 Dev 4\nEPIC-03 Profile"]
+  end
+
+  subgraph W2["Wave 2 (Engines & Core Flows)"]
+    E10a["#9 Dev 1\nEPIC-10a Doc Patients"]
+    E05["#10 Dev 2\nEPIC-05 Dynamic Form"]
+    E12a["#11 Dev 3\nEPIC-12a Notif/Link"]
+    E08["#12 Dev 4\nEPIC-08 Lesion/Map"]
+  end
+
+  subgraph W3["Wave 3 (Clinical & Integration)"]
+    E10b["#13 Dev 1\nEPIC-10b Doc Cases"]
+    E06["#14 Dev 2\nEPIC-06 Patient Rec"]
+    E11["#15 Dev 3\nEPIC-11 Lab & Rx"]
+    E09["#16 Dev 4\nEPIC-09 AI Predict"]
+  end
+
+  subgraph W4["Wave 4 (Native, UAT & Release)"]
+    E12b1["#17 Dev 1\nEPIC-12b1 Firebase"]
+    E12b2["#18 Dev 2\nEPIC-12b2 UAT Patient"]
+    E12b3["#19 Dev 3\nEPIC-12b3 UAT Doctor"]
+    E12b4["#20 Dev 4\nEPIC-12b4 Docs/PR"]
+  end
+
+  E00 --> W0
+  W0 --> W1
+  W1 --> W2
+  W2 --> W3
+  W3 --> W4
+```
+
+---
+
+## 5. Lộ trình chuyên môn xuyên suốt của 4 Dev
+
+| Dev       | Mạch nghiệp vụ phụ trách                         | Wave 0.0 / 0                       | Wave 1                       | Wave 2                             | Wave 3                         | Wave 4                            |
+| --------- | ------------------------------------------------ | ---------------------------------- | ---------------------------- | ---------------------------------- | ------------------------------ | --------------------------------- |
+| **Dev 1** | Platform, Auth, Doctor Core & Native Release     | `#0.0` Bootstrap + `#1` `EPIC-01a` | `#5` `EPIC-02` Auth          | `#9` `EPIC-10a` Doc Patients       | `#13` `EPIC-10b` Doc Cases     | `#17` `EPIC-12b1` Firebase Native |
+| **Dev 2** | Network, Media, Dynamic Form & Patient Record    | `#2` `EPIC-01b` API/Zod            | `#6` `EPIC-04` Media Queue   | `#10` `EPIC-05` Dynamic Form       | `#14` `EPIC-06` Patient Record | `#18` `EPIC-12b2` UAT Patient     |
+| **Dev 3** | Storage/Session, UAS7, Notifications & Clinical  | `#3` `EPIC-01c` MMKV/Session       | `#7` `EPIC-07` UAS7 & Charts | `#11` `EPIC-12a` Notif & Deep-link | `#15` `EPIC-11` Lab & Rx       | `#19` `EPIC-12b3` UAT Doctor      |
+| **Dev 4** | Design System, Profile, Lesion/AI & Release Docs | `#4` `EPIC-01d` UI & Contracts     | `#8` `EPIC-03` Profile       | `#12` `EPIC-08` Lesion & BodyMap   | `#16` `EPIC-09` AI Predict     | `#20` `EPIC-12b4` HDSD & PR       |
+
+---
+
+## 6. Bộ Quy tắc Git & Chống xung đột bắt buộc
+
+1. **Cắt nhánh từ `main` sạch sau mỗi Wave Gate**: Không cắt nhánh Wave `N+1` cho tới khi cả 4 PR của Wave `N` đã merge vào `main` và `main` pass `npm run typecheck && npm run lint && npm test`.
+2. **Không dùng Barrel chung (`index.ts`)**: Tuyệt đối **không** tạo hoặc chỉnh sửa file `src/contracts/index.ts` hay `src/features/index.ts`. Mọi import đi thẳng tới file cụ thể (ví dụ `src/contracts/uas7.contract.ts`).
+3. **Ranh giới quyền sở hữu file (File Ownership Lock)**: Trong cùng một Wave, mỗi Dev **chỉ tạo/sửa** các đường dẫn được liệt kê trong mục **"Phạm vi file sở hữu"** của tài liệu Wave tương ứng. Nếu phát hiện thiếu type trong `src/contracts/*`, tạo issue nhỏ để đồng bộ tại Wave Gate — **không tự ý sửa chéo file của thành viên khác trong cùng Wave**.
+4. **Khóa `package.json` và cấu hình Native**: Chỉ `Wave 0.0` (Dev 1) và `Wave 4 / EPIC-12b1` (Dev 1) được phép chỉnh sửa `package.json`, `package-lock.json`, `android/**`, `ios/**`.
+5. **Tuân thủ Thuật ngữ (`GLOSSARY.md`)**: Trong code TypeScript & UI dùng đúng tên miền chuẩn (`Patient`, `Doctor`, `MedicalRecord`, `Template`, `MediaAttachment`, `LesionEpisode`, `LesionLocation`, `LesionMilestone`, `AiPredictService`, `UAS7`, `HSS7`, `ISS7`, `LabRequest`, `Prescription`).
