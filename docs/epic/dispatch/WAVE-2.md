@@ -86,9 +86,11 @@
 - **Được phép sửa/tạo**:
   - `src/features/notifications/**`:
     - `navigation/NotificationNavigator.tsx` (thay thế stub Wave 0)
-    - `adapters/noopMessagingAdapter.ts` (triển khai `PushMessagingAdapter` từ `src/contracts/notification.contract.ts` ở chế độ No-op/Mock an toàn, không phụ thuộc SDK Firebase native — Wave 4 `EPIC-12b1` sẽ thêm `firebaseMessagingAdapter.ts` bên cạnh mà không phá vỡ logic)
+    - `adapters/noopMessagingAdapter.ts` (triển khai `PushMessagingAdapter` từ `src/contracts/notification.contract.ts` ở chế độ No-op/Mock an toàn, không phụ thuộc SDK Firebase native)
+    - `adapters/messagingAdapter.ts` (export mặc định `noopMessagingAdapter` làm điểm tráo duy nhất để Wave 4 `EPIC-12b1` chuyển sang `firebaseMessagingAdapter` mà không sửa logic khác)
+    - `hooks/usePushNotificationListener.ts` (lắng nghe sự kiện mở thông báo từ `messagingAdapter` và gọi `deepLinkRouter.open()`, sẵn sàng gắn vào `App.tsx` ở Wave 4)
     - `api/notificationRepository.ts` (`token01` đăng ký `fcm_token` + `device_type: 'android' | 'ios'`, `notif01` danh sách phân trang `page/limit` với `is_read` coerce từ `"0"|"1"`, `notif02` đánh dấu đã đọc, `notif04` xóa thông báo) & `api/notificationMock.ts`
-    - `services/deepLinkRouter.ts` (ánh xạ cặp `type: 'appointment' | 'lab_result' | 'general'` + `reference_id` + `role` hiện tại → điều hướng qua `navigationRef` tới đúng màn UAS7 / Kết quả Xét nghiệm / Đơn thuốc / Chi tiết Bệnh án; chặn điều hướng chéo vai trò theo ADR-0003)
+    - `services/deepLinkRouter.ts` (ánh xạ cặp `type: 'appointment' | 'lab_result' | 'general'` + `reference_id` + `role` hiện tại → điều hướng qua `navigationRef` theo các nested ParamList đã khai báo sẵn ở `src/core/navigation/routeTypes.ts` tới đúng màn UAS7 / Kết quả Xét nghiệm / Đơn thuốc / Chi tiết Bệnh án; chặn điều hướng chéo vai trò theo ADR-0003)
     - `screens/NotificationListScreen.tsx` (danh sách thông báo phân trang, badge chưa đọc, chạm vào thông báo tự gọi `notif02` + `deepLinkRouter.open()`, hỗ trợ xóa `notif04`, kiểm tra offline Read-only)
   - `__tests__/features/notifications/**`
 - **CẤM sửa**: `package.json`, `android/**`, `ios/**`, `src/core/**`, `src/contracts/**`, `src/features/{doctor,dynamic-form,lesion}/**`.

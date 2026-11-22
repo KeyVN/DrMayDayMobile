@@ -27,6 +27,8 @@
   - `android/**` (cấu hình Gradle có guard an toàn khi chưa tồn tại `google-services.json`, kiểm tra `network_security_config` yêu cầu HTTPS/TLS ở bản release)
   - `ios/**` (cấu hình Podfile/AppDelegate an toàn khi chưa có `GoogleService-Info.plist`, kiểm tra `NSAppTransportSecurity` không mở cleartext bừa bãi ở bản release)
   - `src/features/notifications/adapters/firebaseMessagingAdapter.ts` (triển khai `PushMessagingAdapter` dùng `@react-native-firebase/app` + `@react-native-firebase/messaging`, tự động fallback về `noopMessagingAdapter` nếu app chưa có config native)
+  - `src/features/notifications/adapters/messagingAdapter.ts` (chuyển export sang `firebaseMessagingAdapter` với fallback an toàn về `noopMessagingAdapter`)
+  - `App.tsx` (chỉ bổ sung gắn `usePushNotificationListener()` tại App Root để bắt thông báo mở app cả khi cold-start/background mà không phụ thuộc `LoginScreen`)
   - `src/features/auth/hooks/usePostLoginDeviceToken.ts` & `src/features/auth/screens/LoginScreen.tsx` (chỉ bổ sung lời gọi tự động đăng ký `token01` sau đăng nhập thành công mà không làm lỗi luồng login nếu thiếu Firebase config)
   - `__tests__/features/notifications/firebaseMessagingAdapter.test.ts`
 - **CẤM sửa**: `__tests__/integration/**`, `docs/uat/**`, `docs/USER_GUIDE.md`, `docs/RELEASE_REPORT.md`, `docs/BACKEND_SWITCH_CHECKLIST.md`, `README.md`.

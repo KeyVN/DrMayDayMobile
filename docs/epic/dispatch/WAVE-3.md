@@ -120,7 +120,7 @@
     - `hooks/useAiPredict.ts` (state machine `idle | predicting | success | fallback_timeout | fallback_error`, cho phép bệnh nhân tự nhập/chỉnh sửa `hives_count` và `local_auas` bất kỳ lúc nào — **tuyệt đối không chặn luồng lưu `lphoto01`** theo ADR-0006)
     - `components/AiPredictResultPanel.tsx` (hiển thị kết quả gợi ý AI + ảnh khoanh vùng `annotated_url` nếu có, hoặc thông báo fallback nhẹ nhàng khi AI timeout/lỗi)
   - `src/features/lesion/screens/LesionPhotoScreen.tsx` (nối `useAiPredict` + `AiPredictResultPanel` vào điểm cắm `AiPredictPort` đã chừa ở Wave 2 để tự điền `hives_count`, `local_auas`, `annotated_url` vào payload `lphoto01`)
-  - `__tests__/features/ai-predict/**`
+  - `__tests__/features/ai-predict/**` & `__tests__/features/lesion/LesionPhotoScreen.test.tsx` (cập nhật nếu cần khi nối `useAiPredict`)
 - **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{doctor,medical-record,clinical,dynamic-form}/**`, `package.json`.
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)

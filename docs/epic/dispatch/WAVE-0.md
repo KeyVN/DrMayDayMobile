@@ -21,7 +21,7 @@
 - 4 file stub mỏng có chữ ký export cố định để cả 4 nhánh Wave 0 đều compile sạch song song:
   - `src/core/api/apiClient.ts` (stub exports: `apiClient`, `ApiError`, `isApiSuccessCode`)
   - `src/core/session/sessionStore.ts` (stub exports: `UserRole`, `SessionUser`, `SessionState`, `useSessionStore`, `getSessionState`, `clearSessionAndSensitiveCache`)
-  - `src/core/storage/QueryPersistProvider.tsx` (stub exports: `queryClient`, `QueryPersistProvider`)
+  - `src/core/storage/QueryPersistProvider.tsx` (stub exports: `queryClient`, `QueryPersistProvider`, `useNetworkStatus`)
   - `src/core/theme/ThemeProvider.tsx` (stub exports: `ThemeProvider`, `useTheme`, `ThemeTokens`)
 
 ### Yêu cầu kỹ thuật trọng tâm
@@ -68,22 +68,29 @@
     - `src/features/medical-record/navigation/PatientRecordNavigator.tsx`
     - `src/features/doctor/navigation/DoctorWorkspaceNavigator.tsx`
     - `src/features/clinical/navigation/ClinicalNavigator.tsx`
+  - 1 Screen stub để mở luồng Đổi mật khẩu từ `ProfileNavigator` mà không xung đột Wave 1:
+    - `src/features/auth/screens/ChangePasswordScreen.tsx`
   - Contracts:
     - `src/contracts/auth.contract.ts`
     - `src/contracts/profile.contract.ts`
     - `src/contracts/notification.contract.ts`
-  - Tests: `__tests__/core/navigation/RootNavigator.test.tsx`
+  - Tests: `__tests__/core/navigation/RootNavigator.test.tsx`, `__tests__/App.test.tsx`
 - **CẤM sửa**: `package.json`, `src/core/api/**`, `src/core/config/**`, `src/core/storage/**`, `src/core/session/**`, `src/core/theme/**`, `src/core/ui/**`, và các file `src/contracts/*.contract.ts` của Dev 2–4.
 
 ### Đặc tả Contracts & Kiến trúc cần chốt
 
 1. `RootNavigator`: đọc `useSessionStore` (từ stub Wave 0.0) để chuyển rạch ròi giữa `AuthStack` (chưa đăng nhập), `PatientTabs` (vai trò `PATIENT`) và `DoctorRootStack` (vai trò `DOCTOR`), đảm bảo cô lập vai trò theo ADR-0003.
 2. `navigationRef`: export `navigationRef = createNavigationContainerRef<RootParamList>()` và helper `navigateSafe(...)` phục vụ Deep-link ở `EPIC-12a`.
-3. `routeTypes.ts`: khai báo sẵn toàn bộ ParamList cho:
-   - `AuthStackParamList` (`Login`, `Signup`, `ForgotPassword`, `OtpResetPassword`, `ChangePassword`)
+3. `routeTypes.ts`: khai báo sẵn toàn bộ ParamList (cả tầng ngoài lẫn nested stack để `deepLinkRouter` ở Wave 2 và các Navigator ở Wave 1–3 dùng chung mà không phải sửa `src/core/**`):
+   - `AuthStackParamList` (`Login`, `Signup`, `ForgotPassword`, `OtpResetPassword`)
    - `PatientTabsParamList` (`HomeRecords`, `Uas7Tab`, `LesionTab`, `NotificationsTab`, `ProfileTab`)
    - `DoctorRootStackParamList` (`DoctorTabs`, `ClinicalFlow` nhận `{ screen: 'LabRequest' | 'LabResultEntry' | 'Prescription'; params: { medicalRecordId: string; assignedDoctorId: string; labRequestId?: string } }`)
    - `DoctorTabsParamList` (`DoctorWorkspaceTab`, `DoctorNotificationsTab`, `DoctorProfileTab`)
+   - `ProfileStackParamList` (`ProfileHome`, `NotificationSettings`, `ChangePassword` — gắn stub `ChangePasswordScreen.tsx` để user đã đăng nhập đổi mật khẩu được ở cả Patient & Doctor)
+   - `PatientRecordStackParamList` (`MedicalRecordHistory`, `ClassifyStart`, `CreateMedicalRecord`, `MedicalRecordDetail`, `PatientLabResult`, `PatientPrescription`)
+   - `Uas7StackParamList` (`Uas7DailyScore`, `Uas7History`)
+   - `LesionStackParamList` (`LesionEpisodeList`, `LesionEpisodeForm`, `LesionLocation`, `LesionPhoto`)
+   - `DoctorWorkspaceStackParamList` (`DoctorPatientsList`, `DoctorPatientCreate`, `DoctorPendingQueue`, `DoctorCaseDetail`)
 4. `src/contracts/auth.contract.ts`: DTO cho `login` (`phone`/`email`), `signup`, `forgot-password`, `reset-password`, `change-password` (có cả field `old_password` SLIDE 2 và `current_password` Backend), `AuthSessionPayload`, hàm/schema `normalizeUserRole` (`BAC_SI`/`DOCTOR`/`doctor` → `'DOCTOR'`, `BENH_NHAN`/`PATIENT`/`patient` → `'PATIENT'`).
 5. `src/contracts/profile.contract.ts`: `SlideProfileDto` (đủ 12 trường ảnh SLIDE 2: `full_name`, `gender: 'male'|'female'|'other'`, `year_of_birth`, `career`, `ethnic`, `hamlet_address`, `commune_address`, `city_address`, `work_place`, `health_insurance_number`, `health_insurance_validate`, `next_of_kin_name`, `next_of_kin_phone`, `first_visit`), `BackendProfileDto` (`occupation`, `address`, `bhyt_code`, `gender: 'Nam'|...`), `PatientProfile` (domain model thống nhất), `UserNotificationSettings`.
 6. `src/contracts/notification.contract.ts`: `DeviceTokenPayload` (`fcm_token`, `device_type: 'android' | 'ios'`), `NotificationType` (`'appointment' | 'lab_result' | 'general'`), `NotificationItem` (`is_read: boolean`), `DeepLinkTarget`, interface `PushMessagingAdapter`.
@@ -195,7 +202,7 @@
   - `src/core/theme/ThemeProvider.tsx` (thay thế stub Wave 0.0, giữ nguyên tên exports)
   - `src/core/ui/LargeButton.tsx` (nút bấm lớn `>= 52dp`, hỗ trợ `primary | secondary | danger | outline`, trạng thái `loading` và `disabled`)
   - `src/core/ui/ErrorBanner.tsx` (thông báo lỗi rõ ràng tiếng Việt, kèm nút Retry tùy chọn)
-  - `src/core/ui/OfflineBanner.tsx` (banner cảnh báo chế độ Read-only khi mất mạng theo ADR-0004)
+  - `src/core/ui/OfflineBanner.tsx` (banner cảnh báo chế độ Read-only khi mất mạng theo ADR-0004; nhận prop `isOffline?: boolean` và fallback đọc `useNetworkStatus` từ stub Wave 0.0)
   - `src/core/ui/FormField.tsx` (label, helper text, error message, `TextInput` chuẩn accessible)
   - `src/core/ui/ScreenContainer.tsx` & `src/core/ui/StateView.tsx` (loading / empty / error states dùng chung)
   - Contracts:

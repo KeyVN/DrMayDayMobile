@@ -18,7 +18,7 @@
 ### Phạm vi file sở hữu (0% trùng với Dev 2, 3, 4)
 
 - **Được phép sửa/tạo**:
-  - `src/features/auth/**` (gồm thay thế stub `src/features/auth/navigation/AuthNavigator.tsx`, `api/authRepository.ts`, `api/authMapper.ts`, `api/authMock.ts`, `hooks/**`, `screens/LoginScreen.tsx`, `screens/SignupScreen.tsx`, `screens/ForgotPasswordScreen.tsx`, `screens/OtpResetPasswordScreen.tsx`, `screens/ChangePasswordScreen.tsx`)
+  - `src/features/auth/**` (gồm thay thế stub Wave 0 `src/features/auth/navigation/AuthNavigator.tsx` & `src/features/auth/screens/ChangePasswordScreen.tsx`, cùng `api/authRepository.ts`, `api/authMapper.ts`, `api/authMock.ts`, `hooks/**`, `screens/LoginScreen.tsx`, `screens/SignupScreen.tsx`, `screens/ForgotPasswordScreen.tsx`, `screens/OtpResetPasswordScreen.tsx`)
   - `__tests__/features/auth/**`
 - **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{media,uas7,profile}/**`, `package.json`.
 
@@ -132,7 +132,7 @@
 
 - **Được phép sửa/tạo**:
   - `src/features/profile/**`:
-    - `navigation/ProfileNavigator.tsx` (thay thế stub Wave 0)
+    - `navigation/ProfileNavigator.tsx` (thay thế stub Wave 0; đăng ký `ProfileHome`, `NotificationSettings` và route `ChangePassword` import `ChangePasswordScreen` từ stub Wave 0 `src/features/auth/screens/ChangePasswordScreen.tsx` để không phụ thuộc chéo Dev 1)
     - `api/profileMapper.ts` (**mapper 2 chiều SLIDE 2 ↔ `DrMayDayBackend`**: `career` ↔ `occupation`, 3 cấp địa chỉ `hamlet_address / commune_address / city_address` ↔ `address`, `health_insurance_number` ↔ `bhyt_code`, `gender: 'male'|'female'|'other'` ↔ `'Nam'|'Nữ'|'Khác'`, bảo toàn `work_place`, `health_insurance_validate`, `next_of_kin_name`, `next_of_kin_phone`, `first_visit`)
     - `api/profileRepository.ts` (`GET/PUT /api/v1/profile` nối API thật khi `USE_MOCK.profile === false`) & `api/profileMock.ts`
     - `storage/notificationSettingsStore.ts` (lưu bền vững cấu hình `user_notification_settings` vào MMKV qua khởi động lại app — mock/contract nội bộ theo ADR-0002)
