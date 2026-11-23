@@ -1,0 +1,374 @@
+import React from 'react';
+import ReactTestRenderer, { act } from 'react-test-renderer';
+import { StyleSheet, Text, TextInput } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import { defaultThemeTokens } from '../../../src/core/theme/tokens';
+import { LargeButton } from '../../../src/core/ui/LargeButton';
+import { ErrorBanner } from '../../../src/core/ui/ErrorBanner';
+import { OfflineBanner } from '../../../src/core/ui/OfflineBanner';
+import { FormField } from '../../../src/core/ui/FormField';
+import { ScreenContainer } from '../../../src/core/ui/ScreenContainer';
+import { StateView } from '../../../src/core/ui/StateView';
+import * as QueryPersistProvider from '../../../src/core/storage/QueryPersistProvider';
+
+const initialMetrics = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 44, left: 0, right: 0, bottom: 34 },
+};
+
+async function renderWithTheme(element: React.ReactElement) {
+  let tree: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = ReactTestRenderer.create(
+      <SafeAreaProvider initialMetrics={initialMetrics}>
+        <ThemeProvider>{element}</ThemeProvider>
+      </SafeAreaProvider>,
+    );
+  });
+  return tree!;
+}
+
+function getButtonNode(
+  tree: ReactTestRenderer.ReactTestRenderer,
+  testID: string,
+) {
+  const matches = tree.root.findAllByProps({
+    testID,
+    accessibilityRole: 'button',
+  });
+  expect(matches.length).toBeGreaterThan(0);
+  return matches[0];
+}
+
+function getFlattenedStyle(
+  node: ReactTestRenderer.ReactTestInstance,
+  pressed = false,
+) {
+  const raw =
+    typeof node.props.style === 'function'
+      ? node.props.style({ pressed })
+      : node.props.style;
+  return StyleSheet.flatten(raw);
+}
+
+describe('Core UI Primitives & Theme', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  describe('LargeButton', () => {
+    it('enforces >= 52dp touch target and triggers onPress', async () => {
+      const onPress = jest.fn();
+      const tree = await renderWithTheme(
+        <LargeButton
+          testID="btn-submit"
+          label="Lưu bệnh án"
+          onPress={onPress}
+        />,
+      );
+
+      const pressable = getButtonNode(tree, 'btn-submit');
+      const flatStyle = getFlattenedStyle(pressable);
+
+      expect(flatStyle.minHeight).toBeGreaterThanOrEqual(52);
+      expect(defaultThemeTokens.touchTarget.min).toBeGreaterThanOrEqual(48);
+
+      await act(async () => {
+        pressable.props.onPress();
+      });
+      expect(onPress).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('renders disabled state when disabled or offline-locked', async () => {
+      const onPress = jest.fn();
+      const tree = await renderWithTheme(
+        <LargeButton
+          testID="btn-disabled"
+          label="Gửi dữ liệu"
+          onPress={onPress}
+          disabled
+        />,
+      );
+
+      const pressable = getButtonNode(tree, 'btn-disabled');
+      expect(pressable.props.disabled).toBe(true);
+      expect(pressable.props.accessibilityState).toEqual({
+        disabled: true,
+        busy: false,
+      });
+
+      const flatStyle = getFlattenedStyle(pressable, true);
+      expect(flatStyle.backgroundColor).toBe(
+        defaultThemeTokens.colors.disabledBackground,
+      );
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('renders loading spinner and busy accessibility state', async () => {
+      const tree = await renderWithTheme(
+        <LargeButton
+          testID="btn-loading"
+          label="Đang gửi..."
+          onPress={jest.fn()}
+          variant="danger"
+          loading
+        />,
+      );
+
+      const pressable = getButtonNode(tree, 'btn-loading');
+      expect(pressable.props.disabled).toBe(true);
+      expect(pressable.props.accessibilityState).toEqual({
+        disabled: true,
+        busy: true,
+      });
+      expect(
+        tree.root.findAllByProps({ testID: 'btn-loading-spinner' }).length,
+      ).toBeGreaterThan(0);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('supports secondary and outline variants', async () => {
+      const tree = await renderWithTheme(
+        <>
+          <LargeButton
+            testID="btn-secondary"
+            label="Phụ"
+            variant="secondary"
+            onPress={jest.fn()}
+          />
+          <LargeButton
+            testID="btn-outline"
+            label="Viền"
+            variant="outline"
+            onPress={jest.fn()}
+          />
+        </>,
+      );
+
+      const secStyle = getFlattenedStyle(getButtonNode(tree, 'btn-secondary'));
+      const outStyle = getFlattenedStyle(getButtonNode(tree, 'btn-outline'));
+
+      expect(secStyle.backgroundColor).toBe(
+        defaultThemeTokens.colors.secondary,
+      );
+      expect(outStyle.backgroundColor).toBe(
+        defaultThemeTokens.colors.background,
+      );
+      expect(outStyle.borderColor).toBe(defaultThemeTokens.colors.primary);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+  });
+
+  describe('ErrorBanner', () => {
+    it('renders nothing when message is null or empty', async () => {
+      const tree = await renderWithTheme(<ErrorBanner message={null} />);
+      expect(tree.root.findAllByProps({ testID: 'error-banner' }).length).toBe(
+        0,
+      );
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('renders error message and >= 48dp Retry button', async () => {
+      const onRetry = jest.fn();
+      const tree = await renderWithTheme(
+        <ErrorBanner message="Không thể kết nối máy chủ." onRetry={onRetry} />,
+      );
+
+      const banner = tree.root.findByProps({
+        testID: 'error-banner',
+        accessibilityRole: 'alert',
+      });
+      const texts = banner.findAllByType(Text).map(node => node.props.children);
+      expect(texts).toContain('Không thể kết nối máy chủ.');
+
+      const retryBtn = getButtonNode(tree, 'error-banner-retry');
+      const retryStyle = getFlattenedStyle(retryBtn);
+      expect(retryStyle.minHeight).toBeGreaterThanOrEqual(48);
+
+      await act(async () => {
+        retryBtn.props.onPress();
+      });
+      expect(onRetry).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+  });
+
+  describe('OfflineBanner', () => {
+    it('hides when online and renders read-only warning when offline prop is true', async () => {
+      const onlineTree = await renderWithTheme(
+        <OfflineBanner isOffline={false} />,
+      );
+      expect(
+        onlineTree.root.findAllByProps({ testID: 'offline-banner' }).length,
+      ).toBe(0);
+      await act(async () => {
+        onlineTree.unmount();
+      });
+
+      const offlineTree = await renderWithTheme(<OfflineBanner isOffline />);
+      const banner = offlineTree.root.findByProps({
+        testID: 'offline-banner',
+        accessibilityRole: 'alert',
+      });
+      const text = banner.findByType(Text).props.children;
+      expect(text).toContain('Đang ngoại tuyến');
+      expect(text).toContain('Chế độ chỉ đọc');
+      await act(async () => {
+        offlineTree.unmount();
+      });
+    });
+
+    it('falls back to useNetworkStatus when isOffline prop is omitted', async () => {
+      jest
+        .spyOn(QueryPersistProvider, 'useNetworkStatus')
+        .mockReturnValue({ isOnline: false, isOffline: true });
+
+      const tree = await renderWithTheme(<OfflineBanner />);
+      expect(
+        tree.root.findAllByProps({
+          testID: 'offline-banner',
+          accessibilityRole: 'alert',
+        }).length,
+      ).toBeGreaterThan(0);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+  });
+
+  describe('FormField', () => {
+    it('renders required label, helper text, and >= 48dp input', async () => {
+      const tree = await renderWithTheme(
+        <FormField
+          testID="input-phone"
+          label="Số điện thoại"
+          required
+          helperText="Nhập 10 chữ số"
+        />,
+      );
+
+      const labels = tree.root.findAllByType(Text).map(n => n.props.children);
+      expect(labels).toContain('Số điện thoại *');
+      expect(labels).toContain('Nhập 10 chữ số');
+
+      const input = tree.root.findByType(TextInput);
+      const inputStyle = StyleSheet.flatten(input.props.style);
+      expect(inputStyle.minHeight).toBeGreaterThanOrEqual(48);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('shows errorMessage instead of helperText and highlights border', async () => {
+      const tree = await renderWithTheme(
+        <FormField
+          testID="input-name"
+          label="Họ và tên"
+          helperText="Theo CMND/CCCD"
+          errorMessage="Vui lòng nhập họ tên"
+        />,
+      );
+
+      expect(
+        tree.root.findAllByProps({ testID: 'input-name-error' }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        tree.root.findAllByProps({ testID: 'input-name-helper' }).length,
+      ).toBe(0);
+
+      const input = tree.root.findByType(TextInput);
+      const inputStyle = StyleSheet.flatten(input.props.style);
+      expect(inputStyle.borderColor).toBe(defaultThemeTokens.colors.danger);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+  });
+
+  describe('ScreenContainer & StateView', () => {
+    it('renders OfflineBanner inside ScreenContainer when offline', async () => {
+      const tree = await renderWithTheme(
+        <ScreenContainer isOffline>
+          <Text testID="screen-child">Nội dung</Text>
+        </ScreenContainer>,
+      );
+
+      expect(
+        tree.root.findAllByProps({
+          testID: 'offline-banner',
+          accessibilityRole: 'alert',
+        }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        tree.root.findAllByProps({ testID: 'screen-child' }).length,
+      ).toBeGreaterThan(0);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('renders loading, empty, and error states in StateView', async () => {
+      const loadingTree = await renderWithTheme(<StateView status="loading" />);
+      expect(
+        loadingTree.root.findAllByProps({ testID: 'state-view-loading' })
+          .length,
+      ).toBeGreaterThan(0);
+      await act(async () => {
+        loadingTree.unmount();
+      });
+
+      const emptyTree = await renderWithTheme(
+        <StateView status="empty" emptyDescription="Không tìm thấy hồ sơ." />,
+      );
+      expect(
+        emptyTree.root.findAllByProps({ testID: 'state-view-empty' }).length,
+      ).toBeGreaterThan(0);
+      await act(async () => {
+        emptyTree.unmount();
+      });
+
+      const onRetry = jest.fn();
+      const errorTree = await renderWithTheme(
+        <StateView status="error" errorMessage="Lỗi tải" onRetry={onRetry} />,
+      );
+      expect(
+        errorTree.root.findAllByProps({ testID: 'state-view-error' }).length,
+      ).toBeGreaterThan(0);
+      const retryBtn = getButtonNode(
+        errorTree,
+        'state-view-error-banner-retry',
+      );
+      await act(async () => {
+        retryBtn.props.onPress();
+      });
+      expect(onRetry).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        errorTree.unmount();
+      });
+    });
+  });
+});
