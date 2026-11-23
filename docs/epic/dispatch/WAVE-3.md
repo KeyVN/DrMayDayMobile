@@ -50,7 +50,7 @@
 - **Được phép sửa/tạo**:
   - `__tests__/integration/coreFlowsAndBenchmark.test.tsx` (kiểm thử tích hợp xuyên module cụm Wave 1–2: Auth + Profile + UAS7 + Media Queue + Dynamic Form rẽ nhánh 2 cấp ảnh + **assertion benchmark render/chuyển section `< 500ms`** + Notifications Deep-link cô lập vai trò + Doctor Patients & Clinical Lab/Rx)
   - `docs/uat/BENCHMARK_DYNAMIC_FORM.md` (ghi lại kết quả đo benchmark `< 500ms`, tổng hợp kết quả chạy test cụm Wave 1–2 và danh sách Known Issues nếu phát hiện lỗi trong `src/**`)
-- **CẤM sửa**: `src/**`, `package.json`, `android/**`, `ios/**`, `__tests__/integration/patientFlow.test.tsx`, `__tests__/integration/doctorFlow.test.tsx`, `docs/uat/UAT_*.md`. (Nếu phát hiện lỗi trong `src/**`, ghi rõ repro trong `docs/uat/BENCHMARK_DYNAMIC_FORM.md` để mở nhánh `combo-bugfix` riêng).
+- **CẤM sửa**: `src/**`, `package.json`, `android/**`, `ios/**`, `__tests__/integration/patientFlow.test.tsx`, `__tests__/integration/doctorFlow.test.tsx`, `docs/uat/UAT_*.md`. (Nếu phát hiện lỗi trong `src/**`, ghi rõ repro trong `docs/uat/BENCHMARK_DYNAMIC_FORM.md` để mở nhánh bugfix riêng).
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
 
