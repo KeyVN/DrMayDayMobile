@@ -1,13 +1,27 @@
-import React from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import React, { useSyncExternalStore } from 'react';
+import { QueryClient, onlineManager } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { medicalCachePersister } from './mmkvStorage';
+
+const CACHE_MAX_AGE_MS = 1000 * 60 * 60 * 24; // 24 hours
+const STALE_TIME_MS = 1000 * 60 * 5; // 5 minutes
 
 /**
- * Thin Wave 0.0 stub. Replaced in Wave 0 / EPIC-01c.
+ * Shared QueryClient configured for ADR-0004 Read-only offline mode:
+ * - Queries use `offlineFirst` so cached Templates & Medical Records render offline (< 500ms).
+ * - Mutations use `online` so clinical writes require an active network connection.
  */
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: false,
+      staleTime: STALE_TIME_MS,
+      gcTime: CACHE_MAX_AGE_MS,
+      networkMode: 'offlineFirst',
+    },
+    mutations: {
+      retry: false,
+      networkMode: 'online',
     },
   },
 });
@@ -20,7 +34,15 @@ export function QueryPersistProvider({
   children,
 }: QueryPersistProviderProps): React.JSX.Element {
   return (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{
+        persister: medicalCachePersister,
+        maxAge: CACHE_MAX_AGE_MS,
+      }}
+    >
+      {children}
+    </PersistQueryClientProvider>
   );
 }
 
@@ -29,6 +51,26 @@ export interface NetworkStatus {
   isOffline: boolean;
 }
 
+function subscribeOnlineStatus(callback: () => void): () => void {
+  return onlineManager.subscribe(callback);
+}
+
+function getOnlineSnapshot(): boolean {
+  return onlineManager.isOnline();
+}
+
+export function isOfflineReadOnlyMode(): boolean {
+  return !onlineManager.isOnline();
+}
+
 export function useNetworkStatus(): NetworkStatus {
-  return { isOnline: true, isOffline: false };
+  const isOnline = useSyncExternalStore(
+    subscribeOnlineStatus,
+    getOnlineSnapshot,
+    getOnlineSnapshot,
+  );
+  return {
+    isOnline,
+    isOffline: !isOnline,
+  };
 }
