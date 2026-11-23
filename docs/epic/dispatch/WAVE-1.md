@@ -1,10 +1,10 @@
-# Wave 1 — Auth (`EPIC-02`), Media Upload (`EPIC-04`), UAS7 (`EPIC-07`) & Profile (`EPIC-03`)
+# Wave 1 — Auth (`EPIC-02`), Media Upload (`EPIC-04`), UAS7 (`EPIC-07`), Profile (`EPIC-03`) & Doctor Patients (`EPIC-10a`)
 
 > **Điều kiện mở Wave 1**: Toàn bộ **Wave 0 (`#1`–`#4`)** đã merge vào `main` và `main` pass `npm run typecheck && npm run lint && npm test`.
 >
-> **Chống xung đột Wave 1**: 4 Dev làm việc trên 4 thư mục feature hoàn toàn tách biệt (`auth`, `media`, `uas7`, `profile`). Nhờ Wave 0 đã chuẩn bị sẵn `sessionStore`, Bearer interceptor, `USE_MOCK` và `dev-token` (`api-requests.http`), `EPIC-03` và `EPIC-07` phát triển độc lập ở cấp mã nguồn mà không phải chờ `EPIC-02` merge.
+> **Chống xung đột Wave 1**: 5 Dev làm việc trên 5 thư mục feature hoàn toàn tách biệt (`auth`, `media`, `uas7`, `profile`, `doctor`). Nhờ Wave 0 đã chuẩn bị sẵn `sessionStore`, Bearer interceptor, `USE_MOCK`, `routeTypes.ts` và `dev-token` (`api-requests.http`), `EPIC-03`, `EPIC-07` và `EPIC-10a` phát triển độc lập ở cấp mã nguồn mà không phải chờ `EPIC-02` merge.
 >
-> **Wave 1 Gate**: Cả 4 PR (`#5`–`#8`) merge vào `main`, sau đó chạy smoke-test nhanh đăng nhập thật (`EPIC-02`) → cập nhật Profile (`EPIC-03`) → vào UAS7 (`EPIC-07`) trước khi mở **Wave 2**.
+> **Wave 1 Gate**: Cả 5 PR (`#5`–`#9`) merge vào `main`, sau đó chạy smoke-test nhanh đăng nhập thật (`EPIC-02`) → cập nhật Profile (`EPIC-03`) → vào UAS7 (`EPIC-07`) / Doctor Patients (`EPIC-10a`) trước khi mở **Wave 2**.
 
 ---
 
@@ -15,12 +15,12 @@
 - **Cỡ**: **M**
 - **Phụ thuộc (Blocked by)**: Wave 0 (`#1–#4`)
 
-### Phạm vi file sở hữu (0% trùng với Dev 2, 3, 4)
+### Phạm vi file sở hữu (0% trùng với Dev 2, 3, 4, 5)
 
 - **Được phép sửa/tạo**:
   - `src/features/auth/**` (gồm thay thế stub Wave 0 `src/features/auth/navigation/AuthNavigator.tsx` & `src/features/auth/screens/ChangePasswordScreen.tsx`, cùng `api/authRepository.ts`, `api/authMapper.ts`, `api/authMock.ts`, `hooks/**`, `screens/LoginScreen.tsx`, `screens/SignupScreen.tsx`, `screens/ForgotPasswordScreen.tsx`, `screens/OtpResetPasswordScreen.tsx`)
   - `__tests__/features/auth/**`
-- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{media,uas7,profile}/**`, `package.json`.
+- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{media,uas7,profile,doctor}/**`, `package.json`.
 
 ### Yêu cầu nghiệp vụ & kỹ thuật trọng tâm
 
@@ -50,7 +50,7 @@
 - **Cỡ**: **M**
 - **Phụ thuộc (Blocked by)**: Wave 0 (`#1–#4`)
 
-### Phạm vi file sở hữu (0% trùng với Dev 1, 3, 4)
+### Phạm vi file sở hữu (0% trùng với Dev 1, 3, 4, 5)
 
 - **Được phép sửa/tạo**:
   - `src/features/media/**`:
@@ -61,7 +61,7 @@
     - `hooks/useMediaUploadQueue.ts`
     - `components/MediaPickerStrip.tsx` (component tái sử dụng cho `EPIC-05` và `EPIC-08`: chọn thư viện/chụp ảnh, hiển thị thumbnail, thanh `%`, nút Retry riêng từng ảnh lỗi và nút Xóa)
   - `__tests__/features/media/**`
-- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{auth,uas7,profile}/**`, `package.json`.
+- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{auth,uas7,profile,doctor}/**`, `package.json`.
 
 ### Yêu cầu nghiệp vụ & kỹ thuật trọng tâm
 
@@ -89,18 +89,18 @@
 - **Cỡ**: **M**
 - **Phụ thuộc (Blocked by)**: Wave 0 (`#1–#4`) _(soft dependency với `#5` chỉ khi chạy E2E login thật; phát triển độc lập bằng `USE_MOCK.uas7 = true`)_
 
-### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 4)
+### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 4, 5)
 
 - **Được phép sửa/tạo**:
   - `src/features/uas7/**`:
     - `navigation/Uas7Navigator.tsx` (thay thế stub Wave 0)
     - `api/uas7Repository.ts` (`uas701` check eligible, `uas702` submit daily score, `uas704` history) & `api/uas7Mock.ts`
     - `utils/uas7Calculator.ts` (format `YYYY-MM-DD` theo giờ local, tính tổng điểm ngày `HSS7 + ISS7` từ `0..6`, tổng chu kỳ 7 ngày `0..42`, hàm kiểm tra đã chấm trong ngày)
-    - `components/Uas7ChartCard.tsx` (biểu đồ ngày/tuần dùng `react-native-gifted-charts` — **thiết kế nhận prop `patientId` / `history` để Bác sĩ ở `EPIC-10b` tái sử dụng trực tiếp**)
+    - `components/Uas7ChartCard.tsx` (biểu đồ ngày/tuần dùng `react-native-gifted-charts` — **thiết kế nhận prop `patientId` / `history` để Bác sĩ ở `EPIC-10b2` tái sử dụng trực tiếp**)
     - `screens/Uas7DailyScoreScreen.tsx` (nút bấm lớn chọn `HSS7` `0..3` và `ISS7` `0..3`, ô `note` tùy chọn, chặn nhập lặp trong ngày + xử lý lỗi `1010`, hiển thị hướng dẫn thân thiện nếu `eligible === false`)
     - `screens/Uas7HistoryScreen.tsx`
   - `__tests__/features/uas7/**`
-- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{auth,media,profile}/**`, `package.json`.
+- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{auth,media,profile,doctor}/**`, `package.json`.
 
 ### Yêu cầu nghiệp vụ & kỹ thuật trọng tâm
 
@@ -128,7 +128,7 @@
 - **Cỡ**: **M**
 - **Phụ thuộc (Blocked by)**: Wave 0 (`#1–#4`) _(soft dependency với `#5` khi E2E; có thể test thẳng API thật bằng `dev-token` trong `api-requests.http` hoặc `USE_MOCK`)_
 
-### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 3)
+### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 3, 5)
 
 - **Được phép sửa/tạo**:
   - `src/features/profile/**`:
@@ -139,11 +139,41 @@
     - `screens/ProfileScreen.tsx` (xem & sửa hồ sơ cá nhân với React Hook Form + Zod, nút đi tới Đổi mật khẩu / Đăng xuất / Cấu hình thông báo)
     - `screens/NotificationSettingsScreen.tsx` (bật/tắt Push lịch hẹn, kết quả xét nghiệm, nhắc UAS7, âm thanh)
   - `__tests__/features/profile/**`
-- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{auth,media,uas7}/**`, `package.json`.
+- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{auth,media,uas7,doctor}/**`, `package.json`.
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
 
 - Unit test kiểm chứng mapper 2 chiều hoạt động chuẩn với **cả** payload thực tế của `DrMayDayBackend` (`api-requests.http` dòng 78–100) lẫn payload đầy đủ 12 trường của ảnh SLIDE 2 (kèm kiểm tra validation `year_of_birth` ứng với mã lỗi `2003`).
 - Cập nhật hồ sơ qua `PUT /api/v1/profile` phản ánh ngay lên UI (invalidate React Query cache).
 - Cấu hình thông báo lưu bền vững qua khởi động lại app (kiểm chứng bằng unit test với MMKV).
+- `npm run typecheck && npm run lint && npm test` pass.
+
+---
+
+## Wave 1 — Dev 5 (`#9` / `EPIC-10a`): B — Luồng Bác sĩ (Phần 1): Tìm kiếm, Tạo mới Bệnh nhân & 2 Case Stubs
+
+- **Người phụ trách**: **Dev 5**
+- **Nhánh Git**: `feat/w1-dev5-epic10a-doctor-patients` (tạo từ `main` sau Wave 0)
+- **Cỡ**: **M**
+- **Phụ thuộc (Blocked by)**: Wave 0 (`#1–#4`) _(soft dependency với `#5` chỉ khi E2E login thật; phát triển độc lập bằng `USE_MOCK.doctor = true`)_
+
+### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 3, 4)
+
+- **Được phép sửa/tạo**:
+  - `src/features/doctor/navigation/DoctorWorkspaceNavigator.tsx` (thay thế stub Wave 0, gắn thật `DoctorPatientsList`, `DoctorPatientCreate`, và **gắn sẵn 2 file stub `DoctorPendingQueueScreen` & `DoctorCaseDetailScreen`** để Wave 3 `#13a` và `#13b` phát triển song song mà **không phải sửa `DoctorWorkspaceNavigator.tsx`**)
+  - `src/features/doctor/cases/screens/DoctorPendingQueueScreen.tsx` (stub mỏng khớp `DoctorWorkspaceStackParamList`)
+  - `src/features/doctor/cases/screens/DoctorCaseDetailScreen.tsx` (stub mỏng khớp `DoctorWorkspaceStackParamList`)
+  - `src/features/doctor/api/doctorPatientRepository.ts` (`docpat01` tìm kiếm + phân trang + lọc nâng cao, `docpat02` tạo mới bệnh nhân) & `src/features/doctor/api/doctorPatientMock.ts`
+  - `src/features/doctor/patients/utils/birthYearFilter.ts` (chuẩn hóa quy ước lọc `min_year`, `max_year`: nhập trùng hoặc 1 trong 2 giá trị bằng `0`/bỏ trống → tìm chính xác năm sinh còn lại)
+  - `src/features/doctor/patients/screens/DoctorPatientSearchScreen.tsx` (`keyword`, phân trang `page/limit` kèm `total_records`, bộ lọc `gender`, `min_year`, `max_year`)
+  - `src/features/doctor/patients/screens/DoctorPatientCreateScreen.tsx` (đầy đủ nhân khẩu học & BHYT theo `docpat02`, validate bằng React Hook Form + Zod)
+  - `__tests__/features/doctor/patients/**`
+- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{auth,media,uas7,profile}/**`, `package.json`.
+
+### Tiêu chí nghiệm thu (Acceptance Criteria)
+
+- Unit test kiểm chứng `birthYearFilter.ts` với đủ 4 trường hợp (`min == max`, `min > 0 & max = 0/empty`, `min = 0/empty & max > 0`, khoảng `min < max` và chặn `min > max`).
+- Tìm kiếm phân trang (`page`, `limit`, `total_records`) và tạo mới bệnh nhân (`docpat02`) hoạt động trọn vẹn ở chế độ `USE_MOCK.doctor = true`.
+- `DoctorWorkspaceNavigator.tsx` đã nối sẵn 2 stub `DoctorPendingQueueScreen` và `DoctorCaseDetailScreen` đúng kiểu `DoctorWorkspaceStackParamList`.
+- Chặn thao tác ghi khi offline (ADR-0004).
 - `npm run typecheck && npm run lint && npm test` pass.

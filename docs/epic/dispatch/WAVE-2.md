@@ -1,36 +1,41 @@
-# Wave 2 — Doctor Directory (`EPIC-10a`), Dynamic Form (`EPIC-05`), Notifications (`EPIC-12a`) & Lesion 3 cấp (`EPIC-08`)
+# Wave 2 — Standalone AI Predict (`EPIC-09a`), Dynamic Form (`EPIC-05`), Notifications (`EPIC-12a`), Lesion 3 cấp (`EPIC-08`) & Doctor Lab/Rx (`EPIC-11`)
 
-> **Điều kiện mở Wave 2**: Toàn bộ **Wave 1 (`#5`–`#8`)** đã merge vào `main` và `main` pass `npm run typecheck && npm run lint && npm test`.
+> **Điều kiện mở Wave 2**: Toàn bộ **Wave 1 (`#5`–`#9`)** đã merge vào `main` và `main` pass `npm run typecheck && npm run lint && npm test`.
 >
-> **Chống xung đột Wave 2**: 4 Dev sở hữu 4 cây thư mục hoàn toàn tách biệt (`doctor/patients`, `dynamic-form`, `notifications`, `lesion`). `EPIC-05` và `EPIC-08` chỉ import dùng lại `src/features/media/**` (đã merge ở Wave 1) — **không sửa** file trong `media/`.
+> **Chống xung đột Wave 2**: 5 Dev sở hữu 5 cây thư mục hoàn toàn tách biệt (`ai-predict`, `dynamic-form`, `notifications`, `lesion`, `clinical`).
 >
-> **Wave 2 Gate**: Cả 4 PR (`#9`–`#12`) merge vào `main` và pass full test suite trước khi mở **Wave 3**.
+> - `EPIC-05` và `EPIC-08` chỉ import dùng lại `src/features/media/**` (đã merge ở Wave 1) — **không sửa** file trong `media/`.
+> - `EPIC-09a` chỉ dùng `AiPredictPort` / `AiPredictResult` từ `src/contracts/lesion.contract.ts` (Wave 0) — **tuyệt đối không chạm `src/features/lesion/**`** (phần nối vào `LesionPhotoScreen.tsx`thực hiện ở Wave 3`#16b`).
+> - `EPIC-11` nối độc lập qua route `ClinicalFlow` ở `DoctorRootStack` (Wave 0) — **không sửa `src/features/doctor/**`\*\*.
+>
+> **Wave 2 Gate**: Cả 5 PR (`#16a`, `#10`, `#11`, `#12`, `#15`) merge vào `main` và pass full test suite trước khi mở **Wave 3**.
 
 ---
 
-## Wave 2 — Dev 1 (`#9` / `EPIC-10a`): B — Luồng Bác sĩ (Phần 1): Tìm kiếm & Tạo mới Bệnh nhân
+## Wave 2 — Dev 1 (`#16a` / `EPIC-09a`): A3 — Standalone `AiPredictClient` (Timeout 5s), Fallback Hook & Result Panel
 
 - **Người phụ trách**: **Dev 1**
-- **Nhánh Git**: `feat/w2-dev1-epic10a-doctor-patients` (tạo từ `main` sau Wave 1)
-- **Cỡ**: **M**
-- **Phụ thuộc (Blocked by)**: Wave 1 (`#5` — `EPIC-02`)
+- **Nhánh Git**: `feat/w2-dev1-epic09a-ai-predict-standalone` (tạo từ `main` sau Wave 1)
+- **Cỡ**: **S**
+- **Phụ thuộc (Blocked by)**: Wave 0 (`#2` `mockConfig.ts`, `#4` `lesion.contract.ts`)
 
-### Phạm vi file sở hữu (0% trùng với Dev 2, 3, 4)
+### Phạm vi file sở hữu (0% trùng với Dev 2, 3, 4, 5)
 
 - **Được phép sửa/tạo**:
-  - `src/features/doctor/navigation/DoctorWorkspaceNavigator.tsx` (thay thế stub Wave 0, khai báo sẵn khung route cho `DoctorPatientsList`, `DoctorPatientCreate`, và placeholder routes `DoctorPendingQueue`, `DoctorCaseDetail` để Wave 3 mở rộng)
-  - `src/features/doctor/api/doctorPatientRepository.ts` (`docpat01` tìm kiếm + phân trang + lọc nâng cao, `docpat02` tạo mới bệnh nhân) & `src/features/doctor/api/doctorPatientMock.ts`
-  - `src/features/doctor/patients/utils/birthYearFilter.ts` (chuẩn hóa quy ước lọc `min_year`, `max_year`: nhập trùng hoặc 1 trong 2 giá trị bằng `0`/bỏ trống → tìm chính xác năm sinh còn lại)
-  - `src/features/doctor/patients/screens/DoctorPatientSearchScreen.tsx` (`keyword`, phân trang `page/limit` kèm `total_records`, bộ lọc `gender`, `min_year`, `max_year`)
-  - `src/features/doctor/patients/screens/DoctorPatientCreateScreen.tsx` (đầy đủ nhân khẩu học & BHYT theo `docpat02`, validate bằng React Hook Form + Zod)
-  - `__tests__/features/doctor/patients/**`
-- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{dynamic-form,notifications,lesion,clinical}/**`, `package.json`.
+  - `src/features/ai-predict/**`:
+    - `api/aiPredictClient.ts` (HTTP client tách riêng hoàn toàn khỏi `apiClient` chính, base URL riêng `AI_PREDICT_BASE_URL`, **timeout cứng 5000ms**, không gửi nhầm JWT nội bộ nếu không cấu hình, parse response qua Zod sang `AiPredictResult` triển khai `AiPredictPort` từ `src/contracts/lesion.contract.ts`)
+    - `api/aiPredictMock.ts` (mock hỗ trợ giả lập 3 kịch bản: thành công, timeout `> 5s`, lỗi mạng/500)
+    - `hooks/useAiPredict.ts` (state machine `idle | predicting | success | fallback_timeout | fallback_error`, cung cấp helper reset/override để bệnh nhân tự nhập `hives_count` và `local_auas` bất kỳ lúc nào — **tuyệt đối không chặn luồng lưu `lphoto01`** theo ADR-0006)
+    - `components/AiPredictResultPanel.tsx` (hiển thị kết quả gợi ý AI + ảnh khoanh vùng `annotated_url` nếu có, hoặc thông báo fallback nhẹ nhàng khi AI timeout/lỗi)
+  - `__tests__/features/ai-predict/**`
+- **CẤM sửa**: `src/features/lesion/**` (Dev 4 đang làm `EPIC-08` trong Wave 2), `src/core/**`, `src/contracts/**`, `src/features/{dynamic-form,notifications,clinical}/**`, `package.json`.
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
 
-- Unit test kiểm chứng `birthYearFilter.ts` với đủ 4 trường hợp (`min == max`, `min > 0 & max = 0/empty`, `min = 0/empty & max > 0`, khoảng `min < max` và chặn `min > max`).
-- Tìm kiếm phân trang (`page`, `limit`, `total_records`) và tạo mới bệnh nhân (`docpat02`) hoạt động trọn vẹn ở chế độ `USE_MOCK.doctor = true`.
-- Vai trò `Doctor` vào đúng `DoctorWorkspaceNavigator`, chặn thao tác ghi khi offline (ADR-0004).
+- Unit test kiểm chứng đủ **3 nhánh** của `AiPredictClient` & `useAiPredict`:
+  1. AI thành công: trả về `hives_count`, `local_auas`, `annotated_url` chuẩn schema Zod.
+  2. AI timeout (`> 5000ms`): hủy request đúng hạn, chuyển trạng thái `fallback_timeout` kèm thông báo nhẹ nhàng.
+  3. AI trả lỗi (HTTP 500 / network error / payload sai schema): chuyển trạng thái `fallback_error`, không ném ngoại lệ chặn UI.
 - `npm run typecheck && npm run lint && npm test` pass.
 
 ---
@@ -42,7 +47,7 @@
 - **Cỡ**: **L**
 - **Phụ thuộc (Blocked by)**: Wave 1 (`#6` — `EPIC-04`)
 
-### Phạm vi file sở hữu (0% trùng với Dev 1, 3, 4)
+### Phạm vi file sở hữu (0% trùng với Dev 1, 3, 4, 5)
 
 - **Được phép sửa/tạo**:
   - `src/features/dynamic-form/**`:
@@ -54,12 +59,12 @@
     - `components/DynamicFormWizard.tsx` (multi-step wizard theo `Section` `order`, render `placeholder`, `help_text`, `allow_image`, bật vùng tải ảnh gắn `option_value` khi chọn option có `trigger_image_upload`, nối `MediaPickerStrip` từ `src/features/media/` + `ansimg01` và gỡ liên kết `ansimg04` không xóa ảnh vật lý)
     - `components/TemplatePickerView.tsx`
   - `__tests__/features/dynamic-form/**`
-- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{media,doctor,notifications,lesion}/**`, `package.json`.
+- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{media,ai-predict,notifications,lesion,clinical}/**`, `package.json`.
 
 ### Yêu cầu hiệu năng & kiến trúc trọng tâm
 
 1. **Multi-step theo `Section`** + `React.memo` theo từng câu hỏi để đảm bảo thời gian chuyển section/render đạt **`< 500ms`** với template mẫu 40–60 câu hỏi.
-2. **Giao diện public ổn định** (`DynamicFormWizard` khớp `DynamicFormWizardProps` trong `src/contracts/template.contract.ts`): hỗ trợ cả `mode: 'patient'` (`EPIC-06`) lẫn `mode: 'doctor'` (`EPIC-10b`, hiển thị section `doctor`/`patdoc` và chế độ read-only cho phần `patient`).
+2. **Giao diện public ổn định** (`DynamicFormWizard` khớp `DynamicFormWizardProps` trong `src/contracts/template.contract.ts`): hỗ trợ cả `mode: 'patient'` (`EPIC-06`) lẫn `mode: 'doctor'` (`EPIC-10b2`, hiển thị section `doctor`/`patdoc` và chế độ read-only cho phần `patient`).
 3. Toàn bộ cờ chuỗi `"0"/"1"` của SLIDE 11 được coerce bằng Zod tại `templateRepository.ts` — tầng UI chỉ làm việc với `boolean`/`number` sạch.
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
@@ -81,7 +86,7 @@
 - **Cỡ**: **M**
 - **Phụ thuộc (Blocked by)**: Wave 1 (`#5` — `EPIC-02`, `#8` — `EPIC-03`)
 
-### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 4)
+### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 4, 5)
 
 - **Được phép sửa/tạo**:
   - `src/features/notifications/**`:
@@ -93,7 +98,7 @@
     - `services/deepLinkRouter.ts` (ánh xạ cặp `type: 'appointment' | 'lab_result' | 'general'` + `reference_id` + `role` hiện tại → điều hướng qua `navigationRef` theo các nested ParamList đã khai báo sẵn ở `src/core/navigation/routeTypes.ts` tới đúng màn UAS7 / Kết quả Xét nghiệm / Đơn thuốc / Chi tiết Bệnh án; chặn điều hướng chéo vai trò theo ADR-0003)
     - `screens/NotificationListScreen.tsx` (danh sách thông báo phân trang, badge chưa đọc, chạm vào thông báo tự gọi `notif02` + `deepLinkRouter.open()`, hỗ trợ xóa `notif04`, kiểm tra offline Read-only)
   - `__tests__/features/notifications/**`
-- **CẤM sửa**: `package.json`, `android/**`, `ios/**`, `src/core/**`, `src/contracts/**`, `src/features/{doctor,dynamic-form,lesion}/**`.
+- **CẤM sửa**: `package.json`, `android/**`, `ios/**`, `src/core/**`, `src/contracts/**`, `src/features/{ai-predict,dynamic-form,lesion,clinical}/**`.
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
 
@@ -110,7 +115,7 @@
 - **Cỡ**: **L**
 - **Phụ thuộc (Blocked by)**: Wave 1 (`#5` — `EPIC-02`, `#6` — `EPIC-04`)
 
-### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 3)
+### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 3, 5)
 
 - **Được phép sửa/tạo**:
   - `src/features/lesion/**`:
@@ -118,17 +123,46 @@
     - `api/lesionRepository.ts` (`lesion01/02/03/04/06` — lưu ý không có `lesion05`; `loc01/03/04/05`; `lphoto01–04`, dùng mock endpoint `/api/v1/lesion-photos/location/:location_id` cho `lphoto02` theo ADR-0002) & `api/lesionMock.ts`
     - `utils/lesionValidator.ts` (validate điểm `itch_score`, `pain_score`, `burn_score` trong `"0".."10"`, `milestone` thuộc `start | peak | normal`, `medication_unit` thuộc `hour | day`, serialize `context_tags` chuỗi JSON mảng)
     - `components/BodyMapSvg.tsx` (sơ đồ SVG mặt trước/sau đơn giản bằng `react-native-svg`, chạm vùng cơ thể đồng bộ hai chiều với danh sách chip chọn nhanh `BODY_PARTS`)
-    - `components/LesionProgressGallery.tsx` (hiển thị tiến triển ảnh theo 3 mốc `start / peak / normal` kèm `attachment.file_url` và `annotated_url` nếu có — **tách gọn để Bác sĩ ở `EPIC-10b` Wave 3 tái sử dụng chế độ chỉ đọc**)
+    - `components/LesionProgressGallery.tsx` (hiển thị tiến triển ảnh theo 3 mốc `start / peak / normal` kèm `attachment.file_url` và `annotated_url` nếu có — **tách gọn để Bác sĩ ở `EPIC-10b2` Wave 3 tái sử dụng chế độ chỉ đọc**)
     - `screens/LesionEpisodeListScreen.tsx` (lọc theo `medical_record_id`, xử lý lỗi chưa có bệnh án active `9994` và khóa sửa khi `completed` `1010`)
     - `screens/LesionEpisodeFormScreen.tsx` (`lesion02`)
     - `screens/LesionLocationScreen.tsx` (`loc01`, tích hợp `BodyMapSvg` + chip chọn nhanh)
-    - `screens/LesionPhotoScreen.tsx` (`lphoto01`, dùng `MediaPickerStrip`/`useMediaUploadQueue` từ `src/features/media/` để lấy `attachment_id`, nhập `taken_at`, điểm 0–10, `hives_count`, `local_auas`, chừa prop/hook `aiPredictPort?: AiPredictPort` để Wave 3 `EPIC-09` cắm thẳng `AiPredictClient`)
+    - `screens/LesionPhotoScreen.tsx` (`lphoto01`, dùng `MediaPickerStrip`/`useMediaUploadQueue` từ `src/features/media/` để lấy `attachment_id`, nhập `taken_at`, điểm 0–10, `hives_count`, `local_auas`, chừa prop/hook `aiPredictPort?: AiPredictPort` để Wave 3 `EPIC-09b` cắm thẳng `useAiPredict`)
   - `__tests__/features/lesion/**`
-- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{media,doctor,dynamic-form,notifications}/**`, `package.json`.
+- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{media,ai-predict,dynamic-form,notifications,clinical}/**`, `package.json`.
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
 
 - Unit test kiểm chứng `lesionValidator.ts`: chặn điểm ngoài `0..10`, chặn milestone ngoài `start | peak | normal`, serialize/parse đúng `context_tags` JSON.
 - Component test chứng minh chạm vùng trên `BodyMapSvg` hoặc chạm chip đều đồng bộ chọn đúng `Lesion Location`.
 - Xử lý đúng trạng thái `9994` (chưa có bệnh án active) và `1010` (bệnh án đã `completed` → khóa chỉnh sửa).
+- `npm run typecheck && npm run lint && npm test` pass.
+
+---
+
+## Wave 2 — Dev 5 (`#15` / `EPIC-11`): B — Luồng Bác sĩ: Chỉ định Xét nghiệm & Kê đơn thuốc
+
+- **Người phụ trách**: **Dev 5**
+- **Nhánh Git**: `feat/w2-dev5-epic11-doctor-lab-prescription` (tạo từ `main` sau Wave 1)
+- **Cỡ**: **M**
+- **Phụ thuộc (Blocked by)**: Wave 1 (`#9` — `EPIC-10a`), Wave 0 (`#4` — `clinical.contract.ts`) _(nối route độc lập với `#13b` qua `ClinicalFlow` ở `DoctorRootStack`)_
+
+### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 3, 4)
+
+- **Được phép sửa/tạo**:
+  - `src/features/clinical/**`:
+    - `navigation/ClinicalNavigator.tsx` (thay thế stub Wave 0, khớp chính xác 3 màn hình `LabRequest`, `LabResultEntry`, `Prescription` trong `DoctorRootStackParamList.ClinicalFlow`)
+    - `api/clinicalRepository.ts` (`lab01` tạo phiếu nhiều hạng mục, `lab02` xem danh sách & kết quả, mock/contract nhập kết quả xét nghiệm theo ADR-0002, `rx01` kê đơn thuốc nhiều dòng `items[]`) & `api/clinicalMock.ts`
+    - `utils/clinicalValidators.ts` (Zod schema validate từng dòng xét nghiệm `test_name` không rỗng, từng dòng thuốc `medicine_name`, `dosage`, `frequency`, `duration` không rỗng; kiểm tra quyền `assigned_doctor_id` / xử lý mã lỗi `1009`)
+    - `screens/LabRequestScreen.tsx` (thêm/xóa động nhiều hạng mục `items[]`, nhập `note` chung, gửi `lab01`, hiển thị lại danh sách phiếu từ `lab02`)
+    - `screens/LabResultEntryScreen.tsx` (nhập `result_value`, `result_note` cho từng hạng mục đang chờ kết quả — mock/contract nội bộ)
+    - `screens/PrescriptionScreen.tsx` (thêm/xóa động nhiều dòng thuốc `items[]` gồm `medicine_name`, `dosage`, `frequency`, `duration`, `instruction`, nhập `note` chung, gửi `rx01`, chặn rõ ràng nếu không phải `assigned_doctor_id` — `1009`)
+  - `__tests__/features/clinical/**`
+- **CẤM sửa**: `src/core/**`, `src/contracts/**`, `src/features/{doctor,ai-predict,dynamic-form,notifications,lesion}/**`, `package.json`.
+
+### Tiêu chí nghiệm thu (Acceptance Criteria)
+
+- Unit test kiểm chứng validation từng dòng thuốc (`items[]`) và từng hạng mục xét nghiệm (`items[]`) trước khi gửi; từ chối mảng rỗng hoặc dòng thiếu trường bắt buộc.
+- Unit test kiểm chứng chặn thao tác kê đơn/chỉ định khi không phải `assigned_doctor_id` (client guard + xử lý mã lỗi server `1009`).
+- Dữ liệu vừa tạo (`lab01`, nhập kết quả, `rx01`) cập nhật vào React Query cache (`lab02` / `prescription`) để hiển thị lại ngay.
 - `npm run typecheck && npm run lint && npm test` pass.
