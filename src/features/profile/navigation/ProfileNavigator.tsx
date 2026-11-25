@@ -1,52 +1,34 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { ProfileStackParamList } from '../../../core/navigation/routeTypes';
 import { ChangePasswordScreen } from '../../auth/screens/ChangePasswordScreen';
+import { NotificationSettingsScreen } from '../screens/NotificationSettingsScreen';
+import { ProfileScreen } from '../screens/ProfileScreen';
 
 const Stack = createNativeStackNavigator<ProfileStackParamList>();
 
-function createStubScreen(label: string, testID: string) {
-  return function StubScreen(): React.JSX.Element {
-    return (
-      <View style={styles.container} testID={testID}>
-        <Text style={styles.title}>{label}</Text>
-      </View>
-    );
-  };
-}
-
-const ProfileHomeStub = createStubScreen('ProfileHome', 'profile-home-screen');
-const NotificationSettingsStub = createStubScreen(
-  'NotificationSettings',
-  'profile-notification-settings-screen',
-);
-
 /**
- * Thin Wave 0 stub. Replaced in Wave 2 / EPIC-03.
+ * Profile stack navigator (Wave 1 / EPIC-03).
+ * Wires ProfileScreen, NotificationSettingsScreen, and Wave 0 ChangePasswordScreen stub.
  */
 export function ProfileNavigator(): React.JSX.Element {
   return (
     <Stack.Navigator initialRouteName="ProfileHome">
-      <Stack.Screen name="ProfileHome" component={ProfileHomeStub} />
+      <Stack.Screen
+        name="ProfileHome"
+        component={ProfileScreen}
+        options={{ title: 'Hồ sơ cá nhân' }}
+      />
       <Stack.Screen
         name="NotificationSettings"
-        component={NotificationSettingsStub}
+        component={NotificationSettingsScreen}
+        options={{ title: 'Cấu hình thông báo' }}
       />
-      <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+      <Stack.Screen
+        name="ChangePassword"
+        component={ChangePasswordScreen}
+        options={{ title: 'Đổi mật khẩu' }}
+      />
     </Stack.Navigator>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-});

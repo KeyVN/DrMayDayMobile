@@ -1,0 +1,588 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Controller, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type {
+  PatientProfile,
+  SlideGender,
+  UpdateProfilePayload,
+} from '../../../contracts/profile.contract';
+import type { ProfileStackParamList } from '../../../core/navigation/routeTypes';
+import { useSessionStore } from '../../../core/session/sessionStore';
+import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
+import { useTheme } from '../../../core/theme/ThemeProvider';
+import { ErrorBanner } from '../../../core/ui/ErrorBanner';
+import { FormField } from '../../../core/ui/FormField';
+import { LargeButton } from '../../../core/ui/LargeButton';
+import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import { StateView } from '../../../core/ui/StateView';
+import {
+  createProfileFormSchema,
+  type ProfileFormValues,
+} from '../api/profileMapper';
+import {
+  getProfile,
+  PROFILE_QUERY_KEY,
+  updateProfile,
+} from '../api/profileRepository';
+
+export type ProfileScreenProps = NativeStackScreenProps<
+  ProfileStackParamList,
+  'ProfileHome'
+>;
+
+const GENDER_OPTIONS: Array<{ value: SlideGender; label: string }> = [
+  { value: 'male', label: 'Nam' },
+  { value: 'female', label: 'Nữ' },
+  { value: 'other', label: 'Khác' },
+];
+
+const EMPTY_FORM_VALUES: ProfileFormValues = {
+  fullName: '',
+  gender: 'other',
+  yearOfBirth: '',
+  career: '',
+  ethnic: '',
+  hamletAddress: '',
+  communeAddress: '',
+  cityAddress: '',
+  workPlace: '',
+  healthInsuranceNumber: '',
+  healthInsuranceValidate: '',
+  nextOfKinName: '',
+  nextOfKinPhone: '',
+};
+
+function profileToFormValues(profile: PatientProfile): ProfileFormValues {
+  return {
+    fullName: profile.fullName ?? '',
+    gender: profile.gender ?? 'other',
+    yearOfBirth:
+      profile.yearOfBirth !== null && profile.yearOfBirth !== undefined
+        ? String(profile.yearOfBirth)
+        : '',
+    career: profile.career ?? '',
+    ethnic: profile.ethnic ?? '',
+    hamletAddress: profile.hamletAddress ?? '',
+    communeAddress: profile.communeAddress ?? '',
+    cityAddress: profile.cityAddress ?? '',
+    workPlace: profile.workPlace ?? '',
+    healthInsuranceNumber: profile.healthInsuranceNumber ?? '',
+    healthInsuranceValidate: profile.healthInsuranceValidate ?? '',
+    nextOfKinName: profile.nextOfKinName ?? '',
+    nextOfKinPhone: profile.nextOfKinPhone ?? '',
+  };
+}
+
+function formValuesToPayload(values: ProfileFormValues): UpdateProfilePayload {
+  const trimmedYob = values.yearOfBirth.trim();
+  return {
+    fullName: values.fullName.trim(),
+    gender: values.gender,
+    yearOfBirth: trimmedYob.length > 0 ? Number(trimmedYob) : null,
+    career: values.career.trim() || null,
+    ethnic: values.ethnic.trim() || null,
+    hamletAddress: values.hamletAddress.trim() || null,
+    communeAddress: values.communeAddress.trim() || null,
+    cityAddress: values.cityAddress.trim() || null,
+    workPlace: values.workPlace.trim() || null,
+    healthInsuranceNumber: values.healthInsuranceNumber.trim() || null,
+    healthInsuranceValidate: values.healthInsuranceValidate.trim() || null,
+    nextOfKinName: values.nextOfKinName.trim() || null,
+    nextOfKinPhone: values.nextOfKinPhone.trim() || null,
+  };
+}
+
+export function ProfileScreen({
+  navigation,
+}: ProfileScreenProps): React.JSX.Element {
+  const theme = useTheme();
+  const queryClient = useQueryClient();
+  const { isOffline } = useNetworkStatus();
+  const clearSessionAndSensitiveCache = useSessionStore(
+    state => state.clearSessionAndSensitiveCache,
+  );
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const schema = useMemo(() => createProfileFormSchema(), []);
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<ProfileFormValues>({
+    defaultValues: EMPTY_FORM_VALUES,
+    resolver: zodResolver(schema),
+  });
+
+  const profileQuery = useQuery({
+    queryKey: PROFILE_QUERY_KEY,
+    queryFn: () => getProfile(),
+  });
+
+  useEffect(() => {
+    if (profileQuery.data) {
+      reset(profileToFormValues(profileQuery.data));
+    }
+  }, [profileQuery.data, reset]);
+
+  const updateMutation = useMutation({
+    mutationFn: (payload: UpdateProfilePayload) =>
+      updateProfile(payload, { previousProfile: profileQuery.data }),
+    onSuccess: updated => {
+      setSubmitError(null);
+      setSuccessMessage('Cập nhật hồ sơ cá nhân thành công.');
+      queryClient.setQueryData(PROFILE_QUERY_KEY, updated);
+      queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
+      reset(profileToFormValues(updated));
+    },
+    onError: error => {
+      setSuccessMessage(null);
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Không thể cập nhật hồ sơ. Vui lòng thử lại.';
+      setSubmitError(message);
+    },
+  });
+
+  const onSubmit = handleSubmit(values => {
+    setSuccessMessage(null);
+    setSubmitError(null);
+    updateMutation.mutate(formValuesToPayload(values));
+  });
+
+  if (profileQuery.isLoading) {
+    return (
+      <ScreenContainer testID="profile-home-screen">
+        <StateView
+          status="loading"
+          loadingMessage="Đang tải hồ sơ cá nhân..."
+          testID="profile-state"
+        />
+      </ScreenContainer>
+    );
+  }
+
+  if (profileQuery.isError && !profileQuery.data) {
+    const loadError =
+      profileQuery.error instanceof Error
+        ? profileQuery.error.message
+        : 'Không thể tải hồ sơ cá nhân.';
+    return (
+      <ScreenContainer testID="profile-home-screen">
+        <StateView
+          status="error"
+          errorMessage={loadError}
+          onRetry={() => {
+            profileQuery.refetch();
+          }}
+          testID="profile-state"
+        />
+      </ScreenContainer>
+    );
+  }
+
+  return (
+    <ScreenContainer testID="profile-home-screen">
+      <View style={styles.section}>
+        <Text
+          style={[
+            styles.heading,
+            {
+              color: theme.colors.text,
+              fontSize: theme.typography.heading,
+              marginBottom: theme.spacing.xs,
+            },
+          ]}
+        >
+          Hồ sơ cá nhân
+        </Text>
+        <Text
+          style={{
+            color: theme.colors.textMuted,
+            fontSize: theme.typography.body,
+            marginBottom: theme.spacing.md,
+          }}
+        >
+          Cập nhật thông tin hành chính, địa chỉ, bảo hiểm y tế và người liên hệ
+          khẩn cấp.
+        </Text>
+
+        {successMessage ? (
+          <View
+            testID="profile-save-success"
+            accessibilityRole="alert"
+            style={[
+              styles.successBanner,
+              {
+                backgroundColor: theme.colors.successSurface,
+                borderColor: theme.colors.success,
+                borderRadius: theme.radii.md,
+                padding: theme.spacing.md,
+                marginBottom: theme.spacing.md,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.successText,
+                {
+                  color: theme.colors.success,
+                  fontSize: theme.typography.label,
+                },
+              ]}
+            >
+              {successMessage}
+            </Text>
+          </View>
+        ) : null}
+
+        <ErrorBanner
+          message={submitError}
+          testID="profile-save-error"
+          style={{ marginBottom: theme.spacing.md }}
+        />
+
+        <Controller
+          control={control}
+          name="fullName"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-fullName"
+              label="Họ và tên"
+              required
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Nhập họ và tên"
+              errorMessage={errors.fullName?.message}
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <View style={styles.fieldGap}>
+          <Text
+            style={[
+              styles.fieldLabel,
+              {
+                color: theme.colors.text,
+                fontSize: theme.typography.label,
+                marginBottom: theme.spacing.xs,
+              },
+            ]}
+          >
+            Giới tính
+          </Text>
+          <Controller
+            control={control}
+            name="gender"
+            render={({ field: { value, onChange } }) => (
+              <View style={styles.genderRow}>
+                {GENDER_OPTIONS.map(option => {
+                  const selected = value === option.value;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      testID={`profile-gender-${option.value}`}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      onPress={() => onChange(option.value)}
+                      style={[
+                        styles.genderChip,
+                        {
+                          minHeight: theme.touchTarget.min,
+                          borderRadius: theme.radii.md,
+                          borderColor: selected
+                            ? theme.colors.primary
+                            : theme.colors.border,
+                          backgroundColor: selected
+                            ? theme.colors.primary
+                            : theme.colors.background,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.genderLabel,
+                          {
+                            color: selected
+                              ? theme.colors.onPrimary
+                              : theme.colors.text,
+                            fontSize: theme.typography.label,
+                          },
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          />
+        </View>
+
+        <Controller
+          control={control}
+          name="yearOfBirth"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-yearOfBirth"
+              label="Năm sinh"
+              keyboardType="number-pad"
+              maxLength={4}
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Ví dụ: 1996"
+              errorMessage={errors.yearOfBirth?.message}
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="career"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-career"
+              label="Nghề nghiệp"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Nhập nghề nghiệp"
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="ethnic"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-ethnic"
+              label="Dân tộc"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Ví dụ: Kinh"
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="hamletAddress"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-hamletAddress"
+              label="Số nhà / Thôn / Xóm"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Số nhà, đường, thôn/xóm"
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="communeAddress"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-communeAddress"
+              label="Phường / Xã / Quận"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Phường/Xã/Quận/Huyện"
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="cityAddress"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-cityAddress"
+              label="Tỉnh / Thành phố"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Tỉnh/Thành phố"
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="workPlace"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-workPlace"
+              label="Nơi làm việc / Học tập"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Nhập nơi làm việc"
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="healthInsuranceNumber"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-healthInsuranceNumber"
+              label="Số thẻ BHYT"
+              autoCapitalize="characters"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Ví dụ: GD4010123456789"
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="healthInsuranceValidate"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-healthInsuranceValidate"
+              label="Hạn sử dụng thẻ BHYT"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="YYYY-MM-DD"
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="nextOfKinName"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-nextOfKinName"
+              label="Họ tên người thân"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Nhập họ tên người liên hệ khẩn cấp"
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="nextOfKinPhone"
+          render={({ field: { value, onChange, onBlur } }) => (
+            <FormField
+              testID="profile-input-nextOfKinPhone"
+              label="SĐT người thân"
+              keyboardType="phone-pad"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Ví dụ: 0912345678"
+              errorMessage={errors.nextOfKinPhone?.message}
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <LargeButton
+          testID="profile-save-button"
+          label="Lưu hồ sơ"
+          onPress={onSubmit}
+          loading={updateMutation.isPending}
+          disabled={isOffline}
+          style={styles.actionGap}
+        />
+
+        <LargeButton
+          testID="profile-notification-settings-button"
+          label="Cấu hình thông báo"
+          variant="secondary"
+          onPress={() => navigation.navigate('NotificationSettings')}
+          style={styles.actionGap}
+        />
+
+        <LargeButton
+          testID="profile-change-password-button"
+          label="Đổi mật khẩu"
+          variant="outline"
+          onPress={() => navigation.navigate('ChangePassword')}
+          style={styles.actionGap}
+        />
+
+        <LargeButton
+          testID="profile-logout-button"
+          label="Đăng xuất"
+          variant="danger"
+          onPress={() => {
+            clearSessionAndSensitiveCache();
+          }}
+          style={styles.actionGap}
+        />
+      </View>
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: {
+    width: '100%',
+  },
+  heading: {
+    fontWeight: '700',
+  },
+  successBanner: {
+    borderWidth: 1.5,
+  },
+  successText: {
+    fontWeight: '700',
+  },
+  fieldGap: {
+    marginBottom: 14,
+  },
+  fieldLabel: {
+    fontWeight: '600',
+  },
+  genderRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  genderChip: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    paddingHorizontal: 12,
+  },
+  genderLabel: {
+    fontWeight: '700',
+  },
+  actionGap: {
+    marginTop: 12,
+  },
+});
