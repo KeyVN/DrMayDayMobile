@@ -1,0 +1,579 @@
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { zodResolver } from '@hookform/resolvers/zod';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Controller, useForm } from 'react-hook-form';
+import { z } from 'zod';
+import type { SlideGender } from '../../../../contracts/profile.contract';
+import type { DoctorWorkspaceStackParamList } from '../../../../core/navigation/routeTypes';
+import { useNetworkStatus } from '../../../../core/storage/QueryPersistProvider';
+import { useTheme } from '../../../../core/theme/ThemeProvider';
+import { ErrorBanner } from '../../../../core/ui/ErrorBanner';
+import { FormField } from '../../../../core/ui/FormField';
+import { LargeButton } from '../../../../core/ui/LargeButton';
+import { ScreenContainer } from '../../../../core/ui/ScreenContainer';
+import {
+  createDoctorPatient,
+  type CreateDoctorPatientPayload,
+} from '../../api/doctorPatientRepository';
+
+export type DoctorPatientCreateScreenProps = NativeStackScreenProps<
+  DoctorWorkspaceStackParamList,
+  'DoctorPatientCreate'
+>;
+
+const CURRENT_YEAR = new Date().getFullYear();
+
+const GENDER_OPTIONS: Array<{ value: SlideGender; label: string }> = [
+  { value: 'male', label: 'Nam' },
+  { value: 'female', label: 'Nữ' },
+  { value: 'other', label: 'Khác' },
+];
+
+const createPatientFormSchema = z.object({
+  full_name: z.string().trim().min(2, 'Vui lòng nhập họ và tên bệnh nhân.'),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\d{9,11}$/, 'Số điện thoại phải gồm 9 đến 11 chữ số.'),
+  gender: z.enum(['male', 'female', 'other']),
+  year_of_birth: z
+    .string()
+    .trim()
+    .regex(/^\d{4}$/, 'Năm sinh phải gồm 4 chữ số.')
+    .refine(val => {
+      const year = Number(val);
+      return year >= 1900 && year <= CURRENT_YEAR;
+    }, `Năm sinh phải nằm trong khoảng 1900 đến ${CURRENT_YEAR}.`),
+  career: z.string(),
+  ethnic: z.string(),
+  hamlet_address: z.string(),
+  commune_address: z.string(),
+  city_address: z.string(),
+  work_place: z.string(),
+  health_insurance_number: z.string(),
+  health_insurance_validate: z
+    .string()
+    .trim()
+    .refine(
+      val => val.length === 0 || /^\d{4}-\d{2}-\d{2}$/.test(val),
+      'Hạn BHYT phải theo định dạng YYYY-MM-DD.',
+    ),
+  next_of_kin_name: z.string(),
+  next_of_kin_phone: z
+    .string()
+    .trim()
+    .refine(
+      val => val.length === 0 || /^\d{9,11}$/.test(val),
+      'SĐT người thân phải gồm 9 đến 11 chữ số.',
+    ),
+});
+
+type CreatePatientFormValues = z.infer<typeof createPatientFormSchema>;
+
+const DEFAULT_VALUES: CreatePatientFormValues = {
+  full_name: '',
+  phone: '',
+  gender: 'male',
+  year_of_birth: '',
+  career: '',
+  ethnic: '',
+  hamlet_address: '',
+  commune_address: '',
+  city_address: '',
+  work_place: '',
+  health_insurance_number: '',
+  health_insurance_validate: '',
+  next_of_kin_name: '',
+  next_of_kin_phone: '',
+};
+
+export function DoctorPatientCreateScreen({
+  navigation,
+}: DoctorPatientCreateScreenProps): React.JSX.Element {
+  const theme = useTheme();
+  const { isOffline } = useNetworkStatus();
+  const queryClient = useQueryClient();
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [createdSuccessName, setCreatedSuccessName] = useState<string | null>(
+    null,
+  );
+
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<CreatePatientFormValues>({
+    resolver: zodResolver(createPatientFormSchema),
+    defaultValues: DEFAULT_VALUES,
+  });
+
+  const mutation = useMutation({
+    mutationFn: (payload: CreateDoctorPatientPayload) =>
+      createDoctorPatient(payload),
+    onSuccess: async created => {
+      setSubmitError(null);
+      setCreatedSuccessName(created.fullName);
+      await queryClient.invalidateQueries({ queryKey: ['doctor', 'patients'] });
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+      }
+    },
+    onError: error => {
+      setCreatedSuccessName(null);
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : 'Không thể tạo mới bệnh nhân. Vui lòng thử lại.',
+      );
+    },
+  });
+
+  const onSubmit = (values: CreatePatientFormValues): void => {
+    if (isOffline) {
+      setSubmitError(
+        'Đang ngoại tuyến — không thể tạo mới bệnh nhân khi mất kết nối mạng.',
+      );
+      return;
+    }
+
+    setSubmitError(null);
+    const payload: CreateDoctorPatientPayload = {
+      full_name: values.full_name.trim(),
+      phone: values.phone.trim(),
+      gender: values.gender,
+      year_of_birth: Number(values.year_of_birth.trim()),
+      career: values.career.trim() || undefined,
+      ethnic: values.ethnic.trim() || undefined,
+      hamlet_address: values.hamlet_address.trim() || undefined,
+      commune_address: values.commune_address.trim() || undefined,
+      city_address: values.city_address.trim() || undefined,
+      work_place: values.work_place.trim() || undefined,
+      health_insurance_number:
+        values.health_insurance_number.trim() || undefined,
+      health_insurance_validate:
+        values.health_insurance_validate.trim() || undefined,
+      next_of_kin_name: values.next_of_kin_name.trim() || undefined,
+      next_of_kin_phone: values.next_of_kin_phone.trim() || undefined,
+      first_visit: true,
+    };
+
+    mutation.mutate(payload);
+  };
+
+  return (
+    <ScreenContainer testID="doctor-patient-create-screen">
+      <Text
+        style={[
+          styles.heading,
+          {
+            color: theme.colors.text,
+            fontSize: theme.typography.title,
+            marginBottom: theme.spacing.md,
+          },
+        ]}
+      >
+        Tạo hồ sơ bệnh nhân mới
+      </Text>
+
+      <ErrorBanner
+        message={submitError}
+        testID="doctor-patient-create-error"
+        style={{ marginBottom: theme.spacing.md }}
+      />
+
+      {createdSuccessName ? (
+        <View
+          testID="doctor-patient-create-success"
+          style={[
+            styles.successBanner,
+            {
+              backgroundColor: theme.colors.successSurface,
+              borderColor: theme.colors.success,
+              borderRadius: theme.radii.md,
+              padding: theme.spacing.md,
+              marginBottom: theme.spacing.md,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.successText,
+              {
+                color: theme.colors.success,
+                fontSize: theme.typography.label,
+              },
+            ]}
+          >
+            {`Đã tạo thành công bệnh nhân ${createdSuccessName}.`}
+          </Text>
+        </View>
+      ) : null}
+
+      <Text
+        style={[
+          styles.sectionTitle,
+          {
+            color: theme.colors.primary,
+            fontSize: theme.typography.label,
+            marginBottom: theme.spacing.sm,
+          },
+        ]}
+      >
+        1. Thông tin cơ bản
+      </Text>
+
+      <Controller
+        control={control}
+        name="full_name"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Họ và tên"
+            required
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="Nhập họ và tên đầy đủ"
+            errorMessage={errors.full_name?.message}
+            testID="create-patient-full-name"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="phone"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Số điện thoại"
+            required
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: 0912345678"
+            keyboardType="phone-pad"
+            errorMessage={errors.phone?.message}
+            testID="create-patient-phone"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Text
+        style={[
+          styles.fieldLabel,
+          {
+            color: theme.colors.text,
+            fontSize: theme.typography.label,
+            marginBottom: theme.spacing.xs,
+          },
+        ]}
+      >
+        Giới tính *
+      </Text>
+      <Controller
+        control={control}
+        name="gender"
+        render={({ field: { onChange, value } }) => (
+          <View
+            style={[
+              styles.chipRow,
+              { marginBottom: theme.spacing.md, gap: theme.spacing.xs },
+            ]}
+          >
+            {GENDER_OPTIONS.map(option => {
+              const selected = value === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  testID={`create-patient-gender-${option.value}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => onChange(option.value)}
+                  style={[
+                    styles.chip,
+                    {
+                      minHeight: theme.touchTarget.min,
+                      borderRadius: theme.radii.sm,
+                      borderColor: selected
+                        ? theme.colors.primary
+                        : theme.colors.border,
+                      backgroundColor: selected
+                        ? theme.colors.primary
+                        : theme.colors.background,
+                      paddingHorizontal: theme.spacing.md,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      {
+                        color: selected
+                          ? theme.colors.onPrimary
+                          : theme.colors.text,
+                        fontSize: theme.typography.label,
+                      },
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="year_of_birth"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Năm sinh"
+            required
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: 1990"
+            keyboardType="numeric"
+            errorMessage={errors.year_of_birth?.message}
+            testID="create-patient-year-of-birth"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Text
+        style={[
+          styles.sectionTitle,
+          {
+            color: theme.colors.primary,
+            fontSize: theme.typography.label,
+            marginTop: theme.spacing.sm,
+            marginBottom: theme.spacing.sm,
+          },
+        ]}
+      >
+        2. Nhân khẩu học & Địa chỉ
+      </Text>
+
+      <Controller
+        control={control}
+        name="career"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Nghề nghiệp"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: Giáo viên"
+            testID="create-patient-career"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="ethnic"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Dân tộc"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: Kinh"
+            testID="create-patient-ethnic"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="hamlet_address"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Số nhà / Thôn / Xóm"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: 12 Lý Thường Kiệt"
+            testID="create-patient-hamlet"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="commune_address"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Phường / Xã"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: Phường Hàng Bài"
+            testID="create-patient-commune"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="city_address"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Tỉnh / Thành phố"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: Hà Nội"
+            testID="create-patient-city"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="work_place"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Nơi làm việc / học tập"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: Bệnh viện Da liễu"
+            testID="create-patient-work-place"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Text
+        style={[
+          styles.sectionTitle,
+          {
+            color: theme.colors.primary,
+            fontSize: theme.typography.label,
+            marginTop: theme.spacing.sm,
+            marginBottom: theme.spacing.sm,
+          },
+        ]}
+      >
+        3. Bảo hiểm y tế & Người liên hệ
+      </Text>
+
+      <Controller
+        control={control}
+        name="health_insurance_number"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Số thẻ BHYT"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: DN4012345678901"
+            testID="create-patient-bhyt-number"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="health_insurance_validate"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Hạn sử dụng BHYT"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="YYYY-MM-DD (VD: 2027-12-31)"
+            errorMessage={errors.health_insurance_validate?.message}
+            testID="create-patient-bhyt-validate"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="next_of_kin_name"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="Họ tên người thân"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: Nguyễn Thị Lan"
+            testID="create-patient-kin-name"
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="next_of_kin_phone"
+        render={({ field: { onChange, onBlur, value } }) => (
+          <FormField
+            label="SĐT người thân"
+            value={value}
+            onChangeText={onChange}
+            onBlur={onBlur}
+            placeholder="VD: 0909888701"
+            keyboardType="phone-pad"
+            errorMessage={errors.next_of_kin_phone?.message}
+            testID="create-patient-kin-phone"
+            containerStyle={{ marginBottom: theme.spacing.lg }}
+          />
+        )}
+      />
+
+      <LargeButton
+        label="Lưu hồ sơ bệnh nhân"
+        onPress={handleSubmit(onSubmit)}
+        loading={mutation.isPending}
+        disabled={isOffline}
+        testID="doctor-patient-create-submit"
+      />
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  heading: {
+    fontWeight: '700',
+  },
+  sectionTitle: {
+    fontWeight: '700',
+  },
+  fieldLabel: {
+    fontWeight: '600',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  chip: {
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipText: {
+    fontWeight: '600',
+  },
+  successBanner: {
+    borderWidth: 1.5,
+  },
+  successText: {
+    fontWeight: '700',
+  },
+});
