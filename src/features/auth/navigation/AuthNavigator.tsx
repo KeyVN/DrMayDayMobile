@@ -2,6 +2,8 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../../../core/navigation/routeTypes';
+import { LoginScreen } from '../screens/LoginScreen';
+import { SignupScreen } from '../screens/SignupScreen';
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
 
@@ -15,8 +17,6 @@ function createStubScreen(label: string, testID: string) {
   };
 }
 
-const LoginStub = createStubScreen('Login', 'auth-login-screen');
-const SignupStub = createStubScreen('Signup', 'auth-signup-screen');
 const ForgotPasswordStub = createStubScreen(
   'ForgotPassword',
   'auth-forgot-password-screen',
@@ -26,20 +26,29 @@ const OtpResetPasswordStub = createStubScreen(
   'auth-otp-reset-password-screen',
 );
 
-/**
- * Thin Wave 0 stub. Replaced in Wave 1 / EPIC-02.
- */
 export function AuthNavigator(): React.JSX.Element {
   return (
     <Stack.Navigator initialRouteName="Login">
       <Stack.Screen
         name="Login"
-        component={LoginStub}
+        component={LoginScreen}
         options={{ headerShown: false }}
       />
-      <Stack.Screen name="Signup" component={SignupStub} />
-      <Stack.Screen name="ForgotPassword" component={ForgotPasswordStub} />
-      <Stack.Screen name="OtpResetPassword" component={OtpResetPasswordStub} />
+      <Stack.Screen
+        name="Signup"
+        component={SignupScreen}
+        options={{ title: 'Đăng ký' }}
+      />
+      <Stack.Screen
+        name="ForgotPassword"
+        component={ForgotPasswordStub}
+        options={{ title: 'Quên mật khẩu' }}
+      />
+      <Stack.Screen
+        name="OtpResetPassword"
+        component={OtpResetPasswordStub}
+        options={{ title: 'Đặt lại mật khẩu' }}
+      />
     </Stack.Navigator>
   );
 }

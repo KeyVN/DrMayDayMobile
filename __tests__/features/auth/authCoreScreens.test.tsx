@@ -1,0 +1,191 @@
+import React from 'react';
+import ReactTestRenderer, { act } from 'react-test-renderer';
+import { NavigationContainer } from '@react-navigation/native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import { useSessionStore } from '../../../src/core/session/sessionStore';
+import { AuthNavigator } from '../../../src/features/auth/navigation/AuthNavigator';
+import { authRepository } from '../../../src/features/auth/api/authRepository';
+import { resetAuthMockState } from '../../../src/features/auth/api/authMock';
+
+const initialMetrics = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 44, left: 0, right: 0, bottom: 34 },
+};
+
+function renderAuthNavigator() {
+  return ReactTestRenderer.create(
+    <SafeAreaProvider initialMetrics={initialMetrics}>
+      <ThemeProvider>
+        <NavigationContainer>
+          <AuthNavigator />
+        </NavigationContainer>
+      </ThemeProvider>
+    </SafeAreaProvider>,
+  );
+}
+
+describe('Core Auth UI & AuthNavigator (LoginScreen, SignupScreen)', () => {
+  beforeEach(async () => {
+    resetAuthMockState();
+    await useSessionStore.getState().clearSessionAndSensitiveCache();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('renders LoginScreen with session expired banner when redirected after 401/9998/3003', async () => {
+    useSessionStore.setState({
+      sessionExpiredMessage:
+        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
+    ).toBeGreaterThan(0);
+
+    const banner = tree!.root.findByProps({ testID: 'login-error-banner' });
+    expect(banner.props.message).toContain('Phiên đăng nhập đã hết hạn');
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('validates login inputs and signs in with phone number to populate sessionStore', async () => {
+    const loginSpy = jest.spyOn(authRepository, 'login').mockResolvedValue({
+      token: 'jwt-patient-login',
+      role: 'PATIENT',
+      user: {
+        id: '2',
+        role: 'PATIENT',
+        fullName: 'Nguyễn Văn A',
+        phone: '0912345678',
+      },
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    const identifierInput = tree!.root.findByProps({
+      testID: 'login-identifier-input',
+    });
+    const passwordInput = tree!.root.findByProps({
+      testID: 'login-password-input',
+    });
+    const submitBtn = tree!.root.findByProps({ testID: 'login-submit-button' });
+
+    await act(async () => {
+      identifierInput.props.onChangeText('0912345678');
+      passwordInput.props.onChangeText('Patient@123');
+    });
+
+    await act(async () => {
+      submitBtn.props.onPress();
+    });
+
+    expect(loginSpy).toHaveBeenCalledWith({
+      phone: '0912345678',
+      password: 'Patient@123',
+    });
+    expect(useSessionStore.getState().token).toBe('jwt-patient-login');
+    expect(useSessionStore.getState().role).toBe('PATIENT');
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('supports login with email identifier as fallback (SLIDE 1)', async () => {
+    const loginSpy = jest.spyOn(authRepository, 'login').mockResolvedValue({
+      token: 'jwt-doctor-email',
+      role: 'DOCTOR',
+      user: {
+        id: '3',
+        role: 'DOCTOR',
+        fullName: 'BS. Nguyễn Văn C',
+        email: 'doctor@drmayday.vn',
+      },
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'login-identifier-input' })
+        .props.onChangeText('doctor@drmayday.vn');
+      tree!.root
+        .findByProps({ testID: 'login-password-input' })
+        .props.onChangeText('Doctor@123');
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'login-submit-button' }).props.onPress();
+    });
+
+    expect(loginSpy).toHaveBeenCalledWith({
+      email: 'doctor@drmayday.vn',
+      password: 'Doctor@123',
+    });
+    expect(useSessionStore.getState().role).toBe('DOCTOR');
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('navigates from LoginScreen to SignupScreen and registers a new Patient via Mock adapter', async () => {
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'login-signup-button' }).props.onPress();
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'auth-signup-screen' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-fullname-input' })
+        .props.onChangeText('Lê Thị Mới');
+      tree!.root
+        .findByProps({ testID: 'signup-phone-input' })
+        .props.onChangeText('0933445566');
+      tree!.root
+        .findByProps({ testID: 'signup-password-input' })
+        .props.onChangeText('Password@123');
+      tree!.root
+        .findByProps({ testID: 'signup-confirm-password-input' })
+        .props.onChangeText('Password@123');
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-submit-button' })
+        .props.onPress();
+    });
+
+    expect(useSessionStore.getState().token).toBeTruthy();
+    expect(useSessionStore.getState().role).toBe('PATIENT');
+    expect(useSessionStore.getState().user?.fullName).toBe('Lê Thị Mới');
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+});

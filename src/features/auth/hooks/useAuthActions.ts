@@ -13,6 +13,7 @@ import {
   clearSessionAndSensitiveCache,
   useSessionStore,
 } from '../../../core/session/sessionStore';
+import { queryClient } from '../../../core/storage/QueryPersistProvider';
 import { authRepository, type AuthMessageResult } from '../api/authRepository';
 
 export function getAuthErrorMessage(error: unknown): string {
@@ -25,67 +26,85 @@ export function getAuthErrorMessage(error: unknown): string {
 export function useLoginMutation() {
   const setSession = useSessionStore(state => state.setSession);
 
-  return useMutation<AuthSessionPayload, Error, LoginRequestDto>({
-    mutationFn: async dto => {
-      const session = await authRepository.login(dto);
-      await setSession({
-        token: session.token,
-        role: session.role,
-        user: session.user,
-      });
-      return session;
+  return useMutation<AuthSessionPayload, Error, LoginRequestDto>(
+    {
+      mutationFn: async dto => {
+        const session = await authRepository.login(dto);
+        await setSession({
+          token: session.token,
+          role: session.role,
+          user: session.user,
+        });
+        return session;
+      },
     },
-  });
+    queryClient,
+  );
 }
 
 export function useSignupMutation() {
   const setSession = useSessionStore(state => state.setSession);
 
-  return useMutation<AuthSessionPayload, Error, SignupRequestDto>({
-    mutationFn: async dto => {
-      const session = await authRepository.signup(dto);
-      await setSession({
-        token: session.token,
-        role: session.role,
-        user: session.user,
-      });
-      return session;
+  return useMutation<AuthSessionPayload, Error, SignupRequestDto>(
+    {
+      mutationFn: async dto => {
+        const session = await authRepository.signup(dto);
+        await setSession({
+          token: session.token,
+          role: session.role,
+          user: session.user,
+        });
+        return session;
+      },
     },
-  });
+    queryClient,
+  );
 }
 
 export function useLogoutMutation() {
-  return useMutation<void, Error, void>({
-    mutationFn: async () => {
-      try {
-        await authRepository.logout();
-      } finally {
-        await clearSessionAndSensitiveCache();
-      }
+  return useMutation<void, Error, void>(
+    {
+      mutationFn: async () => {
+        try {
+          await authRepository.logout();
+        } finally {
+          await clearSessionAndSensitiveCache();
+        }
+      },
     },
-  });
+    queryClient,
+  );
 }
 
 export function useForgotPasswordMutation() {
-  return useMutation<AuthMessageResult, Error, ForgotPasswordRequestDto>({
-    mutationFn: dto => authRepository.forgotPassword(dto),
-  });
+  return useMutation<AuthMessageResult, Error, ForgotPasswordRequestDto>(
+    {
+      mutationFn: dto => authRepository.forgotPassword(dto),
+    },
+    queryClient,
+  );
 }
 
 export function useResetPasswordMutation() {
-  return useMutation<AuthMessageResult, Error, ResetPasswordRequestDto>({
-    mutationFn: dto => authRepository.resetPassword(dto),
-  });
+  return useMutation<AuthMessageResult, Error, ResetPasswordRequestDto>(
+    {
+      mutationFn: dto => authRepository.resetPassword(dto),
+    },
+    queryClient,
+  );
 }
 
 export function useChangePasswordMutation() {
-  return useMutation<AuthMessageResult, Error, ChangePasswordRequestDto>({
-    mutationFn: async dto => {
-      const result = await authRepository.changePassword(dto);
-      await clearSessionAndSensitiveCache(
-        'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.',
-      );
-      return result;
+  return useMutation<AuthMessageResult, Error, ChangePasswordRequestDto>(
+    {
+      mutationFn: async dto => {
+        const result = await authRepository.changePassword(dto);
+        await clearSessionAndSensitiveCache(
+          'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.',
+        );
+        return result;
+      },
     },
-  });
+    queryClient,
+  );
 }
