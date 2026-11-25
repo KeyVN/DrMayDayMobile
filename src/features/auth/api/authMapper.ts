@@ -82,11 +82,13 @@ function decodeBase64UrlToString(input: string): string | null {
       if (idx === -1) {
         return null;
       }
-      bits = (bits << 6) | idx;
+      bits = bits * 64 + idx;
       bitCount += 6;
       if (bitCount >= 8) {
         bitCount -= 8;
-        bytes.push((bits >> bitCount) & 0xff);
+        const divisor = Math.pow(2, bitCount);
+        bytes.push(Math.floor(bits / divisor) % 256);
+        bits %= divisor;
       }
     }
 

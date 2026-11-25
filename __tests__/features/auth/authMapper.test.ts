@@ -19,11 +19,11 @@ function encodeBase64Url(input: string): string {
     const b2 = hasB2 ? input.charCodeAt(i + 1) : 0;
     const b3 = hasB3 ? input.charCodeAt(i + 2) : 0;
 
-    const triplet = (b1 << 16) | (b2 << 8) | b3;
-    output += BASE64_ALPHABET[(triplet >> 18) & 0x3f];
-    output += BASE64_ALPHABET[(triplet >> 12) & 0x3f];
-    output += hasB2 ? BASE64_ALPHABET[(triplet >> 6) & 0x3f] : '';
-    output += hasB3 ? BASE64_ALPHABET[triplet & 0x3f] : '';
+    const triplet = b1 * 65536 + b2 * 256 + b3;
+    output += BASE64_ALPHABET[Math.floor(triplet / 262144) % 64];
+    output += BASE64_ALPHABET[Math.floor(triplet / 4096) % 64];
+    output += hasB2 ? BASE64_ALPHABET[Math.floor(triplet / 64) % 64] : '';
+    output += hasB3 ? BASE64_ALPHABET[triplet % 64] : '';
   }
   return output.replace(/\+/g, '-').replace(/\//g, '_');
 }
