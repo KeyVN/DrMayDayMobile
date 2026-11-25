@@ -289,7 +289,7 @@ export class MediaUploadQueue {
     };
     this.notify();
 
-    void this.runUploadPipeline(record, localId);
+    this.runUploadPipeline(record, localId);
   }
 
   private async runUploadPipeline(
