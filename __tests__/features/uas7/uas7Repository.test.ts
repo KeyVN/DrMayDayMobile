@@ -1,0 +1,201 @@
+import { onlineManager } from '@tanstack/react-query';
+import { apiClient, ApiError } from '../../../src/core/api/apiClient';
+import {
+  resetMockUas7State,
+  setMockUas7Eligibility,
+} from '../../../src/features/uas7/api/uas7Mock';
+import {
+  checkUas7Eligibility,
+  getUas7History,
+  isDuplicateUas7Error,
+  submitUas7DailyScore,
+} from '../../../src/features/uas7/api/uas7Repository';
+import { formatLocalScoreDate } from '../../../src/features/uas7/utils/uas7Calculator';
+
+describe('uas7Repository', () => {
+  beforeEach(() => {
+    onlineManager.setOnline(true);
+    resetMockUas7State();
+    jest.restoreAllMocks();
+  });
+
+  it('coerces string-encoded eligibility ("true"/"false") from Slide APIs', async () => {
+    const eligible = await checkUas7Eligibility({ useMock: true });
+    expect(eligible.eligible).toBe(true);
+    expect(typeof eligible.eligible).toBe('boolean');
+    expect(eligible.medical_record_id).toBeTruthy();
+
+    setMockUas7Eligibility({
+      eligible: 'false',
+      medical_record_id: null,
+      reason: 'Chưa có hồ sơ bệnh án đang hoạt động.',
+    });
+    const ineligible = await checkUas7Eligibility({ useMock: true });
+    expect(ineligible.eligible).toBe(false);
+    expect(ineligible.medical_record_id).toBeNull();
+    expect(ineligible.reason).toContain('hồ sơ bệnh án');
+  });
+
+  it('coerces string-encoded numeric scores ("0", "2", "3", "5") in history', async () => {
+    const history = await getUas7History(undefined, { useMock: true });
+    expect(history.length).toBeGreaterThan(0);
+    for (const entry of history) {
+      expect(typeof entry.hss7).toBe('number');
+      expect(typeof entry.iss7).toBe('number');
+      expect(typeof entry.daily_total).toBe('number');
+      expect(entry.daily_total).toBe(entry.hss7 + entry.iss7);
+    }
+  });
+
+  it('submits daily score with medical_record_id, local YYYY-MM-DD date, and note', async () => {
+    const today = formatLocalScoreDate(new Date());
+    const created = await submitUas7DailyScore(
+      {
+        medical_record_id: 'mr-active-001',
+        score_date: today,
+        hss7: 2,
+        iss7: 3,
+        note: 'Ngứa nhiều vào buổi tối',
+      },
+      { useMock: true },
+    );
+
+    expect(created.medical_record_id).toBe('mr-active-001');
+    expect(created.score_date).toBe(today);
+    expect(created.hss7).toBe(2);
+    expect(created.iss7).toBe(3);
+    expect(created.daily_total).toBe(5);
+    expect(created.note).toBe('Ngứa nhiều vào buổi tối');
+
+    const history = await getUas7History(
+      { medical_record_id: 'mr-active-001' },
+      { useMock: true },
+    );
+    expect(history.some(e => e.score_date === today)).toBe(true);
+  });
+
+  it('blocks duplicate submission on client when date already exists in history (code 1010)', async () => {
+    const today = formatLocalScoreDate(new Date());
+    const existing = [
+      {
+        id: 'existing-today',
+        medical_record_id: 'mr-active-001',
+        score_date: today,
+        hss7: 1 as const,
+        iss7: 1 as const,
+        daily_total: 2,
+        note: null,
+      },
+    ];
+
+    await expect(
+      submitUas7DailyScore(
+        {
+          medical_record_id: 'mr-active-001',
+          score_date: today,
+          hss7: 2,
+          iss7: 2,
+          note: null,
+        },
+        { useMock: true, existingEntries: existing },
+      ),
+    ).rejects.toMatchObject({
+      code: '1010',
+    });
+  });
+
+  it('handles server duplicate-day error 1010 in mock mode', async () => {
+    const today = formatLocalScoreDate(new Date());
+    await submitUas7DailyScore(
+      {
+        medical_record_id: 'mr-active-001',
+        score_date: today,
+        hss7: 1,
+        iss7: 2,
+        note: 'Lần 1',
+      },
+      { useMock: true },
+    );
+
+    try {
+      await submitUas7DailyScore(
+        {
+          medical_record_id: 'mr-active-001',
+          score_date: today,
+          hss7: 2,
+          iss7: 2,
+          note: 'Lần 2 trùng ngày',
+        },
+        { useMock: true },
+      );
+      throw new Error('Expected duplicate submission to throw');
+    } catch (error) {
+      expect(isDuplicateUas7Error(error)).toBe(true);
+      expect(error).toBeInstanceOf(ApiError);
+      expect((error as ApiError).code).toBe('1010');
+    }
+  });
+
+  it('passes exact payload to apiClient and coerces string response in non-mock mode', async () => {
+    const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        code: '1001',
+        data: {
+          id: 'uas7-999',
+          medical_record_id: 'mr-live-01',
+          score_date: '2026-05-15',
+          hss7: '3',
+          iss7: '2',
+          daily_total: '5',
+          note: 'Đau rát nhẹ',
+        },
+      },
+    });
+
+    const result = await submitUas7DailyScore(
+      {
+        medical_record_id: 'mr-live-01',
+        score_date: '2026-05-15',
+        hss7: 3,
+        iss7: 2,
+        note: 'Đau rát nhẹ',
+      },
+      { useMock: false },
+    );
+
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/uas7/scores', {
+      medical_record_id: 'mr-live-01',
+      score_date: '2026-05-15',
+      hss7: 3,
+      iss7: 2,
+      note: 'Đau rát nhẹ',
+    });
+    expect(result).toMatchObject({
+      id: 'uas7-999',
+      medical_record_id: 'mr-live-01',
+      score_date: '2026-05-15',
+      hss7: 3,
+      iss7: 2,
+      daily_total: 5,
+      note: 'Đau rát nhẹ',
+    });
+  });
+
+  it('blocks submit when offline (ADR-0004 read-only mode)', async () => {
+    onlineManager.setOnline(false);
+
+    await expect(
+      submitUas7DailyScore(
+        {
+          medical_record_id: 'mr-active-001',
+          score_date: '2026-05-15',
+          hss7: 1,
+          iss7: 1,
+        },
+        { useMock: true },
+      ),
+    ).rejects.toMatchObject({
+      code: 'NETWORK_ERROR',
+    });
+  });
+});
