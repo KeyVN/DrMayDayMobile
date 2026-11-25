@@ -1,0 +1,425 @@
+import React, { useCallback, useState } from 'react';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import {
+  launchCamera,
+  launchImageLibrary,
+  type Asset,
+  type ImagePickerResponse,
+} from 'react-native-image-picker';
+import type {
+  MediaAttachment,
+  MediaQueueItem,
+  MediaUploadParams,
+} from '../../../contracts/media.contract';
+import { useTheme } from '../../../core/theme/ThemeProvider';
+import { ErrorBanner } from '../../../core/ui/ErrorBanner';
+import { LargeButton } from '../../../core/ui/LargeButton';
+import { OfflineBanner } from '../../../core/ui/OfflineBanner';
+import {
+  useMediaUploadQueue,
+  type UseMediaUploadQueueReturn,
+} from '../hooks/useMediaUploadQueue';
+import type { MediaFileInput } from '../services/imageValidator';
+
+export interface MediaPickerStripProps {
+  label?: string;
+  maxFiles?: number;
+  uploadParams?: MediaUploadParams;
+  disabled?: boolean;
+  isOffline?: boolean;
+  onAttachmentsChange?: (attachments: MediaAttachment[]) => void;
+  queue?: UseMediaUploadQueueReturn;
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+}
+
+function mapPickerAssetsToFiles(assets: readonly Asset[]): MediaFileInput[] {
+  return assets
+    .filter(asset => Boolean(asset.uri))
+    .map((asset, index) => ({
+      uri: asset.uri ?? '',
+      fileName: asset.fileName ?? `photo-${Date.now()}-${index + 1}.jpg`,
+      mimeType: asset.type ?? 'image/jpeg',
+      sizeBytes: asset.fileSize ?? 0,
+    }));
+}
+
+function getStatusLabel(item: MediaQueueItem): string {
+  switch (item.status) {
+    case 'pending':
+      return 'Đang chờ...';
+    case 'uploading':
+      return `Đang tải ${item.progress}%`;
+    case 'uploaded':
+      return 'Đã tải lên';
+    case 'failed':
+      return 'Tải thất bại';
+  }
+}
+
+/**
+ * Reusable 2-step media picker & upload strip for `EPIC-05` (Dynamic Form)
+ * and `EPIC-08` (Lesion Photo tracking).
+ */
+export function MediaPickerStrip({
+  label = 'Hình ảnh đính kèm',
+  maxFiles,
+  uploadParams,
+  disabled = false,
+  isOffline,
+  onAttachmentsChange,
+  queue: externalQueue,
+  testID = 'media-picker-strip',
+  style,
+}: MediaPickerStripProps): React.JSX.Element {
+  const theme = useTheme();
+  const internalQueue = useMediaUploadQueue({
+    maxFiles,
+    uploadParams,
+    isOfflineOverride: isOffline,
+    onAttachmentsChange,
+  });
+
+  const activeQueue = externalQueue ?? internalQueue;
+  const effectiveOffline = isOffline ?? activeQueue.isOffline;
+  const [pickerError, setPickerError] = useState<string | null>(null);
+
+  const canAddMore =
+    !disabled && !effectiveOffline && activeQueue.remainingSlots > 0;
+
+  const handlePickerResponse = useCallback(
+    (response: ImagePickerResponse) => {
+      if (response.didCancel) {
+        return;
+      }
+      if (response.errorCode) {
+        setPickerError(
+          response.errorMessage ??
+            'Không thể truy cập máy ảnh hoặc thư viện ảnh.',
+        );
+        return;
+      }
+      const assets = response.assets ?? [];
+      if (assets.length === 0) {
+        return;
+      }
+      setPickerError(null);
+      activeQueue.enqueueFiles(mapPickerAssetsToFiles(assets), uploadParams);
+    },
+    [activeQueue, uploadParams],
+  );
+
+  const handlePickFromLibrary = useCallback(async () => {
+    if (!canAddMore) {
+      return;
+    }
+    const response = await launchImageLibrary({
+      mediaType: 'photo',
+      selectionLimit: activeQueue.remainingSlots,
+    });
+    handlePickerResponse(response);
+  }, [activeQueue.remainingSlots, canAddMore, handlePickerResponse]);
+
+  const handleCaptureFromCamera = useCallback(async () => {
+    if (!canAddMore) {
+      return;
+    }
+    const response = await launchCamera({
+      mediaType: 'photo',
+      saveToPhotos: false,
+    });
+    handlePickerResponse(response);
+  }, [canAddMore, handlePickerResponse]);
+
+  const displayedError = pickerError ?? activeQueue.lastError;
+
+  return (
+    <View testID={testID} style={[styles.container, style]}>
+      <View style={styles.headerRow}>
+        <Text
+          style={[
+            styles.label,
+            {
+              color: theme.colors.text,
+              fontSize: theme.typography.label,
+            },
+          ]}
+        >
+          {label}
+        </Text>
+        <Text
+          testID="media-picker-counter"
+          style={[
+            styles.counter,
+            {
+              color: theme.colors.textMuted,
+              fontSize: theme.typography.caption,
+            },
+          ]}
+        >
+          {`${activeQueue.items.length}/${activeQueue.maxFiles}`}
+        </Text>
+      </View>
+
+      <OfflineBanner
+        testID="media-picker-offline-banner"
+        isOffline={effectiveOffline}
+        message="Đang ngoại tuyến — Không thể chọn hoặc tải ảnh lên máy chủ."
+        style={{ marginBottom: theme.spacing.sm }}
+      />
+
+      <ErrorBanner
+        testID="media-picker-error-banner"
+        message={displayedError}
+        style={{ marginBottom: theme.spacing.sm }}
+      />
+
+      <View style={[styles.actionsRow, { gap: theme.spacing.sm }]}>
+        <LargeButton
+          testID="media-picker-library-btn"
+          label="Thư viện"
+          variant="outline"
+          disabled={!canAddMore}
+          onPress={handlePickFromLibrary}
+          style={styles.actionButton}
+        />
+        <LargeButton
+          testID="media-picker-camera-btn"
+          label="Chụp ảnh"
+          variant="secondary"
+          disabled={!canAddMore}
+          onPress={handleCaptureFromCamera}
+          style={styles.actionButton}
+        />
+      </View>
+
+      {activeQueue.items.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.stripContent,
+            { gap: theme.spacing.sm, marginTop: theme.spacing.md },
+          ]}
+        >
+          {activeQueue.items.map(item => {
+            const isFailed = item.status === 'failed';
+            const isUploaded = item.status === 'uploaded';
+            const statusColor = isFailed
+              ? theme.colors.danger
+              : isUploaded
+                ? theme.colors.success
+                : theme.colors.primary;
+
+            return (
+              <View
+                key={item.localId}
+                testID={`media-item-${item.localId}`}
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: isFailed
+                      ? theme.colors.danger
+                      : theme.colors.border,
+                    borderRadius: theme.radii.md,
+                    padding: theme.spacing.sm,
+                  },
+                ]}
+              >
+                <Image
+                  source={{ uri: item.uri }}
+                  style={[
+                    styles.thumbnail,
+                    { borderRadius: theme.radii.sm },
+                  ]}
+                  resizeMode="cover"
+                />
+
+                <View
+                  testID={`media-item-progress-${item.localId}`}
+                  style={[
+                    styles.progressTrack,
+                    {
+                      backgroundColor: theme.colors.border,
+                      borderRadius: theme.radii.sm,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.progressFill,
+                      {
+                        width: `${item.progress}%`,
+                        backgroundColor: statusColor,
+                      },
+                    ]}
+                  />
+                </View>
+
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.statusText,
+                    {
+                      color: statusColor,
+                      fontSize: theme.typography.caption,
+                    },
+                  ]}
+                >
+                  {getStatusLabel(item)}
+                </Text>
+
+                {isFailed && item.errorMessage ? (
+                  <Text
+                    numberOfLines={2}
+                    style={[
+                      styles.itemErrorText,
+                      {
+                        color: theme.colors.danger,
+                        fontSize: theme.typography.caption,
+                      },
+                    ]}
+                  >
+                    {item.errorMessage}
+                  </Text>
+                ) : null}
+
+                <View style={styles.cardActions}>
+                  {isFailed ? (
+                    <Pressable
+                      testID={`media-item-retry-${item.localId}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Thử lại ${item.fileName}`}
+                      disabled={disabled || effectiveOffline}
+                      onPress={() => activeQueue.retryItem(item.localId)}
+                      style={[
+                        styles.itemActionButton,
+                        {
+                          minHeight: theme.touchTarget.min,
+                          borderColor: theme.colors.primary,
+                          borderRadius: theme.radii.sm,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.itemActionText,
+                          { color: theme.colors.primary },
+                        ]}
+                      >
+                        Thử lại
+                      </Text>
+                    </Pressable>
+                  ) : null}
+
+                  <Pressable
+                    testID={`media-item-remove-${item.localId}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Xóa ${item.fileName}`}
+                    disabled={disabled}
+                    onPress={() => activeQueue.removeItem(item.localId)}
+                    style={[
+                      styles.itemActionButton,
+                      {
+                        minHeight: theme.touchTarget.min,
+                        borderColor: theme.colors.danger,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.itemActionText,
+                        { color: theme.colors.danger },
+                      ]}
+                    >
+                      Xóa
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    width: '100%',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  label: {
+    fontWeight: '700',
+  },
+  counter: {
+    fontWeight: '600',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+  },
+  actionButton: {
+    flex: 1,
+  },
+  stripContent: {
+    paddingBottom: 4,
+  },
+  card: {
+    width: 156,
+    borderWidth: 1.5,
+  },
+  thumbnail: {
+    width: '100%',
+    height: 96,
+    marginBottom: 8,
+  },
+  progressTrack: {
+    height: 6,
+    width: '100%',
+    overflow: 'hidden',
+    marginBottom: 6,
+  },
+  progressFill: {
+    height: '100%',
+  },
+  statusText: {
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  itemErrorText: {
+    marginBottom: 6,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 4,
+  },
+  itemActionButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 6,
+  },
+  itemActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+});
