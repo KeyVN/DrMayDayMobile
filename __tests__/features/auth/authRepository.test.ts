@@ -1,0 +1,237 @@
+import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
+import { ApiError, apiClient } from '../../../src/core/api/apiClient';
+import { useSessionStore } from '../../../src/core/session/sessionStore';
+import { getToken } from '../../../src/core/storage/keychainTokenStore';
+import { getMedicalMmkv } from '../../../src/core/storage/mmkvStorage';
+import { authRepository } from '../../../src/features/auth/api/authRepository';
+
+function createMockAxiosAdapter(
+  handler: (config: InternalAxiosRequestConfig) => Promise<{
+    status: number;
+    data: unknown;
+  }>,
+): AxiosAdapter {
+  return async config => {
+    const result = await handler(config);
+    if (result.status >= 400) {
+      const error = Object.assign(
+        new Error(`Request failed with status ${result.status}`),
+        {
+          isAxiosError: true,
+          config,
+          response: {
+            status: result.status,
+            statusText: 'Error',
+            headers: {},
+            config,
+            data: result.data,
+          },
+        },
+      );
+      throw error;
+    }
+    return {
+      data: result.data,
+      status: result.status,
+      statusText: 'OK',
+      headers: {},
+      config,
+    };
+  };
+}
+
+describe('authRepository & JWT security integration', () => {
+  const originalAdapter = apiClient.defaults.adapter;
+
+  beforeEach(async () => {
+    await useSessionStore.getState().clearSessionAndSensitiveCache();
+  });
+
+  afterEach(() => {
+    apiClient.defaults.adapter = originalAdapter;
+  });
+
+  it('logs in against backend format, persists JWT, and attaches Bearer token on change-password with mapped current_password', async () => {
+    let capturedChangePasswordBody: unknown;
+    let capturedChangePasswordAuth: unknown;
+
+    apiClient.defaults.adapter = createMockAxiosAdapter(async config => {
+      if (config.url === '/api/v1/auth/login') {
+        return {
+          status: 200,
+          data: {
+            code: 1000,
+            data: {
+              token: 'real-backend-jwt',
+              user_info: {
+                user_id: 2,
+                full_name: 'Nguyễn Văn A',
+                phone: '0912345678',
+                role_id: 4,
+              },
+            },
+          },
+        };
+      }
+
+      if (config.url === '/api/v1/auth/change-password') {
+        capturedChangePasswordAuth = config.headers.Authorization;
+        capturedChangePasswordBody =
+          typeof config.data === 'string'
+            ? JSON.parse(config.data)
+            : config.data;
+        return {
+          status: 200,
+          data: {
+            code: 1000,
+            message: 'Đổi mật khẩu thành công',
+            data: null,
+          },
+        };
+      }
+
+      throw new Error(`Unexpected URL: ${config.url}`);
+    });
+
+    const session = await authRepository.login({
+      phone: '0912345678',
+      password: 'Patient@123',
+    });
+
+    expect(session.role).toBe('PATIENT');
+    expect(session.token).toBe('real-backend-jwt');
+
+    await useSessionStore.getState().setSession({
+      token: session.token,
+      role: session.role,
+      user: session.user,
+    });
+    expect(await getToken()).toBe('real-backend-jwt');
+
+    const result = await authRepository.changePassword({
+      old_password: 'Patient@123',
+      new_password: 'Patient@456',
+    });
+
+    expect(result.message).toBe('Đổi mật khẩu thành công');
+    expect(capturedChangePasswordAuth).toBe('Bearer real-backend-jwt');
+    expect(capturedChangePasswordBody).toEqual({
+      current_password: 'Patient@123',
+      new_password: 'Patient@456',
+      confirm_password: 'Patient@456',
+    });
+  });
+
+  it('uses Mock adapter for signup and returns normalized PATIENT/DOCTOR session', async () => {
+    const session = await authRepository.signup({
+      full_name: 'Trần Thị Bệnh Nhân',
+      phone: '0911223344',
+      password: 'Password@123',
+      confirm_password: 'Password@123',
+      role: 'PATIENT',
+    });
+
+    expect(session.token).toBeTruthy();
+    expect(session.role).toBe('PATIENT');
+    expect(session.user.phone).toBe('0911223344');
+    expect(session.user.fullName).toBe('Trần Thị Bệnh Nhân');
+  });
+
+  it('sends reset_token payload to real reset-password endpoint', async () => {
+    let capturedResetBody: unknown;
+
+    apiClient.defaults.adapter = createMockAxiosAdapter(async config => {
+      if (config.url === '/api/v1/auth/reset-password') {
+        capturedResetBody =
+          typeof config.data === 'string'
+            ? JSON.parse(config.data)
+            : config.data;
+        return {
+          status: 200,
+          data: {
+            code: 1000,
+            message: 'Đặt lại mật khẩu thành công',
+            data: {},
+          },
+        };
+      }
+      throw new Error(`Unexpected URL: ${config.url}`);
+    });
+
+    const response = await authRepository.resetPassword({
+      phone: '0912345678',
+      otp: '123456',
+      new_password: 'NewPassword@123',
+      confirm_password: 'NewPassword@123',
+    });
+
+    expect(response.message).toBe('Đặt lại mật khẩu thành công');
+    expect(capturedResetBody).toEqual({
+      phone: '0912345678',
+      reset_token: '123456',
+      new_password: 'NewPassword@123',
+      confirm_password: 'NewPassword@123',
+    });
+  });
+
+  it.each([
+    {
+      label: 'HTTP 401',
+      status: 401,
+      body: { message: 'Token expired' },
+    },
+    {
+      label: 'Slide code 9998',
+      status: 200,
+      body: { code: '9998', message: 'Token is invalid' },
+    },
+    {
+      label: 'Backend code 3003 (token_blacklist)',
+      status: 401,
+      body: { code: 3003, message: 'Token đã bị thu hồi' },
+    },
+  ])(
+    'clears keychain token, Zustand session, and sensitive MMKV cache when receiving $label',
+    async ({ status, body }) => {
+      await useSessionStore.getState().setSession({
+        token: 'revoked-jwt-token',
+        role: 'PATIENT',
+        user: {
+          id: 'p-1',
+          role: 'PATIENT',
+          fullName: 'Nguyễn Văn A',
+          phone: '0912345678',
+        },
+      });
+      getMedicalMmkv().set(
+        'cached-medical-record-1',
+        '{"diagnosis":"urticaria"}',
+      );
+      expect(
+        getMedicalMmkv().getString('cached-medical-record-1'),
+      ).toBeTruthy();
+
+      apiClient.defaults.adapter = createMockAxiosAdapter(async () => ({
+        status,
+        data: body,
+      }));
+
+      await expect(
+        authRepository.changePassword({
+          old_password: 'Patient@123',
+          new_password: 'Patient@456',
+        }),
+      ).rejects.toBeInstanceOf(ApiError);
+
+      expect(useSessionStore.getState().token).toBeNull();
+      expect(useSessionStore.getState().role).toBeNull();
+      expect(useSessionStore.getState().sessionExpiredMessage).toBe(
+        body.message,
+      );
+      expect(await getToken()).toBeNull();
+      expect(
+        getMedicalMmkv().getString('cached-medical-record-1'),
+      ).toBeUndefined();
+    },
+  );
+});

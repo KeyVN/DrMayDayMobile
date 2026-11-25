@@ -1,0 +1,91 @@
+import { useMutation } from '@tanstack/react-query';
+import type {
+  AuthSessionPayload,
+  ChangePasswordRequestDto,
+  ForgotPasswordRequestDto,
+  LoginRequestDto,
+  ResetPasswordRequestDto,
+  SignupRequestDto,
+} from '../../../contracts/auth.contract';
+import { ApiError } from '../../../core/api/apiClient';
+import { normalizeApiError } from '../../../core/api/errorCodes';
+import {
+  clearSessionAndSensitiveCache,
+  useSessionStore,
+} from '../../../core/session/sessionStore';
+import { authRepository, type AuthMessageResult } from '../api/authRepository';
+
+export function getAuthErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.normalized?.message ?? error.message;
+  }
+  return normalizeApiError(error).message;
+}
+
+export function useLoginMutation() {
+  const setSession = useSessionStore(state => state.setSession);
+
+  return useMutation<AuthSessionPayload, Error, LoginRequestDto>({
+    mutationFn: async dto => {
+      const session = await authRepository.login(dto);
+      await setSession({
+        token: session.token,
+        role: session.role,
+        user: session.user,
+      });
+      return session;
+    },
+  });
+}
+
+export function useSignupMutation() {
+  const setSession = useSessionStore(state => state.setSession);
+
+  return useMutation<AuthSessionPayload, Error, SignupRequestDto>({
+    mutationFn: async dto => {
+      const session = await authRepository.signup(dto);
+      await setSession({
+        token: session.token,
+        role: session.role,
+        user: session.user,
+      });
+      return session;
+    },
+  });
+}
+
+export function useLogoutMutation() {
+  return useMutation<void, Error, void>({
+    mutationFn: async () => {
+      try {
+        await authRepository.logout();
+      } finally {
+        await clearSessionAndSensitiveCache();
+      }
+    },
+  });
+}
+
+export function useForgotPasswordMutation() {
+  return useMutation<AuthMessageResult, Error, ForgotPasswordRequestDto>({
+    mutationFn: dto => authRepository.forgotPassword(dto),
+  });
+}
+
+export function useResetPasswordMutation() {
+  return useMutation<AuthMessageResult, Error, ResetPasswordRequestDto>({
+    mutationFn: dto => authRepository.resetPassword(dto),
+  });
+}
+
+export function useChangePasswordMutation() {
+  return useMutation<AuthMessageResult, Error, ChangePasswordRequestDto>({
+    mutationFn: async dto => {
+      const result = await authRepository.changePassword(dto);
+      await clearSessionAndSensitiveCache(
+        'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.',
+      );
+      return result;
+    },
+  });
+}
