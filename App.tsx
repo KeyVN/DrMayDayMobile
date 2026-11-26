@@ -10,9 +10,11 @@ import { ThemeProvider } from './src/core/theme/ThemeProvider';
 import { QueryPersistProvider } from './src/core/storage/QueryPersistProvider';
 import { navigationRef } from './src/core/navigation/navigationRef';
 import { RootNavigator } from './src/core/navigation/RootNavigator';
+import { usePushNotificationListener } from './src/features/notifications/hooks/usePushNotificationListener';
 
 function App(): React.JSX.Element {
   const isDarkMode = useColorScheme() === 'dark';
+  usePushNotificationListener();
 
   return (
     <SafeAreaProvider>
