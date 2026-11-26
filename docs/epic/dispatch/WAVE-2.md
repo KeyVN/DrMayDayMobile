@@ -2,6 +2,10 @@
 
 > **Điều kiện mở Wave 2**: Toàn bộ **Wave 1 (`#5`–`#9`)** đã merge vào `main` và `main` pass `npm run typecheck && npm run lint && npm test`.
 >
+> **Bước đệm Test Infra khuyến nghị trước khi cắt nhánh Wave 2**: Dev 1 mở 1 PR nhỏ (`chore/w1-gate-test-infra`) để cài `@testing-library/react-native`, thêm auto-reset state cho mock MMKV/Keychain trong `jest.setup.js` và (tùy chọn) thêm GitHub Actions CI chạy `typecheck + lint + test`. Nhờ đó cả 5 nhánh Wave 2 giữ nguyên khóa `package.json` mà vẫn viết Component Test mượt mà.
+>
+> **Chuẩn kiểm thử chung Wave 2**: Mọi file test phải đảm bảo **Test Isolation** (reset MMKV/Keychain/`sessionStore`/`QueryClient` trong `beforeEach`/`afterEach`), hướng tới **≥ 80% coverage** cho các pure engines/validators (`aiPredictClient`, `visibilityEngine`, `answerReducer`, `formValidator`, `deepLinkRouter`, `lesionValidator`, `clinicalValidators`).
+>
 > **Chống xung đột Wave 2**: 5 Dev sở hữu 5 cây thư mục hoàn toàn tách biệt (`ai-predict`, `dynamic-form`, `notifications`, `lesion`, `clinical`).
 >
 > - `EPIC-05` và `EPIC-08` chỉ import dùng lại `src/features/media/**` (đã merge ở Wave 1) — **không sửa** file trong `media/`.
@@ -74,7 +78,7 @@
   2. Chọn option có `trigger_image_upload === "1"` bật ngay vùng tải ảnh gắn với `option_value` (`ansimg01`), chặn quá số lượng ảnh (`1008`), và gỡ liên kết (`ansimg04`) giữ nguyên ảnh vật lý.
   3. Logic rẽ nhánh nhiều cấp (`A -> B -> C`): ẩn `B` làm ẩn luôn `C`, giữ tạm giá trị khi ẩn, khôi phục nếu chọn lại, và strip sạch trước khi validate/submit.
   4. Validate client cho `Date`, `Number`, `is_required`, và đọc lại Template từ MMKV cache khi offline.
-  5. Benchmark test chuyển section/render `< 500ms` với fixture nhiều câu hỏi.
+  5. Benchmark test chuyển section/render `< 500ms` với fixture nhiều câu hỏi (lưu ý: benchmark trong Jest đóng vai trò **regression guard** trên JS runtime; việc đo thực tế trên emulator/device sẽ được tổng hợp tiếp ở Wave 3 `EPIC-12b0`).
 - `npm run typecheck && npm run lint && npm test` pass.
 
 ---
@@ -134,7 +138,7 @@
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
 
 - Unit test kiểm chứng `lesionValidator.ts`: chặn điểm ngoài `0..10`, chặn milestone ngoài `start | peak | normal`, serialize/parse đúng `context_tags` JSON.
-- Component test chứng minh chạm vùng trên `BodyMapSvg` hoặc chạm chip đều đồng bộ chọn đúng `Lesion Location`.
+- Component test chứng minh chạm vùng trên `BodyMapSvg` hoặc chạm chip đều đồng bộ chọn đúng `Lesion Location`, đồng thời gắn `accessibilityLabel` / `accessibilityRole` rõ ràng cho từng vùng/chip theo ADR-0003.
 - Xử lý đúng trạng thái `9994` (chưa có bệnh án active) và `1010` (bệnh án đã `completed` → khóa chỉnh sửa).
 - `npm run typecheck && npm run lint && npm test` pass.
 

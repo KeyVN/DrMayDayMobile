@@ -49,13 +49,13 @@
 
 - **Được phép sửa/tạo**:
   - `__tests__/integration/coreFlowsAndBenchmark.test.tsx` (kiểm thử tích hợp xuyên module cụm Wave 1–2: Auth + Profile + UAS7 + Media Queue + Dynamic Form rẽ nhánh 2 cấp ảnh + **assertion benchmark render/chuyển section `< 500ms`** + Notifications Deep-link cô lập vai trò + Doctor Patients & Clinical Lab/Rx)
-  - `docs/uat/BENCHMARK_DYNAMIC_FORM.md` (ghi lại kết quả đo benchmark `< 500ms`, tổng hợp kết quả chạy test cụm Wave 1–2 và danh sách Known Issues nếu phát hiện lỗi trong `src/**`)
-- **CẤM sửa**: `src/**`, `package.json`, `android/**`, `ios/**`, `__tests__/integration/patientFlow.test.tsx`, `__tests__/integration/doctorFlow.test.tsx`, `docs/uat/UAT_*.md`. (Nếu phát hiện lỗi trong `src/**`, ghi rõ repro trong `docs/uat/BENCHMARK_DYNAMIC_FORM.md` để mở nhánh bugfix riêng).
+  - `docs/uat/BENCHMARK_DYNAMIC_FORM.md` (ghi lại **2 lớp số liệu** đo `< 500ms`: (1) Jest benchmark làm regression guard và (2) tối thiểu 1 lượt đo thực tế trên Android Emulator/Device; kèm tổng hợp kết quả chạy test cụm Wave 1–2, kết quả Live Smoke Check cho `Auth`/`Profile` nếu `DrMayDayBackend` đang chạy, và danh sách Known Issues gắn nhãn theo `docs/TRIAGE.md` nếu phát hiện lỗi trong `src/**`)
+- **CẤM sửa**: `src/**`, `package.json`, `android/**`, `ios/**`, `__tests__/integration/patientFlow.test.tsx`, `__tests__/integration/doctorFlow.test.tsx`, `docs/uat/UAT_*.md`. (Nếu phát hiện lỗi trong `src/**`, ghi rõ repro trong `docs/uat/BENCHMARK_DYNAMIC_FORM.md` để mở nhánh bugfix riêng tại Wave 3 Gate hoặc Wave 4.5).
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
 
-- Suite `__tests__/integration/coreFlowsAndBenchmark.test.tsx` pass 100%, có assertion định lượng thời gian chuyển section/render Dynamic Form `< 500ms`.
-- `docs/uat/BENCHMARK_DYNAMIC_FORM.md` lưu đầy đủ số liệu thực tế và phát hiện tích hợp trước Wave 4.
+- Suite `__tests__/integration/coreFlowsAndBenchmark.test.tsx` pass 100%, đảm bảo Test Isolation giữa các case và có assertion định lượng thời gian chuyển section/render Dynamic Form `< 500ms`.
+- `docs/uat/BENCHMARK_DYNAMIC_FORM.md` lưu đầy đủ số liệu Jest + thiết bị/emulator thực tế và phát hiện tích hợp trước Wave 4.
 - `npm run typecheck && npm run lint && npm test` pass.
 
 ---

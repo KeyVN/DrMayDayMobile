@@ -10,7 +10,11 @@
 > - **Dev 4** chỉ viết tài liệu Hướng dẫn Sử dụng & cập nhật `README.md` (`docs/USER_GUIDE.md`, `README.md`).
 > - **Dev 5** chỉ viết Báo cáo Tổng kết Phát hành & Checklist tắt `USE_MOCK` cho Backend (`docs/RELEASE_REPORT.md`, `docs/BACKEND_SWITCH_CHECKLIST.md`).
 >
-> **Release Gate (Sau khi cả 5 PR Wave 4 merge)**: Chạy lại toàn bộ `npm run typecheck && npm run lint && npm test` và build kiểm chứng trên Android/iOS trước khi tag release.
+> **Phân tách tầng kiểm thử Wave 4**: `patientFlow.test.tsx` và `doctorFlow.test.tsx` là **Jest Integration Test** (chạy trên mock JS); toàn bộ kịch bản native thật (Camera/Upload, Keychain/MMKV kill-app, Offline thật, Push/Deep-link cold-start, System Font Scale lớn) được kiểm chứng và ghi nhận trong **Device Smoke / Manual E2E Checklist** tại `docs/uat/UAT_PATIENT.md` và `docs/uat/UAT_DOCTOR.md`.
+>
+> **Bugfix Gate (Wave 4.5 — trước Release Gate)**: Sau khi 5 PR Wave 4 merge, rà soát mục _Known Issues_ trong `BENCHMARK_DYNAMIC_FORM.md`, `UAT_PATIENT.md` và `UAT_DOCTOR.md`. Mọi lỗi `priority/high` (theo `docs/TRIAGE.md`) trong `src/**` được mở nhánh `fix/w4.5-*` theo đúng chủ sở hữu feature để vá lỗi + bổ sung regression test trước khi chạy Release Gate.
+>
+> **Release Gate (Sau khi hoàn tất Wave 4 & Wave 4.5)**: Chạy lại toàn bộ `npm run typecheck && npm run lint && npm test -- --coverage` (xác nhận coverage đạt ngưỡng mục tiêu) và build kiểm chứng trên Android/iOS trước khi tag release.
 
 ---
 
@@ -24,7 +28,7 @@
 ### Phạm vi file sở hữu (0% trùng với Dev 2, 3, 4, 5)
 
 - **Được phép sửa/tạo**:
-  - `package.json`, `package-lock.json`, `jest.setup.js` (mock `@react-native-firebase/*` cho Jest)
+  - `package.json`, `package-lock.json`, `jest.config.js`, `jest.setup.js` (mock `@react-native-firebase/*` cho Jest, bảo đảm auto-reset mock state giữa các test nếu chưa làm ở Wave 1 Gate, và cấu hình `coverageThreshold` ≥ 80% cho `src/core/**` & pure engines)
   - `android/**` (cấu hình Gradle có guard an toàn khi chưa tồn tại `google-services.json`, kiểm tra `network_security_config` yêu cầu HTTPS/TLS ở bản release)
   - `ios/**` (cấu hình Podfile/AppDelegate an toàn khi chưa có `GoogleService-Info.plist`, kiểm tra `NSAppTransportSecurity` không mở cleartext bừa bãi ở bản release)
   - `src/features/notifications/adapters/firebaseMessagingAdapter.ts` (triển khai `PushMessagingAdapter` dùng `@react-native-firebase/app` + `@react-native-firebase/messaging`, tự động fallback về `noopMessagingAdapter` nếu app chưa có config native)
@@ -52,8 +56,8 @@
 ### Phạm vi file sở hữu (0% trùng với Dev 1, 3, 4, 5)
 
 - **Được phép sửa/tạo**:
-  - `__tests__/integration/patientFlow.test.tsx` (kiểm thử tích hợp toàn tuyến Bệnh nhân: Login `PATIENT` → Cập nhật Profile → Phân loại & điền Dynamic Form rẽ nhánh + đính kèm ảnh `trigger_image_upload` → Nộp `medrec03` → Tắt mạng & đọc lại lịch sử từ cache MMKV Read-only → Chấm điểm UAS7 & chặn trùng `1010` → Ghi nhận Lesion 3 cấp + AI Predict fallback trên `LesionPhotoScreen` → Xem Kết quả XN `lab02` & Đơn thuốc → Nhấn thông báo Deep-link mở đúng màn đích)
-  - `docs/uat/UAT_PATIENT.md` (bảng checklist UAT đa thiết bị Android/iOS cho toàn bộ luồng A1–A4, tham chiếu số liệu benchmark từ `docs/uat/BENCHMARK_DYNAMIC_FORM.md` và bằng chứng kết quả chạy test)
+  - `__tests__/integration/patientFlow.test.tsx` (**Jest Integration Test** toàn tuyến Bệnh nhân: Login `PATIENT` → Cập nhật Profile → Phân loại & điền Dynamic Form rẽ nhánh + đính kèm ảnh `trigger_image_upload` → Nộp `medrec03` → Tắt mạng & đọc lại lịch sử từ cache MMKV Read-only → Chấm điểm UAS7 & chặn trùng `1010` → Ghi nhận Lesion 3 cấp + AI Predict fallback trên `LesionPhotoScreen` → Xem Kết quả XN `lab02` & Đơn thuốc → Nhấn thông báo Deep-link mở đúng màn đích)
+  - `docs/uat/UAT_PATIENT.md` (bảng checklist **Device Smoke / Manual E2E** đa thiết bị Android/iOS cho toàn bộ luồng A1–A4, bắt buộc có 4 nhóm kiểm tra native: (1) quyền Camera/Thư viện ảnh & nén ảnh thật, (2) kill-app & mở lại xác minh Keychain + MMKV mã hóa thật, (3) tắt Wi-Fi/4G thật kiểm chứng Offline Read-only, (4) **Accessibility / System Font Scale `1.3x–1.5x`** cho bệnh nhân lớn tuổi theo ADR-0003; tham chiếu số liệu benchmark từ `docs/uat/BENCHMARK_DYNAMIC_FORM.md` và bằng chứng kết quả chạy test)
 - **CẤM sửa**: `package.json`, `android/**`, `ios/**`, `src/**`, `docs/uat/BENCHMARK_DYNAMIC_FORM.md`, `docs/uat/UAT_DOCTOR.md` (nếu phát hiện lỗi thực sự trong `src/**`, ghi rõ cách tái hiện vào mục Known Issues trong `docs/uat/UAT_PATIENT.md` để tạo issue sửa lỗi riêng sau Wave 4 nhằm không xung đột file).
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
@@ -74,8 +78,8 @@
 ### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 4, 5)
 
 - **Được phép sửa/tạo**:
-  - `__tests__/integration/doctorFlow.test.tsx` (kiểm thử tích hợp toàn tuyến Bác sĩ: Login `DOCTOR`/`BAC_SI` → vào đúng `DoctorRootStack`, không lộ `PatientTabs` → Tìm & tạo Bệnh nhân `docpat01/02` → Lọc & tiếp nhận hồ sơ `pending` `medrec04/07` → Xem lịch sử + UAS7 + ảnh Lesion → Sửa section `doctor`/`patdoc` → Chỉ định Xét nghiệm `lab01`, nhập kết quả, kê đơn `rx01` → Chốt bệnh án `medrec11` → Khóa sửa sau `completed` → Xác minh xử lý lỗi bảo mật `401`/`9998`/`3003` xóa sạch Keychain + MMKV và chặn sai bác sĩ `1009`)
-  - `docs/uat/UAT_DOCTOR.md` (bảng checklist UAT đa thiết bị Android/iOS cho toàn bộ luồng B + kiểm tra bảo mật/cô lập vai trò)
+  - `__tests__/integration/doctorFlow.test.tsx` (**Jest Integration Test** toàn tuyến Bác sĩ: Login `DOCTOR`/`BAC_SI` → vào đúng `DoctorRootStack`, không lộ `PatientTabs` → Tìm & tạo Bệnh nhân `docpat01/02` → Lọc & tiếp nhận hồ sơ `pending` `medrec04/07` → Xem lịch sử + UAS7 + ảnh Lesion → Sửa section `doctor`/`patdoc` → Chỉ định Xét nghiệm `lab01`, nhập kết quả, kê đơn `rx01` → Chốt bệnh án `medrec11` → Khóa sửa sau `completed` → Xác minh xử lý lỗi bảo mật `401`/`9998`/`3003` xóa sạch Keychain + MMKV và chặn sai bác sĩ `1009`)
+  - `docs/uat/UAT_DOCTOR.md` (bảng checklist **Device Smoke / Manual E2E** đa thiết bị Android/iOS cho toàn bộ luồng B + kiểm tra bảo mật/cô lập vai trò, Deep-link cold-start/background trên máy thật, System Font Scale lớn và HTTPS/TLS)
 - **CẤM sửa**: `package.json`, `android/**`, `ios/**`, `src/**`, và file của Dev 1, 2, 4, 5.
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
@@ -117,8 +121,8 @@
 ### Phạm vi file sở hữu (0% trùng với Dev 1, 2, 3, 4)
 
 - **Được phép sửa/tạo**:
-  - `docs/RELEASE_REPORT.md` (Báo cáo tổng kết kỹ thuật: đối chiếu 37 task nguồn + 12 EPIC tickets, kiến trúc 6 ADR, kết quả coverage/test/benchmark và giới hạn đã biết; kèm khung mô tả PR Release tổng hợp cho cả 5 Wave)
-  - `docs/BACKEND_SWITCH_CHECKLIST.md` (Bảng đối chiếu từng cờ `USE_MOCK` trong `src/core/config/mockConfig.ts`, liệt kê chính xác các endpoint & sai lệch schema còn chờ `DrMayDayBackend` hoàn thiện theo ADR-0002: `signup`, `reset-password`, `user_notification_settings`, `GET` đơn thuốc, `POST/PUT` kết quả XN, `lphoto02`, đồng bộ Role `BAC_SI`/`DOCTOR`)
+  - `docs/RELEASE_REPORT.md` (Báo cáo tổng kết kỹ thuật: đối chiếu 37 task nguồn + 12 EPIC tickets, kiến trúc 6 ADR, **bảng Coverage thực tế** từ `npm test -- --coverage` đối chiếu mục tiêu `>= 80%` cho `src/core/**` & pure engines, tách riêng kết quả _Jest Integration_ vs _Device UAT_ & benchmark, và giới hạn đã biết; kèm khung mô tả PR Release tổng hợp cho cả 5 Wave + Wave 4.5)
+  - `docs/BACKEND_SWITCH_CHECKLIST.md` (Bảng đối chiếu từng cờ `USE_MOCK` trong `src/core/config/mockConfig.ts`, liệt kê chính xác các endpoint & sai lệch schema còn chờ `DrMayDayBackend` hoàn thiện theo ADR-0002: `signup`, `reset-password`, `user_notification_settings`, `GET` đơn thuốc, `POST/PUT` kết quả XN, `lphoto02`, đồng bộ Role `BAC_SI`/`DOCTOR`; **kèm kịch bản Live-API Contract Smoke Test** cho từng module khi chuyển `USE_MOCK` từ `true` → `false`)
 - **CẤM sửa**: `src/**`, `__tests__/**`, `package.json`, `android/**`, `ios/**`, `docs/uat/**`, `docs/USER_GUIDE.md`, `README.md`.
 
 ### Tiêu chí nghiệm thu (Acceptance Criteria)
