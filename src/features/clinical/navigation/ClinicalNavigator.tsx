@@ -1,55 +1,51 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { ClinicalFlowParamList } from '../../../core/navigation/routeTypes';
+import { useSessionStore } from '../../../core/session/sessionStore';
+import { ErrorBanner } from '../../../core/ui/ErrorBanner';
+import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import { LabRequestScreen } from '../screens/LabRequestScreen';
+import { LabResultEntryScreen } from '../screens/LabResultEntryScreen';
+import { PrescriptionScreen } from '../screens/PrescriptionScreen';
 
 const Stack = createNativeStackNavigator<ClinicalFlowParamList>();
 
-function createStubScreen(label: string, testID: string) {
-  return function StubScreen(): React.JSX.Element {
-    return (
-      <View style={styles.container} testID={testID}>
-        <Text style={styles.title}>{label}</Text>
-      </View>
-    );
-  };
-}
-
-const LabRequestStub = createStubScreen(
-  'LabRequest',
-  'clinical-lab-request-screen',
-);
-const LabResultEntryStub = createStubScreen(
-  'LabResultEntry',
-  'clinical-lab-result-entry-screen',
-);
-const PrescriptionStub = createStubScreen(
-  'Prescription',
-  'clinical-prescription-screen',
-);
-
 /**
- * Thin Wave 0 stub. Replaced in Wave 3 / EPIC-11.
+ * Clinical flow navigator for Doctor role (EPIC-11 / ADR-0003).
+ * Screens: LabRequest, LabResultEntry, Prescription.
  */
 export function ClinicalNavigator(): React.JSX.Element {
+  const role = useSessionStore(state => state.role);
+
+  if (role !== null && role !== 'DOCTOR') {
+    return (
+      <ScreenContainer testID="clinical-role-guard-screen">
+        <ErrorBanner
+          testID="clinical-role-guard-banner"
+          title="Truy cập bị từ chối"
+          message="Chỉ tài khoản Bác sĩ mới có quyền truy cập luồng cận lâm sàng và kê đơn."
+        />
+      </ScreenContainer>
+    );
+  }
+
   return (
     <Stack.Navigator initialRouteName="LabRequest">
-      <Stack.Screen name="LabRequest" component={LabRequestStub} />
-      <Stack.Screen name="LabResultEntry" component={LabResultEntryStub} />
-      <Stack.Screen name="Prescription" component={PrescriptionStub} />
+      <Stack.Screen
+        name="LabRequest"
+        component={LabRequestScreen}
+        options={{ title: 'Chỉ định xét nghiệm' }}
+      />
+      <Stack.Screen
+        name="LabResultEntry"
+        component={LabResultEntryScreen}
+        options={{ title: 'Nhập kết quả xét nghiệm' }}
+      />
+      <Stack.Screen
+        name="Prescription"
+        component={PrescriptionScreen}
+        options={{ title: 'Kê đơn thuốc' }}
+      />
     </Stack.Navigator>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '600',
-  },
-});
