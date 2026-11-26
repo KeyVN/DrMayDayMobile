@@ -1,6 +1,8 @@
 import { apiClient, ApiError } from '../../../src/core/api/apiClient';
+import { useSessionStore } from '../../../src/core/session/sessionStore';
 import {
   getProfile,
+  resetProfileRepositoryCache,
   updateProfile,
 } from '../../../src/features/profile/api/profileRepository';
 import { resetMockProfile } from '../../../src/features/profile/api/profileMock';
@@ -9,6 +11,13 @@ describe('profileRepository', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
     resetMockProfile();
+    resetProfileRepositoryCache();
+    useSessionStore.setState({
+      token: 'jwt-test',
+      role: 'PATIENT',
+      user: { id: '2', role: 'PATIENT', fullName: 'Nguyễn Văn A' },
+      isHydrated: true,
+    });
   });
 
   describe('mock mode (USE_MOCK.profile = true)', () => {
@@ -54,54 +63,135 @@ describe('profileRepository', () => {
   });
 
   describe('real API mode (USE_MOCK.profile = false)', () => {
-    it('calls GET /api/v1/profile and maps DrMayDayBackend response to PatientProfile', async () => {
-      const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
-        data: {
-          code: 1000,
-          message: 'Success',
-          data: {
-            user_id: 2,
-            full_name: 'Nguyễn Văn Bệnh Nhân',
-            phone: '0912345678',
-            gender: 'Nam',
-            year_of_birth: 1996,
-            address: 'Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội',
-            ethnic: 'Kinh',
-            occupation: 'Hoc sinh - Sinh vien',
-            bhyt_code: 'GD4010123456789',
-          },
-        },
-      });
+    it('calls GET /api/v1/profile/person and /patient and merges response to PatientProfile', async () => {
+      const getSpy = jest
+        .spyOn(apiClient, 'get')
+        .mockImplementation(async url => {
+          if (url === '/api/v1/profile/person') {
+            return {
+              data: {
+                code: '1000',
+                message: 'Thành công',
+                data: {
+                  person_id: 2,
+                  full_name: 'Nguyễn Văn Bệnh Nhân',
+                  date_of_birth: '1996-03-15',
+                  gender: 'Nam',
+                  phone_number: '0912345678',
+                  province_city: 'Hà Nội',
+                  ward_commune: 'Hai Bà Trưng',
+                  address_line: 'Số 1 Đại Cồ Việt',
+                },
+              },
+            };
+          }
+          if (url === '/api/v1/profile/patient') {
+            return {
+              data: {
+                code: '1000',
+                message: 'Thành công',
+                data: {
+                  person_id: 2,
+                  occupation: 'Hoc sinh - Sinh vien',
+                  ethnicity: 'Kinh',
+                  health_insurance_number: 'GD4010123456789',
+                  health_insurance_valid_until: '2028-12-31',
+                  emergency_contact_name_address: 'Nguyễn Thị Lan',
+                  emergency_contact_phone: '0987654321',
+                },
+              },
+            };
+          }
+          throw new Error(`Unexpected GET ${url}`);
+        });
 
       const profile = await getProfile({ useMock: false });
 
-      expect(getSpy).toHaveBeenCalledWith('/api/v1/profile');
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/profile/person');
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/profile/patient');
       expect(profile.id).toBe('2');
       expect(profile.gender).toBe('male');
+      expect(profile.yearOfBirth).toBe(1996);
       expect(profile.career).toBe('Hoc sinh - Sinh vien');
       expect(profile.healthInsuranceNumber).toBe('GD4010123456789');
+      expect(profile.healthInsuranceValidate).toBe('2028-12-31');
+      expect(profile.nextOfKinName).toBe('Nguyễn Thị Lan');
+      expect(profile.nextOfKinPhone).toBe('0987654321');
       expect(profile.hamletAddress).toBe('Số 1 Đại Cồ Việt');
       expect(profile.communeAddress).toBe('Hai Bà Trưng');
       expect(profile.cityAddress).toBe('Hà Nội');
     });
 
-    it('calls PUT /api/v1/profile with Backend DTO and preserves SLIDE 2 extra fields', async () => {
-      const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+    it('calls only GET /api/v1/profile/person when role is DOCTOR', async () => {
+      useSessionStore.setState({
+        token: 'jwt-doc',
+        role: 'DOCTOR',
+        user: { id: '3', role: 'DOCTOR', fullName: 'Bác sĩ C' },
+        isHydrated: true,
+      });
+      const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
         data: {
-          code: 1000,
-          message: 'Cập nhật thông tin thành công',
+          code: '1000',
           data: {
-            user_id: 2,
-            full_name: 'Nguyễn Văn Cập Nhật',
+            person_id: 3,
+            full_name: 'Bác sĩ C',
+            date_of_birth: '1985-04-15',
             gender: 'Nam',
-            year_of_birth: 1996,
-            address: 'Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội',
-            ethnic: 'Kinh',
-            occupation: 'Hoc sinh - Sinh vien',
-            bhyt_code: 'GD4010123456789',
+            province_city: 'Hà Nội',
+            ward_commune: 'Bạch Mai',
+            address_line: 'Số 10 phố Huế',
           },
         },
       });
+
+      const profile = await getProfile({ useMock: false });
+      expect(getSpy).toHaveBeenCalledTimes(1);
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/profile/person');
+      expect(profile.id).toBe('3');
+      expect(profile.fullName).toBe('Bác sĩ C');
+      expect(profile.yearOfBirth).toBe(1985);
+    });
+
+    it('calls PUT /api/v1/profile/person and /patient with Backend DTOs and preserves SLIDE 2 extra fields', async () => {
+      const putSpy = jest
+        .spyOn(apiClient, 'put')
+        .mockImplementation(async url => {
+          if (url === '/api/v1/profile/person') {
+            return {
+              data: {
+                code: '1000',
+                message: 'Cập nhật thông tin thành công',
+                data: {
+                  person_id: 2,
+                  full_name: 'Nguyễn Văn Cập Nhật',
+                  date_of_birth: '1996-01-01',
+                  gender: 'Nam',
+                  province_city: 'Hà Nội',
+                  ward_commune: 'Hai Bà Trưng',
+                  address_line: 'Số 1 Đại Cồ Việt',
+                },
+              },
+            };
+          }
+          if (url === '/api/v1/profile/patient') {
+            return {
+              data: {
+                code: '1000',
+                message: 'Cập nhật thông tin Bệnh nhân thành công',
+                data: {
+                  person_id: 2,
+                  occupation: 'Hoc sinh - Sinh vien',
+                  ethnicity: 'Kinh',
+                  health_insurance_number: 'GD4010123456789',
+                  health_insurance_valid_until: '2027-12-31',
+                  emergency_contact_name_address: 'Nguyễn Thị B',
+                  emergency_contact_phone: '0909123456',
+                },
+              },
+            };
+          }
+          throw new Error(`Unexpected PUT ${url}`);
+        });
 
       const updated = await updateProfile(
         {
@@ -119,17 +209,45 @@ describe('profileRepository', () => {
           nextOfKinName: 'Nguyễn Thị B',
           nextOfKinPhone: '0909123456',
         },
-        { useMock: false },
+        {
+          useMock: false,
+          previousProfile: {
+            id: '2',
+            fullName: 'Nguyễn Văn A',
+            gender: 'male',
+            yearOfBirth: 1996,
+            career: null,
+            ethnic: null,
+            hamletAddress: null,
+            communeAddress: null,
+            cityAddress: null,
+            fullAddress: null,
+            workPlace: null,
+            healthInsuranceNumber: null,
+            healthInsuranceValidate: null,
+            nextOfKinName: null,
+            nextOfKinPhone: null,
+            firstVisit: false,
+          },
+        },
       );
 
-      expect(putSpy).toHaveBeenCalledWith('/api/v1/profile', {
+      expect(putSpy).toHaveBeenCalledWith('/api/v1/profile/person', {
         full_name: 'Nguyễn Văn Cập Nhật',
         gender: 'Nam',
-        year_of_birth: 1996,
-        address: 'Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội',
-        ethnic: 'Kinh',
+        date_of_birth: '1996-01-01',
+        address_line: 'Số 1 Đại Cồ Việt',
+        ward_commune: 'Hai Bà Trưng',
+        province_city: 'Hà Nội',
+      });
+      expect(putSpy).toHaveBeenCalledWith('/api/v1/profile/patient', {
+        person_id: 2,
         occupation: 'Hoc sinh - Sinh vien',
-        bhyt_code: 'GD4010123456789',
+        ethnicity: 'Kinh',
+        health_insurance_number: 'GD4010123456789',
+        health_insurance_valid_until: '2027-12-31',
+        emergency_contact_name_address: 'Nguyễn Thị B',
+        emergency_contact_phone: '0909123456',
       });
       expect(updated.workPlace).toBe('ĐH Bách Khoa');
       expect(updated.healthInsuranceValidate).toBe('2027-12-31');
@@ -138,6 +256,9 @@ describe('profileRepository', () => {
     });
 
     it('propagates ApiError when backend rejects invalid year_of_birth (code 2003 -> 1003)', async () => {
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: { code: '1000', data: { person_id: 2 } },
+      });
       jest.spyOn(apiClient, 'put').mockRejectedValueOnce(
         new ApiError('Năm sinh không hợp lệ', {
           code: '1003',

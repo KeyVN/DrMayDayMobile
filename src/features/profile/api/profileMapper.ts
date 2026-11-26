@@ -18,11 +18,48 @@ export type RawProfileDto = Partial<
     Omit<BackendProfileDto, 'id' | 'gender' | 'year_of_birth'>
 > & {
   id?: string | number;
+  person_id?: string | number;
   user_id?: string | number;
   gender?: string | null;
   year_of_birth?: number | string | null;
+  date_of_birth?: string | null;
   phone?: string | null;
+  phone_number?: string | null;
+  province_city?: string | null;
+  ward_commune?: string | null;
+  address_line?: string | null;
+  ethnicity?: string | null;
+  health_insurance_valid_until?: string | null;
+  emergency_contact_name_address?: string | null;
+  emergency_contact_phone?: string | null;
 };
+
+export type BackendOccupation =
+  | 'Cong nhan'
+  | 'Nong dan'
+  | 'Hoc sinh - Sinh vien'
+  | 'Can bo cong chuc'
+  | 'Khac';
+
+export interface BackendPersonUpdateDto {
+  full_name?: string;
+  date_of_birth?: string;
+  gender?: 'Nam' | 'Nu';
+  phone_number?: string;
+  province_city?: string;
+  ward_commune?: string;
+  address_line?: string;
+}
+
+export interface BackendPatientUpdateDto {
+  person_id: number;
+  occupation?: BackendOccupation;
+  ethnicity?: string;
+  health_insurance_number?: string;
+  health_insurance_valid_until?: string;
+  emergency_contact_name_address?: string;
+  emergency_contact_phone?: string;
+}
 
 function normalizeNullableString(value: unknown): string | null {
   if (typeof value !== 'string') {
@@ -151,14 +188,20 @@ function parseFirstVisit(value: unknown, fallback: boolean): boolean {
 
 function parseYearOfBirth(
   value: unknown,
+  dateOfBirth: string | null | undefined,
   fallback: number | null,
 ): number | null {
-  if (value === undefined || value === null) {
-    return fallback;
+  if (value !== undefined && value !== null) {
+    const parsed = zodOptionalStringNumber.safeParse(value);
+    if (parsed.success && parsed.data !== undefined) {
+      return Math.trunc(parsed.data);
+    }
   }
-  const parsed = zodOptionalStringNumber.safeParse(value);
-  if (parsed.success && parsed.data !== undefined) {
-    return Math.trunc(parsed.data);
+  if (typeof dateOfBirth === 'string') {
+    const match = /^(\d{4})/.exec(dateOfBirth.trim());
+    if (match) {
+      return Number(match[1]);
+    }
   }
   return fallback;
 }
@@ -167,11 +210,15 @@ export function mapDtoToPatientProfile(
   dto: RawProfileDto,
   fallback?: Partial<PatientProfile>,
 ): PatientProfile {
-  const rawId = dto.id ?? dto.user_id ?? fallback?.id ?? '';
+  const rawId = dto.id ?? dto.person_id ?? dto.user_id ?? fallback?.id ?? '';
   const hasThreeLevelAddress =
     dto.hamlet_address !== undefined ||
     dto.commune_address !== undefined ||
     dto.city_address !== undefined;
+  const hasPersonAddressFields =
+    dto.address_line !== undefined ||
+    dto.ward_commune !== undefined ||
+    dto.province_city !== undefined;
 
   let hamletAddress: string | null;
   let communeAddress: string | null;
@@ -185,6 +232,26 @@ export function mapDtoToPatientProfile(
     fullAddress =
       joinThreeLevelAddress({ hamletAddress, communeAddress, cityAddress }) ??
       normalizeNullableString(dto.address);
+  } else if (hasPersonAddressFields) {
+    const rawLine = normalizeNullableString(dto.address_line);
+    const rawWard = normalizeNullableString(dto.ward_commune);
+    const rawCity = normalizeNullableString(dto.province_city);
+    if (!rawWard && !rawCity && rawLine && rawLine.includes(',')) {
+      const split = splitAddressToThreeLevels(rawLine);
+      hamletAddress = split.hamletAddress;
+      communeAddress = split.communeAddress;
+      cityAddress = split.cityAddress;
+      fullAddress = rawLine;
+    } else {
+      hamletAddress = rawLine;
+      communeAddress = rawWard;
+      cityAddress = rawCity;
+      fullAddress = joinThreeLevelAddress({
+        hamletAddress,
+        communeAddress,
+        cityAddress,
+      });
+    }
   } else if (dto.address !== undefined) {
     const split = splitAddressToThreeLevels(dto.address);
     hamletAddress = split.hamletAddress;
@@ -210,6 +277,7 @@ export function mapDtoToPatientProfile(
         : fallback?.gender ?? 'other',
     yearOfBirth: parseYearOfBirth(
       dto.year_of_birth,
+      dto.date_of_birth,
       fallback?.yearOfBirth ?? null,
     ),
     career:
@@ -217,8 +285,8 @@ export function mapDtoToPatientProfile(
         ? normalizeNullableString(dto.career ?? dto.occupation)
         : fallback?.career ?? null,
     ethnic:
-      dto.ethnic !== undefined
-        ? normalizeNullableString(dto.ethnic)
+      dto.ethnic !== undefined || dto.ethnicity !== undefined
+        ? normalizeNullableString(dto.ethnic ?? dto.ethnicity)
         : fallback?.ethnic ?? null,
     hamletAddress,
     communeAddress,
@@ -233,16 +301,25 @@ export function mapDtoToPatientProfile(
         ? normalizeNullableString(dto.health_insurance_number ?? dto.bhyt_code)
         : fallback?.healthInsuranceNumber ?? null,
     healthInsuranceValidate:
-      dto.health_insurance_validate !== undefined
-        ? normalizeNullableString(dto.health_insurance_validate)
+      dto.health_insurance_validate !== undefined ||
+      dto.health_insurance_valid_until !== undefined
+        ? normalizeNullableString(
+            dto.health_insurance_validate ?? dto.health_insurance_valid_until,
+          )
         : fallback?.healthInsuranceValidate ?? null,
     nextOfKinName:
-      dto.next_of_kin_name !== undefined
-        ? normalizeNullableString(dto.next_of_kin_name)
+      dto.next_of_kin_name !== undefined ||
+      dto.emergency_contact_name_address !== undefined
+        ? normalizeNullableString(
+            dto.next_of_kin_name ?? dto.emergency_contact_name_address,
+          )
         : fallback?.nextOfKinName ?? null,
     nextOfKinPhone:
-      dto.next_of_kin_phone !== undefined
-        ? normalizeNullableString(dto.next_of_kin_phone)
+      dto.next_of_kin_phone !== undefined ||
+      dto.emergency_contact_phone !== undefined
+        ? normalizeNullableString(
+            dto.next_of_kin_phone ?? dto.emergency_contact_phone,
+          )
         : fallback?.nextOfKinPhone ?? null,
     firstVisit: parseFirstVisit(dto.first_visit, fallback?.firstVisit ?? false),
   };
@@ -346,6 +423,132 @@ export function mapProfileToSlideUpdateDto(
   return dto;
 }
 
+const OCCUPATION_ALIASES: Record<string, BackendOccupation> = {
+  'cong nhan': 'Cong nhan',
+  'công nhân': 'Cong nhan',
+  'nong dan': 'Nong dan',
+  'nông dân': 'Nong dan',
+  'hoc sinh - sinh vien': 'Hoc sinh - Sinh vien',
+  'học sinh - sinh viên': 'Hoc sinh - Sinh vien',
+  'học sinh': 'Hoc sinh - Sinh vien',
+  'sinh viên': 'Hoc sinh - Sinh vien',
+  'can bo cong chuc': 'Can bo cong chuc',
+  'cán bộ công chức': 'Can bo cong chuc',
+  khac: 'Khac',
+  khác: 'Khac',
+};
+
+export function normalizeBackendOccupation(
+  career: string | null | undefined,
+): BackendOccupation {
+  const normalized = career?.trim().toLowerCase() ?? '';
+  return OCCUPATION_ALIASES[normalized] ?? 'Khac';
+}
+
+/**
+ * Maps domain `UpdateProfilePayload` to DrMayDayBackend `PUT /api/v1/profile/person`.
+ * Backend requires `gender` in `^(Nam|Nu)$` (unaccented `Nu`) and rejects empty update payloads.
+ */
+export function mapProfileToPersonUpdateDto(
+  payload: UpdateProfilePayload,
+  options?: { previousDateOfBirth?: string | null },
+): BackendPersonUpdateDto {
+  const dto: BackendPersonUpdateDto = {};
+
+  const fullName = normalizeNullableString(payload.fullName);
+  if (fullName) {
+    dto.full_name = fullName;
+  }
+
+  if (payload.gender === 'male') {
+    dto.gender = 'Nam';
+  } else if (payload.gender === 'female') {
+    dto.gender = 'Nu';
+  }
+
+  if (payload.yearOfBirth !== undefined && payload.yearOfBirth !== null) {
+    const year = Math.trunc(payload.yearOfBirth);
+    const prevDob = options?.previousDateOfBirth?.trim();
+    if (
+      prevDob &&
+      /^\d{4}-\d{2}-\d{2}$/.test(prevDob) &&
+      prevDob.startsWith(`${year}-`)
+    ) {
+      dto.date_of_birth = prevDob;
+    } else {
+      dto.date_of_birth = `${year}-01-01`;
+    }
+  }
+
+  const addressLine = normalizeNullableString(payload.hamletAddress);
+  if (addressLine) {
+    dto.address_line = addressLine;
+  }
+
+  const wardCommune = normalizeNullableString(payload.communeAddress);
+  if (wardCommune) {
+    dto.ward_commune = wardCommune;
+  }
+
+  const provinceCity = normalizeNullableString(payload.cityAddress);
+  if (provinceCity) {
+    dto.province_city = provinceCity;
+  }
+
+  return dto;
+}
+
+/**
+ * Maps domain `UpdateProfilePayload` to DrMayDayBackend `PUT /api/v1/profile/patient`.
+ * Returns `null` when no patient-specific fields are provided so Backend `hasUpdates()` is satisfied.
+ */
+export function mapProfileToPatientUpdateDto(
+  payload: UpdateProfilePayload,
+  personId: number,
+): BackendPatientUpdateDto | null {
+  const dto: BackendPatientUpdateDto = {
+    person_id: personId,
+  };
+  let hasField = false;
+
+  if (normalizeNullableString(payload.career)) {
+    dto.occupation = normalizeBackendOccupation(payload.career);
+    hasField = true;
+  }
+
+  const ethnicity = normalizeNullableString(payload.ethnic);
+  if (ethnicity) {
+    dto.ethnicity = ethnicity;
+    hasField = true;
+  }
+
+  const bhyt = normalizeNullableString(payload.healthInsuranceNumber);
+  if (bhyt) {
+    dto.health_insurance_number = bhyt;
+    hasField = true;
+  }
+
+  const validUntil = normalizeNullableString(payload.healthInsuranceValidate);
+  if (validUntil && /^\d{4}-\d{2}-\d{2}$/.test(validUntil)) {
+    dto.health_insurance_valid_until = validUntil;
+    hasField = true;
+  }
+
+  const emergencyName = normalizeNullableString(payload.nextOfKinName);
+  if (emergencyName) {
+    dto.emergency_contact_name_address = emergencyName;
+    hasField = true;
+  }
+
+  const emergencyPhone = normalizeNullableString(payload.nextOfKinPhone);
+  if (emergencyPhone && /^\d{10}$/.test(emergencyPhone)) {
+    dto.emergency_contact_phone = emergencyPhone;
+    hasField = true;
+  }
+
+  return hasField ? dto : null;
+}
+
 export function createProfileFormSchema(
   currentYear: number = new Date().getFullYear(),
 ) {
@@ -376,14 +579,20 @@ export function createProfileFormSchema(
     cityAddress: z.string(),
     workPlace: z.string(),
     healthInsuranceNumber: z.string(),
-    healthInsuranceValidate: z.string(),
+    healthInsuranceValidate: z
+      .string()
+      .trim()
+      .refine(
+        value => value.length === 0 || /^\d{4}-\d{2}-\d{2}$/.test(value),
+        'Hạn thẻ BHYT phải theo định dạng YYYY-MM-DD.',
+      ),
     nextOfKinName: z.string(),
     nextOfKinPhone: z
       .string()
       .trim()
       .refine(
-        value => value.length === 0 || /^0\d{8,10}$/.test(value),
-        'Số điện thoại người thân không hợp lệ.',
+        value => value.length === 0 || /^0\d{9}$/.test(value),
+        'Số điện thoại người thân phải gồm 10 chữ số bắt đầu bằng 0.',
       ),
   });
 }

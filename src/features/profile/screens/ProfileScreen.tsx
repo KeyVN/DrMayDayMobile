@@ -156,6 +156,36 @@ export function ProfileScreen({
     updateMutation.mutate(formValuesToPayload(values));
   });
 
+  const accountActions = (
+    <>
+      <LargeButton
+        testID="profile-notification-settings-button"
+        label="Cấu hình thông báo"
+        variant="secondary"
+        onPress={() => navigation.navigate('NotificationSettings')}
+        style={styles.actionGap}
+      />
+
+      <LargeButton
+        testID="profile-change-password-button"
+        label="Đổi mật khẩu"
+        variant="outline"
+        onPress={() => navigation.navigate('ChangePassword')}
+        style={styles.actionGap}
+      />
+
+      <LargeButton
+        testID="profile-logout-button"
+        label="Đăng xuất"
+        variant="danger"
+        onPress={() => {
+          clearSessionAndSensitiveCache();
+        }}
+        style={styles.actionGap}
+      />
+    </>
+  );
+
   if (profileQuery.isLoading) {
     return (
       <ScreenContainer testID="profile-home-screen">
@@ -183,6 +213,7 @@ export function ProfileScreen({
           }}
           testID="profile-state"
         />
+        <View style={{ marginTop: theme.spacing.md }}>{accountActions}</View>
       </ScreenContainer>
     );
   }
@@ -471,6 +502,7 @@ export function ProfileScreen({
               onChangeText={onChange}
               onBlur={onBlur}
               placeholder="YYYY-MM-DD"
+              errorMessage={errors.healthInsuranceValidate?.message}
               containerStyle={styles.fieldGap}
             />
           )}
@@ -519,31 +551,7 @@ export function ProfileScreen({
           style={styles.actionGap}
         />
 
-        <LargeButton
-          testID="profile-notification-settings-button"
-          label="Cấu hình thông báo"
-          variant="secondary"
-          onPress={() => navigation.navigate('NotificationSettings')}
-          style={styles.actionGap}
-        />
-
-        <LargeButton
-          testID="profile-change-password-button"
-          label="Đổi mật khẩu"
-          variant="outline"
-          onPress={() => navigation.navigate('ChangePassword')}
-          style={styles.actionGap}
-        />
-
-        <LargeButton
-          testID="profile-logout-button"
-          label="Đăng xuất"
-          variant="danger"
-          onPress={() => {
-            clearSessionAndSensitiveCache();
-          }}
-          style={styles.actionGap}
-        />
+        {accountActions}
       </View>
     </ScreenContainer>
   );

@@ -242,4 +242,35 @@ describe('ProfileScreen', () => {
     });
     queryClient.clear();
   });
+
+  it('keeps NotificationSettings, ChangePassword, and Logout accessible when profile fetch fails', async () => {
+    jest
+      .spyOn(profileRepository, 'getProfile')
+      .mockRejectedValue(new Error('Lỗi tải hồ sơ'));
+    const clearSpy = jest
+      .spyOn(useSessionStore.getState(), 'clearSessionAndSensitiveCache')
+      .mockResolvedValue(undefined);
+
+    const navigation = { navigate: jest.fn() };
+    const { tree, queryClient } = await renderProfileScreen(navigation);
+
+    expect(
+      tree.root.findAllByProps({ testID: 'profile-state-error' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree.root
+        .findByProps({
+          testID: 'profile-logout-button',
+          accessibilityRole: 'button',
+        })
+        .props.onPress();
+    });
+    expect(clearSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      tree.unmount();
+    });
+    queryClient.clear();
+  });
 });

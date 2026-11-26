@@ -10,7 +10,10 @@ import {
   mapGenderToBackend,
   mapGenderToDomain,
   mapProfileToBackendUpdateDto,
+  mapProfileToPatientUpdateDto,
+  mapProfileToPersonUpdateDto,
   mapProfileToSlideUpdateDto,
+  normalizeBackendOccupation,
   splitAddressToThreeLevels,
   validateYearOfBirth,
 } from '../../../src/features/profile/api/profileMapper';
@@ -269,6 +272,104 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
       expect(validateYearOfBirth(1900, 2026).valid).toBe(true);
       expect(validateYearOfBirth(1996, 2026).valid).toBe(true);
       expect(validateYearOfBirth(2026, 2026).valid).toBe(true);
+    });
+  });
+
+  describe('DrMayDayBackend split /person and /patient DTOs', () => {
+    it('maps PersonProfileResponse + PatientProfileResponse including comma-separated address_line', () => {
+      const profile = mapDtoToPatientProfile({
+        person_id: 2,
+        full_name: 'Nguyễn Văn A',
+        date_of_birth: '1990-05-12',
+        gender: 'Nam',
+        phone_number: '0912345678',
+        province_city: null,
+        ward_commune: null,
+        address_line: '123 Đường ABC, Phường 1, TP.HCM',
+        occupation: 'Khac',
+        ethnicity: 'Kinh',
+        health_insurance_number: 'DN4010123456789',
+        health_insurance_valid_until: '2028-12-31',
+        emergency_contact_name_address: 'Nguyễn Thị B',
+        emergency_contact_phone: '0987654321',
+      });
+
+      expect(profile).toMatchObject({
+        id: '2',
+        fullName: 'Nguyễn Văn A',
+        gender: 'male',
+        yearOfBirth: 1990,
+        hamletAddress: '123 Đường ABC',
+        communeAddress: 'Phường 1',
+        cityAddress: 'TP.HCM',
+        career: 'Khac',
+        ethnic: 'Kinh',
+        healthInsuranceNumber: 'DN4010123456789',
+        healthInsuranceValidate: '2028-12-31',
+        nextOfKinName: 'Nguyễn Thị B',
+        nextOfKinPhone: '0987654321',
+      });
+    });
+
+    it('maps UpdateProfilePayload to /profile/person (unaccented Nu, preserved DOB) and /profile/patient', () => {
+      expect(
+        mapProfileToPersonUpdateDto(
+          {
+            fullName: 'Trần Thị Mai',
+            gender: 'female',
+            yearOfBirth: 1990,
+            hamletAddress: '12 Nguyễn Trãi',
+            communeAddress: 'Thanh Xuân',
+            cityAddress: 'Hà Nội',
+          },
+          { previousDateOfBirth: '1990-05-12' },
+        ),
+      ).toEqual({
+        full_name: 'Trần Thị Mai',
+        gender: 'Nu',
+        date_of_birth: '1990-05-12',
+        address_line: '12 Nguyễn Trãi',
+        ward_commune: 'Thanh Xuân',
+        province_city: 'Hà Nội',
+      });
+
+      expect(
+        mapProfileToPersonUpdateDto({
+          gender: 'other',
+          yearOfBirth: 1995,
+        }),
+      ).toEqual({
+        date_of_birth: '1995-01-01',
+      });
+
+      expect(normalizeBackendOccupation('Công nhân')).toBe('Cong nhan');
+      expect(normalizeBackendOccupation('Lập trình viên')).toBe('Khac');
+
+      expect(
+        mapProfileToPatientUpdateDto(
+          {
+            career: 'Công nhân',
+            ethnic: 'Kinh',
+            healthInsuranceNumber: 'GD4010123456789',
+            healthInsuranceValidate: '2027-12-31',
+            nextOfKinName: 'Nguyễn Thị B',
+            nextOfKinPhone: '0909123456',
+          },
+          2,
+        ),
+      ).toEqual({
+        person_id: 2,
+        occupation: 'Cong nhan',
+        ethnicity: 'Kinh',
+        health_insurance_number: 'GD4010123456789',
+        health_insurance_valid_until: '2027-12-31',
+        emergency_contact_name_address: 'Nguyễn Thị B',
+        emergency_contact_phone: '0909123456',
+      });
+
+      expect(
+        mapProfileToPatientUpdateDto({ fullName: 'Only Name' }, 2),
+      ).toBeNull();
     });
   });
 });
