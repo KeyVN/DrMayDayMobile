@@ -20,27 +20,27 @@ jest.mock('react-native-mmkv', () => {
 
   const createInstance = config => {
     const id = config?.id ?? 'default';
-    const store = getOrCreateStore(id);
+    getOrCreateStore(id);
     return {
       set: jest.fn((key, value) => {
-        store.set(key, value);
+        getOrCreateStore(id).set(key, value);
       }),
       getString: jest.fn(key => {
-        const val = store.get(key);
+        const val = getOrCreateStore(id).get(key);
         return typeof val === 'string' ? val : undefined;
       }),
       getNumber: jest.fn(key => {
-        const val = store.get(key);
+        const val = getOrCreateStore(id).get(key);
         return typeof val === 'number' ? val : undefined;
       }),
       getBoolean: jest.fn(key => {
-        const val = store.get(key);
+        const val = getOrCreateStore(id).get(key);
         return typeof val === 'boolean' ? val : undefined;
       }),
-      contains: jest.fn(key => store.has(key)),
-      remove: jest.fn(key => store.delete(key)),
-      getAllKeys: jest.fn(() => Array.from(store.keys())),
-      clearAll: jest.fn(() => store.clear()),
+      contains: jest.fn(key => getOrCreateStore(id).has(key)),
+      remove: jest.fn(key => getOrCreateStore(id).delete(key)),
+      getAllKeys: jest.fn(() => Array.from(getOrCreateStore(id).keys())),
+      clearAll: jest.fn(() => getOrCreateStore(id).clear()),
       addOnValueChangedListener: jest.fn(() => ({ remove: jest.fn() })),
     };
   };
@@ -49,6 +49,10 @@ jest.mock('react-native-mmkv', () => {
     createMMKV: jest.fn(config => createInstance(config)),
     existsMMKV: jest.fn(id => stores.has(id)),
     deleteMMKV: jest.fn(id => stores.delete(id)),
+    __resetMockMmkv: () => {
+      stores.forEach(store => store.clear());
+      stores.clear();
+    },
   };
 });
 
@@ -72,6 +76,9 @@ jest.mock('react-native-keychain', () => {
       storedCredentials = null;
       return true;
     }),
+    __resetMockKeychain: () => {
+      storedCredentials = null;
+    },
   };
 });
 
@@ -157,3 +164,16 @@ jest.mock('react-native-compressor', () => ({
     compress: jest.fn(async uri => uri),
   },
 }));
+
+const resetInMemoryMocks = () => {
+  require('react-native-mmkv').__resetMockMmkv();
+  require('react-native-keychain').__resetMockKeychain();
+};
+
+beforeEach(() => {
+  resetInMemoryMocks();
+});
+
+afterEach(() => {
+  resetInMemoryMocks();
+});
