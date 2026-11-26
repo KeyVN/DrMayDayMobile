@@ -22,7 +22,10 @@ function createDeferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-function makeFile(index: number, overrides: Partial<MediaFileInput> = {}): MediaFileInput {
+function makeFile(
+  index: number,
+  overrides: Partial<MediaFileInput> = {},
+): MediaFileInput {
   return {
     uri: `file:///tmp/photo-${index}.jpg`,
     fileName: `photo-${index}.jpg`,
@@ -34,10 +37,12 @@ function makeFile(index: number, overrides: Partial<MediaFileInput> = {}): Media
 
 describe('MediaUploadQueue', () => {
   it('validates file MIME type (1003) and file size <= 10MB (1006) before enqueuing', async () => {
-    const uploader = jest.fn(async (input: UploadMediaInput): Promise<MediaAttachment> => ({
-      id: `att-${input.fileName}`,
-      file_url: `https://cdn.example.com/${input.fileName}`,
-    }));
+    const uploader = jest.fn(
+      async (input: UploadMediaInput): Promise<MediaAttachment> => ({
+        id: `att-${input.fileName}`,
+        file_url: `https://cdn.example.com/${input.fileName}`,
+      }),
+    );
 
     const queue = new MediaUploadQueue({
       compressor: async uri => uri,
@@ -67,17 +72,21 @@ describe('MediaUploadQueue', () => {
   });
 
   it('enforces maximum of 10 images in the queue (code 1008)', async () => {
-    const uploader = jest.fn(async (input: UploadMediaInput): Promise<MediaAttachment> => ({
-      id: `att-${input.fileName}`,
-      file_url: `https://cdn.example.com/${input.fileName}`,
-    }));
+    const uploader = jest.fn(
+      async (input: UploadMediaInput): Promise<MediaAttachment> => ({
+        id: `att-${input.fileName}`,
+        file_url: `https://cdn.example.com/${input.fileName}`,
+      }),
+    );
 
     const queue = new MediaUploadQueue({
       compressor: async uri => uri,
       uploader,
     });
 
-    const twelveFiles = Array.from({ length: 12 }, (_, idx) => makeFile(idx + 1));
+    const twelveFiles = Array.from({ length: 12 }, (_, idx) =>
+      makeFile(idx + 1),
+    );
     const result = queue.enqueue(twelveFiles);
 
     expect(result.accepted).toHaveLength(10);
@@ -147,20 +156,22 @@ describe('MediaUploadQueue', () => {
     const uploadCounts: Record<string, number> = {};
     let shouldFailSecond = true;
 
-    const uploader = jest.fn(async (input: UploadMediaInput): Promise<MediaAttachment> => {
-      uploadCounts[input.fileName] = (uploadCounts[input.fileName] ?? 0) + 1;
-      input.onProgress?.(50);
+    const uploader = jest.fn(
+      async (input: UploadMediaInput): Promise<MediaAttachment> => {
+        uploadCounts[input.fileName] = (uploadCounts[input.fileName] ?? 0) + 1;
+        input.onProgress?.(50);
 
-      if (input.fileName === 'photo-2.jpg' && shouldFailSecond) {
-        throw new Error('Mạng không ổn định');
-      }
+        if (input.fileName === 'photo-2.jpg' && shouldFailSecond) {
+          throw new Error('Mạng không ổn định');
+        }
 
-      input.onProgress?.(100);
-      return {
-        id: `att-${input.fileName}`,
-        file_url: `https://cdn.example.com/${input.fileName}`,
-      };
-    });
+        input.onProgress?.(100);
+        return {
+          id: `att-${input.fileName}`,
+          file_url: `https://cdn.example.com/${input.fileName}`,
+        };
+      },
+    );
 
     const queue = new MediaUploadQueue({
       compressor: async uri => uri,
@@ -188,7 +199,9 @@ describe('MediaUploadQueue', () => {
 
     const afterRetry = await queue.waitForIdle();
     expect(afterRetry.every(i => i.status === 'uploaded')).toBe(true);
-    expect(afterRetry.find(i => i.localId === item2.localId)?.retryCount).toBe(1);
+    expect(afterRetry.find(i => i.localId === item2.localId)?.retryCount).toBe(
+      1,
+    );
 
     // Crucial check: photo-1 and photo-3 were uploaded ONLY ONCE, photo-2 was attempted twice
     expect(uploadCounts['photo-1.jpg']).toBe(1);
@@ -199,10 +212,12 @@ describe('MediaUploadQueue', () => {
   it('compresses images before uploading and blocks enqueue/retry when offline', async () => {
     let offline = true;
     const compressor = jest.fn(async (uri: string) => `${uri}.compressed.jpg`);
-    const uploader = jest.fn(async (input: UploadMediaInput): Promise<MediaAttachment> => ({
-      id: `att-${input.fileName}`,
-      file_url: `https://cdn.example.com/${input.fileName}`,
-    }));
+    const uploader = jest.fn(
+      async (input: UploadMediaInput): Promise<MediaAttachment> => ({
+        id: `att-${input.fileName}`,
+        file_url: `https://cdn.example.com/${input.fileName}`,
+      }),
+    );
 
     const queue = new MediaUploadQueue({
       compressor,
@@ -227,5 +242,110 @@ describe('MediaUploadQueue', () => {
         uri: 'file:///tmp/photo-1.jpg.compressed.jpg',
       }),
     );
+  });
+
+  it('covers retryFailedItem offline, retryAllFailed, non-Error failures, and uploadParams merge', async () => {
+    let offline = false;
+    let shouldFail = true;
+    const uploader = jest.fn(
+      async (input: UploadMediaInput): Promise<MediaAttachment> => {
+        if (shouldFail) {
+          throw 'non-error-failure';
+        }
+        return {
+          id: `att-${input.fileName}`,
+          file_url: `https://cdn.example.com/${input.fileName}`,
+        };
+      },
+    );
+
+    const queue = new MediaUploadQueue({
+      uploadParams: { medical_record_id: 'rec-1' },
+      compressor: async uri => uri,
+      uploader,
+      isOffline: () => offline,
+    });
+
+    expect(queue.getRemainingSlots()).toBe(10);
+    await expect(queue.waitForIdle()).resolves.toEqual([]);
+
+    const listener = jest.fn();
+    const unsubscribe = queue.subscribe(listener);
+
+    queue.enqueue([makeFile(1), makeFile(2)], { question_id: 'q-lesion' });
+    expect(queue.getRemainingSlots()).toBe(8);
+    await queue.waitForIdle();
+
+    const failedItems = queue.getItems();
+    expect(failedItems.every(item => item.status === 'failed')).toBe(true);
+    expect(failedItems[0].errorMessage).toBe(
+      'Tải ảnh lên thất bại. Vui lòng thử lại.',
+    );
+
+    offline = true;
+    expect(queue.retryFailedItem(failedItems[0].localId)).toBe(false);
+    expect(queue.retryAllFailed()).toBe(0);
+
+    offline = false;
+    shouldFail = false;
+    expect(queue.retryAllFailed()).toBe(2);
+    await queue.waitForIdle();
+
+    expect(queue.getUploadedAttachments()).toHaveLength(2);
+    expect(uploader).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: { medical_record_id: 'rec-1', question_id: 'q-lesion' },
+      }),
+    );
+    expect(listener).toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it('handles removeItem, clear, and item removal mid-compression/upload safely', async () => {
+    const compDeferred = createDeferred<string>();
+    const uploadDeferred = createDeferred<MediaAttachment>();
+    let progressCb: ((p: number) => void) | undefined;
+
+    const queue = new MediaUploadQueue({
+      compressor: () => compDeferred.promise,
+      uploader: input => {
+        progressCb = input.onProgress;
+        return uploadDeferred.promise;
+      },
+    });
+
+    // Empty clear / missing removeItem are safe no-ops
+    queue.clear();
+    expect(queue.removeItem('missing-id')).toBe(false);
+
+    const res1 = queue.enqueue([makeFile(1, { localId: 'mid-comp' })]);
+    expect(res1.accepted).toHaveLength(1);
+    expect(queue.removeItem('mid-comp')).toBe(true);
+    compDeferred.resolve('file:///tmp/compressed.jpg');
+    await queue.waitForIdle();
+
+    const queue2 = new MediaUploadQueue({
+      compressor: async uri => uri,
+      uploader: input => {
+        progressCb = input.onProgress;
+        return uploadDeferred.promise;
+      },
+    });
+    queue2.enqueue([makeFile(2, { localId: 'mid-up' })]);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    progressCb?.(45);
+    expect(queue2.removeItem('mid-up')).toBe(true);
+    progressCb?.(80);
+    uploadDeferred.resolve({
+      id: 'att-mid-up',
+      file_url: 'https://cdn.example.com/mid-up.jpg',
+    });
+    await queue2.waitForIdle();
+
+    queue2.enqueue([makeFile(3)]);
+    queue2.clear();
+    await expect(queue2.waitForIdle()).resolves.toEqual([]);
   });
 });
