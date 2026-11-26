@@ -15,6 +15,8 @@ import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { StateView } from '../../../core/ui/StateView';
+import { AiPredictResultPanel } from '../../ai-predict/components/AiPredictResultPanel';
+import { useAiPredict } from '../../ai-predict/hooks/useAiPredict';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
 import { useMediaUploadQueue } from '../../media/hooks/useMediaUploadQueue';
 import {
@@ -74,9 +76,10 @@ export function LesionPhotoScreen({
   const [localAuas, setLocalAuas] = useState('');
   const [annotatedUrl, setAnnotatedUrl] = useState<string | null>(null);
   const [aiStatusMessage, setAiStatusMessage] = useState<string | null>(null);
-  const [isPredicting, setIsPredicting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const aiPredict = useAiPredict({ client: aiPredictPort });
 
   const photosQuery = useQuery({
     queryKey: LESION_QUERY_KEYS.photos(locationId),
@@ -89,25 +92,45 @@ export function LesionPhotoScreen({
   )?.uri;
 
   const handleRunAiPredict = async () => {
-    if (!aiPredictPort || !uploadedLocalUri) {
+    if (!uploadedLocalUri) {
       return;
     }
-    setIsPredicting(true);
     setAiStatusMessage(null);
-    try {
-      const result = await aiPredictPort.predict(uploadedLocalUri);
-      setHivesCount(String(result.hives_count));
-      setLocalAuas(String(result.local_auas));
-      setAnnotatedUrl(result.annotated_url ?? null);
+    const predicted = await aiPredict.predict(uploadedLocalUri);
+    if (predicted) {
+      setHivesCount(String(predicted.hives_count));
+      setLocalAuas(String(predicted.local_auas));
+      setAnnotatedUrl(predicted.annotated_url ?? null);
       setAiStatusMessage(
-        `AI gợi ý: ${result.hives_count} nốt sẩn • AUAS cục bộ: ${result.local_auas}`,
+        `AI gợi ý: ${predicted.hives_count} nốt sẩn • AUAS cục bộ: ${predicted.local_auas}`,
       );
-    } catch {
+    } else {
       setAiStatusMessage(
         'Dịch vụ AI tạm thời không phản hồi. Bạn vẫn có thể tự nhập số nốt sẩn và lưu ảnh bình thường.',
       );
-    } finally {
-      setIsPredicting(false);
+    }
+  };
+
+  const handleHivesCountChange = (text: string) => {
+    setHivesCount(text);
+    if (aiPredict.status === 'success' || aiPredict.isManualOverride) {
+      const trimmed = text.trim();
+      const parsed = trimmed === '' ? null : Number(trimmed);
+      aiPredict.setManualOverride({
+        hives_count:
+          parsed !== null && Number.isFinite(parsed) ? parsed : null,
+      });
+    }
+  };
+
+  const handleLocalAuasChange = (text: string) => {
+    setLocalAuas(text);
+    if (aiPredict.status === 'success' || aiPredict.isManualOverride) {
+      const trimmed = text.trim();
+      const parsed = trimmed === '' ? null : Number(trimmed);
+      aiPredict.setManualOverride({
+        local_auas: parsed !== null && Number.isFinite(parsed) ? parsed : null,
+      });
     }
   };
 
@@ -144,6 +167,7 @@ export function LesionPhotoScreen({
       setLocalAuas('');
       setAnnotatedUrl(null);
       setAiStatusMessage(null);
+      aiPredict.reset();
       queryClient.invalidateQueries({
         queryKey: LESION_QUERY_KEYS.photos(locationId),
       });
@@ -208,23 +232,35 @@ export function LesionPhotoScreen({
             </Text>
           ) : null}
 
-          {aiPredictPort && uploadedLocalUri ? (
-            <View style={{ marginBottom: theme.spacing.md }}>
+          {uploadedLocalUri ? (
+            <View style={{ marginBottom: theme.spacing.md, gap: theme.spacing.sm }}>
               <LargeButton
                 testID="lesion-photo-ai-predict-btn"
                 label="Phân tích AI (Gợi ý số nốt sẩn)"
                 variant="secondary"
-                loading={isPredicting}
-                disabled={isPredicting || isOffline}
+                loading={aiPredict.status === 'predicting'}
+                disabled={aiPredict.status === 'predicting' || isOffline}
                 onPress={handleRunAiPredict}
+              />
+              <AiPredictResultPanel
+                testID="ai-predict-result-panel"
+                status={aiPredict.status}
+                result={aiPredict.result}
+                hivesCount={aiPredict.hivesCount}
+                localAuas={aiPredict.localAuas}
+                isManualOverride={aiPredict.isManualOverride}
+                fallbackMessage={aiPredict.fallbackMessage}
+                onRetry={isOffline ? undefined : handleRunAiPredict}
               />
               {aiStatusMessage ? (
                 <Text
                   testID="lesion-photo-ai-status"
                   style={{
-                    color: theme.colors.primary,
+                    color:
+                      aiPredict.status === 'success'
+                        ? theme.colors.primary
+                        : theme.colors.warning,
                     fontSize: theme.typography.caption,
-                    marginTop: theme.spacing.xs,
                   }}
                 >
                   {aiStatusMessage}
@@ -330,7 +366,7 @@ export function LesionPhotoScreen({
             label="Số nốt sẩn (tùy chọn)"
             keyboardType="numeric"
             value={hivesCount}
-            onChangeText={setHivesCount}
+            onChangeText={handleHivesCountChange}
             errorMessage={fieldErrors.hives_count}
             containerStyle={{ marginBottom: theme.spacing.sm }}
           />
@@ -340,7 +376,7 @@ export function LesionPhotoScreen({
             label="Chỉ số AUAS cục bộ (tùy chọn)"
             keyboardType="numeric"
             value={localAuas}
-            onChangeText={setLocalAuas}
+            onChangeText={handleLocalAuasChange}
             errorMessage={fieldErrors.local_auas}
             containerStyle={{ marginBottom: theme.spacing.md }}
           />
