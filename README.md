@@ -1,97 +1,127 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# DrMayDay Mobile
 
-# Getting Started
+Ứng dụng di động đa vai trò (**Patient** & **Doctor**) thuộc hệ thống **DrMayDay**, xây dựng trên **React Native `0.88.1`** (CLI + TypeScript), kết nối với `DrMayDayBackend` và `AI Predict Service` để quản lý khám bệnh và theo dõi bệnh mề đay/da liễu trên Android và iOS.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+> Xem hướng dẫn sử dụng chi tiết cho Patient và Doctor tại [docs/USER_GUIDE.md](./docs/USER_GUIDE.md) và bảng thuật ngữ miền tại [GLOSSARY.md](./GLOSSARY.md).
 
-## Step 1: Start Metro
+---
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## 1. Yêu cầu môi trường
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+- **Node.js**: `>= 22.11.0` (theo `engines.node` trong `package.json`)
+- **React Native**: `0.88.1` (`@react-native-community/cli` `20.2.0`)
+- **Android**: JDK + Android SDK / Android Studio (xem [React Native Environment Setup](https://reactnative.dev/docs/set-up-your-environment))
+- **iOS** (chỉ trên macOS): Xcode + Ruby Bundler + CocoaPods
+
+---
+
+## 2. Cài đặt & Chạy ứng dụng
+
+### Bước 1: Cài đặt dependencies
 
 ```sh
-# Using npm
+npm ci
+```
+
+_(Lệnh `npm ci` cũng tự động kích hoạt Husky git hooks thông qua script `prepare`.)_
+
+### Bước 2: Chạy Metro bundler
+
+```sh
 npm start
-
-# OR using Yarn
-yarn start
 ```
 
-## Step 2: Build and run your app
+### Bước 3: Build và chạy trên Android hoặc iOS
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
+#### Android
 
 ```sh
-# Using npm
 npm run android
-
-# OR using Yarn
-yarn android
 ```
 
-### iOS
+#### iOS (macOS)
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+Cài đặt Ruby gems và CocoaPods dependencies ở lần đầu clone hoặc khi cập nhật thư viện native:
 
 ```sh
 bundle install
+bundle exec pod install --project-directory=ios
 ```
 
-Then, and every time you update your native dependencies, run:
+Sau đó chạy ứng dụng trên iOS Simulator hoặc thiết bị:
 
 ```sh
-bundle exec pod install
-```
-
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-```sh
-# Using npm
 npm run ios
-
-# OR using Yarn
-yarn ios
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+---
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+## 3. Các lệnh Scripts trong `package.json`
 
-## Step 3: Modify your app
+| Lệnh                | Script thực tế             | Mục đích                               |
+| ------------------- | -------------------------- | -------------------------------------- |
+| `npm start`         | `react-native start`       | Khởi chạy Metro bundler                |
+| `npm run android`   | `react-native run-android` | Build và chạy app trên Android         |
+| `npm run ios`       | `react-native run-ios`     | Build và chạy app trên iOS             |
+| `npm run typecheck` | `tsc --noEmit`             | Kiểm tra kiểu dữ liệu TypeScript       |
+| `npm run lint`      | `eslint .`                 | Kiểm tra quy chuẩn mã nguồn với ESLint |
+| `npm test`          | `jest`                     | Chạy toàn bộ bộ test Jest              |
+| `npm run prepare`   | `husky`                    | Cài đặt Husky pre-commit hooks         |
 
-Now that you have successfully run the app, let's make changes!
+---
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+## 4. Cấu hình `API_BASE_URL`, `AI_PREDICT_BASE_URL` & `USE_MOCK`
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+Toàn bộ cấu hình endpoint, timeout và cờ mock theo từng module được quản lý tập trung tại [`src/core/config/mockConfig.ts`](./src/core/config/mockConfig.ts).
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+### 4.1. Endpoint & Timeout mặc định
 
-## Congratulations! :tada:
+`DEFAULT_LOCAL_HOST` tự động chọn theo nền tảng (`Platform.OS === 'android' ? '10.0.2.2' : 'localhost'`):
 
-You've successfully run and modified your React Native App. :partying_face:
+| Hằng số               | Giá trị trên Android   | Giá trị trên iOS        | Timeout                                 |
+| --------------------- | ---------------------- | ----------------------- | --------------------------------------- |
+| `API_BASE_URL`        | `http://10.0.2.2:8080` | `http://localhost:8080` | `API_TIMEOUT_MS = 15000` (15 giây)      |
+| `AI_PREDICT_BASE_URL` | `http://10.0.2.2:8000` | `http://localhost:8000` | `AI_PREDICT_TIMEOUT_MS = 5000` (5 giây) |
 
-### Now what?
+Khi trỏ tới máy chủ staging/production hoặc thiết bị thật qua LAN, cập nhật giá trị `API_BASE_URL` và `AI_PREDICT_BASE_URL` trong [`src/core/config/mockConfig.ts`](./src/core/config/mockConfig.ts).
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+### 4.2. Bảng cờ `USE_MOCK` theo từng module
 
-# Troubleshooting
+Mặc định `auth` và `profile` kết nối trực tiếp tới `DrMayDayBackend`; các module còn lại bật mock (`true`) theo ADR-0002 để có thể chạy độc lập khi backend chưa hoàn tất toàn bộ endpoint:
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+| Module (`MockModuleKey`) | Giá trị mặc định | Ghi chú                                                                    |
+| ------------------------ | ---------------- | -------------------------------------------------------------------------- |
+| `auth`                   | `false`          | Đăng nhập, quên mật khẩu, đổi mật khẩu gọi API thật                        |
+| `signup`                 | `true`           | Đăng ký tài khoản                                                          |
+| `profile`                | `false`          | Hồ sơ cá nhân gọi API thật                                                 |
+| `notificationSettings`   | `true`           | Cấu hình bật/tắt thông báo                                                 |
+| `media`                  | `true`           | Upload `Media Attachment` 2 bước                                           |
+| `template`               | `true`           | Tải `Template` biểu mẫu động                                               |
+| `medicalRecord`          | `true`           | Phân loại, tạo/cập nhật/lịch sử `Medical Record`                           |
+| `uas7`                   | `true`           | Chấm điểm `UAS7` (`HSS7`/`ISS7`) & lịch sử                                 |
+| `lesion`                 | `true`           | Theo dõi tổn thương da 3 cấp (`Lesion Episode` / `Location` / `Milestone`) |
+| `aiPredict`              | `true`           | Gợi ý số nốt sẩn & AUAS từ `AI Predict Service`                            |
+| `doctor`                 | `true`           | Tìm/tạo `Patient`, hàng đợi khám & chi tiết ca của `Doctor`                |
+| `clinical`               | `true`           | Chỉ định/kết quả `Lab Request` & kê `Prescription`                         |
+| `notifications`          | `true`           | Hộp thư thông báo & đăng ký device token                                   |
 
-# Learn More
+---
 
-To learn more about React Native, take a look at the following resources:
+## 5. Cấu hình Firebase Push Notifications (Tùy chọn)
 
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+> **Lưu ý quan trọng**: Ứng dụng **vẫn build sạch và chạy `npm run typecheck`, `npm run lint`, `npm test` bình thường ngay cả khi chưa đặt 2 file cấu hình Firebase** (`google-services.json` và `GoogleService-Info.plist`). Khi thiếu file cấu hình native, hệ thống tự động fallback an toàn về `noopMessagingAdapter` và không làm gián đoạn luồng đăng nhập hoặc build.
+
+Khi cần bật nhận thông báo đẩy (FCM) trên thiết bị thật:
+
+1. **Android**:
+   - Tải tệp `google-services.json` từ Firebase Console cho package ứng dụng Android.
+   - Đặt tệp vào đường dẫn:
+     ```text
+     android/app/google-services.json
+     ```
+2. **iOS**:
+   - Tải tệp `GoogleService-Info.plist` từ Firebase Console cho Bundle ID ứng dụng iOS.
+   - Đặt tệp vào thư mục dự án iOS (`ios/DrMayDayMobile/GoogleService-Info.plist`) và đảm bảo tệp được thêm vào target `DrMayDayMobile` trong Xcode, sau đó chạy lại:
+     ```sh
+     bundle exec pod install --project-directory=ios
+     ```
