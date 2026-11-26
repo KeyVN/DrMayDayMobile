@@ -1,0 +1,257 @@
+import React from 'react';
+import {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} from '@tanstack/react-query';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { launchImageLibrary } from 'react-native-image-picker';
+import type { Template } from '../../../src/contracts/template.contract';
+import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
+import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import {
+  getMockAnswerImageStore,
+  resetDynamicFormMocks,
+} from '../../../src/features/dynamic-form/api/templateMock';
+import { templateRepository } from '../../../src/features/dynamic-form/api/templateRepository';
+import { DynamicFormWizard } from '../../../src/features/dynamic-form/components/DynamicFormWizard';
+import {
+  clearMediaMockStore,
+  uploadMediaMock,
+} from '../../../src/features/media/api/mediaMock';
+import { mediaRepository } from '../../../src/features/media/api/mediaRepository';
+
+function createTestQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+        gcTime: 0,
+        networkMode: 'offlineFirst',
+      },
+    },
+  });
+}
+
+async function renderWizard(
+  props: React.ComponentProps<typeof DynamicFormWizard>,
+) {
+  const client = createTestQueryClient();
+  return render(
+    <QueryClientProvider client={client}>
+      <ThemeProvider>
+        <DynamicFormWizard {...props} />
+      </ThemeProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('DynamicFormWizard (AC1 - AC5)', () => {
+  let standardTemplate: Template;
+  let benchmarkTemplate: Template;
+
+  beforeEach(async () => {
+    onlineManager.setOnline(true);
+    clearMedicalCache();
+    resetDynamicFormMocks();
+    clearMediaMockStore();
+    jest.clearAllMocks();
+    standardTemplate =
+      await templateRepository.getTemplateById('tmpl-urticaria-v1');
+    benchmarkTemplate =
+      await templateRepository.getTemplateById('tmpl-benchmark-50');
+  });
+
+  afterEach(() => {
+    clearMedicalCache();
+    onlineManager.setOnline(true);
+  });
+
+  it('filters sections by role and renders doctor read-only view for patient sections (AC1)', async () => {
+    const patScreen = await renderWizard({
+      template: standardTemplate,
+      role: 'patient',
+      onSubmit: jest.fn(),
+    });
+    expect(
+      patScreen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 1 / 2');
+    expect(patScreen.queryByTestId('dynamic-form-readonly-badge')).toBeNull();
+    await patScreen.unmount();
+
+    const docScreen = await renderWizard({
+      template: standardTemplate,
+      role: 'doctor',
+      onSubmit: jest.fn(),
+    });
+    expect(
+      docScreen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 1 / 3');
+    expect(docScreen.getByTestId('dynamic-form-readonly-badge')).toBeTruthy();
+
+    await fireEvent.press(docScreen.getByTestId('dynamic-form-next-btn'));
+    expect(
+      docScreen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 2 / 3');
+    await docScreen.unmount();
+  });
+
+  it('triggers image upload bound to option_value (ansimg01) and unlinks (ansimg04) without deleting physical file (AC2)', async () => {
+    const att = await uploadMediaMock({
+      uri: 'file:///tmp/rash-photo.jpg',
+      fileName: 'rash-photo.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: 12000,
+    });
+
+    (launchImageLibrary as jest.Mock).mockResolvedValueOnce({
+      didCancel: false,
+      assets: [
+        {
+          uri: 'file:///tmp/rash-2.jpg',
+          fileName: 'rash-2.jpg',
+          type: 'image/jpeg',
+          fileSize: 15000,
+        },
+      ],
+    });
+
+    const screen = await renderWizard({
+      template: standardTemplate,
+      role: 'patient',
+      medicalRecordId: 'mr-100',
+      initialAnswers: [
+        {
+          question_id: 'q-has-rash',
+          question_option_id: 'opt-rash-yes',
+          answer_value: 'yes',
+          attachments: [att],
+        },
+      ],
+      onSubmit: jest.fn(),
+    });
+
+    expect(
+      await screen.findByTestId('question-trigger-hint-q-has-rash'),
+    ).toBeTruthy();
+    expect(screen.getByTestId('media-picker-q-has-rash')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('media-picker-library-btn'));
+
+    await waitFor(() => {
+      const links = getMockAnswerImageStore();
+      expect(links.some(l => l.option_value === 'yes')).toBe(true);
+    });
+
+    const linked = getMockAnswerImageStore().find(
+      l => l.option_value === 'yes',
+    )!;
+    await fireEvent.press(
+      screen.getByTestId(`unlink-attachment-${linked.attachment_id}`),
+    );
+    expect(getMockAnswerImageStore()).toHaveLength(0);
+    const stillExists = await mediaRepository.getMediaAttachment(
+      linked.attachment_id,
+    );
+    expect(stillExists.id).toBe(linked.attachment_id);
+    await screen.unmount();
+  });
+
+  it('handles A -> B -> C branching, preserves & restores values, and strips hidden answers on submit (AC3 & AC4)', async () => {
+    const onSubmit = jest.fn();
+    const screen = await renderWizard({
+      template: standardTemplate,
+      role: 'patient',
+      onSubmit,
+    });
+
+    const onsetInput = await screen.findByTestId('question-input-q-onset-date');
+    await fireEvent.changeText(onsetInput, '2026-02-30');
+    await fireEvent.changeText(
+      screen.getByTestId('question-input-q-itch-days'),
+      'abc',
+    );
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+
+    expect(
+      screen.getByTestId('question-input-q-onset-date-error'),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId('question-input-q-itch-days-error'),
+    ).toBeTruthy();
+
+    await fireEvent.changeText(
+      screen.getByTestId('question-input-q-onset-date'),
+      '2026-05-10',
+    );
+    await fireEvent.changeText(
+      screen.getByTestId('question-input-q-itch-days'),
+      '4',
+    );
+
+    await fireEvent.press(screen.getByTestId('question-q-has-rash-option-yes'));
+    expect(screen.getByTestId('question-card-q-rash-severity')).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByTestId('question-q-rash-severity-option-severe'),
+    );
+    expect(screen.getByTestId('question-card-q-rash-note')).toBeTruthy();
+    await fireEvent.changeText(
+      screen.getByTestId('question-input-q-rash-note'),
+      'Lan toàn thân',
+    );
+
+    await fireEvent.press(screen.getByTestId('question-q-has-rash-option-no'));
+    expect(screen.queryByTestId('question-card-q-rash-severity')).toBeNull();
+    expect(screen.queryByTestId('question-card-q-rash-note')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('question-q-has-rash-option-yes'));
+    expect(screen.getByTestId('question-card-q-rash-note')).toBeTruthy();
+    expect(
+      screen.getByTestId('question-input-q-rash-note').props.value,
+    ).toBe('Lan toàn thân');
+
+    await fireEvent.press(screen.getByTestId('question-q-has-rash-option-no'));
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 2 / 2');
+    await fireEvent.press(screen.getByTestId('dynamic-form-submit-btn'));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    const submittedIds = (
+      onSubmit.mock.calls[0][0] as Array<{ question_id: string }>
+    ).map(a => a.question_id);
+    expect(submittedIds).not.toContain('q-rash-severity');
+    expect(submittedIds).not.toContain('q-rash-note');
+    await screen.unmount();
+  });
+
+  it('meets < 500ms Jest regression benchmark for 50-question multi-section render & step switch (AC5)', async () => {
+    const startRender = Date.now();
+    const screen = await renderWizard({
+      template: benchmarkTemplate,
+      role: 'patient',
+      onSubmit: jest.fn(),
+    });
+    const renderDurationMs = Date.now() - startRender;
+
+    await fireEvent.press(
+      await screen.findByTestId('question-bench-q-1-option-no'),
+    );
+    const startSwitch = Date.now();
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+    const switchDurationMs = Date.now() - startSwitch;
+
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 2 / 4');
+    expect(renderDurationMs).toBeLessThan(500);
+    expect(switchDurationMs).toBeLessThan(500);
+    await screen.unmount();
+  });
+});

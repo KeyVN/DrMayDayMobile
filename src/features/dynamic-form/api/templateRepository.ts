@@ -1,0 +1,275 @@
+import { z } from 'zod';
+import type { SlideApiEnvelope } from '../../../contracts/api.contract';
+import type { MediaAttachment } from '../../../contracts/media.contract';
+import type {
+  ConditionRule,
+  QuestionType,
+  SectionFilledBy,
+  Template,
+  TemplateOption,
+  TemplateQuestion,
+  TemplateSection,
+} from '../../../contracts/template.contract';
+import { apiClient } from '../../../core/api/apiClient';
+import {
+  zodOptionalStringNumber,
+  zodStringBoolean,
+  zodStringNumber,
+} from '../../../core/api/zodCoercion';
+import { isMockEnabled } from '../../../core/config/mockConfig';
+import {
+  getAnswerImagesMock,
+  getQuestionsBySectionMock,
+  getSectionsByTemplateMock,
+  getTemplateByIdMock,
+  getTemplatesMock,
+  linkAnswerImageMock,
+  unlinkAnswerImageMock,
+  type AnswerImageLink,
+  type LinkAnswerImageInput,
+} from './templateMock';
+
+const idSchema = z.union([z.string(), z.number()]).transform(String);
+
+const questionTypeSchema: z.ZodType<QuestionType> = z.enum([
+  'text',
+  'number',
+  'date',
+  'radio',
+  'checkbox',
+  'image_upload',
+]);
+
+const sectionFilledBySchema: z.ZodType<SectionFilledBy> = z.enum([
+  'patient',
+  'doctor',
+  'patdoc',
+]);
+
+const conditionRuleSchema: z.ZodType<ConditionRule> = z.object({
+  question_id: idSchema.optional(),
+  operator: z.enum(['eq', 'neq', 'in', 'contains']).optional(),
+  value: z.union([z.string(), z.array(z.string())]).optional(),
+});
+
+const templateOptionSchema: z.ZodType<TemplateOption> = z.object({
+  id: idSchema,
+  option_value: z.string(),
+  option_label: z.string(),
+  trigger_image_upload: zodStringBoolean,
+  order: zodOptionalStringNumber,
+});
+
+const templateQuestionSchema: z.ZodType<TemplateQuestion> = z.object({
+  id: idSchema,
+  section_id: idSchema.optional(),
+  question_text: z.string(),
+  question_type: questionTypeSchema,
+  allow_image: zodStringBoolean,
+  is_required: zodStringBoolean,
+  order: zodOptionalStringNumber,
+  placeholder: z.string().nullable().optional(),
+  help_text: z.string().nullable().optional(),
+  parent_question_id: idSchema.nullable().optional(),
+  show_if_answer: z
+    .union([z.string(), z.array(z.string())])
+    .nullable()
+    .optional(),
+  condition_rules: z
+    .union([z.array(conditionRuleSchema), z.record(z.string(), z.unknown())])
+    .nullable()
+    .optional(),
+  max_images: zodOptionalStringNumber.nullable().optional(),
+  options: z.array(templateOptionSchema).optional(),
+});
+
+const templateSectionSchema: z.ZodType<TemplateSection> = z.object({
+  id: idSchema,
+  template_id: idSchema.optional(),
+  title: z.string(),
+  description: z.string().nullable().optional(),
+  filled_by: sectionFilledBySchema,
+  order: zodStringNumber,
+  is_required: zodStringBoolean,
+  questions: z.array(templateQuestionSchema).default([]),
+});
+
+export const templateSchema: z.ZodType<Template> = z.object({
+  id: idSchema,
+  name: z.string(),
+  description: z.string().nullable().optional(),
+  version: z.union([z.string(), z.number()]).optional(),
+  is_active: zodStringBoolean.optional(),
+  sections: z.array(templateSectionSchema).default([]),
+});
+
+const mediaAttachmentSchema: z.ZodType<MediaAttachment> = z.object({
+  id: idSchema,
+  file_url: z.string(),
+  media_type: z.string().optional(),
+  category: z.string().optional(),
+  description: z.string().nullable().optional(),
+  size_bytes: zodOptionalStringNumber,
+  mime_type: z.string().optional(),
+  created_at: z.string().optional(),
+});
+
+const answerImageLinkSchema: z.ZodType<AnswerImageLink> = z.object({
+  id: idSchema,
+  medical_record_id: idSchema.optional(),
+  question_id: idSchema,
+  option_value: z.string().nullable().optional(),
+  attachment_id: idSchema,
+  attachment: mediaAttachmentSchema,
+  created_at: z.string(),
+});
+
+function unwrapEnvelopeData(raw: unknown): unknown {
+  if (typeof raw === 'object' && raw !== null && 'data' in raw) {
+    return (raw as { data: unknown }).data;
+  }
+  return raw;
+}
+
+function extractArrayPayload(raw: unknown): unknown[] {
+  const data = unwrapEnvelopeData(raw);
+  if (Array.isArray(data)) {
+    return data;
+  }
+  if (typeof data === 'object' && data !== null) {
+    const record = data as Record<string, unknown>;
+    if (Array.isArray(record.items)) {
+      return record.items;
+    }
+    if (Array.isArray(record.templates)) {
+      return record.templates;
+    }
+  }
+  return [];
+}
+
+export function parseTemplate(raw: unknown): Template {
+  return templateSchema.parse(raw);
+}
+
+export const templateRepository = {
+  /**
+   * `tmpl02`: Fetch available form templates with Zod coercion.
+   */
+  async getTemplates(): Promise<Template[]> {
+    const rawList = isMockEnabled('template')
+      ? await getTemplatesMock()
+      : extractArrayPayload(
+          (await apiClient.get<SlideApiEnvelope<unknown>>('/api/v1/templates'))
+            .data,
+        );
+
+    return z.array(templateSchema).parse(rawList);
+  },
+
+  /**
+   * `tmpl03`: Fetch full 4-tier template (`Template -> Section -> Question -> Option`).
+   */
+  async getTemplateById(templateId: string): Promise<Template> {
+    if (isMockEnabled('template')) {
+      const raw = await getTemplateByIdMock(templateId);
+      return templateSchema.parse(raw);
+    }
+
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      `/api/v1/templates/${encodeURIComponent(templateId)}`,
+    );
+    return templateSchema.parse(unwrapEnvelopeData(response.data));
+  },
+
+  /**
+   * `sec01`: Fetch sections for a template.
+   */
+  async getSectionsByTemplate(templateId: string): Promise<TemplateSection[]> {
+    if (isMockEnabled('template')) {
+      const raw = await getSectionsByTemplateMock(templateId);
+      return z.array(templateSectionSchema).parse(raw);
+    }
+
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      `/api/v1/templates/${encodeURIComponent(templateId)}/sections`,
+    );
+    return z
+      .array(templateSectionSchema)
+      .parse(extractArrayPayload(response.data));
+  },
+
+  /**
+   * `ques01`: Fetch questions for a section.
+   */
+  async getQuestionsBySection(sectionId: string): Promise<TemplateQuestion[]> {
+    if (isMockEnabled('template')) {
+      const raw = await getQuestionsBySectionMock(sectionId);
+      return z.array(templateQuestionSchema).parse(raw);
+    }
+
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      `/api/v1/sections/${encodeURIComponent(sectionId)}/questions`,
+    );
+    return z
+      .array(templateQuestionSchema)
+      .parse(extractArrayPayload(response.data));
+  },
+
+  /**
+   * `ansimg01`: Link an uploaded `MediaAttachment` to a dynamic form question/option.
+   * Enforces `max_images` limit and throws normalized error `1008` when exceeded.
+   */
+  async linkAnswerImage(input: LinkAnswerImageInput): Promise<AnswerImageLink> {
+    if (isMockEnabled('template')) {
+      const raw = await linkAnswerImageMock(input);
+      return answerImageLinkSchema.parse(raw);
+    }
+
+    const response = await apiClient.post<SlideApiEnvelope<unknown>>(
+      '/api/v1/answer-images',
+      {
+        medical_record_id: input.medical_record_id,
+        question_id: input.question_id,
+        option_value: input.option_value ?? null,
+        attachment_id: input.attachment.id,
+      },
+    );
+    return answerImageLinkSchema.parse(unwrapEnvelopeData(response.data));
+  },
+
+  /**
+   * `ansimg03`: Get linked answer images for a question / medical record.
+   */
+  async getAnswerImages(params: {
+    question_id?: string;
+    medical_record_id?: string;
+  }): Promise<AnswerImageLink[]> {
+    if (isMockEnabled('template')) {
+      const raw = await getAnswerImagesMock(params);
+      return z.array(answerImageLinkSchema).parse(raw);
+    }
+
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      '/api/v1/answer-images',
+      { params },
+    );
+    return z
+      .array(answerImageLinkSchema)
+      .parse(extractArrayPayload(response.data));
+  },
+
+  /**
+   * `ansimg04`: Unlink an answer image from a question without deleting the physical attachment.
+   */
+  async unlinkAnswerImage(answerImageId: string): Promise<void> {
+    if (isMockEnabled('template')) {
+      await unlinkAnswerImageMock(answerImageId);
+      return;
+    }
+
+    await apiClient.delete<SlideApiEnvelope<null>>(
+      `/api/v1/answer-images/${encodeURIComponent(answerImageId)}`,
+    );
+  },
+};

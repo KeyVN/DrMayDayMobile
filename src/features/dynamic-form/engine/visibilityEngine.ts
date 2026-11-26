@@ -1,0 +1,212 @@
+import type {
+  ConditionRule,
+  DynamicFormAnswerValue,
+  TemplateQuestion,
+  TemplateSection,
+} from '../../../contracts/template.contract';
+
+export type DynamicFormRole = 'patient' | 'doctor';
+
+/**
+ * Filters and sorts sections visible to the active role (ADR-0005).
+ * - `patient`: sees `patient` and `patdoc` sections.
+ * - `doctor`: sees `patient` (read-only), `patdoc`, and `doctor` sections.
+ */
+export function filterSectionsByRole(
+  sections: readonly TemplateSection[],
+  role: DynamicFormRole,
+): TemplateSection[] {
+  const filtered =
+    role === 'patient'
+      ? sections.filter(
+          section =>
+            section.filled_by === 'patient' || section.filled_by === 'patdoc',
+        )
+      : [...sections];
+
+  return filtered.sort((a, b) => a.order - b.order);
+}
+
+/**
+ * Determines whether a section is read-only for the current role.
+ * Doctors view `patient`-owned sections in read-only mode.
+ */
+export function isSectionReadOnlyForRole(
+  section: TemplateSection,
+  role: DynamicFormRole,
+  formReadOnly = false,
+): boolean {
+  if (formReadOnly) {
+    return true;
+  }
+  return role === 'doctor' && section.filled_by === 'patient';
+}
+
+export function extractAnswerValues(answer?: DynamicFormAnswerValue): string[] {
+  const raw = answer?.answer_value ?? answer?.answer_text;
+  if (raw === undefined || raw === null) {
+    return [];
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return [];
+  }
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.map(item => String(item));
+      }
+    } catch {
+      // Fallback to raw string when not valid JSON array
+    }
+  }
+  return [trimmed];
+}
+
+export function evaluateConditionRule(
+  rule: ConditionRule,
+  answersMap: Record<string, DynamicFormAnswerValue>,
+): boolean {
+  if (!rule.question_id) {
+    return true;
+  }
+
+  const values = extractAnswerValues(answersMap[rule.question_id]);
+  const operator = rule.operator ?? 'eq';
+  const expected = rule.value;
+
+  if (expected === undefined) {
+    return values.length > 0;
+  }
+
+  const expectedList = Array.isArray(expected) ? expected : [expected];
+
+  switch (operator) {
+    case 'eq':
+      return values.length > 0 && expectedList.some(exp => values.includes(exp));
+    case 'neq':
+      return !expectedList.some(exp => values.includes(exp));
+    case 'in':
+      return values.some(val => expectedList.includes(val));
+    case 'contains':
+      return values.some(val =>
+        expectedList.some(exp => val.includes(exp)),
+      );
+  }
+}
+
+function normalizeConditionRules(
+  rawRules: TemplateQuestion['condition_rules'],
+): ConditionRule[] {
+  if (!rawRules) {
+    return [];
+  }
+  if (Array.isArray(rawRules)) {
+    return rawRules;
+  }
+  if (typeof rawRules === 'object' && 'question_id' in rawRules) {
+    return [rawRules as ConditionRule];
+  }
+  return [];
+}
+
+export function buildQuestionsMap(
+  sections: readonly TemplateSection[],
+): Map<string, TemplateQuestion> {
+  const map = new Map<string, TemplateQuestion>();
+  for (const section of sections) {
+    for (const question of section.questions) {
+      map.set(question.id, question);
+    }
+  }
+  return map;
+}
+
+/**
+ * Recursively evaluates multi-level branching (`A -> B -> C`) with cycle protection.
+ */
+export function isQuestionVisible(
+  question: TemplateQuestion,
+  questionsById: ReadonlyMap<string, TemplateQuestion>,
+  answersMap: Record<string, DynamicFormAnswerValue>,
+  visited: Set<string> = new Set(),
+): boolean {
+  if (visited.has(question.id)) {
+    return false;
+  }
+
+  const nextVisited = new Set(visited);
+  nextVisited.add(question.id);
+
+  if (question.parent_question_id) {
+    const parent = questionsById.get(question.parent_question_id);
+    if (!parent) {
+      return false;
+    }
+    if (!isQuestionVisible(parent, questionsById, answersMap, nextVisited)) {
+      return false;
+    }
+    if (
+      question.show_if_answer !== undefined &&
+      question.show_if_answer !== null
+    ) {
+      const parentRule: ConditionRule = {
+        question_id: question.parent_question_id,
+        operator: Array.isArray(question.show_if_answer) ? 'in' : 'eq',
+        value: question.show_if_answer,
+      };
+      if (!evaluateConditionRule(parentRule, answersMap)) {
+        return false;
+      }
+    }
+  }
+
+  const extraRules = normalizeConditionRules(question.condition_rules);
+  for (const rule of extraRules) {
+    if (rule.question_id) {
+      const targetParent = questionsById.get(rule.question_id);
+      if (
+        targetParent &&
+        !isQuestionVisible(targetParent, questionsById, answersMap, nextVisited)
+      ) {
+        return false;
+      }
+    }
+    if (!evaluateConditionRule(rule, answersMap)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function getVisibleQuestionIds(
+  sections: readonly TemplateSection[],
+  answersMap: Record<string, DynamicFormAnswerValue>,
+): Set<string> {
+  const questionsById = buildQuestionsMap(sections);
+  const visible = new Set<string>();
+
+  for (const section of sections) {
+    for (const question of section.questions) {
+      if (isQuestionVisible(question, questionsById, answersMap)) {
+        visible.add(question.id);
+      }
+    }
+  }
+
+  return visible;
+}
+
+export function getVisibleQuestionsForSection(
+  section: TemplateSection,
+  questionsById: ReadonlyMap<string, TemplateQuestion>,
+  answersMap: Record<string, DynamicFormAnswerValue>,
+): TemplateQuestion[] {
+  return [...section.questions]
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .filter(question =>
+      isQuestionVisible(question, questionsById, answersMap),
+    );
+}
