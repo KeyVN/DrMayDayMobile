@@ -3,6 +3,8 @@ import {
   getMessaging,
   getToken,
 } from '@react-native-firebase/messaging';
+import { registerPostLoginDeviceToken } from '../../../src/features/auth/hooks/usePostLoginDeviceToken';
+import * as notificationRepository from '../../../src/features/notifications/api/notificationRepository';
 import {
   firebaseMessagingAdapter,
   hasFirebaseNativeConfig,
@@ -194,6 +196,88 @@ describe('firebaseMessagingAdapter (EPIC-12b1)', () => {
       ).toEqual({
         type: 'general',
         referenceId: null,
+      });
+    });
+  });
+
+  describe('registerPostLoginDeviceToken (token01 post-login)', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('requests permission, reads token, and calls registerDeviceToken (token01)', async () => {
+      firebaseAppMock.__setMockFirebaseApps([{ name: '[DEFAULT]' }]);
+      firebaseMessagingMock.__setMockFirebaseMessagingState({
+        permissionStatus: AuthorizationStatus.AUTHORIZED,
+        fcmToken: 'post-login-fcm-token',
+      });
+      const registerSpy = jest
+        .spyOn(notificationRepository, 'registerDeviceToken')
+        .mockResolvedValue({
+          fcm_token: 'post-login-fcm-token',
+          device_type: 'android',
+        });
+
+      const result = await registerPostLoginDeviceToken({
+        adapter: firebaseMessagingAdapter,
+      });
+
+      expect(result).toEqual({
+        registered: true,
+        token: 'post-login-fcm-token',
+        deviceType: expect.stringMatching(/^(android|ios)$/),
+      });
+      expect(registerSpy).toHaveBeenCalledWith(
+        {
+          fcm_token: 'post-login-fcm-token',
+          device_type: expect.stringMatching(/^(android|ios)$/),
+        },
+        undefined,
+      );
+    });
+
+    it('skips token01 when permission is denied or token is empty', async () => {
+      const registerSpy = jest
+        .spyOn(notificationRepository, 'registerDeviceToken')
+        .mockResolvedValue({
+          fcm_token: 'post-login-fcm-token',
+          device_type: 'android',
+        });
+
+      setNoopMessagingConfig({ permissionGranted: false, token: 'ignored' });
+      await expect(
+        registerPostLoginDeviceToken({ adapter: firebaseMessagingAdapter }),
+      ).resolves.toEqual({
+        registered: false,
+        reason: 'PERMISSION_DENIED',
+      });
+
+      setNoopMessagingConfig({ permissionGranted: true, token: null });
+      await expect(
+        registerPostLoginDeviceToken({ adapter: firebaseMessagingAdapter }),
+      ).resolves.toEqual({
+        registered: false,
+        reason: 'NO_TOKEN',
+      });
+
+      expect(registerSpy).not.toHaveBeenCalled();
+    });
+
+    it('never throws when token01 or messaging adapter fails', async () => {
+      jest
+        .spyOn(notificationRepository, 'registerDeviceToken')
+        .mockRejectedValue(new Error('Network error'));
+
+      setNoopMessagingConfig({
+        permissionGranted: true,
+        token: 'safe-token',
+      });
+
+      await expect(
+        registerPostLoginDeviceToken({ adapter: firebaseMessagingAdapter }),
+      ).resolves.toEqual({
+        registered: false,
+        reason: 'ERROR',
       });
     });
   });
