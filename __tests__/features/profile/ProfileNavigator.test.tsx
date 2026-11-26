@@ -1,5 +1,5 @@
 import React from 'react';
-import ReactTestRenderer, { act } from 'react-test-renderer';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -35,67 +35,59 @@ describe('ProfileNavigator', () => {
     });
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('renders ProfileHome initially and navigates to NotificationSettings and ChangePassword stub', async () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: 0 } },
     });
 
-    let tree: ReactTestRenderer.ReactTestRenderer;
-    await act(async () => {
-      tree = ReactTestRenderer.create(
-        <SafeAreaProvider initialMetrics={initialMetrics}>
-          <ThemeProvider>
-            <QueryClientProvider client={queryClient}>
-              <NavigationContainer>
-                <ProfileNavigator />
-              </NavigationContainer>
-            </QueryClientProvider>
-          </ThemeProvider>
-        </SafeAreaProvider>,
+    const { getByTestId, unmount } = await render(
+      <SafeAreaProvider initialMetrics={initialMetrics}>
+        <ThemeProvider>
+          <QueryClientProvider client={queryClient}>
+            <NavigationContainer>
+              <ProfileNavigator />
+            </NavigationContainer>
+          </QueryClientProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+
+    try {
+      await waitFor(() => {
+        expect(getByTestId('profile-home-screen')).toBeTruthy();
+        expect(
+          getByTestId('profile-notification-settings-button'),
+        ).toBeTruthy();
+      });
+
+      // Navigate to NotificationSettings
+      await fireEvent.press(
+        getByTestId('profile-notification-settings-button'),
       );
-    });
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
 
-    expect(
-      tree!.root.findAllByProps({ testID: 'profile-home-screen' }).length,
-    ).toBeGreaterThan(0);
+      await waitFor(() => {
+        expect(
+          getByTestId('profile-notification-settings-screen'),
+        ).toBeTruthy();
+      });
 
-    // Navigate to NotificationSettings
-    await act(async () => {
-      tree!.root
-        .findByProps({
-          testID: 'profile-notification-settings-button',
-          accessibilityRole: 'button',
-        })
-        .props.onPress();
-    });
+      // Navigate to ChangePassword (Wave 0 stub from auth feature)
+      await fireEvent.press(
+        getByTestId('profile-change-password-button', {
+          includeHiddenElements: true,
+        }),
+      );
 
-    expect(
-      tree!.root.findAllByProps({
-        testID: 'profile-notification-settings-screen',
-      }).length,
-    ).toBeGreaterThan(0);
-
-    // Navigate to ChangePassword (Wave 0 stub from auth feature)
-    await act(async () => {
-      tree!.root
-        .findByProps({
-          testID: 'profile-change-password-button',
-          accessibilityRole: 'button',
-        })
-        .props.onPress();
-    });
-
-    expect(
-      tree!.root.findAllByProps({ testID: 'change-password-screen' }).length,
-    ).toBeGreaterThan(0);
-
-    await act(async () => {
-      tree!.unmount();
-    });
-    queryClient.clear();
+      await waitFor(() => {
+        expect(getByTestId('change-password-screen')).toBeTruthy();
+      });
+    } finally {
+      await unmount();
+      queryClient.clear();
+    }
   });
 });
