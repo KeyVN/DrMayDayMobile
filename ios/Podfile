@@ -12,10 +12,20 @@ linkage = ENV['USE_FRAMEWORKS']
 if linkage != nil
   Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
   use_frameworks! :linkage => linkage.to_sym
+  $RNFirebaseAsStaticFramework = true
 end
 
 target 'DrMayDayMobile' do
   config = use_native_modules!
+
+  if linkage == nil
+    pod 'GoogleUtilities', :modular_headers => true
+    pod 'FirebaseCore', :modular_headers => true
+  end
+
+  unless File.exist?(File.join(__dir__, 'DrMayDayMobile', 'GoogleService-Info.plist'))
+    Pod::UI.puts '[Firebase Guard] GoogleService-Info.plist not found; Firebase native features will remain disabled at runtime.'.yellow
+  end
 
   use_react_native!(
     :path => config[:reactNativePath],

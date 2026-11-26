@@ -12,6 +12,7 @@ import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { getAuthErrorMessage, useLoginMutation } from '../hooks';
+import { usePostLoginDeviceToken } from '../hooks/usePostLoginDeviceToken';
 import {
   loginFormSchema,
   parseAuthIdentifier,
@@ -29,6 +30,7 @@ export function LoginScreen({
     state => state.sessionExpiredMessage,
   );
   const loginMutation = useLoginMutation();
+  const { registerDeviceTokenAfterLogin } = usePostLoginDeviceToken();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
@@ -51,6 +53,7 @@ export function LoginScreen({
         ...identifierPayload,
         password: values.password,
       });
+      registerDeviceTokenAfterLogin().catch(() => {});
     } catch (error) {
       setSubmitError(getAuthErrorMessage(error));
     }
