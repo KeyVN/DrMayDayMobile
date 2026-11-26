@@ -165,9 +165,142 @@ jest.mock('react-native-compressor', () => ({
   },
 }));
 
+jest.mock('@react-native-firebase/app', () => {
+  let apps = [];
+  const getApps = jest.fn(() => apps);
+  const getApp = jest.fn(() => apps[0] ?? null);
+  const initializeApp = jest.fn(async (options, name = '[DEFAULT]') => {
+    const app = { name, options };
+    apps = [...apps, app];
+    return app;
+  });
+
+  const firebaseApp = {
+    get apps() {
+      return apps;
+    },
+    getApps,
+    getApp,
+    initializeApp,
+    __setMockFirebaseApps: nextApps => {
+      apps = Array.isArray(nextApps) ? [...nextApps] : [];
+    },
+    __resetMockFirebaseApp: () => {
+      apps = [];
+      getApps.mockClear();
+      getApp.mockClear();
+      initializeApp.mockClear();
+    },
+  };
+
+  return {
+    __esModule: true,
+    default: firebaseApp,
+    getApps,
+    getApp,
+    initializeApp,
+    __setMockFirebaseApps: firebaseApp.__setMockFirebaseApps,
+    __resetMockFirebaseApp: firebaseApp.__resetMockFirebaseApp,
+  };
+});
+
+jest.mock('@react-native-firebase/messaging', () => {
+  let permissionStatus = 1;
+  let fcmToken = 'mock-fcm-token';
+  let initialNotification = null;
+  const notificationOpenedListeners = new Set();
+  const messageListeners = new Set();
+  const tokenRefreshListeners = new Set();
+
+  const requestPermission = jest.fn(async () => permissionStatus);
+  const getToken = jest.fn(async () => fcmToken);
+  const getInitialNotification = jest.fn(async () => initialNotification);
+  const onNotificationOpenedApp = jest.fn(listener => {
+    notificationOpenedListeners.add(listener);
+    return () => notificationOpenedListeners.delete(listener);
+  });
+  const onMessage = jest.fn(listener => {
+    messageListeners.add(listener);
+    return () => messageListeners.delete(listener);
+  });
+  const onTokenRefresh = jest.fn(listener => {
+    tokenRefreshListeners.add(listener);
+    return () => tokenRefreshListeners.delete(listener);
+  });
+  const setBackgroundMessageHandler = jest.fn();
+
+  const messagingInstance = {
+    requestPermission,
+    getToken,
+    getInitialNotification,
+    onNotificationOpenedApp,
+    onMessage,
+    onTokenRefresh,
+    setBackgroundMessageHandler,
+  };
+
+  const messaging = jest.fn(() => messagingInstance);
+  messaging.AuthorizationStatus = {
+    NOT_DETERMINED: -1,
+    DENIED: 0,
+    AUTHORIZED: 1,
+    PROVISIONAL: 2,
+  };
+
+  return {
+    __esModule: true,
+    default: messaging,
+    AuthorizationStatus: messaging.AuthorizationStatus,
+    getMessaging: jest.fn(() => messagingInstance),
+    requestPermission: jest.fn(() => requestPermission()),
+    getToken: jest.fn(() => getToken()),
+    getInitialNotification: jest.fn(() => getInitialNotification()),
+    onNotificationOpenedApp: jest.fn((_m, listener) =>
+      onNotificationOpenedApp(listener),
+    ),
+    onMessage: jest.fn((_m, listener) => onMessage(listener)),
+    onTokenRefresh: jest.fn((_m, listener) => onTokenRefresh(listener)),
+    __setMockFirebaseMessagingState: next => {
+      if ('permissionStatus' in next) {
+        permissionStatus = next.permissionStatus;
+      }
+      if ('fcmToken' in next) {
+        fcmToken = next.fcmToken;
+      }
+      if ('initialNotification' in next) {
+        initialNotification = next.initialNotification;
+      }
+    },
+    __emitMockNotificationOpenedApp: remoteMessage => {
+      notificationOpenedListeners.forEach(listener => listener(remoteMessage));
+    },
+    __emitMockMessage: remoteMessage => {
+      messageListeners.forEach(listener => listener(remoteMessage));
+    },
+    __resetMockFirebaseMessaging: () => {
+      permissionStatus = 1;
+      fcmToken = 'mock-fcm-token';
+      initialNotification = null;
+      notificationOpenedListeners.clear();
+      messageListeners.clear();
+      tokenRefreshListeners.clear();
+      messaging.mockClear();
+      requestPermission.mockClear();
+      getToken.mockClear();
+      getInitialNotification.mockClear();
+      onNotificationOpenedApp.mockClear();
+      onMessage.mockClear();
+      onTokenRefresh.mockClear();
+      setBackgroundMessageHandler.mockClear();
+    },
+  };
+});
+
 const resetInMemoryMocks = () => {
   require('react-native-mmkv').__resetMockMmkv();
   require('react-native-keychain').__resetMockKeychain();
+  require('@react-native-firebase/app').__resetMockFirebaseApp();
+  require('@react-native-firebase/messaging').__resetMockFirebaseMessaging();
 };
 
 beforeEach(() => {
