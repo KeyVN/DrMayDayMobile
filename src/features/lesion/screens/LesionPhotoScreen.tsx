@@ -1,0 +1,412 @@
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  LESION_MILESTONES,
+  type AiPredictPort,
+  type LesionMilestone,
+} from '../../../contracts/lesion.contract';
+import type { LesionStackParamList } from '../../../core/navigation/routeTypes';
+import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
+import { useTheme } from '../../../core/theme/ThemeProvider';
+import { ErrorBanner } from '../../../core/ui/ErrorBanner';
+import { FormField } from '../../../core/ui/FormField';
+import { LargeButton } from '../../../core/ui/LargeButton';
+import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import { StateView } from '../../../core/ui/StateView';
+import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
+import { useMediaUploadQueue } from '../../media/hooks/useMediaUploadQueue';
+import {
+  createLesionPhoto,
+  deleteLesionPhoto,
+  LESION_QUERY_KEYS,
+  listLesionPhotosByLocation,
+} from '../api/lesionRepository';
+import { LesionProgressGallery } from '../components/LesionProgressGallery';
+import { validateLesionPhotoInput } from '../utils/lesionValidator';
+
+const MILESTONE_LABELS: Record<LesionMilestone, string> = {
+  start: 'Khởi phát',
+  peak: 'Đỉnh điểm',
+  normal: 'Hồi phục',
+};
+
+export interface LesionPhotoScreenProps
+  extends Partial<NativeStackScreenProps<LesionStackParamList, 'LesionPhoto'>> {
+  locationId?: string;
+  episodeId?: string;
+  readOnly?: boolean;
+  /**
+   * Seam for Wave 3 `EPIC-09b` to plug in `useAiPredict` without modifying
+   * Lesion flow contracts.
+   */
+  aiPredictPort?: AiPredictPort;
+}
+
+export function LesionPhotoScreen({
+  route,
+  locationId: propLocationId,
+  readOnly = false,
+  aiPredictPort,
+}: LesionPhotoScreenProps): React.JSX.Element {
+  const theme = useTheme();
+  const queryClient = useQueryClient();
+  const { isOffline } = useNetworkStatus();
+
+  const locationId = route?.params?.locationId ?? propLocationId ?? 'loc-001';
+
+  const uploadQueue = useMediaUploadQueue({
+    maxFiles: 1,
+    uploadParams: {
+      category: 'lesion',
+      media_type: 'image',
+    },
+    isOfflineOverride: isOffline,
+  });
+
+  const [milestone, setMilestone] = useState<LesionMilestone>('start');
+  const [takenAt, setTakenAt] = useState(() => new Date().toISOString());
+  const [itchScore, setItchScore] = useState('5');
+  const [painScore, setPainScore] = useState('2');
+  const [burnScore, setBurnScore] = useState('3');
+  const [hivesCount, setHivesCount] = useState('');
+  const [localAuas, setLocalAuas] = useState('');
+  const [annotatedUrl, setAnnotatedUrl] = useState<string | null>(null);
+  const [aiStatusMessage, setAiStatusMessage] = useState<string | null>(null);
+  const [isPredicting, setIsPredicting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const photosQuery = useQuery({
+    queryKey: LESION_QUERY_KEYS.photos(locationId),
+    queryFn: () => listLesionPhotosByLocation(locationId),
+  });
+
+  const uploadedAttachment = uploadQueue.uploadedAttachments[0];
+  const uploadedLocalUri = uploadQueue.items.find(
+    item => item.status === 'uploaded',
+  )?.uri;
+
+  const handleRunAiPredict = async () => {
+    if (!aiPredictPort || !uploadedLocalUri) {
+      return;
+    }
+    setIsPredicting(true);
+    setAiStatusMessage(null);
+    try {
+      const result = await aiPredictPort.predict(uploadedLocalUri);
+      setHivesCount(String(result.hives_count));
+      setLocalAuas(String(result.local_auas));
+      setAnnotatedUrl(result.annotated_url ?? null);
+      setAiStatusMessage(
+        `AI gợi ý: ${result.hives_count} nốt sẩn • AUAS cục bộ: ${result.local_auas}`,
+      );
+    } catch {
+      setAiStatusMessage(
+        'Dịch vụ AI tạm thời không phản hồi. Bạn vẫn có thể tự nhập số nốt sẩn và lưu ảnh bình thường.',
+      );
+    } finally {
+      setIsPredicting(false);
+    }
+  };
+
+  const createMutation = useMutation({
+    mutationFn: async () => {
+      const validation = validateLesionPhotoInput({
+        location_id: locationId,
+        attachment_id: uploadedAttachment?.id ?? '',
+        milestone,
+        taken_at: takenAt,
+        itch_score: itchScore,
+        pain_score: painScore,
+        burn_score: burnScore,
+        hives_count: hivesCount,
+        local_auas: localAuas,
+        annotated_url: annotatedUrl,
+      });
+
+      if (!validation.valid || !validation.data) {
+        setFieldErrors(validation.errors);
+        throw new Error(
+          validation.errors.attachment_id ??
+            'Vui lòng kiểm tra lại thông tin ảnh tổn thương.',
+        );
+      }
+
+      setFieldErrors({});
+      return createLesionPhoto(validation.data);
+    },
+    onSuccess: () => {
+      setSubmitError(null);
+      uploadQueue.clearQueue();
+      setHivesCount('');
+      setLocalAuas('');
+      setAnnotatedUrl(null);
+      setAiStatusMessage(null);
+      queryClient.invalidateQueries({
+        queryKey: LESION_QUERY_KEYS.photos(locationId),
+      });
+    },
+    onError: error => {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : 'Không thể lưu ảnh tổn thương. Vui lòng thử lại.',
+      );
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (photoId: string) => deleteLesionPhoto(photoId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: LESION_QUERY_KEYS.photos(locationId),
+      });
+    },
+  });
+
+  return (
+    <ScreenContainer testID="lesion-photo-screen">
+      <Text
+        style={[
+          styles.title,
+          { color: theme.colors.text, fontSize: theme.typography.heading },
+        ]}
+      >
+        Ảnh tổn thương 3 mốc
+      </Text>
+
+      {!readOnly ? (
+        <View style={{ marginBottom: theme.spacing.lg }}>
+          <ErrorBanner
+            testID="lesion-photo-submit-error"
+            message={submitError}
+            style={{ marginBottom: theme.spacing.sm }}
+          />
+
+          <MediaPickerStrip
+            testID="lesion-photo-media-picker"
+            label="Ảnh tổn thương (bước 1: tải ảnh lên)"
+            maxFiles={1}
+            queue={uploadQueue}
+            isOffline={isOffline}
+            style={{ marginBottom: theme.spacing.md }}
+          />
+
+          {fieldErrors.attachment_id ? (
+            <Text
+              testID="lesion-photo-attachment-error"
+              accessibilityRole="alert"
+              style={{
+                color: theme.colors.danger,
+                fontSize: theme.typography.caption,
+                marginBottom: theme.spacing.sm,
+              }}
+            >
+              {fieldErrors.attachment_id}
+            </Text>
+          ) : null}
+
+          {aiPredictPort && uploadedLocalUri ? (
+            <View style={{ marginBottom: theme.spacing.md }}>
+              <LargeButton
+                testID="lesion-photo-ai-predict-btn"
+                label="Phân tích AI (Gợi ý số nốt sẩn)"
+                variant="secondary"
+                loading={isPredicting}
+                disabled={isPredicting || isOffline}
+                onPress={handleRunAiPredict}
+              />
+              {aiStatusMessage ? (
+                <Text
+                  testID="lesion-photo-ai-status"
+                  style={{
+                    color: theme.colors.primary,
+                    fontSize: theme.typography.caption,
+                    marginTop: theme.spacing.xs,
+                  }}
+                >
+                  {aiStatusMessage}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
+          <Text
+            style={[
+              styles.sectionLabel,
+              { color: theme.colors.text, fontSize: theme.typography.label },
+            ]}
+          >
+            Mốc tiến triển
+          </Text>
+          <View style={[styles.milestoneRow, { gap: theme.spacing.xs }]}>
+            {LESION_MILESTONES.map(item => {
+              const isSelected = milestone === item;
+              return (
+                <Pressable
+                  key={item}
+                  testID={`lesion-milestone-chip-${item}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Mốc ${MILESTONE_LABELS[item]}`}
+                  accessibilityState={{ selected: isSelected }}
+                  onPress={() => setMilestone(item)}
+                  style={[
+                    styles.milestoneChip,
+                    {
+                      minHeight: theme.touchTarget.min,
+                      borderColor: isSelected
+                        ? theme.colors.primary
+                        : theme.colors.border,
+                      backgroundColor: isSelected
+                        ? theme.colors.primary
+                        : theme.colors.surface,
+                      borderRadius: theme.radii.md,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: isSelected
+                        ? theme.colors.onPrimary
+                        : theme.colors.text,
+                      fontWeight: '700',
+                      fontSize: theme.typography.caption,
+                    }}
+                  >
+                    {MILESTONE_LABELS[item]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <FormField
+            testID="lesion-photo-taken-at-input"
+            label="Thời điểm chụp"
+            required
+            value={takenAt}
+            onChangeText={setTakenAt}
+            errorMessage={fieldErrors.taken_at}
+            containerStyle={{ marginBottom: theme.spacing.sm }}
+          />
+
+          <FormField
+            testID="lesion-photo-itch-input"
+            label="Điểm ngứa (0–10)"
+            required
+            keyboardType="numeric"
+            value={itchScore}
+            onChangeText={setItchScore}
+            errorMessage={fieldErrors.itch_score}
+            containerStyle={{ marginBottom: theme.spacing.sm }}
+          />
+
+          <FormField
+            testID="lesion-photo-pain-input"
+            label="Điểm đau (0–10)"
+            required
+            keyboardType="numeric"
+            value={painScore}
+            onChangeText={setPainScore}
+            errorMessage={fieldErrors.pain_score}
+            containerStyle={{ marginBottom: theme.spacing.sm }}
+          />
+
+          <FormField
+            testID="lesion-photo-burn-input"
+            label="Điểm rát (0–10)"
+            required
+            keyboardType="numeric"
+            value={burnScore}
+            onChangeText={setBurnScore}
+            errorMessage={fieldErrors.burn_score}
+            containerStyle={{ marginBottom: theme.spacing.sm }}
+          />
+
+          <FormField
+            testID="lesion-photo-hives-input"
+            label="Số nốt sẩn (tùy chọn)"
+            keyboardType="numeric"
+            value={hivesCount}
+            onChangeText={setHivesCount}
+            errorMessage={fieldErrors.hives_count}
+            containerStyle={{ marginBottom: theme.spacing.sm }}
+          />
+
+          <FormField
+            testID="lesion-photo-auas-input"
+            label="Chỉ số AUAS cục bộ (tùy chọn)"
+            keyboardType="numeric"
+            value={localAuas}
+            onChangeText={setLocalAuas}
+            errorMessage={fieldErrors.local_auas}
+            containerStyle={{ marginBottom: theme.spacing.md }}
+          />
+
+          <LargeButton
+            testID="lesion-photo-submit-btn"
+            label="Lưu ảnh tổn thương"
+            loading={createMutation.isPending}
+            disabled={isOffline || createMutation.isPending}
+            onPress={() => createMutation.mutate()}
+          />
+        </View>
+      ) : null}
+
+      <Text
+        style={[
+          styles.galleryTitle,
+          { color: theme.colors.text, fontSize: theme.typography.title },
+        ]}
+      >
+        Tiến triển qua 3 mốc
+      </Text>
+
+      {photosQuery.isLoading ? (
+        <StateView status="loading" loadingMessage="Đang tải ảnh..." />
+      ) : photosQuery.isError ? (
+        <StateView
+          status="error"
+          errorMessage="Không thể tải danh sách ảnh."
+          onRetry={() => photosQuery.refetch()}
+        />
+      ) : (
+        <LesionProgressGallery
+          photos={photosQuery.data ?? []}
+          readOnly={readOnly || isOffline}
+          onAddPhotoForMilestone={selectedMilestone => {
+            setMilestone(selectedMilestone);
+          }}
+          onDeletePhoto={photoId => deleteMutation.mutate(photoId)}
+        />
+      )}
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  title: {
+    fontWeight: '700',
+    marginBottom: 12,
+  },
+  sectionLabel: {
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  milestoneRow: {
+    flexDirection: 'row',
+    marginBottom: 14,
+  },
+  milestoneChip: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+  },
+  galleryTitle: {
+    fontWeight: '700',
+    marginBottom: 10,
+  },
+});
