@@ -2,7 +2,7 @@
 
 Ứng dụng di động đa vai trò (**Patient** & **Doctor**) thuộc hệ thống **DrMayDay**, xây dựng trên **React Native `0.88.1`** (CLI + TypeScript), kết nối với `DrMayDayBackend` và `AI Predict Service` để quản lý khám bệnh và theo dõi bệnh mề đay/da liễu trên Android và iOS.
 
-> Xem hướng dẫn sử dụng chi tiết cho Patient và Doctor tại [docs/USER_GUIDE.md](./docs/USER_GUIDE.md) và bảng thuật ngữ miền tại [GLOSSARY.md](./GLOSSARY.md).
+> Xem hướng dẫn cài đặt & kiểm thử tự động trên Android Studio tại [docs/SETUP_AND_TESTING_GUIDE.md](./docs/SETUP_AND_TESTING_GUIDE.md), hướng dẫn sử dụng chi tiết cho Patient và Doctor tại [docs/USER_GUIDE.md](./docs/USER_GUIDE.md) và bảng thuật ngữ miền tại [GLOSSARY.md](./GLOSSARY.md).
 
 ---
 
@@ -58,15 +58,17 @@ npm run ios
 
 ## 3. Các lệnh Scripts trong `package.json`
 
-| Lệnh                | Script thực tế             | Mục đích                               |
-| ------------------- | -------------------------- | -------------------------------------- |
-| `npm start`         | `react-native start`       | Khởi chạy Metro bundler                |
-| `npm run android`   | `react-native run-android` | Build và chạy app trên Android         |
-| `npm run ios`       | `react-native run-ios`     | Build và chạy app trên iOS             |
-| `npm run typecheck` | `tsc --noEmit`             | Kiểm tra kiểu dữ liệu TypeScript       |
-| `npm run lint`      | `eslint .`                 | Kiểm tra quy chuẩn mã nguồn với ESLint |
-| `npm test`          | `jest`                     | Chạy toàn bộ bộ test Jest              |
-| `npm run prepare`   | `husky`                    | Cài đặt Husky pre-commit hooks         |
+| Lệnh                       | Script thực tế                          | Mục đích                                              |
+| -------------------------- | --------------------------------------- | ----------------------------------------------------- |
+| `npm start`                | `react-native start`                    | Khởi chạy Metro bundler                               |
+| `npm run android`          | `react-native run-android`              | Build và chạy app trên Android                        |
+| `npm run ios`              | `react-native run-ios`                  | Build và chạy app trên iOS                            |
+| `npm run typecheck`        | `tsc --noEmit`                          | Kiểm tra kiểu dữ liệu TypeScript                      |
+| `npm run lint`             | `eslint .`                              | Kiểm tra quy chuẩn mã nguồn với ESLint                |
+| `npm test`                 | `jest`                                  | Chạy toàn bộ bộ test Jest                             |
+| `npm run test:ci`          | `jest --maxWorkers=2 --forceExit`       | Chạy bộ test Jest ổn định trên môi trường cục bộ / CI |
+| `npm run test:e2e:android` | `node scripts/e2e-android-emulator.mjs` | Tự động bật Metro/AVD và chạy 26 mục E2E trên máy ảo  |
+| `npm run prepare`          | `husky`                                 | Cài đặt Husky pre-commit hooks                        |
 
 ---
 

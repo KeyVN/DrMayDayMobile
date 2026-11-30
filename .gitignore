@@ -34,6 +34,18 @@ local.properties
 *.keystore
 !debug.keystore
 .kotlin/
+android/gradle/gradle-daemon-jvm.properties
+*.apk
+*.aab
+
+# Firebase native configs (local per environment)
+android/app/google-services.json
+ios/DrMayDayMobile/GoogleService-Info.plist
+
+# Local env files
+.env
+.env.local
+.env.*.local
 
 # node.js
 #

@@ -23,7 +23,7 @@ const INITIAL_MOCK_NOTIFICATIONS: RawMockNotificationItem[] = [
     title: 'Kết quả xét nghiệm mới',
     body: 'Phiếu xét nghiệm IgE của bạn đã có kết quả. Nhấn để xem chi tiết.',
     type: 'lab_result',
-    reference_id: 'medrec-101',
+    reference_id: 'mr-001',
     is_read: '0',
     created_at: '2026-11-26T09:30:00.000Z',
   },
@@ -32,7 +32,7 @@ const INITIAL_MOCK_NOTIFICATIONS: RawMockNotificationItem[] = [
     title: 'Nhắc lịch tái khám',
     body: 'Bạn có lịch tái khám da liễu vào ngày mai lúc 08:30.',
     type: 'appointment',
-    reference_id: 'medrec-102',
+    reference_id: 'mr-002',
     is_read: '0',
     created_at: '2026-11-25T15:00:00.000Z',
   },
@@ -47,9 +47,8 @@ const INITIAL_MOCK_NOTIFICATIONS: RawMockNotificationItem[] = [
   },
 ];
 
-let mockNotifications: RawMockNotificationItem[] = INITIAL_MOCK_NOTIFICATIONS.map(
-  item => ({ ...item }),
-);
+let mockNotifications: RawMockNotificationItem[] =
+  INITIAL_MOCK_NOTIFICATIONS.map(item => ({ ...item }));
 let registeredDeviceTokens: DeviceTokenPayload[] = [];
 
 export function resetMockNotificationsState(): void {

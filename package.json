@@ -8,6 +8,8 @@
     "lint": "eslint .",
     "start": "react-native start",
     "test": "jest",
+    "test:ci": "jest --maxWorkers=2 --forceExit",
+    "test:e2e:android": "node scripts/e2e-android-emulator.mjs",
     "typecheck": "tsc --noEmit",
     "prepare": "husky"
   },

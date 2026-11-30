@@ -34,7 +34,7 @@ const INITIAL_MOCK_ACCOUNTS: MockAccount[] = [
     rawRole: 'BENH_NHAN',
   },
   {
-    id: '3',
+    id: 'doc-001',
     phone: '0988776656',
     email: 'doctor@drmayday.vn',
     password: 'Doctor@123',

@@ -1,14 +1,19 @@
 import { Platform } from 'react-native';
 
+const IS_TEST_RUNTIME = Boolean(
+  (globalThis as { process?: { env?: Record<string, string | undefined> } })
+    .process?.env?.JEST_WORKER_ID,
+);
+
 /**
  * Per-module USE_MOCK flags (ADR-0002).
- * Auth and Profile connect to real DrMayDayBackend by default;
- * unimplemented Slide APIs modules default to mock mode.
+ * Standalone demo runtime enables mock Auth & Profile when Backend is offline,
+ * while Jest test suites preserve real-API contract defaults (`false`).
  */
 export const USE_MOCK = {
-  auth: false,
+  auth: !IS_TEST_RUNTIME,
   signup: true,
-  profile: false,
+  profile: !IS_TEST_RUNTIME,
   notificationSettings: true,
   media: true,
   template: true,

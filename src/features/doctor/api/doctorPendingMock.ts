@@ -165,6 +165,38 @@ export function resetDoctorPendingMockStore(): void {
   mockRecords = SEED_MEDICAL_RECORDS.map(item => ({ ...item }));
 }
 
+export function findDoctorPendingRecordMock(
+  medicalRecordId: string,
+): DoctorPendingRecordDto | undefined {
+  const found = mockRecords.find(item => item.id === medicalRecordId);
+  return found ? { ...found } : undefined;
+}
+
+export function syncDoctorPendingRecordStatusMock(
+  medicalRecordId: string,
+  patch: {
+    status: MedicalRecordStatus;
+    instructions?: string | null;
+    completed_at?: string | null;
+  },
+): void {
+  const index = mockRecords.findIndex(item => item.id === medicalRecordId);
+  if (index === -1) {
+    return;
+  }
+  mockRecords[index] = {
+    ...mockRecords[index],
+    status: patch.status,
+    ...(patch.instructions !== undefined
+      ? { instructions: patch.instructions }
+      : {}),
+    ...(patch.completed_at !== undefined
+      ? { completed_at: patch.completed_at }
+      : {}),
+    updated_at: new Date().toISOString(),
+  };
+}
+
 export function listDoctorPendingRecordsMock(
   params: MedicalRecordListParams = {},
 ): PaginatedResponse<MedicalRecordSummary> {

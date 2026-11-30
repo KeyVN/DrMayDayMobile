@@ -8,6 +8,10 @@ import type {
   MedicalRecordUpsertAnswersPayload,
 } from '../../../contracts/medicalRecord.contract';
 import { ApiError } from '../../../core/api/apiClient';
+import {
+  findDoctorPendingRecordMock,
+  syncDoctorPendingRecordStatusMock,
+} from './doctorPendingMock';
 
 const SEED_CASE_DETAILS: MedicalRecordDetail[] = [
   {
@@ -202,17 +206,97 @@ function toSummary(detail: MedicalRecordDetail): MedicalRecordSummary {
   };
 }
 
+function ensureCaseDetailIndex(medicalRecordId: string): number {
+  const existingIndex = caseStore.findIndex(
+    item => item.id === medicalRecordId,
+  );
+  const pending = findDoctorPendingRecordMock(medicalRecordId);
+
+  if (existingIndex >= 0) {
+    if (pending && caseStore[existingIndex].status === 'pending') {
+      caseStore[existingIndex] = {
+        ...caseStore[existingIndex],
+        status: pending.status,
+        assigned_doctor_id: pending.assigned_doctor_id ?? null,
+        assigned_doctor_name: pending.assigned_doctor_name ?? null,
+        updated_at: pending.updated_at ?? caseStore[existingIndex].updated_at,
+      };
+    }
+    return existingIndex;
+  }
+
+  if (!pending) {
+    return -1;
+  }
+
+  const normalizedTemplateId =
+    pending.template_id === 'tmpl-benchmark-50'
+      ? 'tmpl-benchmark-50'
+      : 'tmpl-urticaria-v1';
+
+  const materialized: MedicalRecordDetail = {
+    id: pending.id,
+    patient_id: pending.patient_id,
+    patient_name: pending.patient_name ?? null,
+    template_id: normalizedTemplateId,
+    template_name: pending.template_name ?? 'Phiếu khám Mề đay mãn tính',
+    assigned_doctor_id: pending.assigned_doctor_id ?? null,
+    assigned_doctor_name: pending.assigned_doctor_name ?? null,
+    status: pending.status,
+    instructions: pending.instructions ?? '',
+    created_at: pending.created_at,
+    updated_at: pending.updated_at ?? pending.created_at,
+    completed_at: pending.completed_at ?? null,
+    answers: [
+      {
+        id: `ans-${pending.id}-1`,
+        question_id: 'q-onset-date',
+        answer_text: '2026-11-25',
+        answer_value: '2026-11-25',
+        updated_at: pending.created_at,
+      },
+      {
+        id: `ans-${pending.id}-2`,
+        question_id: 'q-itch-days',
+        answer_text: '4',
+        answer_value: '4',
+        updated_at: pending.created_at,
+      },
+      {
+        id: `ans-${pending.id}-3`,
+        question_id: 'q-has-rash',
+        question_option_id: 'opt-rash-yes',
+        answer_value: 'yes',
+        answer_text: 'Có',
+        updated_at: pending.created_at,
+      },
+      {
+        id: `ans-${pending.id}-4`,
+        question_id: 'q-rash-severity',
+        question_option_id: 'opt-sev-moderate',
+        answer_value: 'moderate',
+        answer_text: 'Trung bình',
+        updated_at: pending.created_at,
+      },
+    ],
+  };
+
+  caseStore.unshift(materialized);
+  return 0;
+}
+
 export function getDoctorCaseDetailMock(
   medicalRecordId: string,
 ): MedicalRecordDetail {
-  const found = caseStore.find(item => item.id === medicalRecordId);
-  if (!found) {
+  const index = ensureCaseDetailIndex(medicalRecordId);
+  if (index < 0) {
     throw createApiError(
       '9994',
       404,
       `Không tìm thấy hồ sơ bệnh án "${medicalRecordId}".`,
     );
   }
+  const found = caseStore[index];
   return {
     ...found,
     answers: found.answers.map(ans => ({ ...ans })),
@@ -224,7 +308,7 @@ export function upsertDoctorCaseAnswersMock(
   payload: MedicalRecordUpsertAnswersPayload,
   currentDoctorId?: string | null,
 ): MedicalRecordDetail {
-  const index = caseStore.findIndex(item => item.id === medicalRecordId);
+  const index = ensureCaseDetailIndex(medicalRecordId);
   if (index < 0) {
     throw createApiError(
       '9994',
@@ -292,7 +376,7 @@ export function closeDoctorCaseMock(
   payload: MedicalRecordClosePayload,
   currentDoctorId?: string | null,
 ): MedicalRecordDetail {
-  const index = caseStore.findIndex(item => item.id === medicalRecordId);
+  const index = ensureCaseDetailIndex(medicalRecordId);
   if (index < 0) {
     throw createApiError(
       '9994',
@@ -332,6 +416,11 @@ export function closeDoctorCaseMock(
     updated_at: now,
   };
   caseStore[index] = updated;
+  syncDoctorPendingRecordStatusMock(medicalRecordId, {
+    status: updated.status,
+    instructions: updated.instructions,
+    completed_at: updated.completed_at,
+  });
 
   return {
     ...updated,
