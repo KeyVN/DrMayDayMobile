@@ -1,36 +1,102 @@
 # Hướng dẫn Cài đặt & Kiểm thử — `DrMayDayMobile`
 
-Tài liệu này hướng dẫn chi tiết cách thiết lập môi trường phát triển, khởi chạy ứng dụng trên **Android Studio**, thực thi đầy đủ **3 tầng kiểm thử tự động** (TypeScript/ESLint, Jest Unit/Integration, và **Script E2E tự động bấm trên máy ảo Android Studio**) cũng như quy trình kiểm thử thủ công (UAT).
+Tài liệu này hướng dẫn từng bước để cài đặt **từ đầu trên một máy tính mới hoàn toàn** (Windows / macOS), khởi chạy ứng dụng trên **Android Studio**, thực thi đầy đủ **3 tầng kiểm thử tự động** (TypeScript/ESLint, Jest Unit/Integration, và **Script E2E tự động bấm trên máy ảo Android Studio**) cũng như kiểm thử thủ công (UAT).
 
 ---
 
-## 1. Yêu cầu Hệ thống
+## 1. Cài đặt Công cụ Nền tảng (Cho Máy tính Mới Hoàn toàn)
 
-| Thành phần                      | Phiên bản yêu cầu | Ghi chú                                                                                          |
-| ------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
-| **Node.js**                     | `>= 22.11.0`      | Khai báo tại `engines.node` trong [`package.json`](../package.json)                              |
-| **JDK**                         | JDK `17` trở lên  | Khuyến nghị OpenJDK / Temurin LTS (Android Studio đi kèm sẵn JBR)                                |
-| **Android Studio**              | Bản mới nhất      | Cài kèm **Android SDK Platform**, **Android SDK Platform-Tools** (`adb`) và **Android Emulator** |
-| **Máy ảo Android (AVD)**        | API `34` – `37`   | Tạo sẵn ít nhất 1 thiết bị trong **Device Manager** (ví dụ `Medium_Phone_API_37.0`)              |
-| **iOS** _(tùy chọn, chỉ macOS)_ | Xcode + CocoaPods | Dùng Ruby Bundler (`bundle install` & `bundle exec pod install`)                                 |
+### 1.1. Bảng công cụ bắt buộc
+
+| Thành phần                 | Phiên bản yêu cầu   | Nguồn tải / Ghi chú                                                                                                                                             |
+| -------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Git**                    | Bản mới nhất        | [git-scm.com](https://git-scm.com/downloads)                                                                                                                    |
+| **Node.js**                | `>= 22.11.0`        | [nodejs.org](https://nodejs.org/) (theo `engines.node` trong [`package.json`](../package.json))                                                                 |
+| **JDK**                    | JDK `17` – `25` LTS | [Adoptium Temurin](https://adoptium.net/) (tương thích Gradle `9.4.1` trong [`gradle-wrapper.properties`](../android/gradle/wrapper/gradle-wrapper.properties)) |
+| **Android Studio**         | Bản mới nhất        | [developer.android.com/studio](https://developer.android.com/studio)                                                                                            |
+| **iOS** _(chỉ trên macOS)_ | Xcode + CocoaPods   | Cài Xcode từ App Store + `xcode-select --install` + Ruby Bundler                                                                                                |
+
+### 1.2. Cài đặt các gói Android SDK, NDK & CMake bắt buộc
+
+Dự án dùng React Native `0.88.1` cùng các thư viện biên dịch C++ (`react-native-mmkv`, `react-native-nitro-modules`, `react-native-screens`). Mở **Android Studio → Settings (hoặc More Actions) → SDK Manager**, tick ô **Show Package Details** ở góc dưới phải và cài đúng các gói sau (khớp [`android/build.gradle`](../android/build.gradle)):
+
+1. Tab **SDK Platforms**:
+   - **Android SDK Platform `37`** (`compileSdkVersion = 37`)
+   - _(Khuyến nghị thêm 1 System Image có **Google APIs** ở API 35–37 để chạy máy ảo)_
+2. Tab **SDK Tools**:
+   - **Android SDK Build-Tools `37.0.0`**
+   - **NDK (Side by side) `27.1.12297006`** _(bắt buộc cho build C++)_
+   - **CMake** _(bản mới nhất — bắt buộc cho build C++)_
+   - **Android SDK Platform-Tools** _(cung cấp `adb`)_
+   - **Android Emulator**
+
+Bấm **Apply → OK** để Android Studio tải và cài đặt toàn bộ gói trên.
+
+### 1.3. Thiết lập Biến môi trường (`ANDROID_HOME`, `JAVA_HOME`, `PATH`)
+
+#### Trên Windows
+
+Mở **Edit the system environment variables → Environment Variables → User variables**, thêm/cập nhật:
+
+- `ANDROID_HOME` = `C:\Users\<TenUser>\AppData\Local\Android\Sdk`
+- `JAVA_HOME` = thư mục cài JDK (ví dụ `C:\Program Files\Eclipse Adoptium\jdk-25...`)
+- Thêm 2 dòng sau vào biến `Path`:
+  - `%ANDROID_HOME%\platform-tools`
+  - `%ANDROID_HOME%\emulator`
+
+_(Đóng và mở lại PowerShell / Terminal sau khi lưu)._
+
+#### Trên macOS / Linux
+
+Thêm vào `~/.zshrc` (hoặc `~/.bashrc`), sau đó chạy `source ~/.zshrc`:
+
+```bash
+export ANDROID_HOME="$HOME/Library/Android/sdk" # Linux: "$HOME/Android/Sdk"
+export PATH="$PATH:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools"
+```
+
+### 1.4. Tạo Máy ảo Android (AVD) & Bật Ảo hóa CPU
+
+1. Trong **Android Studio**, mở **Device Manager** → bấm **`+` (Create Virtual Device)**.
+2. Chọn cấu hình điện thoại (ví dụ **Medium Phone**) → bấm **Next**.
+3. Chọn **System Image** có **Google APIs** (API `35`, `36` hoặc `37`, kiến trúc `x86_64` trên Windows/Intel hoặc `arm64-v8a` trên Apple Silicon) → tải về nếu chưa có → bấm **Finish**.
+4. _(Chỉ trên Windows)_: Đảm bảo đã bật ảo hóa CPU (**Intel VT-x** / **AMD-V** trong BIOS và tính năng **Windows Hypervisor Platform** trong _Turn Windows features on or off_) để máy ảo khởi động nhanh, không báo lỗi HAXM/WHPX.
+
+### 1.5. Kiểm tra nhanh Môi trường trước khi Clone
+
+Mở cửa sổ Terminal mới và chạy 4 lệnh sau — tất cả phải in ra phiên bản hợp lệ:
+
+```bash
+git --version
+node -v          # >= v22.11.0
+java -version    # JDK 17 - 25
+adb version      # Android Debug Bridge
+```
 
 ---
 
-## 2. Hướng dẫn Cài đặt & Khởi chạy
+## 2. Tải Mã nguồn, Cài đặt & Khởi chạy Dự án
 
-### Bước 1: Cài đặt thư viện Node.js
+### Bước 1: Clone mã nguồn (Lưu ý đường dẫn trên Windows)
 
-Mở Terminal tại thư mục gốc `DrMayDayMobile` và chạy:
+> **Quan trọng trên Windows**: Clone dự án vào thư mục **ngắn, không dấu tiếng Việt, không chứa khoảng trắng** (ví dụ `D:\DrMayDayMobile` hoặc `C:\dev\DrMayDayMobile`) để tránh lỗi giới hạn độ dài đường dẫn (`MAX_PATH`) và lỗi Unicode của CMake/Ninja khi biên dịch C++.
+
+```bash
+git clone https://github.com/KeyVN/DrMayDayMobile.git
+cd DrMayDayMobile
+```
+
+### Bước 2: Cài đặt thư viện Node.js
 
 ```bash
 npm ci
 ```
 
-_(Lệnh này cài đúng phiên bản từ `package-lock.json` và kích hoạt Husky git hooks)._
+_(Lệnh này cài đúng phiên bản từ `package-lock.json` và tự động kích hoạt Husky pre-commit hooks)._
 
-### Bước 2: Trỏ đường dẫn Android SDK (`android/local.properties`)
+### Bước 3: Kiểm tra đường dẫn Android SDK (`android/local.properties`)
 
-Nếu bạn chạy script E2E (`npm run test:e2e:android`) hoặc mở thư mục `android/` bằng Android Studio, tệp `android/local.properties` sẽ được **tự động tạo**. Nếu muốn tạo thủ công:
+Khi bạn mở thư mục `android/` trong Android Studio hoặc chạy `npm run test:e2e:android`, tệp `android/local.properties` sẽ được **tự động tạo**. Nếu muốn tạo thủ công:
 
 - **Windows** (`android/local.properties`):
   ```properties
@@ -41,36 +107,46 @@ Nếu bạn chạy script E2E (`npm run test:e2e:android`) hoặc mở thư mụ
   sdk.dir=/Users/<TenUser>/Library/Android/sdk
   ```
 
-### Bước 3: Chọn chế độ dữ liệu (`USE_MOCK` tại [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts))
+### Bước 4: Chọn chế độ dữ liệu (`USE_MOCK` tại [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts))
 
 - **Chế độ Demo / Kiểm thử độc lập (Mặc định khi chạy app)**:
   Tất cả 13 module dùng dữ liệu giả lập chuẩn `Slide APIs` ngay trên máy, không cần bật `DrMayDayBackend` hay dịch vụ AI.
 - **Chế độ Tích hợp Backend thật**:
   1. Khởi chạy `DrMayDayBackend` ở cổng `8080` (và `AI Predict Service` ở cổng `8000` nếu có).
   2. Mở [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts), chuyển cờ module đã sẵn sàng (ví dụ `auth: false`, `profile: false`) theo hướng dẫn tại [`docs/BACKEND_SWITCH_CHECKLIST.md`](./BACKEND_SWITCH_CHECKLIST.md).
-  3. Nếu chạy trên **điện thoại vật lý** qua mạng Wi-Fi LAN, đổi `DEFAULT_LOCAL_HOST` sang IP LAN của máy tính (ví dụ `192.168.1.10`).
+  3. Nếu chạy trên **điện thoại vật lý** qua Wi-Fi LAN, đổi `DEFAULT_LOCAL_HOST` sang IP LAN của máy tính (ví dụ `192.168.1.10`).
 
-### Bước 4: Build & Chạy ứng dụng trên Android Studio
+### Bước 5: Build & Chạy ứng dụng trên Android Studio
+
+> **Lưu ý lần build đầu tiên**: Lần biên dịch Android đầu tiên trên máy mới mất khoảng **5–8 phút** để Gradle tải dependency và biên dịch mã native C++; các lần chạy sau chỉ mất vài giây nhờ cache và Fast Refresh của Metro.
 
 #### Cách A — Chạy từ giao diện Android Studio
 
 1. Mở **Android Studio** → **Open** → chọn thư mục `DrMayDayMobile/android`.
-2. Mở **Device Manager** (thanh bên phải) → bấm nút **▶** để bật máy ảo (ví dụ `Medium_Phone_API_37.0`).
-3. Mở tab **Terminal** của Android Studio (hoặc PowerShell ngoài) tại thư mục `DrMayDayMobile`:
+2. Mở **Device Manager** → bấm nút **▶** để bật máy ảo đã tạo.
+3. Mở tab **Terminal** tại thư mục gốc `DrMayDayMobile`:
    ```bash
    adb reverse tcp:8081 tcp:8081
    npm start
    ```
-4. Bấm nút **▶ Run `'app'`** màu xanh trên thanh công cụ Android Studio (lần đầu Gradle sẽ biên dịch `app-debug.apk`; những lần sau có thể mở trực tiếp icon **DrMayDayMobile** trên máy ảo).
+4. Bấm nút **▶ Run `'app'`** màu xanh trên thanh công cụ Android Studio.
 
 #### Cách B — Chạy hoàn toàn bằng dòng lệnh
 
 ```bash
-# Cửa sổ Terminal 1: chạy Metro
+# Terminal 1: chạy Metro
 npm start
 
-# Cửa sổ Terminal 2: build & cài lên máy ảo đang mở
+# Terminal 2: build & cài lên máy ảo đang mở
 npm run android
+```
+
+#### Tùy chọn iOS _(chỉ trên macOS)_
+
+```bash
+bundle install
+bundle exec pod install --project-directory=ios
+npm run ios
 ```
 
 > **Lưu ý về Firebase**: Không cần tệp `google-services.json` hay `GoogleService-Info.plist` để build và kiểm thử; ứng dụng tự động chuyển sang `noopMessagingAdapter` an toàn khi thiếu tệp cấu hình native.
@@ -112,25 +188,25 @@ Khi bạn chạy lệnh, script sẽ **tự động thực hiện từ A–Z**:
 1. Tự dò đường dẫn Android SDK trên máy và tạo `android/local.properties` nếu chưa có.
 2. Kiểm tra `adb devices`: nếu máy ảo đang tắt, **tự động khởi động máy ảo AVD** trong Android Studio và chờ hệ điều hành Android boot xong.
 3. Kiểm tra cổng `8081`: nếu Metro chưa bật, **tự động khởi chạy Metro Bundler** và cấu hình `adb reverse tcp:8081 tcp:8081`.
-4. Kiểm tra ứng dụng trên máy ảo: nếu chưa cài, **tự động cài `app-debug.apk`** (hoặc gọi Gradle build nếu chưa có file APK) và tự bấm chấp nhận hộp thoại quyền hệ thống Android.
+4. Kiểm tra ứng dụng trên máy ảo: nếu chưa cài, **tự động build `app-debug.apk` (nếu chưa có) → cài đặt lên máy ảo** và tự bấm chấp nhận hộp thoại quyền hệ thống Android.
 5. Tự động thao tác, nhập liệu, gạt chế độ Máy bay (Airplane Mode), kiểm tra không có lỗi `ReactNativeJS:E` / `AndroidRuntime:E` qua **26 hạng mục kiểm chứng** của cả 2 vai trò **Bệnh nhân** và **Bác sĩ**.
 6. Chụp ảnh màn hình từng bước và xuất báo cáo tổng hợp tại `coverage/e2e-android/report.md`.
 
 #### 3.2. Các lệnh chạy Script E2E
 
-Bạn có thể mở tab **Terminal** ngay bên dưới cửa sổ **Android Studio** (tại thư mục gốc `DrMayDayMobile`) và chạy:
+Mở tab **Terminal** trong **Android Studio** (hoặc PowerShell/Terminal ngoài) tại thư mục gốc `DrMayDayMobile` và chạy:
 
 ```bash
 # Chạy toàn bộ E2E cả Bệnh nhân + Bác sĩ (mặc định)
 npm run test:e2e:android
 
-# Chỉ chạy riêng luồng Bệnh nhân (gồm OTP, Form động, UAS7, BodyMap SVG, Deep-link, Airplane Offline)
+# Chỉ chạy riêng luồng Bệnh nhân (OTP, Form động, UAS7, BodyMap SVG, Deep-link, Airplane Offline)
 npm run test:e2e:android -- --flow=patient
 
-# Chỉ chạy riêng luồng Bác sĩ (gồm Lọc BN, Nhận ca, Xét nghiệm, Kê đơn, Chốt & Khóa bệnh án)
+# Chỉ chạy riêng luồng Bác sĩ (Lọc BN, Nhận ca, Xét nghiệm, Kê đơn, Chốt & Khóa bệnh án)
 npm run test:e2e:android -- --flow=doctor
 
-# Giữ Metro tiếp tục chạy sau khi test xong để bạn bấm tay tiếp trên máy ảo
+# Giữ Metro tiếp tục chạy sau khi test xong để bạn bấm tay thêm trên máy ảo
 npm run test:e2e:android -- --keep-metro
 
 # Chỉ định tên AVD cụ thể và ép cài lại APK mới nhất
@@ -139,15 +215,13 @@ npm run test:e2e:android -- --avd=Medium_Phone_API_37.0 --install
 
 #### 3.3. Gắn nút bấm 1-Click trong Android Studio _(Tùy chọn)_
 
-Nếu muốn bấm chạy bộ test E2E ngay từ menu của Android Studio:
-
 1. Vào **File → Settings → Tools → External Tools** → bấm dấu **`+`**.
 2. Điền thông tin:
    - **Name**: `DrMayDay E2E Test`
-   - **Program**: `npm.cmd` _(trên Windows)_ hoặc `npm` _(trên macOS/Linux)_
+   - **Program**: `npm.cmd` _(Windows)_ hoặc `npm` _(macOS/Linux)_
    - **Arguments**: `run test:e2e:android -- --keep-metro`
-   - **Working directory**: đường dẫn thư mục `DrMayDayMobile` (ví dụ `D:\DrMayDay\DrMayDayMobile`)
-3. Nhấn **OK**. Từ nay chỉ cần vào **Tools → External Tools → DrMayDay E2E Test** để xem máy ảo tự chạy toàn bộ kịch bản và in kết quả ngay trong cửa sổ Run của Android Studio.
+   - **Working directory**: đường dẫn thư mục `DrMayDayMobile` (ví dụ `D:\DrMayDayMobile`)
+3. Nhấn **OK**. Từ nay chỉ cần chọn **Tools → External Tools → DrMayDay E2E Test** để chạy toàn bộ bộ kiểm thử tự động ngay trong Android Studio.
 
 #### 3.4. Danh mục 26 hạng mục kiểm chứng của Script E2E
 
@@ -180,14 +254,18 @@ Xem thêm danh mục kịch bản UAT chi tiết tại [`docs/uat/UAT_PATIENT.md
 
 ## 5. Xử lý Sự cố Thường gặp (Troubleshooting)
 
-1. **Báo lỗi `SDK location not found` khi build Android**:
-   - Chạy `npm run test:e2e:android` một lần để tự sinh `android/local.properties`, hoặc tạo file theo **Bước 2** ở mục 2.
-2. **Màn hình đỏ `Unable to load script` hoặc không kết nối được Metro trên máy ảo**:
-   - Đảm bảo `npm start` đang chạy ở cổng `8081` và chạy lại lệnh nối cổng USB ảo:
+1. **Lỗi thiếu NDK hoặc CMake khi build Android (`NDK 27.1.12297006 not found` / `CMake was unable to find`)**:
+   - Mở **Android Studio → SDK Manager → SDK Tools**, bật **Show Package Details** và cài đúng **NDK `27.1.12297006`** + **CMake** + **Build-Tools `37.0.0`** (mục 1.2).
+2. **Lỗi `SDK location not found`**:
+   - Chạy `npm run test:e2e:android` một lần để tự sinh `android/local.properties`, hoặc tạo file theo mục 2 (Bước 3).
+3. **Lỗi CMake/Ninja đường dẫn dài hoặc ký tự tiếng Việt trên Windows**:
+   - Di chuyển thư mục repo ra đường dẫn ngắn không dấu (ví dụ `D:\DrMayDayMobile`), xóa thư mục `android/app/.cxx` và build lại.
+4. **Màn hình đỏ `Unable to load script` hoặc mất kết nối Metro trên máy ảo**:
+   - Đảm bảo `npm start` đang chạy ở cổng `8081` và chạy lại:
      ```bash
      adb reverse tcp:8081 tcp:8081
      ```
-3. **Bấm Đăng nhập xoay 15 giây rồi báo lỗi mạng**:
-   - Xảy ra khi bạn đổi `USE_MOCK.auth = false` trong `mockConfig.ts` nhưng chưa bật server `DrMayDayBackend` ở cổng `8080`. Hãy bật Backend hoặc trả `auth: !IS_TEST_RUNTIME` để chạy độc lập.
-4. **Jest báo timeout `5000ms` khi chạy lần đầu trên máy nhiều nhân**:
-   - Dùng lệnh `npm run test:ci` (`jest --maxWorkers=2 --forceExit`) để tránh nghẽn CPU khi Babel biên dịch lạnh lần đầu.
+5. **Bấm Đăng nhập xoay 15 giây rồi báo lỗi mạng**:
+   - Xảy ra khi đổi `USE_MOCK.auth = false` trong `mockConfig.ts` nhưng chưa bật `DrMayDayBackend` ở cổng `8080`. Hãy bật Backend hoặc giữ `auth: !IS_TEST_RUNTIME` để chạy độc lập.
+6. **Jest báo timeout `5000ms` khi chạy lần đầu trên máy nhiều nhân**:
+   - Dùng lệnh `npm run test:ci` (`jest --maxWorkers=2 --forceExit`) để tránh nghẽn CPU khi Babel biên dịch lạnh.
