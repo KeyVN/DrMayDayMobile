@@ -350,6 +350,7 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
           {
             career: 'Công nhân',
             ethnic: 'Kinh',
+            workPlace: 'Nhà máy Dệt 8/3',
             healthInsuranceNumber: 'GD4010123456789',
             healthInsuranceValidate: '2027-12-31',
             nextOfKinName: 'Nguyễn Thị B',
@@ -361,6 +362,7 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
         person_id: 2,
         occupation: 'Cong nhan',
         ethnicity: 'Kinh',
+        work_place: 'Nhà máy Dệt 8/3',
         health_insurance_number: 'GD4010123456789',
         health_insurance_valid_until: '2027-12-31',
         emergency_contact_name_address: 'Nguyễn Thị B',
@@ -370,6 +372,35 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
       expect(
         mapProfileToPatientUpdateDto({ fullName: 'Only Name' }, 2),
       ).toBeNull();
+    });
+
+    it('maps street_address, emergency_contact_name_and_address, emergency_contact_phone_number, and work_place', () => {
+      const profile = mapDtoToPatientProfile({
+        person_id: 7,
+        full_name: 'Phạm Thị D',
+        date_of_birth: '1993-08-20',
+        gender: 'Nu',
+        street_address: 'Số 99 Giải Phóng',
+        ward_commune: 'Phương Liệt',
+        province_city: 'Hà Nội',
+        work_place: 'Bệnh viện Bạch Mai',
+        emergency_contact_name_and_address: 'Phạm Văn E - Hà Nội',
+        emergency_contact_phone_number: '0911223344',
+      });
+
+      expect(profile).toMatchObject({
+        id: '7',
+        fullName: 'Phạm Thị D',
+        gender: 'female',
+        yearOfBirth: 1993,
+        hamletAddress: 'Số 99 Giải Phóng',
+        communeAddress: 'Phương Liệt',
+        cityAddress: 'Hà Nội',
+        fullAddress: 'Số 99 Giải Phóng, Phương Liệt, Hà Nội',
+        workPlace: 'Bệnh viện Bạch Mai',
+        nextOfKinName: 'Phạm Văn E - Hà Nội',
+        nextOfKinPhone: '0911223344',
+      });
     });
   });
 });

@@ -59,7 +59,8 @@ const doctorPatientDtoSchema = z.object({
   next_of_kin_name: optionalNullableString,
   next_of_kin_phone: optionalNullableString,
   first_visit: z
-    .union([zodStringBoolean, z.null(), z.undefined()])
+    .union([zodStringBoolean, z.null()])
+    .optional()
     .transform(value => value ?? true),
   created_at: optionalNullableString,
 });
@@ -71,6 +72,14 @@ const paginatedDoctorPatientsSchema = z.object({
   total_records: zodStringNumber,
   total_pages: zodStringNumber.optional(),
 });
+
+function resolveTotalPages(
+  totalPages: number | undefined,
+  totalRecords: number,
+  limit: number,
+): number {
+  return Math.max(1, totalPages ?? Math.ceil(totalRecords / limit));
+}
 
 function mapParsedDtoToDomain(
   dto: z.infer<typeof doctorPatientDtoSchema>,
@@ -132,9 +141,11 @@ export async function searchDoctorPatients(
       page: parsed.page,
       limit: parsed.limit,
       total_records: parsed.total_records,
-      total_pages:
-        parsed.total_pages ??
-        Math.max(1, Math.ceil(parsed.total_records / parsed.limit)),
+      total_pages: resolveTotalPages(
+        parsed.total_pages,
+        parsed.total_records,
+        parsed.limit,
+      ),
     };
   }
 
@@ -164,9 +175,11 @@ export async function searchDoctorPatients(
     page: parsed.page,
     limit: parsed.limit,
     total_records: parsed.total_records,
-    total_pages:
-      parsed.total_pages ??
-      Math.max(1, Math.ceil(parsed.total_records / parsed.limit)),
+    total_pages: resolveTotalPages(
+      parsed.total_pages,
+      parsed.total_records,
+      parsed.limit,
+    ),
   };
 }
 

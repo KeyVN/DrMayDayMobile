@@ -182,6 +182,7 @@ describe('profileRepository', () => {
                   person_id: 2,
                   occupation: 'Hoc sinh - Sinh vien',
                   ethnicity: 'Kinh',
+                  work_place: 'ĐH Bách Khoa',
                   health_insurance_number: 'GD4010123456789',
                   health_insurance_valid_until: '2027-12-31',
                   emergency_contact_name_address: 'Nguyễn Thị B',
@@ -244,6 +245,7 @@ describe('profileRepository', () => {
         person_id: 2,
         occupation: 'Hoc sinh - Sinh vien',
         ethnicity: 'Kinh',
+        work_place: 'ĐH Bách Khoa',
         health_insurance_number: 'GD4010123456789',
         health_insurance_valid_until: '2027-12-31',
         emergency_contact_name_address: 'Nguyễn Thị B',
@@ -269,6 +271,91 @@ describe('profileRepository', () => {
       await expect(
         updateProfile({ yearOfBirth: 1850 }, { useMock: false }),
       ).rejects.toThrow('Năm sinh không hợp lệ');
+    });
+
+    it('maps street_address, emergency_contact_name_and_address, emergency_contact_phone_number, and work_place in getProfile', async () => {
+      jest.spyOn(apiClient, 'get').mockImplementation(async url => {
+        if (url === '/api/v1/profile/person') {
+          return {
+            data: {
+              code: '1000',
+              data: {
+                person_id: 9,
+                full_name: 'Trần Minh E',
+                date_of_birth: '1991-11-20',
+                gender: 'Nam',
+                province_city: 'Đà Nẵng',
+                ward_commune: 'Hải Châu',
+                street_address: '50 Bạch Đằng',
+              },
+            },
+          };
+        }
+        if (url === '/api/v1/profile/patient') {
+          return {
+            data: {
+              code: '1000',
+              data: {
+                person_id: 9,
+                work_place: 'Cảng Đà Nẵng',
+                emergency_contact_name_and_address: 'Trần Thị F',
+                emergency_contact_phone_number: '0905112233',
+              },
+            },
+          };
+        }
+        throw new Error(`Unexpected GET ${url}`);
+      });
+
+      const profile = await getProfile({ useMock: false });
+
+      expect(profile).toMatchObject({
+        id: '9',
+        hamletAddress: '50 Bạch Đằng',
+        communeAddress: 'Hải Châu',
+        cityAddress: 'Đà Nẵng',
+        workPlace: 'Cảng Đà Nẵng',
+        nextOfKinName: 'Trần Thị F',
+        nextOfKinPhone: '0905112233',
+      });
+    });
+
+    it('treats backend rawCode 3009 as missing patient profile in getProfile', async () => {
+      jest.spyOn(apiClient, 'get').mockImplementation(async url => {
+        if (url === '/api/v1/profile/person') {
+          return {
+            data: {
+              code: '1000',
+              data: {
+                person_id: 12,
+                full_name: 'Người dùng mới',
+                date_of_birth: '1998-01-01',
+                gender: 'Nu',
+              },
+            },
+          };
+        }
+        if (url === '/api/v1/profile/patient') {
+          throw new ApiError('Chưa có hồ sơ bệnh nhân', {
+            code: '1002',
+            status: 400,
+            normalized: {
+              code: '1002',
+              rawCode: '3009',
+              httpStatus: 400,
+              message: 'Chưa có hồ sơ bệnh nhân',
+              isAuthExpired: false,
+              retryable: false,
+            },
+          });
+        }
+        throw new Error(`Unexpected GET ${url}`);
+      });
+
+      const profile = await getProfile({ useMock: false });
+      expect(profile.id).toBe('12');
+      expect(profile.fullName).toBe('Người dùng mới');
+      expect(profile.workPlace).toBeNull();
     });
   });
 });

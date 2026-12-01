@@ -234,4 +234,43 @@ describe('authRepository & JWT security integration', () => {
       ).toBeUndefined();
     },
   );
+
+  it('does NOT log out or clear session when changePassword receives HTTP 401 with code 3008', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'active-jwt-token',
+      role: 'PATIENT',
+      user: {
+        id: 'p-1',
+        role: 'PATIENT',
+        fullName: 'Nguyễn Văn A',
+        phone: '0912345678',
+      },
+    });
+    getMedicalMmkv().set(
+      'cached-medical-record-1',
+      '{"diagnosis":"urticaria"}',
+    );
+
+    apiClient.defaults.adapter = createMockAxiosAdapter(async () => ({
+      status: 401,
+      data: { code: 3008, message: 'Mật khẩu hiện tại không đúng' },
+    }));
+
+    await expect(
+      authRepository.changePassword({
+        old_password: 'WrongPassword@123',
+        new_password: 'Patient@456',
+      }),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      code: '1004',
+      status: 401,
+    });
+
+    expect(useSessionStore.getState().token).toBe('active-jwt-token');
+    expect(useSessionStore.getState().role).toBe('PATIENT');
+    expect(useSessionStore.getState().sessionExpiredMessage).toBeNull();
+    expect(await getToken()).toBe('active-jwt-token');
+    expect(getMedicalMmkv().getString('cached-medical-record-1')).toBeTruthy();
+  });
 });

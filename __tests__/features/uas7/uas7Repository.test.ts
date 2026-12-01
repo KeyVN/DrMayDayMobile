@@ -9,6 +9,7 @@ import {
   getUas7History,
   isDuplicateUas7Error,
   submitUas7DailyScore,
+  UAS7_DUPLICATE_ERROR_MESSAGE,
 } from '../../../src/features/uas7/api/uas7Repository';
 import { formatLocalScoreDate } from '../../../src/features/uas7/utils/uas7Calculator';
 
@@ -196,6 +197,86 @@ describe('uas7Repository', () => {
       ),
     ).rejects.toMatchObject({
       code: 'NETWORK_ERROR',
+    });
+  });
+
+  it('preserves specific server 1010 message (e.g. closed medical record) in non-mock mode', async () => {
+    const serverMessage = 'Hồ sơ bệnh án đã đóng, không thể chấm điểm UAS7 mới';
+    jest.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      new ApiError(serverMessage, {
+        code: '1010',
+        status: 409,
+        normalized: {
+          code: '1010',
+          rawCode: '3102',
+          httpStatus: 409,
+          message: serverMessage,
+          isAuthExpired: false,
+          retryable: false,
+        },
+      }),
+    );
+
+    await expect(
+      submitUas7DailyScore(
+        {
+          medical_record_id: 'mr-closed-001',
+          score_date: '2026-05-15',
+          hss7: 2,
+          iss7: 1,
+        },
+        { useMock: false },
+      ),
+    ).rejects.toMatchObject({
+      code: '1010',
+      message: serverMessage,
+    });
+  });
+
+  it('falls back to UAS7_DUPLICATE_ERROR_MESSAGE when 1010 server message is empty or default conflict text', async () => {
+    const postSpy = jest.spyOn(apiClient, 'post');
+    postSpy.mockRejectedValueOnce(
+      new ApiError('', {
+        code: '1010',
+        status: 409,
+      }),
+    );
+
+    await expect(
+      submitUas7DailyScore(
+        {
+          medical_record_id: 'mr-live-01',
+          score_date: '2026-05-15',
+          hss7: 1,
+          iss7: 1,
+        },
+        { useMock: false },
+      ),
+    ).rejects.toMatchObject({
+      code: '1010',
+      message: UAS7_DUPLICATE_ERROR_MESSAGE,
+    });
+
+    postSpy.mockRejectedValueOnce(
+      new ApiError('Thao tác bị xung đột hoặc hồ sơ đã hoàn tất.', {
+        code: '1010',
+        status: 409,
+      }),
+    );
+
+    await expect(
+      submitUas7DailyScore(
+        {
+          medical_record_id: 'mr-live-01',
+          score_date: '2026-05-15',
+          hss7: 1,
+          iss7: 1,
+        },
+        { useMock: false },
+      ),
+    ).rejects.toMatchObject({
+      code: '1010',
+      message: UAS7_DUPLICATE_ERROR_MESSAGE,
     });
   });
 });

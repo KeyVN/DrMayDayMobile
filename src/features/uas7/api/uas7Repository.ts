@@ -105,6 +105,29 @@ function extractHistoryArray(raw: unknown): unknown[] {
   return [];
 }
 
+const DEFAULT_CONFLICT_ERROR_MESSAGE =
+  'Thao tác bị xung đột hoặc hồ sơ đã hoàn tất.';
+
+function resolveUas7ConflictMessage(error: unknown): string {
+  let rawMessage = '';
+  if (error instanceof ApiError) {
+    rawMessage = error.message;
+  } else if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof (error as { message?: unknown }).message === 'string'
+  ) {
+    rawMessage = (error as { message: string }).message;
+  }
+
+  const trimmed = rawMessage.trim();
+  if (trimmed.length > 0 && trimmed !== DEFAULT_CONFLICT_ERROR_MESSAGE) {
+    return trimmed;
+  }
+  return UAS7_DUPLICATE_ERROR_MESSAGE;
+}
+
 export function isDuplicateUas7Error(error: unknown): boolean {
   if (error instanceof ApiError) {
     return error.code === '1010' || error.normalized?.code === '1010';
@@ -215,7 +238,8 @@ export async function submitUas7DailyScore(
     return uas7HistoryEntrySchema.parse(unwrapEnvelopeData(rawResponse));
   } catch (error) {
     if (isDuplicateUas7Error(error)) {
-      throw new ApiError(UAS7_DUPLICATE_ERROR_MESSAGE, {
+      const message = resolveUas7ConflictMessage(error);
+      throw new ApiError(message, {
         code: '1010',
         status: 409,
         raw: error,
@@ -223,7 +247,7 @@ export async function submitUas7DailyScore(
           code: '1010',
           rawCode: '1010',
           httpStatus: 409,
-          message: UAS7_DUPLICATE_ERROR_MESSAGE,
+          message,
           isAuthExpired: false,
           retryable: false,
         },

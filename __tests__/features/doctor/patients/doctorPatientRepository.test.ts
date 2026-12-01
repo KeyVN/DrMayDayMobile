@@ -1,5 +1,6 @@
 import { onlineManager } from '@tanstack/react-query';
-import { ApiError } from '../../../../src/core/api/apiClient';
+import { ApiError, apiClient } from '../../../../src/core/api/apiClient';
+import * as mockConfig from '../../../../src/core/config/mockConfig';
 import { resetDoctorPatientMockStore } from '../../../../src/features/doctor/api/doctorPatientMock';
 import {
   createDoctorPatient,
@@ -13,6 +14,7 @@ describe('doctorPatientRepository (USE_MOCK.doctor = true)', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     onlineManager.setOnline(true);
   });
 
@@ -145,6 +147,41 @@ describe('doctorPatientRepository (USE_MOCK.doctor = true)', () => {
       }),
     ).rejects.toMatchObject({
       code: 'NETWORK_ERROR',
+    });
+  });
+
+  it('normalizes total_pages=0 to 1 and maps work_place in real API mode', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          items: [
+            {
+              id: 42,
+              full_name: 'Lê Văn Công',
+              phone: '0912345670',
+              gender: 'male',
+              year_of_birth: 1989,
+              work_place: 'Công ty Xây dựng Sông Đà',
+            },
+          ],
+          page: 1,
+          limit: 10,
+          total_records: 0,
+          total_pages: 0,
+        },
+      },
+    });
+
+    const result = await searchDoctorPatients({ page: 1, limit: 10 });
+
+    expect(result.total_pages).toBe(1);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      id: '42',
+      fullName: 'Lê Văn Công',
+      workPlace: 'Công ty Xây dựng Sông Đà',
     });
   });
 });

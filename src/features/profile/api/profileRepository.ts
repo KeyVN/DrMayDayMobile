@@ -55,9 +55,12 @@ function rememberPersonDob(dto: RawProfileDto): void {
 
 function isPatientProfileMissingError(error: unknown): boolean {
   if (error instanceof ApiError) {
+    const rawCode = error.normalized?.rawCode;
     return (
       error.code === '9994' ||
-      error.normalized?.rawCode === '3007' ||
+      rawCode === '3007' ||
+      rawCode === '3009' ||
+      rawCode === 3009 ||
       error.status === 404
     );
   }

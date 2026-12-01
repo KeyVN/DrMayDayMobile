@@ -8,18 +8,42 @@ import {
 const SLIDE_CODE_SET = new Set<string>(SLIDE_ERROR_CODES);
 
 /**
- * Maps DrMayDayBackend 2xxx/3xxx codes to canonical Slide APIs error codes (ADR-0002).
+ * Maps DrMayDayBackend 2xxx/3xxx/4xxx/5xxx/6xxx/7xxx/8xxx codes to canonical Slide APIs error codes (ADR-0002).
  */
 const BACKEND_TO_SLIDE_CODE_MAP: Record<string, StandardSlideErrorCode> = {
   '2001': '1002',
+  '2002': '1002',
   '2003': '1003',
   '2004': '1004',
-  '2006': '1006',
+  '2005': '1002',
+  '2006': '9994',
+  '3001': '9998',
+  '3002': '9998',
   '3003': '9998',
-  '3006': '1009',
+  '3006': '1010',
   '3007': '9994',
-  '3102': '1010',
+  '3008': '1004',
+  '3009': '9994',
+  '3010': '9994',
+  '3014': '9994',
+  '3021': '1004',
+  '3022': '9995',
+  '3102': '1009',
+  '3103': '1009',
+  '3106': '1009',
+  '4001': '9994',
+  '4006': '1010',
+  '5002': '1010',
+  '6001': '1002',
+  '6003': '1006',
+  '6005': '9994',
+  '6007': '1010',
+  '7001': '9994',
+  '8001': '1002',
+  '8003': '9994',
 };
+
+const NON_SESSION_401_RAW_CODES = new Set(['3008', '3021']);
 
 const HTTP_STATUS_TO_SLIDE_CODE: Record<number, StandardSlideErrorCode> = {
   400: '1002',
@@ -77,10 +101,22 @@ export function mapBackendErrorCode(
   return 'UNKNOWN';
 }
 
+function isNonSession401RawCode(
+  rawCode: string | number | null | undefined,
+): boolean {
+  if (rawCode === null || rawCode === undefined) {
+    return false;
+  }
+  return NON_SESSION_401_RAW_CODES.has(String(rawCode).trim());
+}
+
 export function isAuthExpiredError(input: {
   status?: number;
   code?: string | number | null;
 }): boolean {
+  if (isNonSession401RawCode(input.code)) {
+    return false;
+  }
   if (input.status === 401) {
     return true;
   }
@@ -125,7 +161,9 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
       rawCode,
       httpStatus,
       message: serverMessage ?? DEFAULT_ERROR_MESSAGES[mappedCode],
-      isAuthExpired: httpStatus === 401 || mappedCode === '9998',
+      isAuthExpired:
+        !isNonSession401RawCode(rawCode) &&
+        (httpStatus === 401 || mappedCode === '9998'),
       retryable: RETRYABLE_CODES.has(mappedCode),
       details: response.data?.errors,
     };

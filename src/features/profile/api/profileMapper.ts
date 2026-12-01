@@ -28,10 +28,13 @@ export type RawProfileDto = Partial<
   province_city?: string | null;
   ward_commune?: string | null;
   address_line?: string | null;
+  street_address?: string | null;
   ethnicity?: string | null;
   health_insurance_valid_until?: string | null;
   emergency_contact_name_address?: string | null;
+  emergency_contact_name_and_address?: string | null;
   emergency_contact_phone?: string | null;
+  emergency_contact_phone_number?: string | null;
 };
 
 export type BackendOccupation =
@@ -55,6 +58,7 @@ export interface BackendPatientUpdateDto {
   person_id: number;
   occupation?: BackendOccupation;
   ethnicity?: string;
+  work_place?: string;
   health_insurance_number?: string;
   health_insurance_valid_until?: string;
   emergency_contact_name_address?: string;
@@ -217,6 +221,7 @@ export function mapDtoToPatientProfile(
     dto.city_address !== undefined;
   const hasPersonAddressFields =
     dto.address_line !== undefined ||
+    dto.street_address !== undefined ||
     dto.ward_commune !== undefined ||
     dto.province_city !== undefined;
 
@@ -233,7 +238,9 @@ export function mapDtoToPatientProfile(
       joinThreeLevelAddress({ hamletAddress, communeAddress, cityAddress }) ??
       normalizeNullableString(dto.address);
   } else if (hasPersonAddressFields) {
-    const rawLine = normalizeNullableString(dto.address_line);
+    const rawLine = normalizeNullableString(
+      dto.address_line ?? dto.street_address,
+    );
     const rawWard = normalizeNullableString(dto.ward_commune);
     const rawCity = normalizeNullableString(dto.province_city);
     if (!rawWard && !rawCity && rawLine && rawLine.includes(',')) {
@@ -309,16 +316,22 @@ export function mapDtoToPatientProfile(
         : fallback?.healthInsuranceValidate ?? null,
     nextOfKinName:
       dto.next_of_kin_name !== undefined ||
-      dto.emergency_contact_name_address !== undefined
+      dto.emergency_contact_name_address !== undefined ||
+      dto.emergency_contact_name_and_address !== undefined
         ? normalizeNullableString(
-            dto.next_of_kin_name ?? dto.emergency_contact_name_address,
+            dto.next_of_kin_name ??
+              dto.emergency_contact_name_address ??
+              dto.emergency_contact_name_and_address,
           )
         : fallback?.nextOfKinName ?? null,
     nextOfKinPhone:
       dto.next_of_kin_phone !== undefined ||
-      dto.emergency_contact_phone !== undefined
+      dto.emergency_contact_phone !== undefined ||
+      dto.emergency_contact_phone_number !== undefined
         ? normalizeNullableString(
-            dto.next_of_kin_phone ?? dto.emergency_contact_phone,
+            dto.next_of_kin_phone ??
+              dto.emergency_contact_phone ??
+              dto.emergency_contact_phone_number,
           )
         : fallback?.nextOfKinPhone ?? null,
     firstVisit: parseFirstVisit(dto.first_visit, fallback?.firstVisit ?? false),
@@ -519,6 +532,12 @@ export function mapProfileToPatientUpdateDto(
   const ethnicity = normalizeNullableString(payload.ethnic);
   if (ethnicity) {
     dto.ethnicity = ethnicity;
+    hasField = true;
+  }
+
+  const workPlace = normalizeNullableString(payload.workPlace);
+  if (workPlace) {
+    dto.work_place = workPlace;
     hasField = true;
   }
 

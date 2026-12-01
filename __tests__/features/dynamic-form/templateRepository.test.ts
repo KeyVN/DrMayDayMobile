@@ -1,6 +1,10 @@
 import { ApiError } from '../../../src/core/api/apiClient';
 import { resetDynamicFormMocks } from '../../../src/features/dynamic-form/api/templateMock';
-import { templateRepository } from '../../../src/features/dynamic-form/api/templateRepository';
+import {
+  mediaAttachmentSchema,
+  parseTemplate,
+  templateRepository,
+} from '../../../src/features/dynamic-form/api/templateRepository';
 import {
   clearMediaMockStore,
   uploadMediaMock,
@@ -87,5 +91,53 @@ describe('templateRepository & ansimg01/ansimg03/ansimg04', () => {
       att1.id,
     );
     expect(physicalAttachment.id).toBe(att1.id);
+  });
+
+  it('handles nullable template.version, section.order, and optional mediaAttachmentSchema fields', () => {
+    const parsedTemplate = parseTemplate({
+      id: 42,
+      name: 'Mẫu khám nullable',
+      description: null,
+      version: null,
+      is_active: '1',
+      sections: [
+        {
+          id: 100,
+          template_id: 42,
+          title: 'Phần 1',
+          description: null,
+          filled_by: 'patient',
+          order: null,
+          is_required: '0',
+          questions: [],
+        },
+      ],
+    });
+
+    expect(parsedTemplate.id).toBe('42');
+    expect(parsedTemplate.version).toBeUndefined();
+    expect(parsedTemplate.sections[0].order).toBe(0);
+
+    const parsedMedia = mediaAttachmentSchema.parse({
+      id: 77,
+      file_url: 'https://cdn.example.com/a.jpg',
+      media_type: null,
+      category: null,
+      description: null,
+      size_bytes: null,
+      mime_type: null,
+      created_at: null,
+    });
+
+    expect(parsedMedia).toEqual({
+      id: '77',
+      file_url: 'https://cdn.example.com/a.jpg',
+      media_type: undefined,
+      category: undefined,
+      description: null,
+      size_bytes: undefined,
+      mime_type: undefined,
+      created_at: undefined,
+    });
   });
 });

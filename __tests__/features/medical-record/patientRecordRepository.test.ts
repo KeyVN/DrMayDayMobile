@@ -1,10 +1,14 @@
 import { onlineManager } from '@tanstack/react-query';
-import { ApiError } from '../../../src/core/api/apiClient';
+import { apiClient, ApiError } from '../../../src/core/api/apiClient';
+import * as mockConfig from '../../../src/core/config/mockConfig';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
 import { resetDynamicFormMocks } from '../../../src/features/dynamic-form/api/templateMock';
 import { resetPatientRecordMockStore } from '../../../src/features/medical-record/api/patientRecordMock';
-import { patientRecordRepository } from '../../../src/features/medical-record/api/patientRecordRepository';
+import {
+  medicalRecordDetailSchema,
+  patientRecordRepository,
+} from '../../../src/features/medical-record/api/patientRecordRepository';
 
 describe('patientRecordRepository (EPIC-06)', () => {
   beforeEach(() => {
@@ -85,9 +89,9 @@ describe('patientRecordRepository (EPIC-06)', () => {
       status: 'completed',
     });
     expect(completedOnly.items.length).toBeGreaterThan(0);
-    expect(
-      completedOnly.items.every(item => item.status === 'completed'),
-    ).toBe(true);
+    expect(completedOnly.items.every(item => item.status === 'completed')).toBe(
+      true,
+    );
 
     const summary = await patientRecordRepository.getMedicalRecordSummary(
       'mr-001',
@@ -155,5 +159,87 @@ describe('patientRecordRepository (EPIC-06)', () => {
     expect(rxs[0].note).toBeTruthy();
     expect(rxs[0].items).toHaveLength(2);
     expect(rxs[0].items[0].medicine_name).toBe('Cetirizine 10mg');
+  });
+
+  it('preserves answers[].attachments and coerces string pagination fields via Zod', async () => {
+    const parsedDetail = medicalRecordDetailSchema.parse({
+      id: 501,
+      patient_id: 201,
+      patient_name: 'Nguyễn Thị Minh',
+      template_id: 10,
+      template_name: 'Phiếu khám Mề đay',
+      assigned_doctor_id: null,
+      assigned_doctor_name: null,
+      status: 'pending',
+      instructions: null,
+      created_at: '2026-12-01T08:00:00Z',
+      updated_at: null,
+      completed_at: null,
+      answers: [
+        {
+          id: 901,
+          question_id: 'q-has-rash',
+          question_option_id: 'opt-rash-yes',
+          answer_text: 'Có nổi mẩn',
+          answer_value: 'yes',
+          attachments: [
+            {
+              id: 301,
+              file_url: 'https://cdn.example.com/rash-1.jpg',
+              media_type: null,
+              category: null,
+              description: 'Vùng cổ tay',
+              size_bytes: '10240',
+              mime_type: 'image/jpeg',
+              created_at: null,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(parsedDetail.answers[0].attachments).toEqual([
+      {
+        id: '301',
+        file_url: 'https://cdn.example.com/rash-1.jpg',
+        media_type: undefined,
+        category: undefined,
+        description: 'Vùng cổ tay',
+        size_bytes: 10240,
+        mime_type: 'image/jpeg',
+        created_at: undefined,
+      },
+    ]);
+
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          items: [
+            {
+              id: 501,
+              patient_id: 201,
+              template_id: 10,
+              status: 'pending',
+              created_at: '2026-12-01T08:00:00Z',
+            },
+          ],
+          page: '2',
+          limit: '10',
+          total_records: '25',
+          total_pages: '3',
+        },
+      },
+    });
+
+    const pageResult = await patientRecordRepository.getMyMedicalRecords({
+      page: 2,
+      limit: 10,
+    });
+    expect(pageResult.page).toBe(2);
+    expect(pageResult.limit).toBe(10);
+    expect(pageResult.total_records).toBe(25);
+    expect(pageResult.total_pages).toBe(3);
   });
 });

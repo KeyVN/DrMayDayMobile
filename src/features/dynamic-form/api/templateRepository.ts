@@ -89,7 +89,10 @@ const templateSectionSchema: z.ZodType<TemplateSection> = z.object({
   title: z.string(),
   description: z.string().nullable().optional(),
   filled_by: sectionFilledBySchema,
-  order: zodStringNumber,
+  order: zodStringNumber
+    .nullable()
+    .optional()
+    .transform(v => v ?? 0),
   is_required: zodStringBoolean,
   questions: z.array(templateQuestionSchema).default([]),
 });
@@ -98,20 +101,33 @@ export const templateSchema: z.ZodType<Template> = z.object({
   id: idSchema,
   name: z.string(),
   description: z.string().nullable().optional(),
-  version: z.union([z.string(), z.number()]).optional(),
+  version: z
+    .union([z.string(), z.number()])
+    .nullable()
+    .optional()
+    .transform(v => v ?? undefined),
   is_active: zodStringBoolean.optional(),
   sections: z.array(templateSectionSchema).default([]),
 });
 
-const mediaAttachmentSchema: z.ZodType<MediaAttachment> = z.object({
+const optionalNullableToUndefinedString = z
+  .string()
+  .nullable()
+  .optional()
+  .transform(v => v ?? undefined);
+
+export const mediaAttachmentSchema: z.ZodType<MediaAttachment> = z.object({
   id: idSchema,
   file_url: z.string(),
-  media_type: z.string().optional(),
-  category: z.string().optional(),
+  media_type: optionalNullableToUndefinedString,
+  category: optionalNullableToUndefinedString,
   description: z.string().nullable().optional(),
-  size_bytes: zodOptionalStringNumber,
-  mime_type: z.string().optional(),
-  created_at: z.string().optional(),
+  size_bytes: zodOptionalStringNumber
+    .nullable()
+    .optional()
+    .transform(v => v ?? undefined),
+  mime_type: optionalNullableToUndefinedString,
+  created_at: optionalNullableToUndefinedString,
 });
 
 const answerImageLinkSchema: z.ZodType<AnswerImageLink> = z.object({

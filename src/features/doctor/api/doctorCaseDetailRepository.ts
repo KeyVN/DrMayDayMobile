@@ -18,6 +18,7 @@ import { isMockEnabled } from '../../../core/config/mockConfig';
 import { useSessionStore } from '../../../core/session/sessionStore';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
 import {
+  mediaAttachmentSchema,
   templateRepository,
   templateSchema,
 } from '../../dynamic-form/api/templateRepository';
@@ -72,6 +73,11 @@ const medicalRecordAnswerSchema = z.object({
   question_option_id: idSchema.nullable().optional(),
   answer_text: z.string().nullable().optional(),
   answer_value: z.string().nullable().optional(),
+  attachments: z
+    .array(mediaAttachmentSchema)
+    .nullable()
+    .optional()
+    .transform(v => v ?? undefined),
   updated_at: z.string().optional(),
 });
 
@@ -125,7 +131,9 @@ export async function getDoctorCaseDetail(
 
   const parsed = medicalRecordDetailSchema.parse(rawDetail);
   if (!parsed.template && parsed.template_id) {
-    const template = await templateRepository.getTemplateById(parsed.template_id);
+    const template = await templateRepository.getTemplateById(
+      parsed.template_id,
+    );
     return {
       ...parsed,
       template,
@@ -219,7 +227,7 @@ export async function upsertDoctorCaseAnswers(
   const resolvedDoctorId =
     currentDoctorId !== undefined
       ? currentDoctorId
-      : (useSessionStore.getState().user?.id ?? null);
+      : useSessionStore.getState().user?.id ?? null;
 
   let rawDetail: unknown;
   if (shouldUseDoctorCaseMock()) {
@@ -238,7 +246,9 @@ export async function upsertDoctorCaseAnswers(
 
   const parsed = medicalRecordDetailSchema.parse(rawDetail);
   if (!parsed.template && parsed.template_id) {
-    const template = await templateRepository.getTemplateById(parsed.template_id);
+    const template = await templateRepository.getTemplateById(
+      parsed.template_id,
+    );
     return {
       ...parsed,
       template,
@@ -262,22 +272,23 @@ export async function closeDoctorCase(
   const resolvedDoctorId =
     currentDoctorId !== undefined
       ? currentDoctorId
-      : (useSessionStore.getState().user?.id ?? null);
+      : useSessionStore.getState().user?.id ?? null;
 
   let rawDetail: unknown;
   if (shouldUseDoctorCaseMock()) {
     rawDetail = closeDoctorCaseMock(medicalRecordId, payload, resolvedDoctorId);
   } else {
-    const response = await apiClient.post<SlideApiEnvelope<MedicalRecordDetail>>(
-      `/api/v1/medical-records/${medicalRecordId}/close`,
-      payload,
-    );
+    const response = await apiClient.post<
+      SlideApiEnvelope<MedicalRecordDetail>
+    >(`/api/v1/medical-records/${medicalRecordId}/close`, payload);
     rawDetail = response.data.data;
   }
 
   const parsed = medicalRecordDetailSchema.parse(rawDetail);
   if (!parsed.template && parsed.template_id) {
-    const template = await templateRepository.getTemplateById(parsed.template_id);
+    const template = await templateRepository.getTemplateById(
+      parsed.template_id,
+    );
     return {
       ...parsed,
       template,

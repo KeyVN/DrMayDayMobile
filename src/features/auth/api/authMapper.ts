@@ -39,6 +39,7 @@ interface RawUserRecord {
   full_name?: string;
   fullName?: string;
   phone?: string;
+  phone_number?: string;
   email?: string;
   role?: string;
   role_name?: string;
@@ -284,7 +285,7 @@ export function mapAuthResponseToSession(raw: unknown): AuthSessionPayload {
       id: userId,
       role,
       fullName: rawUser.full_name ?? rawUser.fullName,
-      phone: rawUser.phone,
+      phone: rawUser.phone ?? rawUser.phone_number,
       email: rawUser.email,
     },
   };

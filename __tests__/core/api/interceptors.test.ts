@@ -150,4 +150,27 @@ describe('apiClient interceptors', () => {
     expect(clearSpy).not.toHaveBeenCalled();
     expect(useSessionStore.getState().token).toBe('valid-token');
   });
+
+  it('rejects with ApiError code 1004 and does NOT clear session on HTTP 401 with code 3008', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'valid-token',
+      role: 'PATIENT',
+      user: { id: 'u1', role: 'PATIENT' },
+    });
+
+    apiClient.defaults.adapter = mockAxiosAdapter(async () => ({
+      status: 401,
+      data: { code: '3008', message: 'Mật khẩu hiện tại không đúng' },
+    }));
+
+    await expect(
+      apiClient.put('/api/v1/auth/change-password', {}),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      code: '1004',
+      status: 401,
+    });
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().token).toBe('valid-token');
+  });
 });

@@ -214,5 +214,33 @@ describe('authMapper', () => {
         },
       });
     });
+
+    it('maps real backend payload with access_token and user.phone_number', () => {
+      const accessToken = createUnsignedJwt({ sub: '15', role: 'BENH_NHAN' });
+      const session = mapAuthResponseToSession({
+        code: 1000,
+        data: {
+          access_token: accessToken,
+          user: {
+            user_id: 15,
+            full_name: 'Lê Thị C',
+            phone_number: '0901122334',
+            role_id: 4,
+          },
+        },
+      });
+
+      expect(session).toEqual({
+        token: accessToken,
+        role: 'PATIENT',
+        user: {
+          id: '15',
+          role: 'PATIENT',
+          fullName: 'Lê Thị C',
+          phone: '0901122334',
+          email: undefined,
+        },
+      });
+    });
   });
 });

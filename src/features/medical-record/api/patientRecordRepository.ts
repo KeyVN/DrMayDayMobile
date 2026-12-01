@@ -17,11 +17,17 @@ import {
   type MedicalRecordUpsertAnswersPayload,
 } from '../../../contracts/medicalRecord.contract';
 import { ApiError, apiClient } from '../../../core/api/apiClient';
-import { zodOptionalStringNumber } from '../../../core/api/zodCoercion';
+import {
+  zodOptionalStringNumber,
+  zodStringNumber,
+} from '../../../core/api/zodCoercion';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { getSessionState } from '../../../core/session/sessionStore';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
-import { templateSchema } from '../../dynamic-form/api/templateRepository';
+import {
+  mediaAttachmentSchema,
+  templateSchema,
+} from '../../dynamic-form/api/templateRepository';
 import {
   classifyTemplateMock,
   createMedicalRecordMock,
@@ -47,14 +53,20 @@ const classifyOptionSchema = z.object({
   id: idSchema,
   option_value: z.string(),
   option_label: z.string(),
-  template_id: z.union([idSchema, z.null()]).optional().transform(v => v ?? null),
+  template_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
 });
 
 const classifyQuestionSchema: z.ZodType<ClassifyQuestion> = z.object({
   id: idSchema,
   question_text: z.string(),
   order: zodOptionalStringNumber,
-  template_id: z.union([idSchema, z.null()]).optional().transform(v => v ?? null),
+  template_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
   options: z.array(classifyOptionSchema).optional(),
 });
 
@@ -73,6 +85,11 @@ const medicalRecordAnswerSchema = z.object({
     .transform(v => v ?? null),
   answer_text: optionalNullableString,
   answer_value: optionalNullableString,
+  attachments: z
+    .array(mediaAttachmentSchema)
+    .nullable()
+    .optional()
+    .transform(v => v ?? undefined),
   updated_at: z.string().optional(),
 });
 
@@ -105,17 +122,20 @@ export const medicalRecordDetailSchema: z.ZodType<MedicalRecordDetail> =
 
 const paginatedSummarySchema = z.object({
   items: z.array(medicalRecordSummarySchema),
-  page: z.number(),
-  limit: z.number(),
-  total_records: z.number(),
-  total_pages: z.number().optional(),
+  page: zodStringNumber,
+  limit: zodStringNumber,
+  total_records: zodStringNumber,
+  total_pages: zodStringNumber.optional(),
 });
 
 const labRequestItemResultSchema = z.object({
   id: idSchema,
   test_name: z.string(),
   description: optionalNullableString,
-  result_id: z.union([idSchema, z.null()]).optional().transform(v => v ?? null),
+  result_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
   result_value: optionalNullableString,
   result_note: optionalNullableString,
   updated_at: z.string().optional(),
@@ -215,10 +235,9 @@ export const patientRecordRepository = {
       return medicalRecordDetailSchema.parse(created);
     }
 
-    const response = await apiClient.post<SlideApiEnvelope<MedicalRecordDetail>>(
-      '/api/v1/medical-records',
-      payload,
-    );
+    const response = await apiClient.post<
+      SlideApiEnvelope<MedicalRecordDetail>
+    >('/api/v1/medical-records', payload);
     return medicalRecordDetailSchema.parse(response.data.data);
   },
 
