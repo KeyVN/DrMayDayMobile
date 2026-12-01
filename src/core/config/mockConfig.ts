@@ -7,23 +7,24 @@ const IS_TEST_RUNTIME = Boolean(
 
 /**
  * Per-module USE_MOCK flags (ADR-0002).
- * Standalone demo runtime enables mock Auth & Profile when Backend is offline,
- * while Jest test suites preserve real-API contract defaults (`false`).
+ * Runtime connects 12/13 modules to live Backend (`auth`/`profile`: `false`,
+ * other 10 modules: `IS_TEST_RUNTIME` so Jest suites keep mock defaults);
+ * only `aiPredict` stays mocked until the AI service is deployed.
  */
 export const USE_MOCK = {
-  auth: !IS_TEST_RUNTIME,
-  signup: true,
-  profile: !IS_TEST_RUNTIME,
-  notificationSettings: true,
-  media: true,
-  template: true,
-  medicalRecord: true,
-  uas7: true,
-  lesion: true,
+  auth: false,
+  signup: IS_TEST_RUNTIME,
+  profile: false,
+  notificationSettings: IS_TEST_RUNTIME,
+  media: IS_TEST_RUNTIME,
+  template: IS_TEST_RUNTIME,
+  medicalRecord: IS_TEST_RUNTIME,
+  uas7: IS_TEST_RUNTIME,
+  lesion: IS_TEST_RUNTIME,
   aiPredict: true,
-  doctor: true,
-  clinical: true,
-  notifications: true,
+  doctor: IS_TEST_RUNTIME,
+  clinical: IS_TEST_RUNTIME,
+  notifications: IS_TEST_RUNTIME,
 } as const;
 
 export type MockModuleKey = keyof typeof USE_MOCK;

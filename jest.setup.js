@@ -165,6 +165,11 @@ jest.mock('react-native-compressor', () => ({
   },
 }));
 
+jest.mock('react-native-gifted-charts', () => ({
+  BarChart: createMockComponent('BarChart'),
+  LineChart: createMockComponent('LineChart'),
+}));
+
 jest.mock('@react-native-firebase/app', () => {
   let apps = [];
   const getApps = jest.fn(() => apps);
