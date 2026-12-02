@@ -89,23 +89,25 @@ Khi trỏ tới máy chủ staging/production hoặc thiết bị thật qua LAN
 
 ### 4.2. Bảng cờ `USE_MOCK` theo từng module
 
-Mặc định `auth` và `profile` kết nối trực tiếp tới `DrMayDayBackend`; các module còn lại bật mock (`true`) theo ADR-0002 để có thể chạy độc lập khi backend chưa hoàn tất toàn bộ endpoint:
+Hiện tại **12/13 module mặc định kết nối trực tiếp tới `DrMayDayBackend`** khi chạy app trên máy ảo/thiết bị (`auth`/`profile`: `false`; 10 module khác dùng `IS_TEST_RUNTIME` để chạy API thật ở runtime nhưng vẫn giữ mock mặc định trong unit test Jest). Chỉ duy nhất `aiPredict` vẫn bật mock (`true`) do dịch vụ AI ở cổng `8000` chưa triển khai:
 
-| Module (`MockModuleKey`) | Giá trị mặc định | Ghi chú                                                                    |
-| ------------------------ | ---------------- | -------------------------------------------------------------------------- |
-| `auth`                   | `false`          | Đăng nhập, quên mật khẩu, đổi mật khẩu gọi API thật                        |
-| `signup`                 | `true`           | Đăng ký tài khoản                                                          |
-| `profile`                | `false`          | Hồ sơ cá nhân gọi API thật                                                 |
-| `notificationSettings`   | `true`           | Cấu hình bật/tắt thông báo                                                 |
-| `media`                  | `true`           | Upload `Media Attachment` 2 bước                                           |
-| `template`               | `true`           | Tải `Template` biểu mẫu động                                               |
-| `medicalRecord`          | `true`           | Phân loại, tạo/cập nhật/lịch sử `Medical Record`                           |
-| `uas7`                   | `true`           | Chấm điểm `UAS7` (`HSS7`/`ISS7`) & lịch sử                                 |
-| `lesion`                 | `true`           | Theo dõi tổn thương da 3 cấp (`Lesion Episode` / `Location` / `Milestone`) |
-| `aiPredict`              | `true`           | Gợi ý số nốt sẩn & AUAS từ `AI Predict Service`                            |
-| `doctor`                 | `true`           | Tìm/tạo `Patient`, hàng đợi khám & chi tiết ca của `Doctor`                |
-| `clinical`               | `true`           | Chỉ định/kết quả `Lab Request` & kê `Prescription`                         |
-| `notifications`          | `true`           | Hộp thư thông báo & đăng ký device token                                   |
+| Module (`MockModuleKey`) | Giá trị hiện tại  | Chế độ khi chạy App | Chế độ khi chạy Jest | Ghi chú                                                                    |
+| ------------------------ | ----------------- | ------------------- | -------------------- | -------------------------------------------------------------------------- |
+| `auth`                   | `false`           | **API thật**        | API thật (mock HTTP) | Đăng nhập, đăng xuất, quên mật khẩu, đổi mật khẩu                          |
+| `signup`                 | `IS_TEST_RUNTIME` | **API thật**        | Mock                 | Đăng ký tài khoản mới                                                      |
+| `profile`                | `false`           | **API thật**        | API thật (mock HTTP) | Hồ sơ cá nhân                                                              |
+| `notificationSettings`   | `IS_TEST_RUNTIME` | **API thật**        | Mock                 | Cấu hình bật/tắt thông báo                                                 |
+| `media`                  | `IS_TEST_RUNTIME` | **API thật**        | Mock                 | Upload `Media Attachment` 2 bước (`/api/v1/image-attachments/upload`)      |
+| `template`               | `IS_TEST_RUNTIME` | **API thật**        | Mock                 | Tải câu hỏi phân loại & `Template` biểu mẫu động 4 tầng                    |
+| `medicalRecord`          | `IS_TEST_RUNTIME` | **API thật**        | Mock                 | Phân loại, tạo/cập nhật/xem lịch sử `Medical Record`                       |
+| `uas7`                   | `IS_TEST_RUNTIME` | **API thật**        | Mock                 | Chấm điểm `UAS7` (`HSS7`/`ISS7`) & biểu đồ lịch sử                         |
+| `lesion`                 | `IS_TEST_RUNTIME` | **API thật**        | Mock                 | Theo dõi tổn thương da 3 cấp (`Lesion Episode` / `Location` / `Milestone`) |
+| `aiPredict`              | `true`            | Mock                | Mock                 | Gợi ý số nốt sẩn & AUAS từ `AI Predict Service` (cổng `8000`)              |
+| `doctor`                 | `IS_TEST_RUNTIME` | **API thật**        | Mock                 | Tìm/tạo `Patient`, hàng đợi khám & tiếp nhận ca của `Doctor`               |
+| `clinical`               | `IS_TEST_RUNTIME` | **API thật**        | Mock                 | Chỉ định/nhập kết quả `Lab Request` & kê `Prescription`                    |
+| `notifications`          | `IS_TEST_RUNTIME` | **API thật**        | Mock                 | Hộp thư thông báo, đánh dấu đã đọc & deep-link                             |
+
+> **Lưu ý:** Vì 12/13 module gọi API thật ở runtime, hãy khởi chạy `DrMayDayBackend` ở cổng `8080` (`docker compose up -d --build` trong thư mục `DrMayDayBackend`) trước khi đăng nhập trên ứng dụng.
 
 ---
 

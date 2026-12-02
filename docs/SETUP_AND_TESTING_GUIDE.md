@@ -107,14 +107,19 @@ Khi bạn mở thư mục `android/` trong Android Studio hoặc chạy `npm run
   sdk.dir=/Users/<TenUser>/Library/Android/sdk
   ```
 
-### Bước 4: Chọn chế độ dữ liệu (`USE_MOCK` tại [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts))
+### Bước 4: Khởi chạy `DrMayDayBackend` & Kiểm tra chế độ dữ liệu (`USE_MOCK`)
 
-- **Chế độ Demo / Kiểm thử độc lập (Mặc định khi chạy app)**:
-  Tất cả 13 module dùng dữ liệu giả lập chuẩn `Slide APIs` ngay trên máy, không cần bật `DrMayDayBackend` hay dịch vụ AI.
-- **Chế độ Tích hợp Backend thật**:
-  1. Khởi chạy `DrMayDayBackend` ở cổng `8080` (và `AI Predict Service` ở cổng `8000` nếu có).
-  2. Mở [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts), chuyển cờ module đã sẵn sàng (ví dụ `auth: false`, `profile: false`) theo hướng dẫn tại [`docs/BACKEND_SWITCH_CHECKLIST.md`](./BACKEND_SWITCH_CHECKLIST.md).
-  3. Nếu chạy trên **điện thoại vật lý** qua Wi-Fi LAN, đổi `DEFAULT_LOCAL_HOST` sang IP LAN của máy tính (ví dụ `192.168.1.10`).
+- **Chế độ Tích hợp Backend thật (Mặc định hiện tại — 12/13 module):**
+  1. Khởi chạy `DrMayDayBackend` bằng Docker Compose ở cổng `8080`:
+     ```bash
+     cd ../DrMayDayBackend
+     docker compose up -d --build
+     ```
+     _(Nếu muốn reset sạch dữ liệu và chạy lại `DatabaseSeeder`: `docker compose down -v && docker compose up -d --build`.)_
+  2. Hiện [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts) đã bật sẵn API thật cho **12/13 module** (`auth`/`profile`: `false`, 10 module khác: `IS_TEST_RUNTIME`; chỉ giữ `aiPredict: true` vì dịch vụ AI cổng `8000` chưa bật).
+  3. Trên Android Emulator, app tự nối Backend qua `http://10.0.2.2:8080`. Nếu chạy trên **điện thoại vật lý** qua Wi-Fi LAN, đổi `DEFAULT_LOCAL_HOST` sang IP LAN của máy tính (ví dụ `192.168.1.10`).
+- **Chế độ Demo ngoại tuyến không cần Backend (Tùy chọn):**
+  Nếu cần chạy demo độc lập khi không bật Docker Backend, đổi tạm các cờ trong [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts) sang `true` (hoặc `!IS_TEST_RUNTIME` cho `auth` và `profile`).
 
 ### Bước 5: Build & Chạy ứng dụng trên Android Studio
 
@@ -243,10 +248,11 @@ npm run test:e2e:android -- --avd=Medium_Phone_API_37.0 --install
 
 ## 4. Tài khoản Mẫu phục vụ Kiểm thử Thủ công (Manual UAT)
 
-| Vai trò                   | Số điện thoại / Email                       | Mật khẩu      | Thông tin phụ trợ                                                           |
-| ------------------------- | ------------------------------------------- | ------------- | --------------------------------------------------------------------------- |
-| **Bệnh nhân (`PATIENT`)** | `0912345678` _(hoặc `patient@drmayday.vn`)_ | `Patient@123` | Mã OTP khôi phục mật khẩu: `123456`                                         |
-| **Bác sĩ (`DOCTOR`)**     | `0988776656` _(hoặc `doctor@drmayday.vn`)_  | `Doctor@123`  | Hồ sơ mẫu chờ nhận: `mr-101`; hồ sơ giả lập xung đột `1010`: `Đặng Bảo Hân` |
+| Vai trò                   | Số điện thoại (Live Backend / `DatabaseSeeder`) | Mật khẩu      | Ghi chú                                                                                       |
+| :------------------------ | :---------------------------------------------- | :------------ | :-------------------------------------------------------------------------------------------- |
+| **Bệnh nhân (`PATIENT`)** | `0912345678`                                    | `Patient@123` | `Nguyễn Văn A` (tự động seed kèm dữ liệu mẫu; ở chế độ mock cũng dùng số này và OTP `123456`) |
+| **Bác sĩ (`DOCTOR`)**     | `0987654321` _(mock mode: `0988776656`)_        | `Doctor@123`  | `Bác sĩ Nguyễn Văn B` (tiếp nhận ca, chỉ định xét nghiệm, nhập kết quả, kê đơn)               |
+| **Quản trị (`ADMIN`)**    | `0900000001`                                    | `Admin@123`   | `Hệ thống Admin` (dùng cho API quản trị Backend)                                              |
 
 Xem thêm danh mục kịch bản UAT chi tiết tại [`docs/uat/UAT_PATIENT.md`](./uat/UAT_PATIENT.md), [`docs/uat/UAT_DOCTOR.md`](./uat/UAT_DOCTOR.md) và hướng dẫn người dùng cuối tại [`docs/USER_GUIDE.md`](./USER_GUIDE.md).
 
@@ -266,6 +272,6 @@ Xem thêm danh mục kịch bản UAT chi tiết tại [`docs/uat/UAT_PATIENT.md
      adb reverse tcp:8081 tcp:8081
      ```
 5. **Bấm Đăng nhập xoay 15 giây rồi báo lỗi mạng**:
-   - Xảy ra khi đổi `USE_MOCK.auth = false` trong `mockConfig.ts` nhưng chưa bật `DrMayDayBackend` ở cổng `8080`. Hãy bật Backend hoặc giữ `auth: !IS_TEST_RUNTIME` để chạy độc lập.
+   - Xảy ra khi chưa bật `DrMayDayBackend` ở cổng `8080` (do mặc định 12/13 module đang nối Backend thật). Hãy chạy `docker compose up -d --build` trong `DrMayDayBackend` (hoặc đổi tạm `USE_MOCK` sang `true` nếu muốn chạy demo ngoại tuyến).
 6. **Jest báo timeout `5000ms` khi chạy lần đầu trên máy nhiều nhân**:
    - Dùng lệnh `npm run test:ci` (`jest --maxWorkers=2 --forceExit`) để tránh nghẽn CPU khi Babel biên dịch lạnh.
