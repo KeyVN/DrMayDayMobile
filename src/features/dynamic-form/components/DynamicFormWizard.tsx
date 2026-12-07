@@ -304,6 +304,7 @@ export function DynamicFormWizard({
 
       <ScrollView
         style={styles.scrollArea}
+        nestedScrollEnabled
         contentContainerStyle={{ paddingBottom: theme.spacing.md }}
       >
         {visibleQuestions.map(question => (

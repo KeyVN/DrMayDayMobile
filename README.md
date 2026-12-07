@@ -78,14 +78,19 @@ Toàn bộ cấu hình endpoint, timeout và cờ mock theo từng module đư�
 
 ### 4.1. Endpoint & Timeout mặc định
 
-`DEFAULT_LOCAL_HOST` tự động chọn theo nền tảng (`Platform.OS === 'android' ? '10.0.2.2' : 'localhost'`):
+`API_BASE_URL` mặc định trỏ thẳng tới backend Production trên Railway qua HTTPS (`PRODUCTION_API_BASE_URL`). Khi cần phát triển cục bộ với Docker Compose, đổi `API_BASE_URL = LOCAL_API_BASE_URL` trong [`src/core/config/mockConfig.ts`](./src/core/config/mockConfig.ts):
 
-| Hằng số               | Giá trị trên Android   | Giá trị trên iOS        | Timeout                                 |
-| --------------------- | ---------------------- | ----------------------- | --------------------------------------- |
-| `API_BASE_URL`        | `http://10.0.2.2:8080` | `http://localhost:8080` | `API_TIMEOUT_MS = 15000` (15 giây)      |
-| `AI_PREDICT_BASE_URL` | `http://10.0.2.2:8000` | `http://localhost:8000` | `AI_PREDICT_TIMEOUT_MS = 5000` (5 giây) |
+| Hằng số               | Giá trị trên Android                                | Giá trị trên iOS                                    | Timeout                                 |
+| --------------------- | --------------------------------------------------- | --------------------------------------------------- | --------------------------------------- |
+| `API_BASE_URL`        | `https://drmaydaybackend-production.up.railway.app` | `https://drmaydaybackend-production.up.railway.app` | `API_TIMEOUT_MS = 15000` (15 giây)      |
+| `LOCAL_API_BASE_URL`  | `http://10.0.2.2:8080`                              | `http://localhost:8080`                             | `API_TIMEOUT_MS = 15000` (15 giây)      |
+| `AI_PREDICT_BASE_URL` | `http://10.0.2.2:8000`                              | `http://localhost:8000`                             | `AI_PREDICT_TIMEOUT_MS = 5000` (5 giây) |
 
-Khi trỏ tới máy chủ staging/production hoặc thiết bị thật qua LAN, cập nhật giá trị `API_BASE_URL` và `AI_PREDICT_BASE_URL` trong [`src/core/config/mockConfig.ts`](./src/core/config/mockConfig.ts).
+Khi cần đóng gói Android APK Release ký số, sao chép [`android/keystore.properties.example`](./android/keystore.properties.example) thành `android/keystore.properties` (gitignored), đặt tệp keystore tương ứng vào `android/app/` rồi chạy:
+
+```sh
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
+```
 
 ### 4.2. Bảng cờ `USE_MOCK` theo từng module
 

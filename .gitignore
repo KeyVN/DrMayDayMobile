@@ -33,6 +33,8 @@ local.properties
 .cxx/
 *.keystore
 !debug.keystore
+android/keystore.properties
+keystore.properties
 .kotlin/
 android/gradle/gradle-daemon-jvm.properties
 *.apk

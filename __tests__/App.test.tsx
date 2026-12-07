@@ -5,6 +5,7 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import App from '../App';
+import { useSessionStore } from '../src/core/session/sessionStore';
 
 jest.mock('react-native-safe-area-context', () => {
   const actual = jest.requireActual('react-native-safe-area-context');
@@ -26,12 +27,15 @@ jest.mock('react-native-safe-area-context', () => {
   };
 });
 
-test('renders App with RootNavigator shell cleanly', async () => {
+test('renders App with RootNavigator shell cleanly and hydrates session on mount', async () => {
+  const hydrateSpy = jest.spyOn(useSessionStore.getState(), 'hydrateSession');
+
   let tree: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
     tree = ReactTestRenderer.create(<App />);
   });
 
+  expect(hydrateSpy).toHaveBeenCalledTimes(1);
   expect(
     tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
   ).toBeGreaterThan(0);
@@ -39,4 +43,5 @@ test('renders App with RootNavigator shell cleanly', async () => {
   await act(async () => {
     tree!.unmount();
   });
+  hydrateSpy.mockRestore();
 });

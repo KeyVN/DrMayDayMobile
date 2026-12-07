@@ -33,9 +33,14 @@ export function isMockEnabled(module: MockModuleKey): boolean {
   return USE_MOCK[module];
 }
 
+export const PRODUCTION_API_BASE_URL =
+  'https://drmaydaybackend-production.up.railway.app';
+
 const DEFAULT_LOCAL_HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
 
-export const API_BASE_URL = `http://${DEFAULT_LOCAL_HOST}:8080`;
+export const LOCAL_API_BASE_URL = `http://${DEFAULT_LOCAL_HOST}:8080`;
+
+export const API_BASE_URL = PRODUCTION_API_BASE_URL;
 
 export const AI_PREDICT_BASE_URL = `http://${DEFAULT_LOCAL_HOST}:8000`;
 

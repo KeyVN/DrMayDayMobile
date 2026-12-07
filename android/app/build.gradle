@@ -72,6 +72,24 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+def releaseStoreFilePath = keystoreProperties.getProperty("DRMAYDAY_UPLOAD_STORE_FILE") ?: System.getenv("DRMAYDAY_UPLOAD_STORE_FILE")
+def releaseStorePassword = keystoreProperties.getProperty("DRMAYDAY_UPLOAD_STORE_PASSWORD") ?: System.getenv("DRMAYDAY_UPLOAD_STORE_PASSWORD")
+def releaseKeyAlias = keystoreProperties.getProperty("DRMAYDAY_UPLOAD_KEY_ALIAS") ?: System.getenv("DRMAYDAY_UPLOAD_KEY_ALIAS")
+def releaseKeyPassword = keystoreProperties.getProperty("DRMAYDAY_UPLOAD_KEY_PASSWORD") ?: System.getenv("DRMAYDAY_UPLOAD_KEY_PASSWORD")
+
+def resolvedReleaseStoreFile = releaseStoreFilePath ? file(releaseStoreFilePath) : null
+def hasReleaseKeystore = resolvedReleaseStoreFile != null
+        && resolvedReleaseStoreFile.exists()
+        && releaseStorePassword
+        && releaseKeyAlias
+        && releaseKeyPassword
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -92,6 +110,14 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (hasReleaseKeystore) {
+            release {
+                storeFile resolvedReleaseStoreFile
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
     }
     buildTypes {
         debug {
@@ -99,9 +125,9 @@ android {
             manifestPlaceholders = [usesCleartextTraffic: "true"]
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Production builds use android/keystore.properties (or DRMAYDAY_UPLOAD_* env vars).
+            // Falls back to debug signing only when local release keystore config is absent.
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             manifestPlaceholders = [usesCleartextTraffic: "false"]
