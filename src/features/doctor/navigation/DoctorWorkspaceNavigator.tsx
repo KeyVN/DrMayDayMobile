@@ -1,6 +1,8 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createClinicalHeaderOptions } from '../../../core/navigation/headerOptions';
 import type { DoctorWorkspaceStackParamList } from '../../../core/navigation/routeTypes';
+import { useTheme } from '../../../core/theme/ThemeProvider';
 import { DoctorCaseDetailScreen } from '../cases/screens/DoctorCaseDetailScreen';
 import { DoctorPendingQueueScreen } from '../cases/screens/DoctorPendingQueueScreen';
 import { DoctorPatientCreateScreen } from '../patients/screens/DoctorPatientCreateScreen';
@@ -15,8 +17,13 @@ const Stack = createNativeStackNavigator<DoctorWorkspaceStackParamList>();
  * so Wave 3 `#13a`/`#13b` can evolve independently without editing this file.
  */
 export function DoctorWorkspaceNavigator(): React.JSX.Element {
+  const theme = useTheme();
+
   return (
-    <Stack.Navigator initialRouteName="DoctorPendingQueue">
+    <Stack.Navigator
+      initialRouteName="DoctorPendingQueue"
+      screenOptions={createClinicalHeaderOptions(theme)}
+    >
       <Stack.Screen
         name="DoctorPendingQueue"
         component={DoctorPendingQueueScreen}

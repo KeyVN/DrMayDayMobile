@@ -1,7 +1,9 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createClinicalHeaderOptions } from '../../../core/navigation/headerOptions';
 import type { ClinicalFlowParamList } from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
+import { useTheme } from '../../../core/theme/ThemeProvider';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { LabRequestScreen } from '../screens/LabRequestScreen';
@@ -15,6 +17,7 @@ const Stack = createNativeStackNavigator<ClinicalFlowParamList>();
  * Screens: LabRequest, LabResultEntry, Prescription.
  */
 export function ClinicalNavigator(): React.JSX.Element {
+  const theme = useTheme();
   const role = useSessionStore(state => state.role);
 
   if (role !== null && role !== 'DOCTOR') {
@@ -30,7 +33,10 @@ export function ClinicalNavigator(): React.JSX.Element {
   }
 
   return (
-    <Stack.Navigator initialRouteName="LabRequest">
+    <Stack.Navigator
+      initialRouteName="LabRequest"
+      screenOptions={createClinicalHeaderOptions(theme)}
+    >
       <Stack.Screen
         name="LabRequest"
         component={LabRequestScreen}

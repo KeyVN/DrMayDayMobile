@@ -1,6 +1,8 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createClinicalHeaderOptions } from '../../../core/navigation/headerOptions';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
+import { useTheme } from '../../../core/theme/ThemeProvider';
 import { ClassifyStartScreen } from '../screens/ClassifyStartScreen';
 import { CreateMedicalRecordScreen } from '../screens/CreateMedicalRecordScreen';
 import { MedicalRecordDetailScreen } from '../screens/MedicalRecordDetailScreen';
@@ -11,8 +13,13 @@ import { PatientPrescriptionScreen } from '../screens/PatientPrescriptionScreen'
 const Stack = createNativeStackNavigator<PatientRecordStackParamList>();
 
 export function PatientRecordNavigator(): React.JSX.Element {
+  const theme = useTheme();
+
   return (
-    <Stack.Navigator initialRouteName="MedicalRecordHistory">
+    <Stack.Navigator
+      initialRouteName="MedicalRecordHistory"
+      screenOptions={createClinicalHeaderOptions(theme)}
+    >
       <Stack.Screen
         name="MedicalRecordHistory"
         component={MedicalRecordHistoryScreen}

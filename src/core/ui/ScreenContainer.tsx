@@ -8,7 +8,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { OfflineBanner } from './OfflineBanner';
 
@@ -17,6 +17,7 @@ export interface ScreenContainerProps {
   scrollable?: boolean;
   showOfflineBanner?: boolean;
   isOffline?: boolean;
+  edges?: readonly Edge[];
   testID?: string;
   contentStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
@@ -24,13 +25,14 @@ export interface ScreenContainerProps {
 
 /**
  * Shared screen wrapper providing SafeArea, keyboard avoidance,
- * consistent padding, and optional read-only OfflineBanner.
+ * consistent 4px-grid padding, and optional read-only OfflineBanner.
  */
 export function ScreenContainer({
   children,
   scrollable = true,
   showOfflineBanner = true,
   isOffline,
+  edges,
   testID = 'screen-container',
   contentStyle,
   style,
@@ -49,9 +51,16 @@ export function ScreenContainer({
     </>
   );
 
+  const containerPadding = {
+    paddingHorizontal: theme.spacing.md,
+    paddingTop: theme.spacing.md,
+    paddingBottom: theme.spacing.lg + theme.spacing.xs,
+  };
+
   return (
     <SafeAreaView
       testID={testID}
+      edges={edges}
       style={[
         styles.safeArea,
         { backgroundColor: theme.colors.background },
@@ -64,9 +73,10 @@ export function ScreenContainer({
       >
         {scrollable ? (
           <ScrollView
+            showsVerticalScrollIndicator={false}
             contentContainerStyle={[
               styles.scrollContent,
-              { padding: theme.spacing.md },
+              containerPadding,
               contentStyle,
             ]}
             keyboardShouldPersistTaps="handled"
@@ -74,9 +84,7 @@ export function ScreenContainer({
             {innerContent}
           </ScrollView>
         ) : (
-          <View
-            style={[styles.flex, { padding: theme.spacing.md }, contentStyle]}
-          >
+          <View style={[styles.flex, containerPadding, contentStyle]}>
             {innerContent}
           </View>
         )}

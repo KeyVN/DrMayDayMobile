@@ -1,6 +1,8 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createClinicalHeaderOptions } from '../../../core/navigation/headerOptions';
 import type { LesionStackParamList } from '../../../core/navigation/routeTypes';
+import { useTheme } from '../../../core/theme/ThemeProvider';
 import { LesionEpisodeFormScreen } from '../screens/LesionEpisodeFormScreen';
 import { LesionEpisodeListScreen } from '../screens/LesionEpisodeListScreen';
 import { LesionLocationScreen } from '../screens/LesionLocationScreen';
@@ -9,8 +11,13 @@ import { LesionPhotoScreen } from '../screens/LesionPhotoScreen';
 const Stack = createNativeStackNavigator<LesionStackParamList>();
 
 export function LesionNavigator(): React.JSX.Element {
+  const theme = useTheme();
+
   return (
-    <Stack.Navigator initialRouteName="LesionEpisodeList">
+    <Stack.Navigator
+      initialRouteName="LesionEpisodeList"
+      screenOptions={createClinicalHeaderOptions(theme)}
+    >
       <Stack.Screen
         name="LesionEpisodeList"
         component={LesionEpisodeListScreen}

@@ -8,6 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
+import { AppIcon } from './AppIcon';
 import { ErrorBanner } from './ErrorBanner';
 
 export type StateViewStatus = 'loading' | 'empty' | 'error';
@@ -52,7 +53,8 @@ export function StateView({
             styles.message,
             {
               color: theme.colors.textMuted,
-              fontSize: theme.typography.body,
+              fontSize: theme.typography.label,
+              lineHeight: theme.typography.lineHeight.label,
               marginTop: theme.spacing.md,
             },
           ]}
@@ -84,12 +86,27 @@ export function StateView({
       testID={`${testID}-empty`}
       style={[styles.centered, { padding: theme.spacing.xl }, style]}
     >
+      <View
+        style={[
+          styles.emptyBadge,
+          {
+            backgroundColor: theme.colors.primarySoft,
+            marginBottom: theme.spacing.md,
+          },
+        ]}
+      >
+        <AppIcon
+          name="inbox"
+          size={theme.icon.lg}
+          color={theme.colors.primary}
+        />
+      </View>
       <Text
         style={[
           styles.emptyTitle,
           {
             color: theme.colors.text,
-            fontSize: theme.typography.title,
+            fontWeight: theme.typography.fontWeight.semibold,
           },
         ]}
       >
@@ -99,9 +116,11 @@ export function StateView({
         <Text
           style={[
             styles.message,
+            styles.emptyDescription,
             {
               color: theme.colors.textMuted,
-              fontSize: theme.typography.body,
+              fontSize: theme.typography.label,
+              lineHeight: theme.typography.lineHeight.label,
               marginTop: theme.spacing.sm,
             },
           ]}
@@ -118,12 +137,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  emptyBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   emptyTitle: {
-    fontWeight: '700',
+    fontSize: 18,
+    lineHeight: 24,
     textAlign: 'center',
+  },
+  emptyDescription: {
+    maxWidth: 280,
   },
   message: {
     textAlign: 'center',
-    lineHeight: 22,
   },
 });

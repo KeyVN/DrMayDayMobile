@@ -2,8 +2,10 @@ import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { StyleSheet, Text, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { createClinicalHeaderOptions } from '../../../src/core/navigation/headerOptions';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { defaultThemeTokens } from '../../../src/core/theme/tokens';
+import { AppIcon } from '../../../src/core/ui/AppIcon';
 import { LargeButton } from '../../../src/core/ui/LargeButton';
 import { ErrorBanner } from '../../../src/core/ui/ErrorBanner';
 import { OfflineBanner } from '../../../src/core/ui/OfflineBanner';
@@ -368,6 +370,117 @@ describe('Core UI Primitives & Theme', () => {
       expect(onRetry).toHaveBeenCalledTimes(1);
       await act(async () => {
         errorTree.unmount();
+      });
+    });
+  });
+
+  describe('Wave 1 Additions (AppIcon, Compact Button, FormField Focus & Accessory, Header Options)', () => {
+    it('renders AppIcon with vector stroke and accessible defaults', async () => {
+      const tree = await renderWithTheme(
+        <AppIcon
+          testID="test-icon"
+          name="stethoscope"
+          size={20}
+          color={defaultThemeTokens.colors.primary}
+        />,
+      );
+
+      const svgNodes = tree.root.findAllByProps({
+        testID: 'test-icon',
+        width: 20,
+      });
+      expect(svgNodes.length).toBeGreaterThan(0);
+      expect(svgNodes[0].props.height).toBe(20);
+      expect(svgNodes[0].props.stroke).toBe(defaultThemeTokens.colors.primary);
+      expect(svgNodes[0].props.accessible).toBe(false);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('supports compact size (>= 48dp) in LargeButton', async () => {
+      const tree = await renderWithTheme(
+        <LargeButton
+          testID="btn-compact"
+          label="Lọc"
+          size="compact"
+          onPress={jest.fn()}
+        />,
+      );
+
+      const flatStyle = getFlattenedStyle(getButtonNode(tree, 'btn-compact'));
+      expect(flatStyle.minHeight).toBe(defaultThemeTokens.touchTarget.min);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('handles focus border, placeholder token, and rightAccessory in FormField', async () => {
+      const onFocus = jest.fn();
+      const onBlur = jest.fn();
+      const tree = await renderWithTheme(
+        <FormField
+          testID="input-focus"
+          label="Mật khẩu"
+          placeholder="Nhập mật khẩu"
+          onFocus={onFocus}
+          onBlur={onBlur}
+        />,
+      );
+
+      const input = tree.root.findByType(TextInput);
+      expect(input.props.placeholderTextColor).toBe(
+        defaultThemeTokens.colors.textPlaceholder,
+      );
+      expect(StyleSheet.flatten(input.props.style).borderColor).toBe(
+        defaultThemeTokens.colors.border,
+      );
+
+      await act(async () => {
+        input.props.onFocus({});
+      });
+      expect(onFocus).toHaveBeenCalledTimes(1);
+      expect(
+        StyleSheet.flatten(tree.root.findByType(TextInput).props.style)
+          .borderColor,
+      ).toBe(defaultThemeTokens.colors.primary);
+
+      await act(async () => {
+        tree.root.findByType(TextInput).props.onBlur({});
+      });
+      expect(onBlur).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        tree.unmount();
+      });
+
+      const accessoryTree = await renderWithTheme(
+        <FormField
+          testID="input-with-accessory"
+          label="Mật khẩu"
+          rightAccessory={<Text testID="accessory-node">Hiện</Text>}
+        />,
+      );
+      expect(
+        accessoryTree.root.findAllByProps({ testID: 'accessory-node' }).length,
+      ).toBeGreaterThan(0);
+
+      await act(async () => {
+        accessoryTree.unmount();
+      });
+    });
+
+    it('builds clinical stack header options from theme tokens', () => {
+      const options = createClinicalHeaderOptions(defaultThemeTokens);
+      expect(options.headerShadowVisible).toBe(false);
+      expect(options.headerTintColor).toBe(defaultThemeTokens.colors.text);
+      expect(options.headerStyle).toEqual({
+        backgroundColor: defaultThemeTokens.colors.surface,
+      });
+      expect(options.contentStyle).toEqual({
+        backgroundColor: defaultThemeTokens.colors.background,
       });
     });
   });

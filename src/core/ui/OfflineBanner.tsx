@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useNetworkStatus } from '../storage/QueryPersistProvider';
 import { useTheme } from '../theme/ThemeProvider';
+import { AppIcon } from './AppIcon';
 
 export interface OfflineBannerProps {
   isOffline?: boolean;
@@ -21,7 +22,7 @@ const DEFAULT_OFFLINE_MESSAGE =
 
 /**
  * Read-only offline status banner per ADR-0004.
- * Uses explicit `isOffline` prop when provided, otherwise falls back to `useNetworkStatus()`.
+ * Keeps a single Text node inside the banner for accessibility & unit-test compatibility.
  */
 export function OfflineBanner({
   isOffline,
@@ -45,19 +46,24 @@ export function OfflineBanner({
         styles.container,
         {
           backgroundColor: theme.colors.warningSurface,
-          borderColor: theme.colors.warning,
+          borderColor: theme.colors.warningBorder,
+          borderLeftColor: theme.colors.warning,
           borderRadius: theme.radii.md,
           padding: theme.spacing.md,
+          gap: theme.spacing.sm,
         },
         style,
       ]}
     >
+      <AppIcon name="wifi-off" size={18} color={theme.colors.warning} />
       <Text
         style={[
           styles.text,
           {
             color: theme.colors.warning,
             fontSize: theme.typography.label,
+            lineHeight: theme.typography.lineHeight.label,
+            fontWeight: theme.typography.fontWeight.medium,
           },
         ]}
       >
@@ -69,10 +75,12 @@ export function OfflineBanner({
 
 const styles = StyleSheet.create({
   container: {
-    borderWidth: 1.5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderLeftWidth: 4,
   },
   text: {
-    fontWeight: '600',
-    lineHeight: 20,
+    flex: 1,
   },
 });

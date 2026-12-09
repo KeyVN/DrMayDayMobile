@@ -10,11 +10,13 @@ import {
 import { useTheme, type ThemeTokens } from '../theme/ThemeProvider';
 
 export type LargeButtonVariant = 'primary' | 'secondary' | 'danger' | 'outline';
+export type LargeButtonSize = 'default' | 'compact';
 
 export interface LargeButtonProps {
   label: string;
   onPress: () => void;
   variant?: LargeButtonVariant;
+  size?: LargeButtonSize;
   loading?: boolean;
   disabled?: boolean;
   testID?: string;
@@ -26,6 +28,7 @@ interface VariantPalette {
   backgroundColor: string;
   borderColor: string;
   textColor: string;
+  borderWidth: number;
 }
 
 function getVariantPalette(
@@ -38,6 +41,7 @@ function getVariantPalette(
       backgroundColor: theme.colors.disabledBackground,
       borderColor: theme.colors.border,
       textColor: theme.colors.disabledText,
+      borderWidth: 1,
     };
   }
 
@@ -46,21 +50,25 @@ function getVariantPalette(
       backgroundColor: theme.colors.primary,
       borderColor: theme.colors.primary,
       textColor: theme.colors.onPrimary,
+      borderWidth: 0,
     },
     secondary: {
       backgroundColor: theme.colors.secondary,
       borderColor: theme.colors.secondary,
       textColor: theme.colors.onSecondary,
+      borderWidth: 0,
     },
     danger: {
       backgroundColor: theme.colors.danger,
       borderColor: theme.colors.danger,
       textColor: theme.colors.onDanger,
+      borderWidth: 0,
     },
     outline: {
       backgroundColor: theme.colors.background,
       borderColor: theme.colors.primary,
       textColor: theme.colors.primary,
+      borderWidth: 1,
     },
   };
 
@@ -68,12 +76,14 @@ function getVariantPalette(
 }
 
 /**
- * Patient-friendly large touch-target button (>= 52dp height) with high contrast.
+ * Patient-friendly large touch-target button (>= 52dp default / >= 48dp compact)
+ * with clinical contrast and subtle press feedback.
  */
 export function LargeButton({
   label,
   onPress,
   variant = 'primary',
+  size = 'default',
   loading = false,
   disabled = false,
   testID,
@@ -83,6 +93,12 @@ export function LargeButton({
   const theme = useTheme();
   const isDisabled = disabled || loading;
   const palette = getVariantPalette(variant, theme, isDisabled);
+  const minHeight =
+    size === 'compact' ? theme.touchTarget.min : theme.touchTarget.button;
+  const shadowStyle =
+    variant === 'primary' && !isDisabled
+      ? theme.shadows.sm
+      : theme.shadows.none;
 
   return (
     <Pressable
@@ -94,14 +110,18 @@ export function LargeButton({
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={({ pressed }) => [
         styles.button,
+        shadowStyle,
         {
-          minHeight: theme.touchTarget.button,
+          minHeight,
           backgroundColor: palette.backgroundColor,
           borderColor: palette.borderColor,
+          borderWidth: palette.borderWidth,
           borderRadius: theme.radii.md,
-          paddingHorizontal: theme.spacing.lg,
+          paddingHorizontal:
+            size === 'compact' ? theme.spacing.md : theme.spacing.lg,
           paddingVertical: theme.spacing.sm,
-          opacity: pressed && !isDisabled ? 0.85 : 1,
+          opacity: pressed && !isDisabled ? 0.9 : 1,
+          transform: pressed && !isDisabled ? [{ scale: 0.985 }] : [],
         },
         style,
       ]}
@@ -111,7 +131,7 @@ export function LargeButton({
           testID={testID ? `${testID}-spinner` : 'large-button-spinner'}
           size="small"
           color={palette.textColor}
-          style={styles.spinner}
+          style={{ marginRight: theme.spacing.sm }}
         />
       ) : null}
       <Text
@@ -120,6 +140,8 @@ export function LargeButton({
           {
             color: palette.textColor,
             fontSize: theme.typography.button,
+            lineHeight: theme.typography.lineHeight.button,
+            fontWeight: theme.typography.fontWeight.semibold,
           },
         ]}
       >
@@ -134,13 +156,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-  },
-  spinner: {
-    marginRight: 8,
   },
   label: {
-    fontWeight: '700',
     textAlign: 'center',
   },
 });

@@ -8,6 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
+import { AppIcon } from './AppIcon';
 
 export interface ErrorBannerProps {
   message?: string | null;
@@ -19,7 +20,7 @@ export interface ErrorBannerProps {
 }
 
 /**
- * High-contrast Vietnamese error banner with optional >= 48dp Retry action.
+ * High-contrast clinical error banner with left status stripe and >= 48dp Retry action.
  */
 export function ErrorBanner({
   message,
@@ -43,36 +44,41 @@ export function ErrorBanner({
         styles.container,
         {
           backgroundColor: theme.colors.dangerSurface,
-          borderColor: theme.colors.danger,
+          borderColor: theme.colors.dangerBorder,
+          borderLeftColor: theme.colors.danger,
           borderRadius: theme.radii.md,
           padding: theme.spacing.md,
         },
         style,
       ]}
     >
+      <View style={[styles.titleRow, { marginBottom: theme.spacing.xs }]}>
+        <AppIcon name="alert-circle" size={18} color={theme.colors.danger} />
+        <Text
+          style={[
+            styles.titleText,
+            {
+              color: theme.colors.danger,
+              fontSize: theme.typography.label,
+              lineHeight: theme.typography.lineHeight.label,
+              fontWeight: theme.typography.fontWeight.semibold,
+            },
+          ]}
+        >
+          {title}
+        </Text>
+      </View>
+
       <Text
-        style={[
-          styles.title,
-          {
-            color: theme.colors.danger,
-            fontSize: theme.typography.label,
-            marginBottom: theme.spacing.xs,
-          },
-        ]}
-      >
-        {title}
-      </Text>
-      <Text
-        style={[
-          styles.message,
-          {
-            color: theme.colors.text,
-            fontSize: theme.typography.body,
-          },
-        ]}
+        style={{
+          color: theme.colors.textSecondary,
+          fontSize: theme.typography.body,
+          lineHeight: theme.typography.lineHeight.body,
+        }}
       >
         {message}
       </Text>
+
       {onRetry ? (
         <Pressable
           testID={`${testID}-retry`}
@@ -83,22 +89,22 @@ export function ErrorBanner({
             styles.retryButton,
             {
               minHeight: theme.touchTarget.min,
-              borderColor: theme.colors.danger,
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.dangerBorder,
               borderRadius: theme.radii.sm,
-              marginTop: theme.spacing.sm,
+              marginTop: theme.spacing.smd,
               paddingHorizontal: theme.spacing.md,
               opacity: pressed ? 0.85 : 1,
             },
           ]}
         >
           <Text
-            style={[
-              styles.retryText,
-              {
-                color: theme.colors.danger,
-                fontSize: theme.typography.label,
-              },
-            ]}
+            style={{
+              color: theme.colors.danger,
+              fontSize: theme.typography.label,
+              lineHeight: theme.typography.lineHeight.label,
+              fontWeight: theme.typography.fontWeight.semibold,
+            }}
           >
             {retryLabel}
           </Text>
@@ -110,20 +116,20 @@ export function ErrorBanner({
 
 const styles = StyleSheet.create({
   container: {
-    borderWidth: 1.5,
+    borderWidth: 1,
+    borderLeftWidth: 4,
   },
-  title: {
-    fontWeight: '700',
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  message: {
-    lineHeight: 22,
+  titleText: {
+    flex: 1,
   },
   retryButton: {
     alignSelf: 'flex-start',
     justifyContent: 'center',
-    borderWidth: 1.5,
-  },
-  retryText: {
-    fontWeight: '700',
+    borderWidth: 1,
   },
 });
