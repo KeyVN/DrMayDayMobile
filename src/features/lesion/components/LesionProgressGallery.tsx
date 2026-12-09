@@ -65,9 +65,10 @@ export function LesionProgressGallery({
             testID={`lesion-milestone-section-${milestone}`}
             style={[
               styles.sectionCard,
+              theme.shadows.sm,
               {
                 backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
+                borderColor: theme.colors.borderSubtle,
                 borderRadius: theme.radii.md,
                 padding: theme.spacing.md,
                 marginBottom: theme.spacing.md,
@@ -311,9 +312,11 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   aiMetaText: {
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
     marginBottom: 4,
   },
   dateText: {

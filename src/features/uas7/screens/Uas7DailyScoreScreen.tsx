@@ -5,7 +5,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Uas7ScoreLevel } from '../../../contracts/uas7.contract';
 import type { Uas7StackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme } from '../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
@@ -62,6 +62,34 @@ interface ScoreSelectorProps {
   testIdPrefix: string;
 }
 
+function getSeverityPalette(
+  value: Uas7ScoreLevel,
+  theme: ThemeTokens,
+): { accent: string; surface: string } {
+  switch (value) {
+    case 0:
+      return {
+        accent: theme.colors.severity0,
+        surface: theme.colors.severity0Surface,
+      };
+    case 1:
+      return {
+        accent: theme.colors.severity1,
+        surface: theme.colors.severity1Surface,
+      };
+    case 2:
+      return {
+        accent: theme.colors.severity2,
+        surface: theme.colors.severity2Surface,
+      };
+    case 3:
+      return {
+        accent: theme.colors.severity3,
+        surface: theme.colors.severity3Surface,
+      };
+  }
+}
+
 function ScoreSelector({
   title,
   subtitle,
@@ -99,6 +127,26 @@ function ScoreSelector({
       <View style={styles.optionGrid}>
         {options.map(option => {
           const isSelected = selected === option.value;
+          const severity = getSeverityPalette(option.value, theme);
+          const cardBackground = disabled
+            ? theme.colors.disabledBackground
+            : isSelected
+            ? severity.surface
+            : theme.colors.surface;
+          const cardBorder = isSelected
+            ? severity.accent
+            : theme.colors.border;
+          const numberColor = disabled
+            ? theme.colors.disabledText
+            : isSelected
+            ? severity.accent
+            : theme.colors.text;
+          const descColor = disabled
+            ? theme.colors.disabledText
+            : isSelected
+            ? severity.accent
+            : theme.colors.textMuted;
+
           return (
             <Pressable
               key={option.value}
@@ -110,30 +158,32 @@ function ScoreSelector({
               onPress={() => onSelect(option.value)}
               style={[
                 styles.optionButton,
+                isSelected && !disabled ? theme.shadows.sm : theme.shadows.none,
                 {
                   minHeight: theme.touchTarget.button,
                   borderRadius: theme.radii.md,
-                  borderColor: isSelected
-                    ? theme.colors.primary
-                    : theme.colors.border,
-                  backgroundColor: isSelected
-                    ? theme.colors.primary
-                    : disabled
-                    ? theme.colors.disabledBackground
-                    : theme.colors.background,
+                  borderColor: cardBorder,
+                  backgroundColor: cardBackground,
                   padding: theme.spacing.sm,
                 },
               ]}
             >
+              <View
+                style={[
+                  styles.severityDot,
+                  {
+                    backgroundColor: disabled
+                      ? theme.colors.border
+                      : severity.accent,
+                  },
+                ]}
+              />
               <Text
                 style={[
                   styles.optionNumber,
+                  styles.tabularNums,
                   {
-                    color: isSelected
-                      ? theme.colors.onPrimary
-                      : disabled
-                      ? theme.colors.disabledText
-                      : theme.colors.text,
+                    color: numberColor,
                     fontSize: theme.typography.title,
                   },
                 ]}
@@ -144,11 +194,7 @@ function ScoreSelector({
                 style={[
                   styles.optionDesc,
                   {
-                    color: isSelected
-                      ? theme.colors.onPrimary
-                      : disabled
-                      ? theme.colors.disabledText
-                      : theme.colors.textMuted,
+                    color: descColor,
                     fontSize: theme.typography.caption,
                   },
                 ]}
@@ -261,7 +307,10 @@ export function Uas7DailyScoreScreen({
 
   if (eligibilityQuery.isLoading) {
     return (
-      <ScreenContainer testID="uas7-daily-score-screen">
+      <ScreenContainer
+        testID="uas7-daily-score-screen"
+        edges={['left', 'right']}
+      >
         <StateView
           status="loading"
           loadingMessage="Đang kiểm tra điều kiện chấm điểm UAS7..."
@@ -272,7 +321,10 @@ export function Uas7DailyScoreScreen({
 
   if (eligibilityQuery.isError) {
     return (
-      <ScreenContainer testID="uas7-daily-score-screen">
+      <ScreenContainer
+        testID="uas7-daily-score-screen"
+        edges={['left', 'right']}
+      >
         <StateView
           status="error"
           errorMessage={
@@ -291,7 +343,10 @@ export function Uas7DailyScoreScreen({
   const eligibility = eligibilityQuery.data;
   if (!eligibility?.eligible || !activeMedicalRecordId) {
     return (
-      <ScreenContainer testID="uas7-daily-score-screen">
+      <ScreenContainer
+        testID="uas7-daily-score-screen"
+        edges={['left', 'right']}
+      >
         <View
           testID="uas7-ineligible-guide"
           style={[
@@ -358,39 +413,60 @@ export function Uas7DailyScoreScreen({
     isOffline || alreadySubmittedToday || submitMutation.isPending;
 
   return (
-    <ScreenContainer testID="uas7-daily-score-screen">
+    <ScreenContainer testID="uas7-daily-score-screen" edges={['left', 'right']}>
       <View
         style={[
           styles.summaryBanner,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            borderColor: theme.colors.borderSubtle,
+            borderLeftColor: theme.colors.primary,
             borderRadius: theme.radii.md,
             padding: theme.spacing.md,
             marginBottom: theme.spacing.md,
           },
         ]}
       >
-        <Text
-          style={{
-            color: theme.colors.textMuted,
-            fontSize: theme.typography.caption,
-          }}
-        >
-          {`Ngày chấm điểm: ${todayLocal}`}
-        </Text>
-        <Text
-          style={[
-            styles.totalScoreText,
-            {
-              color: theme.colors.primary,
-              fontSize: theme.typography.heading,
-              marginTop: theme.spacing.xs,
-            },
-          ]}
-        >
-          {`Tổng điểm hôm nay: ${dailyTotal}/6`}
-        </Text>
+        <View style={styles.summaryRow}>
+          <View style={styles.summaryMetaCol}>
+            <Text
+              style={[
+                styles.summaryLabel,
+                {
+                  color: theme.colors.textSecondary,
+                  fontSize: theme.typography.label,
+                },
+              ]}
+            >
+              Tổng điểm hôm nay
+            </Text>
+            <Text
+              style={[
+                styles.tabularNums,
+                {
+                  color: theme.colors.textMuted,
+                  fontSize: theme.typography.caption,
+                  marginTop: theme.spacing.xxs,
+                },
+              ]}
+            >
+              {`Ngày chấm điểm: ${todayLocal}`}
+            </Text>
+          </View>
+          <Text
+            style={[
+              styles.totalScoreText,
+              styles.tabularNums,
+              {
+                color: theme.colors.primary,
+                fontSize: theme.typography.heading,
+              },
+            ]}
+          >
+            {`${dailyTotal}/6`}
+          </Text>
+        </View>
       </View>
 
       {submitSuccess ? (
@@ -534,9 +610,25 @@ export function Uas7DailyScoreScreen({
 const styles = StyleSheet.create({
   summaryBanner: {
     borderWidth: 1,
+    borderLeftWidth: 4,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  summaryMetaCol: {
+    flex: 1,
+  },
+  summaryLabel: {
+    fontWeight: '600',
   },
   totalScoreText: {
     fontWeight: '700',
+  },
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
   section: {
     width: '100%',
@@ -558,6 +650,15 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  severityDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   optionNumber: {
     fontWeight: '700',

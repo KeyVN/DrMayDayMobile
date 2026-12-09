@@ -122,21 +122,28 @@ export function LesionEpisodeListScreen({
   const episodes: LesionEpisode[] = episodesQuery.data?.items ?? [];
 
   return (
-    <ScreenContainer testID="lesion-episode-list-screen">
-      <View style={styles.headerRow}>
-        <Text
-          style={[
-            styles.title,
-            { color: theme.colors.text, fontSize: theme.typography.heading },
-          ]}
-        >
-          Theo dõi tổn thương da
-        </Text>
+    <ScreenContainer
+      testID="lesion-episode-list-screen"
+      edges={['left', 'right']}
+    >
+      <View
+        style={[
+          styles.recordPill,
+          {
+            backgroundColor: theme.colors.surfaceSubtle,
+            borderColor: theme.colors.borderSubtle,
+            borderRadius: theme.radii.sm,
+            paddingHorizontal: theme.spacing.smd,
+            paddingVertical: theme.spacing.xs,
+            marginBottom: theme.spacing.md,
+          },
+        ]}
+      >
         <Text
           style={[
             styles.subtitle,
             {
-              color: theme.colors.textMuted,
+              color: theme.colors.textSecondary,
               fontSize: theme.typography.caption,
             },
           ]}
@@ -208,9 +215,11 @@ export function LesionEpisodeListScreen({
             testID={`lesion-episode-card-${episode.id}`}
             style={[
               styles.card,
+              theme.shadows.sm,
               {
                 backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
+                borderColor: theme.colors.borderSubtle,
+                borderLeftColor: theme.colors.primary,
                 borderRadius: theme.radii.md,
                 padding: theme.spacing.md,
                 marginBottom: theme.spacing.md,
@@ -251,9 +260,9 @@ export function LesionEpisodeListScreen({
                       style={[
                         styles.tagChip,
                         {
-                          backgroundColor: theme.colors.background,
-                          borderColor: theme.colors.border,
-                          borderRadius: 999,
+                          backgroundColor: theme.colors.surfaceSubtle,
+                          borderColor: theme.colors.borderSubtle,
+                          borderRadius: theme.radii.pill,
                         },
                       ]}
                     >
@@ -370,18 +379,16 @@ export function LesionEpisodeListScreen({
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
-    marginBottom: 16,
-  },
-  title: {
-    fontWeight: '700',
-    marginBottom: 4,
+  recordPill: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
   },
   subtitle: {
     fontWeight: '500',
   },
   card: {
     borderWidth: 1,
+    borderLeftWidth: 3,
   },
   cardTitle: {
     fontWeight: '700',

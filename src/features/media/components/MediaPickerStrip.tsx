@@ -21,6 +21,7 @@ import type {
   MediaUploadParams,
 } from '../../../contracts/media.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
+import { AppIcon } from '../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { OfflineBanner } from '../../../core/ui/OfflineBanner';
@@ -160,6 +161,7 @@ export function MediaPickerStrip({
           testID="media-picker-counter"
           style={[
             styles.counter,
+            styles.tabularNums,
             {
               color: theme.colors.textMuted,
               fontSize: theme.typography.caption,
@@ -183,11 +185,83 @@ export function MediaPickerStrip({
         style={{ marginBottom: theme.spacing.sm }}
       />
 
+      {activeQueue.items.length === 0 ? (
+        <View
+          testID="media-picker-dropzone"
+          style={[
+            styles.dropzone,
+            {
+              backgroundColor: theme.colors.surfaceSubtle,
+              borderColor: theme.colors.primaryBorder,
+              borderRadius: theme.radii.md,
+              padding: theme.spacing.md,
+              marginBottom: theme.spacing.sm,
+            },
+          ]}
+        >
+          <View style={[styles.dropzoneIconsRow, { gap: theme.spacing.sm }]}>
+            <View
+              style={[
+                styles.dropzoneIconBadge,
+                {
+                  backgroundColor: theme.colors.primarySoft,
+                  borderRadius: theme.radii.pill,
+                },
+              ]}
+            >
+              <AppIcon
+                name="camera"
+                size={theme.icon.md}
+                color={theme.colors.primary}
+              />
+            </View>
+            <View
+              style={[
+                styles.dropzoneIconBadge,
+                {
+                  backgroundColor: theme.colors.primarySoft,
+                  borderRadius: theme.radii.pill,
+                },
+              ]}
+            >
+              <AppIcon
+                name="image"
+                size={theme.icon.md}
+                color={theme.colors.primary}
+              />
+            </View>
+          </View>
+          <Text
+            style={[
+              styles.dropzoneTitle,
+              {
+                color: theme.colors.textSecondary,
+                fontSize: theme.typography.label,
+              },
+            ]}
+          >
+            Chưa có ảnh nào được chọn
+          </Text>
+          <Text
+            style={[
+              styles.dropzoneHint,
+              {
+                color: theme.colors.textMuted,
+                fontSize: theme.typography.caption,
+              },
+            ]}
+          >
+            Chọn ảnh từ thư viện hoặc chụp trực tiếp bên dưới
+          </Text>
+        </View>
+      ) : null}
+
       <View style={[styles.actionsRow, { gap: theme.spacing.sm }]}>
         <LargeButton
           testID="media-picker-library-btn"
           label="Thư viện"
           variant="outline"
+          size="compact"
           disabled={!canAddMore}
           onPress={handlePickFromLibrary}
           style={styles.actionButton}
@@ -196,6 +270,7 @@ export function MediaPickerStrip({
           testID="media-picker-camera-btn"
           label="Chụp ảnh"
           variant="secondary"
+          size="compact"
           disabled={!canAddMore}
           onPress={handleCaptureFromCamera}
           style={styles.actionButton}
@@ -226,11 +301,12 @@ export function MediaPickerStrip({
                 testID={`media-item-${item.localId}`}
                 style={[
                   styles.card,
+                  theme.shadows.sm,
                   {
                     backgroundColor: theme.colors.surface,
                     borderColor: isFailed
                       ? theme.colors.danger
-                      : theme.colors.border,
+                      : theme.colors.borderSubtle,
                     borderRadius: theme.radii.md,
                     padding: theme.spacing.sm,
                   },
@@ -371,6 +447,34 @@ const styles = StyleSheet.create({
   },
   counter: {
     fontWeight: '600',
+  },
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
+  },
+  dropzone: {
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropzoneIconsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  dropzoneIconBadge: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropzoneTitle: {
+    fontWeight: '600',
+    marginBottom: 2,
+    textAlign: 'center',
+  },
+  dropzoneHint: {
+    textAlign: 'center',
   },
   actionsRow: {
     flexDirection: 'row',

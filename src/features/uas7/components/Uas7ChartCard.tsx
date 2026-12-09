@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import type { LayoutChangeEvent } from 'react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import type {
@@ -10,6 +11,7 @@ import { useTheme } from '../../../core/theme/ThemeProvider';
 import { StateView } from '../../../core/ui/StateView';
 import { getUas7History, UAS7_QUERY_KEYS } from '../api/uas7Repository';
 import {
+  addDaysToScoreDate,
   buildWeeklyRollups,
   calculateSevenDayTotal,
   getUas7SeverityLabel,
@@ -39,7 +41,10 @@ function getGiftedCharts(): GiftedChartsModule | null {
 interface FallbackBarItem {
   label: string;
   value: number;
+  isEmpty?: boolean;
 }
+
+const renderEmptyTopLabel = () => null;
 
 function FallbackChartBars({
   items,
@@ -55,26 +60,33 @@ function FallbackChartBars({
     <View style={styles.fallbackContainer}>
       {items.map((item, idx) => {
         const ratio = maxValue > 0 ? Math.min(1, item.value / maxValue) : 0;
-        const barHeight = Math.max(8, Math.round(ratio * 120));
+        const barHeight = item.isEmpty ? 0 : Math.max(8, Math.round(ratio * 120));
         return (
           <View key={`${item.label}-${idx}`} style={styles.fallbackColumn}>
-            <Text
-              style={[
-                styles.barTopLabel,
-                { color: theme.colors.text, fontSize: theme.typography.caption },
-              ]}
-            >
-              {item.value}
-            </Text>
+            {!item.isEmpty ? (
+              <Text
+                style={[
+                  styles.barTopLabel,
+                  styles.tabularNums,
+                  { color: theme.colors.text, fontSize: theme.typography.caption },
+                ]}
+              >
+                {item.value}
+              </Text>
+            ) : null}
             <View
               style={[
                 styles.fallbackBar,
-                { height: barHeight, backgroundColor: barColor },
+                { height: barHeight },
+                item.isEmpty
+                  ? styles.transparentBg
+                  : { backgroundColor: barColor },
               ]}
             />
             <Text
               style={[
                 styles.fallbackLabel,
+                styles.tabularNums,
                 {
                   color: theme.colors.textMuted,
                   fontSize: theme.typography.caption,
@@ -141,6 +153,7 @@ function Uas7ChartCardView({
 }: Uas7ChartCardViewProps): React.JSX.Element {
   const theme = useTheme();
   const [mode, setMode] = useState<Uas7ChartMode>('daily');
+  const [chartWidth, setChartWidth] = useState(300);
 
   const sortedEntries = useMemo(() => sortEntriesByDateAsc(entries), [entries]);
   const weeklyRollups = useMemo(
@@ -157,18 +170,68 @@ function Uas7ChartCardView({
     () => getUas7SeverityLabel(sevenDayTotal),
     [sevenDayTotal],
   );
+  const recordedDaysCount = Math.min(sortedEntries.length, 7);
 
   const giftedCharts = getGiftedCharts();
 
-  const dailyBarData = useMemo(
-    () =>
-      sortedEntries.slice(-7).map(entry => ({
-        value: entry.daily_total,
-        label: formatShortDate(entry.score_date),
-        frontColor: theme.colors.primary,
-      })),
-    [sortedEntries, theme.colors.primary],
-  );
+  const dailyBarData = useMemo(() => {
+    const recent = sortedEntries.slice(-7);
+    if (recent.length === 0) {
+      return [];
+    }
+
+    const latestDate = recent[recent.length - 1].score_date;
+    const windowStart = addDaysToScoreDate(latestDate, -6);
+    const fitsSevenDayCalendarWindow = recent[0].score_date >= windowStart;
+
+    if (fitsSevenDayCalendarWindow) {
+      const byDate = new Map(recent.map(entry => [entry.score_date, entry]));
+      return Array.from({ length: 7 }, (_, index) => {
+        const dateStr = addDaysToScoreDate(windowStart, index);
+        const match = byDate.get(dateStr);
+        if (!match) {
+          return {
+            value: 0,
+            label: formatShortDate(dateStr),
+            frontColor: 'transparent',
+            topLabelComponent: renderEmptyTopLabel,
+            isEmpty: true,
+          };
+        }
+        return {
+          value: match.daily_total,
+          label: formatShortDate(match.score_date),
+          frontColor: theme.colors.primary,
+          isEmpty: false,
+        };
+      });
+    }
+
+    const padded: Array<{
+      value: number;
+      label: string;
+      frontColor: string;
+      topLabelComponent?: () => null;
+      isEmpty: boolean;
+    }> = recent.map(entry => ({
+      value: entry.daily_total,
+      label: formatShortDate(entry.score_date),
+      frontColor: theme.colors.primary,
+      isEmpty: false,
+    }));
+
+    while (padded.length < 7) {
+      padded.push({
+        value: 0,
+        label: '—',
+        frontColor: 'transparent',
+        topLabelComponent: renderEmptyTopLabel,
+        isEmpty: true,
+      });
+    }
+
+    return padded;
+  }, [sortedEntries, theme.colors.primary]);
 
   const weeklyLineData = useMemo(
     () =>
@@ -180,14 +243,40 @@ function Uas7ChartCardView({
     [weeklyRollups],
   );
 
+  const handleChartLayout = (event: LayoutChangeEvent) => {
+    const measured = Math.round(event.nativeEvent.layout.width);
+    if (measured > 0 && measured !== chartWidth) {
+      setChartWidth(measured);
+    }
+  };
+
+  const yAxisWidth = 28;
+  const plotWidth = Math.max(chartWidth - yAxisWidth - 8, 220);
+  const dailyBarWidth = 22;
+  const dailySpacing = Math.max(
+    10,
+    Math.floor((plotWidth - 7 * dailyBarWidth) / 8),
+  );
+  const dailyInitialSpacing = Math.max(8, Math.floor(dailySpacing / 2));
+  const weeklySpacing =
+    weeklyLineData.length <= 1
+      ? Math.max(56, Math.floor(plotWidth * 0.45))
+      : Math.max(
+          48,
+          Math.floor((plotWidth - 36) / (weeklyLineData.length - 1)),
+        );
+  const weeklyInitialSpacing =
+    weeklyLineData.length <= 1 ? Math.floor(plotWidth * 0.45) : 18;
+
   return (
     <View
       testID={testID}
       style={[
         styles.card,
+        theme.shadows.sm,
         {
           backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
+          borderColor: theme.colors.borderSubtle,
           borderRadius: theme.radii.lg,
           padding: theme.spacing.md,
         },
@@ -232,7 +321,11 @@ function Uas7ChartCardView({
           <View
             style={[
               styles.summaryRow,
-              { marginTop: theme.spacing.sm, marginBottom: theme.spacing.md },
+              {
+                marginTop: theme.spacing.sm,
+                marginBottom: theme.spacing.md,
+                gap: theme.spacing.sm,
+              },
             ]}
           >
             <View
@@ -240,11 +333,9 @@ function Uas7ChartCardView({
               style={[
                 styles.metricBox,
                 {
-                  backgroundColor: theme.colors.background,
-                  borderColor: theme.colors.border,
+                  backgroundColor: theme.colors.surfaceSubtle,
                   borderRadius: theme.radii.md,
-                  padding: theme.spacing.sm,
-                  marginRight: theme.spacing.sm,
+                  padding: theme.spacing.smd,
                 },
               ]}
             >
@@ -262,6 +353,7 @@ function Uas7ChartCardView({
               <Text
                 style={[
                   styles.metricValue,
+                  styles.tabularNums,
                   {
                     color: theme.colors.primary,
                     fontSize: theme.typography.title,
@@ -272,10 +364,13 @@ function Uas7ChartCardView({
               </Text>
               {latestEntry ? (
                 <Text
-                  style={{
-                    color: theme.colors.textMuted,
-                    fontSize: theme.typography.caption,
-                  }}
+                  style={[
+                    styles.tabularNums,
+                    {
+                      color: theme.colors.textMuted,
+                      fontSize: theme.typography.caption,
+                    },
+                  ]}
                 >
                   {`HSS7: ${latestEntry.hss7} · ISS7: ${latestEntry.iss7}`}
                 </Text>
@@ -287,27 +382,42 @@ function Uas7ChartCardView({
               style={[
                 styles.metricBox,
                 {
-                  backgroundColor: theme.colors.background,
-                  borderColor: theme.colors.border,
+                  backgroundColor: theme.colors.surfaceSubtle,
                   borderRadius: theme.radii.md,
-                  padding: theme.spacing.sm,
+                  padding: theme.spacing.smd,
                 },
               ]}
             >
-              <Text
-                style={[
-                  styles.metricLabel,
-                  {
-                    color: theme.colors.textMuted,
-                    fontSize: theme.typography.caption,
-                  },
-                ]}
-              >
-                Tổng chu kỳ 7 ngày
-              </Text>
+              <View style={styles.metricHeaderRow}>
+                <Text
+                  style={[
+                    styles.metricLabel,
+                    {
+                      color: theme.colors.textMuted,
+                      fontSize: theme.typography.caption,
+                    },
+                  ]}
+                >
+                  Tổng chu kỳ 7 ngày
+                </Text>
+                <Text
+                  testID="uas7-chart-recorded-days"
+                  style={[
+                    styles.recordedDaysBadge,
+                    styles.tabularNums,
+                    {
+                      color: theme.colors.textSecondary,
+                      fontSize: theme.typography.caption,
+                    },
+                  ]}
+                >
+                  {`${recordedDaysCount}/7 ngày`}
+                </Text>
+              </View>
               <Text
                 style={[
                   styles.metricValue,
+                  styles.tabularNums,
                   {
                     color: theme.colors.secondary,
                     fontSize: theme.typography.title,
@@ -331,35 +441,44 @@ function Uas7ChartCardView({
             </View>
           </View>
 
-          <View style={[styles.toggleRow, { marginBottom: theme.spacing.md }]}>
+          <View
+            style={[
+              styles.segmentedTray,
+              {
+                backgroundColor: theme.colors.surfaceSubtle,
+                borderColor: theme.colors.borderSubtle,
+                borderRadius: theme.radii.md,
+                padding: theme.spacing.xs,
+                marginBottom: theme.spacing.md,
+                gap: theme.spacing.xs,
+              },
+            ]}
+          >
             <Pressable
               testID="uas7-chart-mode-daily"
               accessibilityRole="button"
               accessibilityState={{ selected: mode === 'daily' }}
               onPress={() => setMode('daily')}
               style={[
-                styles.toggleButton,
-                {
-                  minHeight: theme.touchTarget.min,
-                  borderRadius: theme.radii.md,
-                  borderColor: theme.colors.primary,
-                  backgroundColor:
-                    mode === 'daily'
-                      ? theme.colors.primary
-                      : theme.colors.background,
-                  marginRight: theme.spacing.sm,
-                },
+                styles.segmentedItem,
+                mode === 'daily' ? theme.shadows.sm : theme.shadows.none,
+                { borderRadius: theme.radii.sm },
+                mode === 'daily'
+                  ? { backgroundColor: theme.colors.surface }
+                  : styles.transparentBg,
               ]}
             >
               <Text
                 style={[
-                  styles.toggleText,
+                  mode === 'daily'
+                    ? styles.segmentedTextActive
+                    : styles.segmentedText,
                   {
                     color:
                       mode === 'daily'
-                        ? theme.colors.onPrimary
-                        : theme.colors.primary,
-                    fontSize: theme.typography.label,
+                        ? theme.colors.primary
+                        : theme.colors.textMuted,
+                    fontSize: theme.typography.caption,
                   },
                 ]}
               >
@@ -373,27 +492,25 @@ function Uas7ChartCardView({
               accessibilityState={{ selected: mode === 'weekly' }}
               onPress={() => setMode('weekly')}
               style={[
-                styles.toggleButton,
-                {
-                  minHeight: theme.touchTarget.min,
-                  borderRadius: theme.radii.md,
-                  borderColor: theme.colors.primary,
-                  backgroundColor:
-                    mode === 'weekly'
-                      ? theme.colors.primary
-                      : theme.colors.background,
-                },
+                styles.segmentedItem,
+                mode === 'weekly' ? theme.shadows.sm : theme.shadows.none,
+                { borderRadius: theme.radii.sm },
+                mode === 'weekly'
+                  ? { backgroundColor: theme.colors.surface }
+                  : styles.transparentBg,
               ]}
             >
               <Text
                 style={[
-                  styles.toggleText,
+                  mode === 'weekly'
+                    ? styles.segmentedTextActive
+                    : styles.segmentedText,
                   {
                     color:
                       mode === 'weekly'
-                        ? theme.colors.onPrimary
-                        : theme.colors.primary,
-                    fontSize: theme.typography.label,
+                        ? theme.colors.primary
+                        : theme.colors.textMuted,
+                    fontSize: theme.typography.caption,
                   },
                 ]}
               >
@@ -403,18 +520,32 @@ function Uas7ChartCardView({
           </View>
 
           {mode === 'daily' ? (
-            <View testID="uas7-chart-daily-view" style={styles.chartWrapper}>
+            <View
+              testID="uas7-chart-daily-view"
+              style={styles.chartWrapper}
+              onLayout={handleChartLayout}
+            >
               {giftedCharts ? (
                 <giftedCharts.BarChart
                   data={dailyBarData}
+                  width={plotWidth}
+                  yAxisLabelWidth={yAxisWidth}
                   maxValue={6}
                   noOfSections={6}
-                  barWidth={26}
-                  spacing={16}
+                  barWidth={dailyBarWidth}
+                  spacing={dailySpacing}
+                  initialSpacing={dailyInitialSpacing}
+                  endSpacing={dailyInitialSpacing}
+                  rulesLength={plotWidth}
+                  xAxisLength={plotWidth}
+                  rulesColor={theme.colors.borderSubtle}
+                  rulesType="dashed"
+                  disableScroll
                   roundedTop
                   showValuesAsTopLabel
                   topLabelTextStyle={[
                     styles.barTopLabel,
+                    styles.tabularNums,
                     {
                       color: theme.colors.text,
                       fontSize: theme.typography.caption,
@@ -423,8 +554,14 @@ function Uas7ChartCardView({
                   hideRules={false}
                   xAxisColor={theme.colors.border}
                   yAxisColor={theme.colors.border}
-                  yAxisTextStyle={{ color: theme.colors.textMuted }}
-                  xAxisLabelTextStyle={{ color: theme.colors.textMuted }}
+                  yAxisTextStyle={[
+                    styles.tabularNums,
+                    { color: theme.colors.textMuted },
+                  ]}
+                  xAxisLabelTextStyle={[
+                    styles.tabularNums,
+                    { color: theme.colors.textMuted },
+                  ]}
                   isAnimated={false}
                 />
               ) : (
@@ -436,21 +573,39 @@ function Uas7ChartCardView({
               )}
             </View>
           ) : (
-            <View testID="uas7-chart-weekly-view" style={styles.chartWrapper}>
+            <View
+              testID="uas7-chart-weekly-view"
+              style={styles.chartWrapper}
+              onLayout={handleChartLayout}
+            >
               {giftedCharts ? (
                 <giftedCharts.LineChart
                   data={weeklyLineData}
+                  width={plotWidth}
+                  yAxisLabelWidth={yAxisWidth}
                   maxValue={42}
                   noOfSections={6}
-                  spacing={56}
+                  spacing={weeklySpacing}
+                  initialSpacing={weeklyInitialSpacing}
+                  rulesLength={plotWidth}
+                  xAxisLength={plotWidth}
+                  rulesColor={theme.colors.borderSubtle}
+                  rulesType="dashed"
+                  disableScroll
                   color={theme.colors.secondary}
                   thickness={3}
                   dataPointsColor={theme.colors.primary}
                   textColor1={theme.colors.text}
                   xAxisColor={theme.colors.border}
                   yAxisColor={theme.colors.border}
-                  yAxisTextStyle={{ color: theme.colors.textMuted }}
-                  xAxisLabelTextStyle={{ color: theme.colors.textMuted }}
+                  yAxisTextStyle={[
+                    styles.tabularNums,
+                    { color: theme.colors.textMuted },
+                  ]}
+                  xAxisLabelTextStyle={[
+                    styles.tabularNums,
+                    { color: theme.colors.textMuted },
+                  ]}
                   isAnimated={false}
                 />
               ) : (
@@ -550,30 +705,50 @@ const styles = StyleSheet.create({
   },
   metricBox: {
     flex: 1,
-    borderWidth: 1,
+  },
+  metricHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+    flexWrap: 'wrap',
   },
   metricLabel: {
     fontWeight: '500',
+  },
+  recordedDaysBadge: {
+    fontWeight: '600',
   },
   metricValue: {
     fontWeight: '700',
     marginVertical: 4,
   },
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
+  },
   severityText: {
     fontWeight: '600',
   },
-  toggleRow: {
+  segmentedTray: {
     flexDirection: 'row',
+    borderWidth: 1,
   },
-  toggleButton: {
+  segmentedItem: {
     flex: 1,
-    borderWidth: 1.5,
+    minHeight: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
-  toggleText: {
-    fontWeight: '700',
+  transparentBg: {
+    backgroundColor: 'transparent',
+  },
+  segmentedText: {
+    fontWeight: '500',
+  },
+  segmentedTextActive: {
+    fontWeight: '600',
   },
   chartWrapper: {
     paddingVertical: 8,

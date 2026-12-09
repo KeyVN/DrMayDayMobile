@@ -106,16 +106,7 @@ export function LesionLocationScreen({
   const locations = locationsQuery.data ?? [];
 
   return (
-    <ScreenContainer testID="lesion-location-screen">
-      <Text
-        style={[
-          styles.title,
-          { color: theme.colors.text, fontSize: theme.typography.heading },
-        ]}
-      >
-        Vị trí tổn thương
-      </Text>
-
+    <ScreenContainer testID="lesion-location-screen" edges={['left', 'right']}>
       <BodyMapSvg
         selectedBodyPart={selectedBodyPart}
         onSelectBodyPart={setSelectedBodyPart}
@@ -180,9 +171,11 @@ export function LesionLocationScreen({
             testID={`lesion-location-card-${loc.id}`}
             style={[
               styles.card,
+              theme.shadows.sm,
               {
                 backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
+                borderColor: theme.colors.borderSubtle,
+                borderLeftColor: theme.colors.primary,
                 borderRadius: theme.radii.md,
                 padding: theme.spacing.md,
                 marginBottom: theme.spacing.sm,
@@ -199,11 +192,13 @@ export function LesionLocationScreen({
             </Text>
             {loc.description ? (
               <Text
-                style={{
-                  color: theme.colors.textMuted,
-                  fontSize: theme.typography.caption,
-                  marginBottom: 8,
-                }}
+                style={[
+                  styles.cardDesc,
+                  {
+                    color: theme.colors.textMuted,
+                    fontSize: theme.typography.caption,
+                  },
+                ]}
               >
                 {loc.description}
               </Text>
@@ -262,20 +257,20 @@ export function LesionLocationScreen({
 }
 
 const styles = StyleSheet.create({
-  title: {
-    fontWeight: '700',
-    marginBottom: 12,
-  },
   sectionTitle: {
     fontWeight: '700',
     marginBottom: 10,
   },
   card: {
     borderWidth: 1,
+    borderLeftWidth: 3,
   },
   cardTitle: {
     fontWeight: '700',
     marginBottom: 4,
+  },
+  cardDesc: {
+    marginBottom: 8,
   },
   cardActions: {
     flexDirection: 'row',

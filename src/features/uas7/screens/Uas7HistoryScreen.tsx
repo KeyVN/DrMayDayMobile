@@ -43,7 +43,7 @@ export function Uas7HistoryScreen({
   );
 
   return (
-    <ScreenContainer testID="uas7-history-screen">
+    <ScreenContainer testID="uas7-history-screen" edges={['left', 'right']}>
       <Uas7ChartCard
         history={historyQuery.data ?? []}
         loading={historyQuery.isLoading}
@@ -72,67 +72,85 @@ export function Uas7HistoryScreen({
             Nhật ký điểm hằng ngày
           </Text>
 
-          {entriesNewestFirst.map(entry => (
-            <View
-              key={entry.id}
-              testID={`uas7-history-item-${entry.score_date}`}
-              style={[
-                styles.entryCard,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.border,
-                  borderRadius: theme.radii.md,
-                  padding: theme.spacing.md,
-                  marginBottom: theme.spacing.sm,
-                },
-              ]}
-            >
-              <View style={styles.entryHeader}>
-                <Text
-                  style={[
-                    styles.entryDate,
-                    {
-                      color: theme.colors.text,
-                      fontSize: theme.typography.body,
-                    },
-                  ]}
-                >
-                  {entry.score_date}
-                </Text>
-                <Text
-                  style={[
-                    styles.entryTotal,
-                    {
-                      color: theme.colors.primary,
-                      fontSize: theme.typography.body,
-                    },
-                  ]}
-                >
-                  {`${entry.daily_total}/6`}
-                </Text>
-              </View>
-              <Text
-                style={{
-                  color: theme.colors.textMuted,
-                  fontSize: theme.typography.caption,
-                  marginTop: theme.spacing.xs,
-                }}
+          {entriesNewestFirst.map(entry => {
+            const scoreAccent =
+              entry.daily_total === 0
+                ? theme.colors.severity0
+                : entry.daily_total <= 2
+                ? theme.colors.severity1
+                : entry.daily_total <= 4
+                ? theme.colors.severity2
+                : theme.colors.severity3;
+
+            return (
+              <View
+                key={entry.id}
+                testID={`uas7-history-item-${entry.score_date}`}
+                style={[
+                  styles.entryCard,
+                  theme.shadows.sm,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.borderSubtle,
+                    borderLeftColor: scoreAccent,
+                    borderRadius: theme.radii.md,
+                    padding: theme.spacing.md,
+                    marginBottom: theme.spacing.sm,
+                  },
+                ]}
               >
-                {`HSS7 (Ngứa): ${entry.hss7} · ISS7 (Sẩn phù): ${entry.iss7}`}
-              </Text>
-              {entry.note ? (
+                <View style={styles.entryHeader}>
+                  <Text
+                    style={[
+                      styles.entryDate,
+                      styles.tabularNums,
+                      {
+                        color: theme.colors.text,
+                        fontSize: theme.typography.body,
+                      },
+                    ]}
+                  >
+                    {entry.score_date}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.entryTotal,
+                      styles.tabularNums,
+                      {
+                        color: scoreAccent,
+                        fontSize: theme.typography.body,
+                      },
+                    ]}
+                  >
+                    {`${entry.daily_total}/6`}
+                  </Text>
+                </View>
                 <Text
-                  style={{
-                    color: theme.colors.text,
-                    fontSize: theme.typography.label,
-                    marginTop: theme.spacing.xs,
-                  }}
+                  style={[
+                    styles.tabularNums,
+                    {
+                      color: theme.colors.textMuted,
+                      fontSize: theme.typography.caption,
+                      marginTop: theme.spacing.xs,
+                    },
+                  ]}
                 >
-                  {`Ghi chú: ${entry.note}`}
+                  {`HSS7 (Ngứa): ${entry.hss7} · ISS7 (Sẩn phù): ${entry.iss7}`}
                 </Text>
-              ) : null}
-            </View>
-          ))}
+                {entry.note ? (
+                  <Text
+                    style={{
+                      color: theme.colors.text,
+                      fontSize: theme.typography.label,
+                      marginTop: theme.spacing.xs,
+                    }}
+                  >
+                    {`Ghi chú: ${entry.note}`}
+                  </Text>
+                ) : null}
+              </View>
+            );
+          })}
         </View>
       ) : null}
     </ScreenContainer>
@@ -145,6 +163,7 @@ const styles = StyleSheet.create({
   },
   entryCard: {
     borderWidth: 1,
+    borderLeftWidth: 4,
   },
   entryHeader: {
     flexDirection: 'row',
@@ -156,5 +175,8 @@ const styles = StyleSheet.create({
   },
   entryTotal: {
     fontWeight: '700',
+  },
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
 });

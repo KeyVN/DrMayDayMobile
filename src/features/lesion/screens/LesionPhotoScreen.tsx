@@ -10,6 +10,7 @@ import {
 import type { LesionStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
+import { AppIcon } from '../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
@@ -33,6 +34,18 @@ const MILESTONE_LABELS: Record<LesionMilestone, string> = {
   peak: 'Đỉnh điểm',
   normal: 'Hồi phục',
 };
+
+function pad2(value: number): string {
+  return value < 10 ? `0${value}` : String(value);
+}
+
+function formatDisplayDateTime(isoValue: string): string {
+  const parsed = new Date(isoValue);
+  if (Number.isNaN(parsed.getTime())) {
+    return isoValue;
+  }
+  return `${pad2(parsed.getDate())}/${pad2(parsed.getMonth() + 1)}/${parsed.getFullYear()} · ${pad2(parsed.getHours())}:${pad2(parsed.getMinutes())}`;
+}
 
 export interface LesionPhotoScreenProps
   extends Partial<NativeStackScreenProps<LesionStackParamList, 'LesionPhoto'>> {
@@ -191,15 +204,7 @@ export function LesionPhotoScreen({
   });
 
   return (
-    <ScreenContainer testID="lesion-photo-screen">
-      <Text
-        style={[
-          styles.title,
-          { color: theme.colors.text, fontSize: theme.typography.heading },
-        ]}
-      >
-        Ảnh tổn thương 3 mốc
-      </Text>
+    <ScreenContainer testID="lesion-photo-screen" edges={['left', 'right']}>
 
       {!readOnly ? (
         <View style={{ marginBottom: theme.spacing.lg }}>
@@ -303,13 +308,15 @@ export function LesionPhotoScreen({
                   ]}
                 >
                   <Text
-                    style={{
-                      color: isSelected
-                        ? theme.colors.onPrimary
-                        : theme.colors.text,
-                      fontWeight: '700',
-                      fontSize: theme.typography.caption,
-                    }}
+                    style={[
+                      styles.milestoneChipText,
+                      {
+                        color: isSelected
+                          ? theme.colors.onPrimary
+                          : theme.colors.text,
+                        fontSize: theme.typography.caption,
+                      },
+                    ]}
                   >
                     {MILESTONE_LABELS[item]}
                   </Text>
@@ -324,42 +331,88 @@ export function LesionPhotoScreen({
             required
             value={takenAt}
             onChangeText={setTakenAt}
+            helperText={`Hiển thị: ${formatDisplayDateTime(takenAt)}`}
             errorMessage={fieldErrors.taken_at}
+            rightAccessory={
+              <Pressable
+                testID="lesion-photo-taken-at-now-btn"
+                accessibilityRole="button"
+                accessibilityLabel="Cập nhật thời điểm chụp hiện tại"
+                onPress={() => setTakenAt(new Date().toISOString())}
+                style={[
+                  styles.nowButton,
+                  {
+                    backgroundColor: theme.colors.primarySoft,
+                    borderRadius: theme.radii.sm,
+                    paddingHorizontal: theme.spacing.sm,
+                    paddingVertical: theme.spacing.xs,
+                  },
+                ]}
+              >
+                <AppIcon
+                  name="calendar"
+                  size={theme.icon.sm}
+                  color={theme.colors.primary}
+                />
+                <Text
+                  style={[
+                    styles.nowButtonText,
+                    {
+                      color: theme.colors.primary,
+                      fontSize: theme.typography.caption,
+                    },
+                  ]}
+                >
+                  Hiện tại
+                </Text>
+              </Pressable>
+            }
             containerStyle={{ marginBottom: theme.spacing.sm }}
           />
 
-          <FormField
-            testID="lesion-photo-itch-input"
-            label="Điểm ngứa (0–10)"
-            required
-            keyboardType="numeric"
-            value={itchScore}
-            onChangeText={setItchScore}
-            errorMessage={fieldErrors.itch_score}
-            containerStyle={{ marginBottom: theme.spacing.sm }}
-          />
+          <View style={[styles.scoreRow, { gap: theme.spacing.sm }]}>
+            <FormField
+              testID="lesion-photo-itch-input"
+              label="Ngứa (0–10)"
+              required
+              keyboardType="numeric"
+              value={itchScore}
+              onChangeText={setItchScore}
+              errorMessage={fieldErrors.itch_score}
+              containerStyle={[
+                styles.scoreField,
+                { marginBottom: theme.spacing.sm },
+              ]}
+            />
 
-          <FormField
-            testID="lesion-photo-pain-input"
-            label="Điểm đau (0–10)"
-            required
-            keyboardType="numeric"
-            value={painScore}
-            onChangeText={setPainScore}
-            errorMessage={fieldErrors.pain_score}
-            containerStyle={{ marginBottom: theme.spacing.sm }}
-          />
+            <FormField
+              testID="lesion-photo-pain-input"
+              label="Đau (0–10)"
+              required
+              keyboardType="numeric"
+              value={painScore}
+              onChangeText={setPainScore}
+              errorMessage={fieldErrors.pain_score}
+              containerStyle={[
+                styles.scoreField,
+                { marginBottom: theme.spacing.sm },
+              ]}
+            />
 
-          <FormField
-            testID="lesion-photo-burn-input"
-            label="Điểm rát (0–10)"
-            required
-            keyboardType="numeric"
-            value={burnScore}
-            onChangeText={setBurnScore}
-            errorMessage={fieldErrors.burn_score}
-            containerStyle={{ marginBottom: theme.spacing.sm }}
-          />
+            <FormField
+              testID="lesion-photo-burn-input"
+              label="Rát (0–10)"
+              required
+              keyboardType="numeric"
+              value={burnScore}
+              onChangeText={setBurnScore}
+              errorMessage={fieldErrors.burn_score}
+              containerStyle={[
+                styles.scoreField,
+                { marginBottom: theme.spacing.sm },
+              ]}
+            />
+          </View>
 
           <FormField
             testID="lesion-photo-hives-input"
@@ -423,10 +476,6 @@ export function LesionPhotoScreen({
 }
 
 const styles = StyleSheet.create({
-  title: {
-    fontWeight: '700',
-    marginBottom: 12,
-  },
   sectionLabel: {
     fontWeight: '600',
     marginBottom: 8,
@@ -440,6 +489,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
+  },
+  milestoneChipText: {
+    fontWeight: '700',
+  },
+  nowButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  nowButtonText: {
+    fontWeight: '600',
+  },
+  scoreRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  scoreField: {
+    flex: 1,
   },
   galleryTitle: {
     fontWeight: '700',

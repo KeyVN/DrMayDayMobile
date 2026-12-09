@@ -52,9 +52,11 @@ export function AiPredictResultPanel({
         testID={testID}
         style={[
           styles.card,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            borderColor: theme.colors.borderSubtle,
+            borderLeftColor: theme.colors.border,
             borderRadius: theme.radii.md,
             padding: theme.spacing.md,
           },
@@ -84,9 +86,11 @@ export function AiPredictResultPanel({
         accessibilityLiveRegion="polite"
         style={[
           styles.card,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.primary,
+            borderColor: theme.colors.primaryBorder,
+            borderLeftColor: theme.colors.primary,
             borderRadius: theme.radii.md,
             padding: theme.spacing.md,
           },
@@ -146,9 +150,11 @@ export function AiPredictResultPanel({
         accessibilityRole="alert"
         style={[
           styles.card,
+          theme.shadows.sm,
           {
-            backgroundColor: theme.colors.warningSurface,
-            borderColor: theme.colors.warning,
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.warningBorder,
+            borderLeftColor: theme.colors.warning,
             borderRadius: theme.radii.md,
             padding: theme.spacing.md,
           },
@@ -171,7 +177,7 @@ export function AiPredictResultPanel({
           style={[
             styles.subtitle,
             {
-              color: theme.colors.text,
+              color: theme.colors.textSecondary,
               fontSize: theme.typography.body,
             },
           ]}
@@ -188,7 +194,8 @@ export function AiPredictResultPanel({
               styles.retryButton,
               {
                 minHeight: theme.touchTarget.min,
-                borderColor: theme.colors.warning,
+                backgroundColor: theme.colors.warningSurface,
+                borderColor: theme.colors.warningBorder,
                 borderRadius: theme.radii.sm,
                 marginTop: theme.spacing.sm,
                 paddingHorizontal: theme.spacing.md,
@@ -218,9 +225,11 @@ export function AiPredictResultPanel({
       testID={testID}
       style={[
         styles.card,
+        theme.shadows.sm,
         {
-          backgroundColor: theme.colors.successSurface,
-          borderColor: theme.colors.success,
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.successBorder,
+          borderLeftColor: theme.colors.success,
           borderRadius: theme.radii.md,
           padding: theme.spacing.md,
         },
@@ -246,6 +255,8 @@ export function AiPredictResultPanel({
               styles.badge,
               {
                 color: theme.colors.primary,
+                backgroundColor: theme.colors.primarySoft,
+                borderRadius: theme.radii.pill,
                 fontSize: theme.typography.caption,
               },
             ]}
@@ -255,8 +266,22 @@ export function AiPredictResultPanel({
         ) : null}
       </View>
 
-      <View style={[styles.metricsRow, { marginTop: theme.spacing.sm }]}>
-        <View style={styles.metricItem}>
+      <View
+        style={[
+          styles.metricsRow,
+          { marginTop: theme.spacing.sm, gap: theme.spacing.sm },
+        ]}
+      >
+        <View
+          style={[
+            styles.metricItem,
+            {
+              backgroundColor: theme.colors.surfaceSubtle,
+              borderRadius: theme.radii.sm,
+              padding: theme.spacing.sm,
+            },
+          ]}
+        >
           <Text
             style={[
               styles.metricLabel,
@@ -272,6 +297,7 @@ export function AiPredictResultPanel({
             testID={`${testID}-hives-count`}
             style={[
               styles.metricValue,
+              styles.tabularNums,
               {
                 color: theme.colors.text,
                 fontSize: theme.typography.title,
@@ -282,7 +308,16 @@ export function AiPredictResultPanel({
           </Text>
         </View>
 
-        <View style={styles.metricItem}>
+        <View
+          style={[
+            styles.metricItem,
+            {
+              backgroundColor: theme.colors.surfaceSubtle,
+              borderRadius: theme.radii.sm,
+              padding: theme.spacing.sm,
+            },
+          ]}
+        >
           <Text
             style={[
               styles.metricLabel,
@@ -298,6 +333,7 @@ export function AiPredictResultPanel({
             testID={`${testID}-local-auas`}
             style={[
               styles.metricValue,
+              styles.tabularNums,
               {
                 color: theme.colors.text,
                 fontSize: theme.typography.title,
@@ -344,13 +380,15 @@ export function AiPredictResultPanel({
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1.5,
+    borderWidth: 1,
+    borderLeftWidth: 4,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    flexWrap: 'wrap',
   },
   loadingRow: {
     flexDirection: 'row',
@@ -364,7 +402,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   badge: {
-    fontWeight: '700',
+    fontWeight: '600',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    overflow: 'hidden',
   },
   subtitle: {
     lineHeight: 20,
@@ -372,7 +413,6 @@ const styles = StyleSheet.create({
   metricsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 16,
   },
   metricItem: {
     flex: 1,
@@ -383,6 +423,9 @@ const styles = StyleSheet.create({
   metricValue: {
     fontWeight: '700',
     marginTop: 2,
+  },
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
   annotatedImage: {
     width: '100%',

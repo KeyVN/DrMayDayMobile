@@ -143,15 +143,10 @@ export function LesionEpisodeFormScreen({
   };
 
   return (
-    <ScreenContainer testID="lesion-episode-form-screen">
-      <Text
-        style={[
-          styles.title,
-          { color: theme.colors.text, fontSize: theme.typography.heading },
-        ]}
-      >
-        {isEditing ? 'Cập nhật đợt bùng phát' : 'Ghi nhận đợt bùng phát'}
-      </Text>
+    <ScreenContainer
+      testID="lesion-episode-form-screen"
+      edges={['left', 'right']}
+    >
 
       <ErrorBanner
         testID="lesion-episode-submit-error"
@@ -209,18 +204,20 @@ export function LesionEpisodeFormScreen({
                   backgroundColor: isSelected
                     ? theme.colors.primary
                     : theme.colors.surface,
-                  borderRadius: 999,
+                  borderRadius: theme.radii.pill,
                 },
               ]}
             >
               <Text
-                style={{
-                  color: isSelected
-                    ? theme.colors.onPrimary
-                    : theme.colors.text,
-                  fontSize: theme.typography.caption,
-                  fontWeight: '600',
-                }}
+                style={[
+                  styles.chipText,
+                  {
+                    color: isSelected
+                      ? theme.colors.onPrimary
+                      : theme.colors.text,
+                    fontSize: theme.typography.caption,
+                  },
+                ]}
               >
                 {tag}
               </Text>
@@ -284,12 +281,14 @@ export function LesionEpisodeFormScreen({
               ]}
             >
               <Text
-                style={{
-                  color: isSelected
-                    ? theme.colors.onPrimary
-                    : theme.colors.text,
-                  fontWeight: '700',
-                }}
+                style={[
+                  styles.unitText,
+                  {
+                    color: isSelected
+                      ? theme.colors.onPrimary
+                      : theme.colors.text,
+                  },
+                ]}
               >
                 {unit === 'hour' ? 'Giờ (hour)' : 'Ngày (day)'}
               </Text>
@@ -320,10 +319,6 @@ export function LesionEpisodeFormScreen({
 }
 
 const styles = StyleSheet.create({
-  title: {
-    fontWeight: '700',
-    marginBottom: 16,
-  },
   sectionLabel: {
     fontWeight: '600',
     marginBottom: 8,
@@ -338,6 +333,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
+  chipText: {
+    fontWeight: '600',
+  },
   unitRow: {
     flexDirection: 'row',
     marginBottom: 16,
@@ -347,5 +345,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
+  },
+  unitText: {
+    fontWeight: '700',
   },
 });
