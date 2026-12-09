@@ -147,24 +147,17 @@ export function LabResultEntryScreen({
 
   return (
     <ScreenContainer
+      edges={['left', 'right']}
       testID="clinical-lab-result-entry-screen"
       isOffline={isOffline}
     >
-      <Text
-        style={[
-          styles.heading,
-          { color: theme.colors.text, fontSize: theme.typography.heading },
-        ]}
-      >
-        Nhập kết quả xét nghiệm
-      </Text>
       <Text
         style={[
           styles.meta,
           {
             color: theme.colors.textMuted,
             fontSize: theme.typography.caption,
-            marginBottom: theme.spacing.md,
+            marginBottom: theme.spacing.smd,
           },
         ]}
       >
@@ -235,9 +228,10 @@ export function LabResultEntryScreen({
             testID={`lab-result-request-${request.id}`}
             style={[
               styles.requestCard,
+              theme.shadows.sm,
               {
                 backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
+                borderColor: theme.colors.borderSubtle,
                 borderRadius: theme.radii.md,
                 padding: theme.spacing.md,
                 marginBottom: theme.spacing.md,
@@ -249,7 +243,7 @@ export function LabResultEntryScreen({
                 styles.requestTitle,
                 {
                   color: theme.colors.text,
-                  fontSize: theme.typography.title,
+                  fontSize: theme.typography.body,
                   marginBottom: theme.spacing.sm,
                 },
               ]}
@@ -257,7 +251,7 @@ export function LabResultEntryScreen({
               Phiếu #{request.id}
             </Text>
 
-            {request.items.map(item => {
+            {request.items.map((item, itemIndex) => {
               const isCompleted = Boolean(item.result_value);
               const draft = drafts[item.id] ?? {
                 resultValue: item.result_value ?? '',
@@ -269,14 +263,15 @@ export function LabResultEntryScreen({
                   key={item.id}
                   testID={`lab-result-item-${item.id}`}
                   style={[
-                    styles.itemCard,
-                    {
-                      backgroundColor: theme.colors.background,
-                      borderColor: theme.colors.border,
-                      borderRadius: theme.radii.sm,
-                      padding: theme.spacing.md,
-                      marginBottom: theme.spacing.sm,
-                    },
+                    styles.itemRow,
+                    itemIndex > 0 && [
+                      styles.itemRowDivider,
+                      {
+                        borderTopColor: theme.colors.borderSubtle,
+                        paddingTop: theme.spacing.smd,
+                      },
+                    ],
+                    { marginBottom: theme.spacing.sm },
                   ]}
                 >
                   <Text
@@ -347,6 +342,7 @@ export function LabResultEntryScreen({
 
                       <LargeButton
                         label="Lưu kết quả"
+                        size="compact"
                         testID={`lab-result-save-${item.id}`}
                         disabled={!isAuthorized || isOffline}
                         loading={updateMutation.isPending}
@@ -365,15 +361,11 @@ export function LabResultEntryScreen({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    fontWeight: '700',
-    marginBottom: 4,
-  },
   meta: {
     fontWeight: '500',
   },
   successBanner: {
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
   requestCard: {
     borderWidth: 1,
@@ -381,8 +373,9 @@ const styles = StyleSheet.create({
   requestTitle: {
     fontWeight: '700',
   },
-  itemCard: {
-    borderWidth: 1,
+  itemRow: {},
+  itemRowDivider: {
+    borderTopWidth: 1,
   },
   itemTitle: {
     fontWeight: '700',

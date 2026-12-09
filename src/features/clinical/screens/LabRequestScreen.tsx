@@ -171,32 +171,41 @@ export function LabRequestScreen({
   };
 
   return (
-    <ScreenContainer testID="clinical-lab-request-screen" isOffline={isOffline}>
-      <Text
-        style={[
-          styles.heading,
-          { color: theme.colors.text, fontSize: theme.typography.heading },
-        ]}
-      >
-        Chỉ định xét nghiệm
-      </Text>
+    <ScreenContainer
+      edges={['left', 'right']}
+      testID="clinical-lab-request-screen"
+      isOffline={isOffline}
+    >
       <Text
         style={[
           styles.meta,
           {
             color: theme.colors.textMuted,
             fontSize: theme.typography.caption,
-            marginBottom: theme.spacing.md,
+            marginBottom: theme.spacing.smd,
           },
         ]}
       >
         Hồ sơ: {medicalRecordId} • Bác sĩ phụ trách: {assignedDoctorId}
       </Text>
 
-      <View style={styles.navRow}>
+      <View
+        style={[
+          styles.navRow,
+          {
+            backgroundColor: theme.colors.surfaceSubtle,
+            borderColor: theme.colors.borderSubtle,
+            borderRadius: theme.radii.md,
+            padding: theme.spacing.xs,
+            gap: theme.spacing.xs,
+            marginBottom: theme.spacing.smd,
+          },
+        ]}
+      >
         <LargeButton
           label="Nhập kết quả"
           variant="outline"
+          size="compact"
           testID="nav-to-lab-result-entry"
           onPress={() =>
             navigation.navigate('LabResultEntry', {
@@ -209,6 +218,7 @@ export function LabRequestScreen({
         <LargeButton
           label="Kê đơn thuốc"
           variant="outline"
+          size="compact"
           testID="nav-to-prescription"
           onPress={() =>
             navigation.navigate('Prescription', {
@@ -242,7 +252,7 @@ export function LabRequestScreen({
             styles.successBanner,
             {
               backgroundColor: theme.colors.successSurface,
-              borderColor: theme.colors.success,
+              borderColor: theme.colors.successBorder,
               borderRadius: theme.radii.md,
               padding: theme.spacing.md,
               marginBottom: theme.spacing.md,
@@ -266,12 +276,13 @@ export function LabRequestScreen({
       <View
         style={[
           styles.sectionCard,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            borderColor: theme.colors.borderSubtle,
             borderRadius: theme.radii.md,
             padding: theme.spacing.md,
-            marginBottom: theme.spacing.lg,
+            marginBottom: theme.spacing.md,
           },
         ]}
       >
@@ -280,8 +291,8 @@ export function LabRequestScreen({
             styles.sectionTitle,
             {
               color: theme.colors.text,
-              fontSize: theme.typography.title,
-              marginBottom: theme.spacing.sm,
+              fontSize: theme.typography.body,
+              marginBottom: theme.spacing.smd,
             },
           ]}
         >
@@ -293,14 +304,15 @@ export function LabRequestScreen({
             key={item.key}
             testID={`lab-request-item-row-${index}`}
             style={[
-              styles.itemCard,
-              {
-                backgroundColor: theme.colors.background,
-                borderColor: theme.colors.border,
-                borderRadius: theme.radii.sm,
-                padding: theme.spacing.sm,
-                marginBottom: theme.spacing.sm,
-              },
+              styles.itemRow,
+              index > 0 && [
+                styles.itemRowDivider,
+                {
+                  borderTopColor: theme.colors.borderSubtle,
+                  paddingTop: theme.spacing.smd,
+                },
+              ],
+              { marginBottom: theme.spacing.smd },
             ]}
           >
             <View style={styles.itemHeader}>
@@ -354,10 +366,11 @@ export function LabRequestScreen({
         <LargeButton
           label="+ Thêm hạng mục xét nghiệm"
           variant="outline"
+          size="compact"
           testID="lab-request-add-item"
           disabled={!isAuthorized}
           onPress={handleAddItem}
-          style={{ marginBottom: theme.spacing.md }}
+          style={{ marginBottom: theme.spacing.smd }}
         />
 
         <FormField
@@ -385,12 +398,12 @@ export function LabRequestScreen({
           styles.sectionTitle,
           {
             color: theme.colors.text,
-            fontSize: theme.typography.title,
+            fontSize: theme.typography.body,
             marginBottom: theme.spacing.sm,
           },
         ]}
       >
-        Danh sách phiếu xét nghiệm (lab02)
+        Danh sách phiếu xét nghiệm
       </Text>
 
       {labRequestsQuery.isLoading ? (
@@ -414,9 +427,11 @@ export function LabRequestScreen({
             testID={`lab-request-card-${request.id}`}
             style={[
               styles.recordCard,
+              theme.shadows.sm,
               {
                 backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
+                borderColor: theme.colors.borderSubtle,
+                borderLeftColor: theme.colors.primary,
                 borderRadius: theme.radii.md,
                 padding: theme.spacing.md,
                 marginBottom: theme.spacing.sm,
@@ -484,23 +499,19 @@ export function LabRequestScreen({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    fontWeight: '700',
-    marginBottom: 4,
-  },
   meta: {
     fontWeight: '500',
   },
   navRow: {
     flexDirection: 'row',
-    gap: 8,
-    marginBottom: 16,
+    alignItems: 'stretch',
+    borderWidth: 1,
   },
   navButton: {
     flex: 1,
   },
   successBanner: {
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
   sectionCard: {
     borderWidth: 1,
@@ -508,8 +519,9 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontWeight: '700',
   },
-  itemCard: {
-    borderWidth: 1,
+  itemRow: {},
+  itemRowDivider: {
+    borderTopWidth: 1,
   },
   itemHeader: {
     flexDirection: 'row',
@@ -527,6 +539,7 @@ const styles = StyleSheet.create({
   },
   recordCard: {
     borderWidth: 1,
+    borderLeftWidth: 3,
   },
   recordTitle: {
     fontWeight: '700',

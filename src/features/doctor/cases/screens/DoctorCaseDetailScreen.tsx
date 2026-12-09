@@ -18,7 +18,8 @@ import type {
 } from '../../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../../core/storage/QueryPersistProvider';
-import { useTheme } from '../../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../../core/theme/ThemeProvider';
+import { AppIcon } from '../../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../../core/ui/ErrorBanner';
 import { FormField } from '../../../../core/ui/FormField';
 import { LargeButton } from '../../../../core/ui/LargeButton';
@@ -49,6 +50,46 @@ const STATUS_LABELS: Record<MedicalRecordStatus, string> = {
   completed: 'Đã hoàn tất',
   cancelled: 'Đã hủy',
 };
+
+interface CaseBadgePalette {
+  backgroundColor: string;
+  borderColor: string;
+  textColor: string;
+}
+
+function getCaseBadgePalette(
+  status: MedicalRecordStatus,
+  theme: ThemeTokens,
+): CaseBadgePalette {
+  const palettes: Record<MedicalRecordStatus, CaseBadgePalette> = {
+    draft: {
+      backgroundColor: theme.colors.surfaceSubtle,
+      borderColor: theme.colors.border,
+      textColor: theme.colors.textMuted,
+    },
+    pending: {
+      backgroundColor: theme.colors.warningSurface,
+      borderColor: theme.colors.warningBorder,
+      textColor: theme.colors.warning,
+    },
+    in_progress: {
+      backgroundColor: theme.colors.primary,
+      borderColor: theme.colors.primary,
+      textColor: theme.colors.onPrimary,
+    },
+    completed: {
+      backgroundColor: theme.colors.successSurface,
+      borderColor: theme.colors.successBorder,
+      textColor: theme.colors.success,
+    },
+    cancelled: {
+      backgroundColor: theme.colors.dangerSurface,
+      borderColor: theme.colors.dangerBorder,
+      textColor: theme.colors.danger,
+    },
+  };
+  return palettes[status];
+}
 
 function mapDetailAnswersToWizard(
   detail: MedicalRecordDetail,
@@ -210,7 +251,11 @@ export function DoctorCaseDetailScreen({
 
   if (detailQuery.isLoading) {
     return (
-      <ScreenContainer testID="doctor-case-detail-screen" isOffline={isOffline}>
+      <ScreenContainer
+        edges={['left', 'right']}
+        testID="doctor-case-detail-screen"
+        isOffline={isOffline}
+      >
         <StateView
           status="loading"
           loadingMessage="Đang tải chi tiết ca khám..."
@@ -222,7 +267,11 @@ export function DoctorCaseDetailScreen({
 
   if (detailQuery.isError || !detail) {
     return (
-      <ScreenContainer testID="doctor-case-detail-screen" isOffline={isOffline}>
+      <ScreenContainer
+        edges={['left', 'right']}
+        testID="doctor-case-detail-screen"
+        isOffline={isOffline}
+      >
         <StateView
           status="error"
           errorMessage={
@@ -239,16 +288,23 @@ export function DoctorCaseDetailScreen({
     );
   }
 
+  const caseBadgePalette = getCaseBadgePalette(detail.status, theme);
+
   return (
-    <ScreenContainer testID="doctor-case-detail-screen" isOffline={isOffline}>
+    <ScreenContainer
+      edges={['left', 'right']}
+      testID="doctor-case-detail-screen"
+      isOffline={isOffline}
+    >
       {/* Summary Header Card */}
       <View
         testID="doctor-case-summary-card"
         style={[
           styles.card,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            borderColor: theme.colors.borderSubtle,
             borderRadius: theme.radii.md,
             padding: theme.spacing.md,
             marginBottom: theme.spacing.md,
@@ -264,30 +320,55 @@ export function DoctorCaseDetailScreen({
           >
             {detail.patient_name ?? `Bệnh nhân ${detail.patient_id}`}
           </Text>
-          <View
-            testID="doctor-case-status-badge"
-            style={[
-              styles.badge,
-              {
-                backgroundColor: isLocked
-                  ? theme.colors.background
-                  : theme.colors.primary,
-                borderColor: theme.colors.border,
-                borderRadius: theme.radii.sm,
-              },
-            ]}
-          >
-            <Text
+          <View style={styles.badgeGroup}>
+            {isFormReadOnly ? (
+              <View
+                testID="doctor-case-readonly-badge"
+                style={[
+                  styles.badge,
+                  {
+                    backgroundColor: theme.colors.infoSurface,
+                    borderColor: theme.colors.infoBorder,
+                    borderRadius: theme.radii.sm,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.badgeText,
+                    {
+                      color: theme.colors.info,
+                      fontSize: theme.typography.caption,
+                    },
+                  ]}
+                >
+                  Chỉ đọc
+                </Text>
+              </View>
+            ) : null}
+            <View
+              testID="doctor-case-status-badge"
               style={[
-                styles.badgeText,
+                styles.badge,
                 {
-                  color: isLocked ? theme.colors.text : '#FFFFFF',
-                  fontSize: theme.typography.caption,
+                  backgroundColor: caseBadgePalette.backgroundColor,
+                  borderColor: caseBadgePalette.borderColor,
+                  borderRadius: theme.radii.sm,
                 },
               ]}
             >
-              {STATUS_LABELS[detail.status]}
-            </Text>
+              <Text
+                style={[
+                  styles.badgeText,
+                  {
+                    color: caseBadgePalette.textColor,
+                    fontSize: theme.typography.caption,
+                  },
+                ]}
+              >
+                {STATUS_LABELS[detail.status]}
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -362,21 +443,54 @@ export function DoctorCaseDetailScreen({
       ) : null}
 
       {!isAssignedDoctor && !isLocked ? (
-        <ErrorBanner
+        <View
           testID="doctor-case-not-assigned-banner"
-          title="Chế độ chỉ xem"
-          message="Chỉ bác sĩ phụ trách hồ sơ mới có quyền cập nhật phiếu khám hoặc chốt/hủy bệnh án."
-          style={{ marginBottom: theme.spacing.md }}
-        />
+          style={[
+            styles.infoBanner,
+            {
+              backgroundColor: theme.colors.infoSurface,
+              borderColor: theme.colors.infoBorder,
+              borderLeftColor: theme.colors.info,
+              borderRadius: theme.radii.md,
+              padding: theme.spacing.md,
+              marginBottom: theme.spacing.md,
+            },
+          ]}
+        >
+          <View style={[styles.infoTitleRow, { marginBottom: theme.spacing.xs }]}>
+            <AppIcon name="eye" size={18} color={theme.colors.info} />
+            <Text
+              style={[
+                styles.infoTitleText,
+                {
+                  color: theme.colors.info,
+                  fontSize: theme.typography.label,
+                },
+              ]}
+            >
+              Chế độ chỉ xem
+            </Text>
+          </View>
+          <Text
+            style={{
+              color: theme.colors.textSecondary,
+              fontSize: theme.typography.body,
+              lineHeight: theme.typography.lineHeight.body,
+            }}
+          >
+            Chỉ bác sĩ phụ trách hồ sơ mới có quyền cập nhật phiếu khám hoặc chốt/hủy bệnh án.
+          </Text>
+        </View>
       ) : null}
 
       {/* Clinical Flow Actions */}
       <View
         style={[
           styles.card,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            borderColor: theme.colors.borderSubtle,
             borderRadius: theme.radii.md,
             padding: theme.spacing.md,
             marginBottom: theme.spacing.md,
@@ -388,32 +502,32 @@ export function DoctorCaseDetailScreen({
             styles.sectionTitle,
             {
               color: theme.colors.text,
-              fontSize: theme.typography.title,
+              fontSize: theme.typography.body,
               marginBottom: theme.spacing.sm,
             },
           ]}
         >
           Cận lâm sàng & Đơn thuốc
         </Text>
-        <View style={styles.buttonRow}>
-          <View style={styles.buttonCol}>
-            <LargeButton
-              testID="doctor-case-open-lab-button"
-              label="Chỉ định xét nghiệm"
-              variant="secondary"
-              disabled={isOffline || !detail.assigned_doctor_id}
-              onPress={() => handleOpenClinicalFlow('LabRequest')}
-            />
-          </View>
-          <View style={styles.buttonCol}>
-            <LargeButton
-              testID="doctor-case-open-rx-button"
-              label="Kê đơn thuốc"
-              variant="secondary"
-              disabled={isOffline || !detail.assigned_doctor_id}
-              onPress={() => handleOpenClinicalFlow('Prescription')}
-            />
-          </View>
+        <View style={[styles.buttonRow, { gap: theme.spacing.sm }]}>
+          <LargeButton
+            testID="doctor-case-open-lab-button"
+            label="Chỉ định XN"
+            variant="secondary"
+            size="compact"
+            disabled={isOffline || !detail.assigned_doctor_id}
+            onPress={() => handleOpenClinicalFlow('LabRequest')}
+            style={styles.buttonCol}
+          />
+          <LargeButton
+            testID="doctor-case-open-rx-button"
+            label="Kê đơn thuốc"
+            variant="secondary"
+            size="compact"
+            disabled={isOffline || !detail.assigned_doctor_id}
+            onPress={() => handleOpenClinicalFlow('Prescription')}
+            style={styles.buttonCol}
+          />
         </View>
       </View>
 
@@ -501,9 +615,10 @@ export function DoctorCaseDetailScreen({
         testID="doctor-case-history-section"
         style={[
           styles.card,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            borderColor: theme.colors.borderSubtle,
             borderRadius: theme.radii.md,
             padding: theme.spacing.md,
             marginBottom: theme.spacing.md,
@@ -515,7 +630,7 @@ export function DoctorCaseDetailScreen({
             styles.sectionTitle,
             {
               color: theme.colors.text,
-              fontSize: theme.typography.title,
+              fontSize: theme.typography.body,
               marginBottom: theme.spacing.sm,
             },
           ]}
@@ -543,7 +658,8 @@ export function DoctorCaseDetailScreen({
               style={[
                 styles.historyItem,
                 {
-                  borderColor: theme.colors.border,
+                  backgroundColor: theme.colors.background,
+                  borderColor: theme.colors.borderSubtle,
                   borderRadius: theme.radii.sm,
                   padding: theme.spacing.sm,
                   marginBottom: theme.spacing.xs,
@@ -592,9 +708,10 @@ export function DoctorCaseDetailScreen({
         testID="doctor-case-close-section"
         style={[
           styles.card,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            borderColor: theme.colors.borderSubtle,
             borderRadius: theme.radii.md,
             padding: theme.spacing.md,
             marginBottom: theme.spacing.lg,
@@ -606,7 +723,7 @@ export function DoctorCaseDetailScreen({
             styles.sectionTitle,
             {
               color: theme.colors.text,
-              fontSize: theme.typography.title,
+              fontSize: theme.typography.body,
               marginBottom: theme.spacing.sm,
             },
           ]}
@@ -627,40 +744,57 @@ export function DoctorCaseDetailScreen({
         />
 
         {isLocked ? (
-          <Text
-            testID="doctor-case-locked-notice"
+          <View
             style={[
-              styles.lockedText,
+              styles.lockedBox,
               {
-                color: theme.colors.textMuted,
-                fontSize: theme.typography.body,
+                backgroundColor: theme.colors.infoSurface,
+                borderColor: theme.colors.infoBorder,
+                borderRadius: theme.radii.sm,
+                padding: theme.spacing.smd,
                 marginTop: theme.spacing.sm,
               },
             ]}
           >
-            Hồ sơ đã ở trạng thái "{STATUS_LABELS[detail.status]}" và tự động khóa chỉnh sửa.
-          </Text>
+            <Text
+              testID="doctor-case-locked-notice"
+              style={[
+                styles.lockedText,
+                {
+                  color: theme.colors.info,
+                  fontSize: theme.typography.label,
+                },
+              ]}
+            >
+              Hồ sơ đã ở trạng thái "{STATUS_LABELS[detail.status]}" và tự động khóa chỉnh sửa.
+            </Text>
+          </View>
         ) : (
-          <View style={[styles.buttonRow, { marginTop: theme.spacing.md }]}>
-            <View style={styles.buttonCol}>
-              <LargeButton
-                testID="doctor-case-complete-button"
-                label="Chốt bệnh án"
-                loading={closeMutation.isPending}
-                disabled={isOffline || closeMutation.isPending}
-                onPress={() => closeMutation.mutate('completed')}
-              />
-            </View>
-            <View style={styles.buttonCol}>
-              <LargeButton
-                testID="doctor-case-cancel-button"
-                label="Hủy bệnh án"
-                variant="danger"
-                loading={closeMutation.isPending}
-                disabled={isOffline || closeMutation.isPending}
-                onPress={() => closeMutation.mutate('cancelled')}
-              />
-            </View>
+          <View
+            style={[
+              styles.buttonRow,
+              { marginTop: theme.spacing.md, gap: theme.spacing.sm },
+            ]}
+          >
+            <LargeButton
+              testID="doctor-case-complete-button"
+              label="Chốt bệnh án"
+              size="compact"
+              loading={closeMutation.isPending}
+              disabled={isOffline || closeMutation.isPending}
+              onPress={() => closeMutation.mutate('completed')}
+              style={styles.buttonCol}
+            />
+            <LargeButton
+              testID="doctor-case-cancel-button"
+              label="Hủy bệnh án"
+              variant="danger"
+              size="compact"
+              loading={closeMutation.isPending}
+              disabled={isOffline || closeMutation.isPending}
+              onPress={() => closeMutation.mutate('cancelled')}
+              style={styles.buttonCol}
+            />
           </View>
         )}
       </View>
@@ -679,6 +813,11 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 6,
   },
+  badgeGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   title: {
     fontWeight: '700',
     flex: 1,
@@ -694,6 +833,19 @@ const styles = StyleSheet.create({
   metaText: {
     marginTop: 2,
   },
+  infoBanner: {
+    borderWidth: 1,
+    borderLeftWidth: 4,
+  },
+  infoTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  infoTitleText: {
+    flex: 1,
+    fontWeight: '600',
+  },
   sectionBlock: {
     width: '100%',
   },
@@ -702,7 +854,7 @@ const styles = StyleSheet.create({
   },
   buttonRow: {
     flexDirection: 'row',
-    gap: 10,
+    alignItems: 'stretch',
   },
   buttonCol: {
     flex: 1,
@@ -721,6 +873,9 @@ const styles = StyleSheet.create({
   },
   historyMeta: {
     marginTop: 2,
+  },
+  lockedBox: {
+    borderWidth: 1,
   },
   lockedText: {
     fontWeight: '600',

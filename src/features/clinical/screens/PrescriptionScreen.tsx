@@ -187,22 +187,18 @@ export function PrescriptionScreen({
   };
 
   return (
-    <ScreenContainer testID="clinical-prescription-screen" isOffline={isOffline}>
-      <Text
-        style={[
-          styles.heading,
-          { color: theme.colors.text, fontSize: theme.typography.heading },
-        ]}
-      >
-        Kê đơn thuốc
-      </Text>
+    <ScreenContainer
+      edges={['left', 'right']}
+      testID="clinical-prescription-screen"
+      isOffline={isOffline}
+    >
       <Text
         style={[
           styles.meta,
           {
             color: theme.colors.textMuted,
             fontSize: theme.typography.caption,
-            marginBottom: theme.spacing.md,
+            marginBottom: theme.spacing.smd,
           },
         ]}
       >
@@ -255,12 +251,13 @@ export function PrescriptionScreen({
       <View
         style={[
           styles.sectionCard,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            borderColor: theme.colors.borderSubtle,
             borderRadius: theme.radii.md,
             padding: theme.spacing.md,
-            marginBottom: theme.spacing.lg,
+            marginBottom: theme.spacing.md,
           },
         ]}
       >
@@ -269,8 +266,8 @@ export function PrescriptionScreen({
             styles.sectionTitle,
             {
               color: theme.colors.text,
-              fontSize: theme.typography.title,
-              marginBottom: theme.spacing.sm,
+              fontSize: theme.typography.body,
+              marginBottom: theme.spacing.smd,
             },
           ]}
         >
@@ -282,14 +279,15 @@ export function PrescriptionScreen({
             key={item.key}
             testID={`prescription-item-row-${index}`}
             style={[
-              styles.itemCard,
-              {
-                backgroundColor: theme.colors.background,
-                borderColor: theme.colors.border,
-                borderRadius: theme.radii.sm,
-                padding: theme.spacing.sm,
-                marginBottom: theme.spacing.sm,
-              },
+              styles.itemRow,
+              index > 0 && [
+                styles.itemRowDivider,
+                {
+                  borderTopColor: theme.colors.borderSubtle,
+                  paddingTop: theme.spacing.smd,
+                },
+              ],
+              { marginBottom: theme.spacing.smd },
             ]}
           >
             <View style={styles.itemHeader}>
@@ -329,62 +327,79 @@ export function PrescriptionScreen({
               containerStyle={{ marginBottom: theme.spacing.sm }}
             />
 
-            <FormField
-              label="Liều dùng"
-              required
-              testID={`rx-item-dosage-${index}`}
-              placeholder="Ví dụ: 1 viên"
-              value={item.dosage}
-              editable={isAuthorized}
-              errorMessage={itemErrors[index]?.dosage}
-              onChangeText={text => handleUpdateItem(index, 'dosage', text)}
-              containerStyle={{ marginBottom: theme.spacing.sm }}
-            />
+            <View
+              style={[
+                styles.gridRow,
+                { gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
+              ]}
+            >
+              <View style={styles.gridCol}>
+                <FormField
+                  label="Liều dùng"
+                  required
+                  testID={`rx-item-dosage-${index}`}
+                  placeholder="VD: 1 viên"
+                  value={item.dosage}
+                  editable={isAuthorized}
+                  errorMessage={itemErrors[index]?.dosage}
+                  onChangeText={text => handleUpdateItem(index, 'dosage', text)}
+                />
+              </View>
+              <View style={styles.gridCol}>
+                <FormField
+                  label="Tần suất"
+                  required
+                  testID={`rx-item-frequency-${index}`}
+                  placeholder="VD: 1 lần/ngày"
+                  value={item.frequency}
+                  editable={isAuthorized}
+                  errorMessage={itemErrors[index]?.frequency}
+                  onChangeText={text =>
+                    handleUpdateItem(index, 'frequency', text)
+                  }
+                />
+              </View>
+            </View>
 
-            <FormField
-              label="Tần suất"
-              required
-              testID={`rx-item-frequency-${index}`}
-              placeholder="Ví dụ: 1 lần/ngày"
-              value={item.frequency}
-              editable={isAuthorized}
-              errorMessage={itemErrors[index]?.frequency}
-              onChangeText={text => handleUpdateItem(index, 'frequency', text)}
-              containerStyle={{ marginBottom: theme.spacing.sm }}
-            />
-
-            <FormField
-              label="Thời gian điều trị"
-              required
-              testID={`rx-item-duration-${index}`}
-              placeholder="Ví dụ: 14 ngày"
-              value={item.duration}
-              editable={isAuthorized}
-              errorMessage={itemErrors[index]?.duration}
-              onChangeText={text => handleUpdateItem(index, 'duration', text)}
-              containerStyle={{ marginBottom: theme.spacing.sm }}
-            />
-
-            <FormField
-              label="Hướng dẫn sử dụng"
-              testID={`rx-item-instruction-${index}`}
-              placeholder="Ví dụ: Uống sau ăn sáng"
-              value={item.instruction ?? ''}
-              editable={isAuthorized}
-              onChangeText={text =>
-                handleUpdateItem(index, 'instruction', text)
-              }
-            />
+            <View style={[styles.gridRow, { gap: theme.spacing.sm }]}>
+              <View style={styles.gridCol}>
+                <FormField
+                  label="Số ngày"
+                  required
+                  testID={`rx-item-duration-${index}`}
+                  placeholder="VD: 14 ngày"
+                  value={item.duration}
+                  editable={isAuthorized}
+                  errorMessage={itemErrors[index]?.duration}
+                  onChangeText={text =>
+                    handleUpdateItem(index, 'duration', text)
+                  }
+                />
+              </View>
+              <View style={styles.gridCol}>
+                <FormField
+                  label="Cách dùng"
+                  testID={`rx-item-instruction-${index}`}
+                  placeholder="VD: Sau ăn sáng"
+                  value={item.instruction ?? ''}
+                  editable={isAuthorized}
+                  onChangeText={text =>
+                    handleUpdateItem(index, 'instruction', text)
+                  }
+                />
+              </View>
+            </View>
           </View>
         ))}
 
         <LargeButton
           label="+ Thêm thuốc"
           variant="outline"
+          size="compact"
           testID="prescription-add-item"
           disabled={!isAuthorized}
           onPress={handleAddItem}
-          style={{ marginBottom: theme.spacing.md }}
+          style={{ marginBottom: theme.spacing.smd }}
         />
 
         <FormField
@@ -412,7 +427,7 @@ export function PrescriptionScreen({
           styles.sectionTitle,
           {
             color: theme.colors.text,
-            fontSize: theme.typography.title,
+            fontSize: theme.typography.body,
             marginBottom: theme.spacing.sm,
           },
         ]}
@@ -441,9 +456,11 @@ export function PrescriptionScreen({
             testID={`prescription-card-${prescription.id}`}
             style={[
               styles.recordCard,
+              theme.shadows.sm,
               {
                 backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.border,
+                borderColor: theme.colors.borderSubtle,
+                borderLeftColor: theme.colors.primary,
                 borderRadius: theme.radii.md,
                 padding: theme.spacing.md,
                 marginBottom: theme.spacing.sm,
@@ -508,15 +525,11 @@ export function PrescriptionScreen({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    fontWeight: '700',
-    marginBottom: 4,
-  },
   meta: {
     fontWeight: '500',
   },
   successBanner: {
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
   sectionCard: {
     borderWidth: 1,
@@ -524,8 +537,9 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontWeight: '700',
   },
-  itemCard: {
-    borderWidth: 1,
+  itemRow: {},
+  itemRowDivider: {
+    borderTopWidth: 1,
   },
   itemHeader: {
     flexDirection: 'row',
@@ -536,6 +550,13 @@ const styles = StyleSheet.create({
   itemTitle: {
     fontWeight: '700',
   },
+  gridRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  gridCol: {
+    flex: 1,
+  },
   removeButton: {
     minHeight: 36,
     justifyContent: 'center',
@@ -543,6 +564,7 @@ const styles = StyleSheet.create({
   },
   recordCard: {
     borderWidth: 1,
+    borderLeftWidth: 3,
   },
   recordTitle: {
     fontWeight: '700',

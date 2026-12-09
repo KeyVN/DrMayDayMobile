@@ -6,6 +6,7 @@ import type { SlideGender } from '../../../../contracts/profile.contract';
 import type { DoctorWorkspaceStackParamList } from '../../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../../core/theme/ThemeProvider';
+import { AppIcon } from '../../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../../core/ui/ErrorBanner';
 import { FormField } from '../../../../core/ui/FormField';
 import { LargeButton } from '../../../../core/ui/LargeButton';
@@ -152,38 +153,29 @@ export function DoctorPatientSearchScreen({
   }, [draftYearFilter]);
 
   return (
-    <ScreenContainer testID="doctor-patients-list-screen">
-      <View
-        style={[
-          styles.headerRow,
-          { marginBottom: theme.spacing.md, gap: theme.spacing.sm },
-        ]}
-      >
-        <Text
-          style={[
-            styles.heading,
-            { color: theme.colors.text, fontSize: theme.typography.title },
-          ]}
-        >
-          Danh sách bệnh nhân
-        </Text>
-        <LargeButton
-          label="+ Tạo mới bệnh nhân"
-          onPress={() => navigation.navigate('DoctorPatientCreate')}
-          disabled={isOffline}
-          testID="doctor-patient-go-create"
-        />
-      </View>
+    <ScreenContainer
+      edges={['left', 'right']}
+      testID="doctor-patients-list-screen"
+    >
+      <LargeButton
+        label="+ Tạo mới bệnh nhân"
+        size="compact"
+        onPress={() => navigation.navigate('DoctorPatientCreate')}
+        disabled={isOffline}
+        testID="doctor-patient-go-create"
+        style={{ marginBottom: theme.spacing.smd }}
+      />
 
       <View
         style={[
           styles.filterCard,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            borderColor: theme.colors.borderSubtle,
             borderRadius: theme.radii.md,
-            padding: theme.spacing.md,
-            marginBottom: theme.spacing.md,
+            padding: theme.spacing.smd,
+            marginBottom: theme.spacing.smd,
           },
         ]}
       >
@@ -191,29 +183,35 @@ export function DoctorPatientSearchScreen({
           label="Tìm kiếm (Họ tên, SĐT, BHYT)"
           value={keywordInput}
           onChangeText={setKeywordInput}
-          placeholder="Ví dụ: Nguyễn Văn An hoặc 0901..."
+          placeholder="VD: Nguyễn Văn An hoặc 0901..."
+          rightAccessory={
+            <AppIcon
+              name="filter"
+              size={theme.icon.sm}
+              color={theme.colors.textMuted}
+            />
+          }
           testID="doctor-patient-search-keyword"
-          containerStyle={{ marginBottom: theme.spacing.md }}
+          containerStyle={{ marginBottom: theme.spacing.sm }}
         />
 
-        <Text
-          style={[
-            styles.sectionLabel,
-            {
-              color: theme.colors.text,
-              fontSize: theme.typography.label,
-              marginBottom: theme.spacing.xs,
-            },
-          ]}
-        >
-          Giới tính
-        </Text>
         <View
           style={[
-            styles.chipRow,
-            { marginBottom: theme.spacing.md, gap: theme.spacing.xs },
+            styles.inlineGenderRow,
+            { marginBottom: theme.spacing.sm, gap: theme.spacing.xs },
           ]}
         >
+          <Text
+            style={[
+              styles.sectionLabel,
+              {
+                color: theme.colors.textSecondary,
+                fontSize: theme.typography.caption,
+              },
+            ]}
+          >
+            Giới tính:
+          </Text>
           {GENDER_OPTIONS.map(option => {
             const selected = genderInput === option.value;
             return (
@@ -226,15 +224,15 @@ export function DoctorPatientSearchScreen({
                 style={[
                   styles.chip,
                   {
-                    minHeight: theme.touchTarget.min,
-                    borderRadius: theme.radii.sm,
+                    borderRadius: theme.radii.pill,
                     borderColor: selected
                       ? theme.colors.primary
                       : theme.colors.border,
                     backgroundColor: selected
                       ? theme.colors.primary
                       : theme.colors.background,
-                    paddingHorizontal: theme.spacing.md,
+                    paddingHorizontal: theme.spacing.smd,
+                    paddingVertical: theme.spacing.xs,
                   },
                 ]}
               >
@@ -245,7 +243,7 @@ export function DoctorPatientSearchScreen({
                       color: selected
                         ? theme.colors.onPrimary
                         : theme.colors.text,
-                      fontSize: theme.typography.label,
+                      fontSize: theme.typography.caption,
                     },
                   ]}
                 >
@@ -257,24 +255,26 @@ export function DoctorPatientSearchScreen({
         </View>
 
         <View style={[styles.yearRow, { gap: theme.spacing.sm }]}>
-          <FormField
-            label="Năm sinh từ"
-            value={minYearInput}
-            onChangeText={setMinYearInput}
-            placeholder="VD: 1985"
-            keyboardType="numeric"
-            testID="doctor-patient-min-year"
-            containerStyle={styles.yearField}
-          />
-          <FormField
-            label="Năm sinh đến"
-            value={maxYearInput}
-            onChangeText={setMaxYearInput}
-            placeholder="VD: 1995"
-            keyboardType="numeric"
-            testID="doctor-patient-max-year"
-            containerStyle={styles.yearField}
-          />
+          <View style={styles.yearField}>
+            <FormField
+              label="Năm sinh từ"
+              value={minYearInput}
+              onChangeText={setMinYearInput}
+              placeholder="VD: 1985"
+              keyboardType="numeric"
+              testID="doctor-patient-min-year"
+            />
+          </View>
+          <View style={styles.yearField}>
+            <FormField
+              label="Năm sinh đến"
+              value={maxYearInput}
+              onChangeText={setMaxYearInput}
+              placeholder="VD: 1995"
+              keyboardType="numeric"
+              testID="doctor-patient-max-year"
+            />
+          </View>
         </View>
 
         {!draftYearFilter.isValid && draftYearFilter.errorMessage ? (
@@ -302,11 +302,12 @@ export function DoctorPatientSearchScreen({
         <View
           style={[
             styles.actionRow,
-            { marginTop: theme.spacing.md, gap: theme.spacing.sm },
+            { marginTop: theme.spacing.sm, gap: theme.spacing.sm },
           ]}
         >
           <LargeButton
             label="Áp dụng lọc"
+            size="compact"
             onPress={handleApplyFilters}
             disabled={!draftYearFilter.isValid}
             testID="doctor-patient-search-submit"
@@ -315,6 +316,7 @@ export function DoctorPatientSearchScreen({
           <LargeButton
             label="Đặt lại"
             variant="outline"
+            size="compact"
             onPress={handleResetFilters}
             testID="doctor-patient-search-reset"
             style={styles.actionButton}
@@ -366,32 +368,45 @@ export function DoctorPatientSearchScreen({
 
           {items.map(patient => {
             const address = formatAddress(patient);
+            const birthYearDisplay =
+              patient.yearOfBirth > 0
+                ? String(patient.yearOfBirth)
+                : 'Chưa cập nhật';
             return (
               <View
                 key={patient.id}
                 testID={`doctor-patient-item-${patient.id}`}
                 style={[
                   styles.patientCard,
+                  theme.shadows.sm,
                   {
-                    backgroundColor: theme.colors.background,
-                    borderColor: theme.colors.border,
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.borderSubtle,
+                    borderLeftColor: theme.colors.primary,
                     borderRadius: theme.radii.md,
                     padding: theme.spacing.md,
                     marginBottom: theme.spacing.sm,
                   },
                 ]}
               >
-                <Text
-                  style={[
-                    styles.patientName,
-                    {
-                      color: theme.colors.text,
-                      fontSize: theme.typography.body,
-                    },
-                  ]}
-                >
-                  {patient.fullName}
-                </Text>
+                <View style={styles.patientHeader}>
+                  <Text
+                    style={[
+                      styles.patientName,
+                      {
+                        color: theme.colors.text,
+                        fontSize: theme.typography.body,
+                      },
+                    ]}
+                  >
+                    {patient.fullName}
+                  </Text>
+                  <AppIcon
+                    name="chevron-right"
+                    size={theme.icon.sm}
+                    color={theme.colors.textMuted}
+                  />
+                </View>
                 <Text
                   style={[
                     styles.patientMeta,
@@ -402,7 +417,7 @@ export function DoctorPatientSearchScreen({
                     },
                   ]}
                 >
-                  {`SĐT: ${patient.phone} • ${GENDER_LABELS[patient.gender]} • Năm sinh: ${patient.yearOfBirth}`}
+                  {`SĐT: ${patient.phone} • ${GENDER_LABELS[patient.gender]} • Năm sinh: ${birthYearDisplay}`}
                 </Text>
                 {patient.healthInsuranceNumber ? (
                   <Text
@@ -445,6 +460,7 @@ export function DoctorPatientSearchScreen({
             <LargeButton
               label="Trang trước"
               variant="outline"
+              size="compact"
               disabled={currentPage <= 1}
               onPress={() =>
                 setApplied(prev => ({
@@ -458,6 +474,7 @@ export function DoctorPatientSearchScreen({
             <LargeButton
               label="Trang sau"
               variant="outline"
+              size="compact"
               disabled={currentPage >= totalPages}
               onPress={() =>
                 setApplied(prev => ({
@@ -476,24 +493,20 @@ export function DoctorPatientSearchScreen({
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: 'column',
-  },
-  heading: {
-    fontWeight: '700',
-  },
   filterCard: {
     borderWidth: 1,
   },
   sectionLabel: {
     fontWeight: '600',
   },
-  chipRow: {
+  inlineGenderRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     flexWrap: 'wrap',
   },
   chip: {
-    borderWidth: 1.5,
+    minHeight: 36,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -502,6 +515,7 @@ const styles = StyleSheet.create({
   },
   yearRow: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
   },
   yearField: {
     flex: 1,
@@ -511,6 +525,7 @@ const styles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: 'row',
+    alignItems: 'stretch',
   },
   actionButton: {
     flex: 1,
@@ -520,14 +535,23 @@ const styles = StyleSheet.create({
   },
   patientCard: {
     borderWidth: 1,
+    borderLeftWidth: 3,
+  },
+  patientHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   patientName: {
     fontWeight: '700',
+    flex: 1,
   },
   patientMeta: {
     lineHeight: 18,
   },
   paginationRow: {
     flexDirection: 'row',
+    alignItems: 'stretch',
   },
 });

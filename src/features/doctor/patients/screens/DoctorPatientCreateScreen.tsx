@@ -163,20 +163,10 @@ export function DoctorPatientCreateScreen({
   };
 
   return (
-    <ScreenContainer testID="doctor-patient-create-screen">
-      <Text
-        style={[
-          styles.heading,
-          {
-            color: theme.colors.text,
-            fontSize: theme.typography.title,
-            marginBottom: theme.spacing.md,
-          },
-        ]}
-      >
-        Tạo hồ sơ bệnh nhân mới
-      </Text>
-
+    <ScreenContainer
+      edges={['left', 'right']}
+      testID="doctor-patient-create-screen"
+    >
       <ErrorBanner
         message={submitError}
         testID="doctor-patient-create-error"
@@ -190,7 +180,7 @@ export function DoctorPatientCreateScreen({
             styles.successBanner,
             {
               backgroundColor: theme.colors.successSurface,
-              borderColor: theme.colors.success,
+              borderColor: theme.colors.successBorder,
               borderRadius: theme.radii.md,
               padding: theme.spacing.md,
               marginBottom: theme.spacing.md,
@@ -211,331 +201,383 @@ export function DoctorPatientCreateScreen({
         </View>
       ) : null}
 
-      <Text
+      <View
         style={[
-          styles.sectionTitle,
+          styles.sectionCard,
+          theme.shadows.sm,
           {
-            color: theme.colors.primary,
-            fontSize: theme.typography.label,
-            marginBottom: theme.spacing.sm,
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.borderSubtle,
+            borderRadius: theme.radii.md,
+            padding: theme.spacing.md,
+            marginBottom: theme.spacing.md,
           },
         ]}
       >
-        1. Thông tin cơ bản
-      </Text>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              color: theme.colors.primary,
+              fontSize: theme.typography.label,
+              marginBottom: theme.spacing.smd,
+            },
+          ]}
+        >
+          1. Thông tin cơ bản
+        </Text>
 
-      <Controller
-        control={control}
-        name="full_name"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Họ và tên"
-            required
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="Nhập họ và tên đầy đủ"
-            errorMessage={errors.full_name?.message}
-            testID="create-patient-full-name"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="full_name"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormField
+              label="Họ và tên"
+              required
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="Nhập họ và tên đầy đủ"
+              errorMessage={errors.full_name?.message}
+              testID="create-patient-full-name"
+              containerStyle={{ marginBottom: theme.spacing.smd }}
+            />
+          )}
+        />
 
-      <Controller
-        control={control}
-        name="phone"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Số điện thoại"
-            required
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: 0912345678"
-            keyboardType="phone-pad"
-            errorMessage={errors.phone?.message}
-            testID="create-patient-phone"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="phone"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormField
+              label="Số điện thoại"
+              required
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="VD: 0912345678"
+              keyboardType="phone-pad"
+              errorMessage={errors.phone?.message}
+              testID="create-patient-phone"
+              containerStyle={{ marginBottom: theme.spacing.smd }}
+            />
+          )}
+        />
 
-      <Text
-        style={[
-          styles.fieldLabel,
-          {
-            color: theme.colors.text,
-            fontSize: theme.typography.label,
-            marginBottom: theme.spacing.xs,
-          },
-        ]}
-      >
-        Giới tính *
-      </Text>
-      <Controller
-        control={control}
-        name="gender"
-        render={({ field: { onChange, value } }) => (
-          <View
-            style={[
-              styles.chipRow,
-              { marginBottom: theme.spacing.md, gap: theme.spacing.xs },
-            ]}
-          >
-            {GENDER_OPTIONS.map(option => {
-              const selected = value === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  testID={`create-patient-gender-${option.value}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => onChange(option.value)}
-                  style={[
-                    styles.chip,
-                    {
-                      minHeight: theme.touchTarget.min,
-                      borderRadius: theme.radii.sm,
-                      borderColor: selected
-                        ? theme.colors.primary
-                        : theme.colors.border,
-                      backgroundColor: selected
-                        ? theme.colors.primary
-                        : theme.colors.background,
-                      paddingHorizontal: theme.spacing.md,
-                    },
-                  ]}
-                >
-                  <Text
+        <Text
+          style={[
+            styles.fieldLabel,
+            {
+              color: theme.colors.text,
+              fontSize: theme.typography.label,
+              marginBottom: theme.spacing.xs,
+            },
+          ]}
+        >
+          Giới tính *
+        </Text>
+        <Controller
+          control={control}
+          name="gender"
+          render={({ field: { onChange, value } }) => (
+            <View
+              style={[
+                styles.chipRow,
+                { marginBottom: theme.spacing.smd, gap: theme.spacing.xs },
+              ]}
+            >
+              {GENDER_OPTIONS.map(option => {
+                const selected = value === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    testID={`create-patient-gender-${option.value}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => onChange(option.value)}
                     style={[
-                      styles.chipText,
+                      styles.chip,
                       {
-                        color: selected
-                          ? theme.colors.onPrimary
-                          : theme.colors.text,
-                        fontSize: theme.typography.label,
+                        borderRadius: theme.radii.sm,
+                        borderColor: selected
+                          ? theme.colors.primary
+                          : theme.colors.border,
+                        backgroundColor: selected
+                          ? theme.colors.primary
+                          : theme.colors.background,
+                        paddingHorizontal: theme.spacing.md,
                       },
                     ]}
                   >
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
+                    <Text
+                      style={[
+                        styles.chipText,
+                        {
+                          color: selected
+                            ? theme.colors.onPrimary
+                            : theme.colors.text,
+                          fontSize: theme.typography.label,
+                        },
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="year_of_birth"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormField
+              label="Năm sinh"
+              required
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="VD: 1990"
+              keyboardType="numeric"
+              errorMessage={errors.year_of_birth?.message}
+              testID="create-patient-year-of-birth"
+            />
+          )}
+        />
+      </View>
+
+      <View
+        style={[
+          styles.sectionCard,
+          theme.shadows.sm,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.borderSubtle,
+            borderRadius: theme.radii.md,
+            padding: theme.spacing.md,
+            marginBottom: theme.spacing.md,
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              color: theme.colors.primary,
+              fontSize: theme.typography.label,
+              marginBottom: theme.spacing.smd,
+            },
+          ]}
+        >
+          2. Nhân khẩu học & Địa chỉ
+        </Text>
+
+        <View
+          style={[
+            styles.gridRow,
+            { gap: theme.spacing.sm, marginBottom: theme.spacing.smd },
+          ]}
+        >
+          <View style={styles.gridCol}>
+            <Controller
+              control={control}
+              name="career"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <FormField
+                  label="Nghề nghiệp"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="VD: Giáo viên"
+                  testID="create-patient-career"
+                />
+              )}
+            />
           </View>
-        )}
-      />
+          <View style={styles.gridCol}>
+            <Controller
+              control={control}
+              name="ethnic"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <FormField
+                  label="Dân tộc"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="VD: Kinh"
+                  testID="create-patient-ethnic"
+                />
+              )}
+            />
+          </View>
+        </View>
 
-      <Controller
-        control={control}
-        name="year_of_birth"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Năm sinh"
-            required
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: 1990"
-            keyboardType="numeric"
-            errorMessage={errors.year_of_birth?.message}
-            testID="create-patient-year-of-birth"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="hamlet_address"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormField
+              label="Số nhà / Thôn / Xóm"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="VD: 12 Lý Thường Kiệt"
+              testID="create-patient-hamlet"
+              containerStyle={{ marginBottom: theme.spacing.smd }}
+            />
+          )}
+        />
 
-      <Text
+        <View
+          style={[
+            styles.gridRow,
+            { gap: theme.spacing.sm, marginBottom: theme.spacing.smd },
+          ]}
+        >
+          <View style={styles.gridCol}>
+            <Controller
+              control={control}
+              name="commune_address"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <FormField
+                  label="Phường / Xã"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="VD: Hàng Bài"
+                  testID="create-patient-commune"
+                />
+              )}
+            />
+          </View>
+          <View style={styles.gridCol}>
+            <Controller
+              control={control}
+              name="city_address"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <FormField
+                  label="Tỉnh / Thành phố"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="VD: Hà Nội"
+                  testID="create-patient-city"
+                />
+              )}
+            />
+          </View>
+        </View>
+
+        <Controller
+          control={control}
+          name="work_place"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormField
+              label="Nơi làm việc / học tập"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="VD: Bệnh viện Da liễu"
+              testID="create-patient-work-place"
+            />
+          )}
+        />
+      </View>
+
+      <View
         style={[
-          styles.sectionTitle,
+          styles.sectionCard,
+          theme.shadows.sm,
           {
-            color: theme.colors.primary,
-            fontSize: theme.typography.label,
-            marginTop: theme.spacing.sm,
-            marginBottom: theme.spacing.sm,
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.borderSubtle,
+            borderRadius: theme.radii.md,
+            padding: theme.spacing.md,
+            marginBottom: theme.spacing.md,
           },
         ]}
       >
-        2. Nhân khẩu học & Địa chỉ
-      </Text>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              color: theme.colors.primary,
+              fontSize: theme.typography.label,
+              marginBottom: theme.spacing.smd,
+            },
+          ]}
+        >
+          3. Bảo hiểm y tế & Người liên hệ
+        </Text>
 
-      <Controller
-        control={control}
-        name="career"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Nghề nghiệp"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: Giáo viên"
-            testID="create-patient-career"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="health_insurance_number"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormField
+              label="Số thẻ BHYT"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="VD: DN4012345678901"
+              testID="create-patient-bhyt-number"
+              containerStyle={{ marginBottom: theme.spacing.smd }}
+            />
+          )}
+        />
 
-      <Controller
-        control={control}
-        name="ethnic"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Dân tộc"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: Kinh"
-            testID="create-patient-ethnic"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="health_insurance_validate"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormField
+              label="Hạn sử dụng BHYT"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="YYYY-MM-DD (VD: 2027-12-31)"
+              errorMessage={errors.health_insurance_validate?.message}
+              testID="create-patient-bhyt-validate"
+              containerStyle={{ marginBottom: theme.spacing.smd }}
+            />
+          )}
+        />
 
-      <Controller
-        control={control}
-        name="hamlet_address"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Số nhà / Thôn / Xóm"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: 12 Lý Thường Kiệt"
-            testID="create-patient-hamlet"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="next_of_kin_name"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormField
+              label="Họ tên người thân"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="VD: Nguyễn Thị Lan"
+              testID="create-patient-kin-name"
+              containerStyle={{ marginBottom: theme.spacing.smd }}
+            />
+          )}
+        />
 
-      <Controller
-        control={control}
-        name="commune_address"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Phường / Xã"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: Phường Hàng Bài"
-            testID="create-patient-commune"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
-
-      <Controller
-        control={control}
-        name="city_address"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Tỉnh / Thành phố"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: Hà Nội"
-            testID="create-patient-city"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
-
-      <Controller
-        control={control}
-        name="work_place"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Nơi làm việc / học tập"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: Bệnh viện Da liễu"
-            testID="create-patient-work-place"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
-
-      <Text
-        style={[
-          styles.sectionTitle,
-          {
-            color: theme.colors.primary,
-            fontSize: theme.typography.label,
-            marginTop: theme.spacing.sm,
-            marginBottom: theme.spacing.sm,
-          },
-        ]}
-      >
-        3. Bảo hiểm y tế & Người liên hệ
-      </Text>
-
-      <Controller
-        control={control}
-        name="health_insurance_number"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Số thẻ BHYT"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: DN4012345678901"
-            testID="create-patient-bhyt-number"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
-
-      <Controller
-        control={control}
-        name="health_insurance_validate"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Hạn sử dụng BHYT"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="YYYY-MM-DD (VD: 2027-12-31)"
-            errorMessage={errors.health_insurance_validate?.message}
-            testID="create-patient-bhyt-validate"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
-
-      <Controller
-        control={control}
-        name="next_of_kin_name"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="Họ tên người thân"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: Nguyễn Thị Lan"
-            testID="create-patient-kin-name"
-            containerStyle={{ marginBottom: theme.spacing.md }}
-          />
-        )}
-      />
-
-      <Controller
-        control={control}
-        name="next_of_kin_phone"
-        render={({ field: { onChange, onBlur, value } }) => (
-          <FormField
-            label="SĐT người thân"
-            value={value}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            placeholder="VD: 0909888701"
-            keyboardType="phone-pad"
-            errorMessage={errors.next_of_kin_phone?.message}
-            testID="create-patient-kin-phone"
-            containerStyle={{ marginBottom: theme.spacing.lg }}
-          />
-        )}
-      />
+        <Controller
+          control={control}
+          name="next_of_kin_phone"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <FormField
+              label="SĐT người thân"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              placeholder="VD: 0909888701"
+              keyboardType="phone-pad"
+              errorMessage={errors.next_of_kin_phone?.message}
+              testID="create-patient-kin-phone"
+            />
+          )}
+        />
+      </View>
 
       <LargeButton
         label="Lưu hồ sơ bệnh nhân"
@@ -549,8 +591,8 @@ export function DoctorPatientCreateScreen({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    fontWeight: '700',
+  sectionCard: {
+    borderWidth: 1,
   },
   sectionTitle: {
     fontWeight: '700',
@@ -560,18 +602,26 @@ const styles = StyleSheet.create({
   },
   chipRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
   },
   chip: {
-    borderWidth: 1.5,
+    flex: 1,
+    minHeight: 44,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   chipText: {
     fontWeight: '600',
   },
+  gridRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  gridCol: {
+    flex: 1,
+  },
   successBanner: {
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
   successText: {
     fontWeight: '700',
