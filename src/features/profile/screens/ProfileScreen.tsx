@@ -12,7 +12,8 @@ import type {
 import type { ProfileStackParamList } from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme } from '../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
+import { AppIcon } from '../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
@@ -32,6 +33,8 @@ export type ProfileScreenProps = NativeStackScreenProps<
   ProfileStackParamList,
   'ProfileHome'
 >;
+
+const PROFILE_SCREEN_EDGES = ['left', 'right'] as const;
 
 const GENDER_OPTIONS: Array<{ value: SlideGender; label: string }> = [
   { value: 'male', label: 'Nam' },
@@ -99,6 +102,7 @@ export function ProfileScreen({
   navigation,
 }: ProfileScreenProps): React.JSX.Element {
   const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
   const clearSessionAndSensitiveCache = useSessionStore(
@@ -157,38 +161,45 @@ export function ProfileScreen({
   });
 
   const accountActions = (
-    <>
-      <LargeButton
-        testID="profile-notification-settings-button"
-        label="Cấu hình thông báo"
-        variant="secondary"
-        onPress={() => navigation.navigate('NotificationSettings')}
-        style={styles.actionGap}
-      />
+    <View style={styles.accountCard}>
+      <Text style={styles.sectionTitle}>Tài khoản & Bảo mật</Text>
 
-      <LargeButton
-        testID="profile-change-password-button"
-        label="Đổi mật khẩu"
-        variant="outline"
-        onPress={() => navigation.navigate('ChangePassword')}
-        style={styles.actionGap}
-      />
+      <View style={styles.accountButtons}>
+        <LargeButton
+          testID="profile-notification-settings-button"
+          label="Cấu hình thông báo"
+          variant="secondary"
+          size="compact"
+          onPress={() => navigation.navigate('NotificationSettings')}
+        />
 
-      <LargeButton
-        testID="profile-logout-button"
-        label="Đăng xuất"
-        variant="danger"
-        onPress={() => {
-          clearSessionAndSensitiveCache();
-        }}
-        style={styles.actionGap}
-      />
-    </>
+        <LargeButton
+          testID="profile-change-password-button"
+          label="Đổi mật khẩu"
+          variant="outline"
+          size="compact"
+          onPress={() => navigation.navigate('ChangePassword')}
+        />
+
+        <LargeButton
+          testID="profile-logout-button"
+          label="Đăng xuất"
+          variant="danger"
+          size="compact"
+          onPress={() => {
+            clearSessionAndSensitiveCache();
+          }}
+        />
+      </View>
+    </View>
   );
 
   if (profileQuery.isLoading) {
     return (
-      <ScreenContainer testID="profile-home-screen">
+      <ScreenContainer
+        testID="profile-home-screen"
+        edges={PROFILE_SCREEN_EDGES}
+      >
         <StateView
           status="loading"
           loadingMessage="Đang tải hồ sơ cá nhân..."
@@ -204,7 +215,10 @@ export function ProfileScreen({
         ? profileQuery.error.message
         : 'Không thể tải hồ sơ cá nhân.';
     return (
-      <ScreenContainer testID="profile-home-screen">
+      <ScreenContainer
+        testID="profile-home-screen"
+        edges={PROFILE_SCREEN_EDGES}
+      >
         <StateView
           status="error"
           errorMessage={loadError}
@@ -213,33 +227,15 @@ export function ProfileScreen({
           }}
           testID="profile-state"
         />
-        <View style={{ marginTop: theme.spacing.md }}>{accountActions}</View>
+        <View style={styles.errorActionsGap}>{accountActions}</View>
       </ScreenContainer>
     );
   }
 
   return (
-    <ScreenContainer testID="profile-home-screen">
+    <ScreenContainer testID="profile-home-screen" edges={PROFILE_SCREEN_EDGES}>
       <View style={styles.section}>
-        <Text
-          style={[
-            styles.heading,
-            {
-              color: theme.colors.text,
-              fontSize: theme.typography.heading,
-              marginBottom: theme.spacing.xs,
-            },
-          ]}
-        >
-          Hồ sơ cá nhân
-        </Text>
-        <Text
-          style={{
-            color: theme.colors.textMuted,
-            fontSize: theme.typography.body,
-            marginBottom: theme.spacing.md,
-          }}
-        >
+        <Text style={styles.introSubtitle}>
           Cập nhật thông tin hành chính, địa chỉ, bảo hiểm y tế và người liên hệ
           khẩn cấp.
         </Text>
@@ -248,299 +244,273 @@ export function ProfileScreen({
           <View
             testID="profile-save-success"
             accessibilityRole="alert"
-            style={[
-              styles.successBanner,
-              {
-                backgroundColor: theme.colors.successSurface,
-                borderColor: theme.colors.success,
-                borderRadius: theme.radii.md,
-                padding: theme.spacing.md,
-                marginBottom: theme.spacing.md,
-              },
-            ]}
+            style={styles.successBanner}
           >
-            <Text
-              style={[
-                styles.successText,
-                {
-                  color: theme.colors.success,
-                  fontSize: theme.typography.label,
-                },
-              ]}
-            >
-              {successMessage}
-            </Text>
+            <AppIcon
+              name="check-circle"
+              size={18}
+              color={theme.colors.success}
+            />
+            <Text style={styles.successText}>{successMessage}</Text>
           </View>
         ) : null}
 
         <ErrorBanner
           message={submitError}
           testID="profile-save-error"
-          style={{ marginBottom: theme.spacing.md }}
+          style={styles.bannerGap}
         />
 
-        <Controller
-          control={control}
-          name="fullName"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-fullName"
-              label="Họ và tên"
-              required
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Nhập họ và tên"
-              errorMessage={errors.fullName?.message}
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+        <View style={styles.groupCard}>
+          <Text style={styles.sectionTitle}>Thông tin cá nhân</Text>
 
-        <View style={styles.fieldGap}>
-          <Text
-            style={[
-              styles.fieldLabel,
-              {
-                color: theme.colors.text,
-                fontSize: theme.typography.label,
-                marginBottom: theme.spacing.xs,
-              },
-            ]}
-          >
-            Giới tính
-          </Text>
           <Controller
             control={control}
-            name="gender"
-            render={({ field: { value, onChange } }) => (
-              <View style={styles.genderRow}>
-                {GENDER_OPTIONS.map(option => {
-                  const selected = value === option.value;
-                  return (
-                    <Pressable
-                      key={option.value}
-                      testID={`profile-gender-${option.value}`}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      onPress={() => onChange(option.value)}
-                      style={[
-                        styles.genderChip,
-                        {
-                          minHeight: theme.touchTarget.min,
-                          borderRadius: theme.radii.md,
-                          borderColor: selected
-                            ? theme.colors.primary
-                            : theme.colors.border,
-                          backgroundColor: selected
-                            ? theme.colors.primary
-                            : theme.colors.background,
-                        },
-                      ]}
-                    >
-                      <Text
+            name="fullName"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-fullName"
+                label="Họ và tên"
+                required
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Nhập họ và tên"
+                errorMessage={errors.fullName?.message}
+                containerStyle={styles.fieldGap}
+              />
+            )}
+          />
+
+          <View style={styles.fieldGap}>
+            <Text style={styles.fieldLabel}>Giới tính</Text>
+            <Controller
+              control={control}
+              name="gender"
+              render={({ field: { value, onChange } }) => (
+                <View style={styles.genderSegmented}>
+                  {GENDER_OPTIONS.map((option, index) => {
+                    const selected = value === option.value;
+                    const isLast = index === GENDER_OPTIONS.length - 1;
+                    return (
+                      <Pressable
+                        key={option.value}
+                        testID={`profile-gender-${option.value}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        onPress={() => onChange(option.value)}
                         style={[
-                          styles.genderLabel,
-                          {
-                            color: selected
-                              ? theme.colors.onPrimary
-                              : theme.colors.text,
-                            fontSize: theme.typography.label,
-                          },
+                          styles.genderSegment,
+                          !isLast && styles.genderSegmentDivider,
+                          selected && styles.genderSegmentSelected,
                         ]}
                       >
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                        <Text
+                          style={[
+                            styles.genderLabel,
+                            selected
+                              ? styles.genderLabelSelected
+                              : styles.genderLabelUnselected,
+                          ]}
+                        >
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            />
+          </View>
+
+          <Controller
+            control={control}
+            name="yearOfBirth"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-yearOfBirth"
+                label="Năm sinh"
+                keyboardType="number-pad"
+                maxLength={4}
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Ví dụ: 1996"
+                errorMessage={errors.yearOfBirth?.message}
+                containerStyle={styles.fieldGap}
+              />
+            )}
+          />
+
+          <Controller
+            control={control}
+            name="career"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-career"
+                label="Nghề nghiệp"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Nhập nghề nghiệp"
+                containerStyle={styles.fieldGap}
+              />
+            )}
+          />
+
+          <Controller
+            control={control}
+            name="ethnic"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-ethnic"
+                label="Dân tộc"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Ví dụ: Kinh"
+              />
             )}
           />
         </View>
 
-        <Controller
-          control={control}
-          name="yearOfBirth"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-yearOfBirth"
-              label="Năm sinh"
-              keyboardType="number-pad"
-              maxLength={4}
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Ví dụ: 1996"
-              errorMessage={errors.yearOfBirth?.message}
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+        <View style={styles.groupCard}>
+          <Text style={styles.sectionTitle}>Địa chỉ & Công việc</Text>
 
-        <Controller
-          control={control}
-          name="career"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-career"
-              label="Nghề nghiệp"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Nhập nghề nghiệp"
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+          <Controller
+            control={control}
+            name="hamletAddress"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-hamletAddress"
+                label="Số nhà / Thôn / Xóm"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Số nhà, đường, thôn/xóm"
+                containerStyle={styles.fieldGap}
+              />
+            )}
+          />
 
-        <Controller
-          control={control}
-          name="ethnic"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-ethnic"
-              label="Dân tộc"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Ví dụ: Kinh"
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+          <Controller
+            control={control}
+            name="communeAddress"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-communeAddress"
+                label="Phường / Xã / Quận"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Phường/Xã/Quận/Huyện"
+                containerStyle={styles.fieldGap}
+              />
+            )}
+          />
 
-        <Controller
-          control={control}
-          name="hamletAddress"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-hamletAddress"
-              label="Số nhà / Thôn / Xóm"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Số nhà, đường, thôn/xóm"
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+          <Controller
+            control={control}
+            name="cityAddress"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-cityAddress"
+                label="Tỉnh / Thành phố"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Tỉnh/Thành phố"
+                containerStyle={styles.fieldGap}
+              />
+            )}
+          />
 
-        <Controller
-          control={control}
-          name="communeAddress"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-communeAddress"
-              label="Phường / Xã / Quận"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Phường/Xã/Quận/Huyện"
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+          <Controller
+            control={control}
+            name="workPlace"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-workPlace"
+                label="Nơi làm việc / Học tập"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Nhập nơi làm việc"
+              />
+            )}
+          />
+        </View>
 
-        <Controller
-          control={control}
-          name="cityAddress"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-cityAddress"
-              label="Tỉnh / Thành phố"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Tỉnh/Thành phố"
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+        <View style={styles.groupCard}>
+          <Text style={styles.sectionTitle}>BHYT & Liên hệ khẩn cấp</Text>
 
-        <Controller
-          control={control}
-          name="workPlace"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-workPlace"
-              label="Nơi làm việc / Học tập"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Nhập nơi làm việc"
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+          <Controller
+            control={control}
+            name="healthInsuranceNumber"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-healthInsuranceNumber"
+                label="Số thẻ BHYT"
+                autoCapitalize="characters"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Ví dụ: GD4010123456789"
+                containerStyle={styles.fieldGap}
+              />
+            )}
+          />
 
-        <Controller
-          control={control}
-          name="healthInsuranceNumber"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-healthInsuranceNumber"
-              label="Số thẻ BHYT"
-              autoCapitalize="characters"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Ví dụ: GD4010123456789"
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+          <Controller
+            control={control}
+            name="healthInsuranceValidate"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-healthInsuranceValidate"
+                label="Hạn sử dụng thẻ BHYT"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="YYYY-MM-DD"
+                errorMessage={errors.healthInsuranceValidate?.message}
+                containerStyle={styles.fieldGap}
+              />
+            )}
+          />
 
-        <Controller
-          control={control}
-          name="healthInsuranceValidate"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-healthInsuranceValidate"
-              label="Hạn sử dụng thẻ BHYT"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="YYYY-MM-DD"
-              errorMessage={errors.healthInsuranceValidate?.message}
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+          <Controller
+            control={control}
+            name="nextOfKinName"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-nextOfKinName"
+                label="Họ tên người thân"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Nhập họ tên người liên hệ khẩn cấp"
+                containerStyle={styles.fieldGap}
+              />
+            )}
+          />
 
-        <Controller
-          control={control}
-          name="nextOfKinName"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-nextOfKinName"
-              label="Họ tên người thân"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Nhập họ tên người liên hệ khẩn cấp"
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="nextOfKinPhone"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <FormField
-              testID="profile-input-nextOfKinPhone"
-              label="SĐT người thân"
-              keyboardType="phone-pad"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              placeholder="Ví dụ: 0912345678"
-              errorMessage={errors.nextOfKinPhone?.message}
-              containerStyle={styles.fieldGap}
-            />
-          )}
-        />
+          <Controller
+            control={control}
+            name="nextOfKinPhone"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <FormField
+                testID="profile-input-nextOfKinPhone"
+                label="SĐT người thân"
+                keyboardType="phone-pad"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="Ví dụ: 0912345678"
+                errorMessage={errors.nextOfKinPhone?.message}
+              />
+            )}
+          />
+        </View>
 
         <LargeButton
           testID="profile-save-button"
@@ -548,7 +518,7 @@ export function ProfileScreen({
           onPress={onSubmit}
           loading={updateMutation.isPending}
           disabled={isOffline}
-          style={styles.actionGap}
+          style={styles.saveButton}
         />
 
         {accountActions}
@@ -557,40 +527,121 @@ export function ProfileScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  section: {
-    width: '100%',
-  },
-  heading: {
-    fontWeight: '700',
-  },
-  successBanner: {
-    borderWidth: 1.5,
-  },
-  successText: {
-    fontWeight: '700',
-  },
-  fieldGap: {
-    marginBottom: 14,
-  },
-  fieldLabel: {
-    fontWeight: '600',
-  },
-  genderRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  genderChip: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    paddingHorizontal: 12,
-  },
-  genderLabel: {
-    fontWeight: '700',
-  },
-  actionGap: {
-    marginTop: 12,
-  },
-});
+function createStyles(theme: ThemeTokens) {
+  return StyleSheet.create({
+    section: {
+      width: '100%',
+    },
+    introSubtitle: {
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      marginBottom: theme.spacing.md,
+    },
+    bannerGap: {
+      marginBottom: theme.spacing.md,
+    },
+    successBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.sm,
+      backgroundColor: theme.colors.successSurface,
+      borderWidth: 1,
+      borderLeftWidth: 4,
+      borderColor: theme.colors.successBorder,
+      borderLeftColor: theme.colors.success,
+      borderRadius: theme.radii.md,
+      paddingHorizontal: theme.spacing.md,
+      paddingVertical: theme.spacing.smd,
+      marginBottom: theme.spacing.md,
+    },
+    successText: {
+      flex: 1,
+      color: theme.colors.success,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontWeight: theme.typography.fontWeight.medium,
+    },
+    groupCard: {
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: theme.radii.lg,
+      padding: theme.spacing.md,
+      marginBottom: theme.spacing.md,
+      ...theme.shadows.sm,
+    },
+    sectionTitle: {
+      color: theme.colors.text,
+      fontSize: theme.typography.body,
+      lineHeight: theme.typography.lineHeight.body,
+      fontWeight: theme.typography.fontWeight.semibold,
+      marginBottom: theme.spacing.md,
+      paddingBottom: theme.spacing.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.colors.borderSubtle,
+    },
+    fieldGap: {
+      marginBottom: theme.spacing.md,
+    },
+    fieldLabel: {
+      color: theme.colors.text,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontWeight: theme.typography.fontWeight.medium,
+      marginBottom: theme.spacing.sm,
+    },
+    genderSegmented: {
+      flexDirection: 'row',
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: theme.radii.md,
+      backgroundColor: theme.colors.surface,
+      overflow: 'hidden',
+    },
+    genderSegment: {
+      flex: 1,
+      minHeight: theme.touchTarget.min,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: theme.spacing.sm,
+      backgroundColor: theme.colors.surface,
+    },
+    genderSegmentDivider: {
+      borderRightWidth: 1,
+      borderRightColor: theme.colors.border,
+    },
+    genderSegmentSelected: {
+      backgroundColor: theme.colors.primary,
+    },
+    genderLabel: {
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontWeight: theme.typography.fontWeight.semibold,
+    },
+    genderLabelSelected: {
+      color: theme.colors.onPrimary,
+    },
+    genderLabelUnselected: {
+      color: theme.colors.textSecondary,
+    },
+    saveButton: {
+      marginTop: theme.spacing.xs,
+      marginBottom: theme.spacing.lg,
+    },
+    accountCard: {
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: theme.radii.lg,
+      padding: theme.spacing.md,
+      ...theme.shadows.sm,
+    },
+    accountButtons: {
+      gap: theme.spacing.smd,
+    },
+    errorActionsGap: {
+      marginTop: theme.spacing.md,
+    },
+  });
+}

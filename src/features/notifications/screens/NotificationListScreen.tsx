@@ -1,18 +1,13 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PaginatedResponse } from '../../../contracts/api.contract';
 import type { NotificationItem } from '../../../contracts/notification.contract';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme } from '../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { LargeButton } from '../../../core/ui/LargeButton';
+import { OfflineBanner } from '../../../core/ui/OfflineBanner';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { StateView } from '../../../core/ui/StateView';
 import {
@@ -24,15 +19,34 @@ import {
 import { deepLinkRouter } from '../services/deepLinkRouter';
 
 const DEFAULT_PAGE_SIZE = 20;
+const NOTIFICATION_SCREEN_EDGES = ['top', 'left', 'right'] as const;
 
 export interface NotificationListScreenProps {
   pageSize?: number;
+}
+
+function formatNotificationTimestamp(rawValue: string): string {
+  const trimmed = rawValue.trim();
+  if (!/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    return rawValue;
+  }
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) {
+    return rawValue;
+  }
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${hours}:${minutes} • ${day}/${month}/${year}`;
 }
 
 export function NotificationListScreen({
   pageSize = DEFAULT_PAGE_SIZE,
 }: NotificationListScreenProps): React.JSX.Element {
   const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
   const [page, setPage] = useState(1);
@@ -153,18 +167,7 @@ export function NotificationListScreen({
       const isUnread = !item.is_read;
       return (
         <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: isUnread
-                ? theme.colors.surface
-                : theme.colors.background,
-              borderColor: isUnread ? theme.colors.primary : theme.colors.border,
-              borderRadius: theme.radii.md,
-              marginBottom: theme.spacing.sm,
-              padding: theme.spacing.md,
-            },
-          ]}
+          style={[styles.card, isUnread ? styles.cardUnread : styles.cardRead]}
         >
           <Pressable
             testID={`notification-item-${item.id}`}
@@ -175,59 +178,24 @@ export function NotificationListScreen({
             accessibilityLabel={`${item.title}${isUnread ? ', chưa đọc' : ''}`}
             style={({ pressed }) => [
               styles.itemPressable,
-              {
-                minHeight: theme.touchTarget.min,
-                opacity: pressed ? 0.8 : 1,
-              },
+              pressed && styles.itemPressablePressed,
             ]}
           >
             <View style={styles.itemHeader}>
-              <Text
-                style={[
-                  styles.itemTitle,
-                  {
-                    color: theme.colors.text,
-                    fontSize: theme.typography.body,
-                  },
-                ]}
-              >
-                {item.title}
-              </Text>
+              <Text style={styles.itemTitle}>{item.title}</Text>
               {isUnread ? (
                 <View
                   testID={`notification-unread-dot-${item.id}`}
-                  style={[
-                    styles.unreadDot,
-                    { backgroundColor: theme.colors.primary },
-                  ]}
+                  style={styles.unreadDot}
                 />
               ) : null}
             </View>
-            <Text
-              style={[
-                styles.itemBody,
-                {
-                  color: theme.colors.textMuted,
-                  fontSize: theme.typography.label,
-                  marginTop: theme.spacing.xs,
-                },
-              ]}
-            >
-              {item.body}
-            </Text>
+            <Text style={styles.itemBody}>{item.body}</Text>
           </Pressable>
 
-          <View style={[styles.itemFooter, { marginTop: theme.spacing.sm }]}>
-            <Text
-              style={[
-                styles.timestamp,
-                {
-                  color: theme.colors.textMuted,
-                  fontSize: theme.typography.caption,
-                },
-              ]}
-            >
-              {item.created_at}
+          <View style={styles.itemFooter}>
+            <Text style={styles.timestamp}>
+              {formatNotificationTimestamp(item.created_at)}
             </Text>
             <Pressable
               testID={`notification-delete-${item.id}`}
@@ -237,26 +205,17 @@ export function NotificationListScreen({
               accessibilityLabel={`Xóa thông báo ${item.title}`}
               style={({ pressed }) => [
                 styles.deleteButton,
-                {
-                  minHeight: theme.touchTarget.min,
-                  borderColor: isOffline
-                    ? theme.colors.disabledBackground
-                    : theme.colors.danger,
-                  borderRadius: theme.radii.sm,
-                  paddingHorizontal: theme.spacing.md,
-                  opacity: isOffline ? 0.5 : pressed ? 0.8 : 1,
-                },
+                isOffline
+                  ? styles.deleteButtonDisabled
+                  : pressed
+                  ? styles.deleteButtonPressed
+                  : undefined,
               ]}
             >
               <Text
                 style={[
                   styles.deleteText,
-                  {
-                    color: isOffline
-                      ? theme.colors.disabledText
-                      : theme.colors.danger,
-                    fontSize: theme.typography.label,
-                  },
+                  isOffline && styles.deleteTextDisabled,
                 ]}
               >
                 Xóa
@@ -271,7 +230,7 @@ export function NotificationListScreen({
       handleDeleteNotification,
       handlePressNotification,
       isOffline,
-      theme,
+      styles,
     ],
   );
 
@@ -279,45 +238,26 @@ export function NotificationListScreen({
     <ScreenContainer
       testID="notification-list-screen"
       scrollable={false}
-      isOffline={isOffline}
+      showOfflineBanner={false}
+      edges={NOTIFICATION_SCREEN_EDGES}
+      style={styles.safeAreaSurface}
+      contentStyle={styles.screenContent}
     >
-      <View style={[styles.header, { marginBottom: theme.spacing.md }]}>
-        <Text
-          style={[
-            styles.heading,
-            {
-              color: theme.colors.text,
-              fontSize: theme.typography.heading,
-            },
-          ]}
-        >
-          Thông báo
-        </Text>
+      <View style={styles.topBar}>
+        <Text style={styles.topBarTitle}>Thông báo</Text>
         <View
           testID="notification-unread-badge"
           style={[
             styles.badge,
-            {
-              backgroundColor:
-                unreadCount > 0
-                  ? theme.colors.primary
-                  : theme.colors.disabledBackground,
-              borderRadius: theme.radii.lg,
-              paddingHorizontal: theme.spacing.sm,
-              paddingVertical: theme.spacing.xs,
-            },
+            unreadCount > 0 ? styles.badgeActive : styles.badgeInactive,
           ]}
         >
           <Text
             style={[
               styles.badgeText,
-              {
-                color:
-                  unreadCount > 0
-                    ? theme.colors.onPrimary
-                    : theme.colors.textMuted,
-                fontSize: theme.typography.caption,
-              },
+              unreadCount > 0
+                ? styles.badgeTextActive
+                : styles.badgeTextInactive,
             ]}
           >
             {`${unreadCount} chưa đọc`}
@@ -325,150 +265,253 @@ export function NotificationListScreen({
         </View>
       </View>
 
-      <ErrorBanner
-        testID="notification-action-error"
-        message={actionError}
-        style={{ marginBottom: theme.spacing.sm }}
-      />
+      <View style={styles.bodyContainer}>
+        <OfflineBanner isOffline={isOffline} style={styles.bannerGap} />
 
-      {notificationsQuery.isLoading ? (
-        <StateView
-          status="loading"
-          loadingMessage="Đang tải danh sách thông báo..."
-          testID="notification-state"
+        <ErrorBanner
+          testID="notification-action-error"
+          message={actionError}
+          style={styles.bannerGap}
         />
-      ) : notificationsQuery.isError ? (
-        <StateView
-          status="error"
-          errorMessage={
-            notificationsQuery.error instanceof Error
-              ? notificationsQuery.error.message
-              : 'Không thể tải danh sách thông báo.'
-          }
-          onRetry={() => {
-            notificationsQuery.refetch();
-          }}
-          testID="notification-state"
-        />
-      ) : items.length === 0 ? (
-        <StateView
-          status="empty"
-          emptyTitle="Chưa có thông báo nào"
-          emptyDescription="Các cập nhật về lịch khám và kết quả xét nghiệm sẽ xuất hiện tại đây."
-          testID="notification-state"
-        />
-      ) : (
-        <FlatList
-          testID="notification-flat-list"
-          data={items}
-          keyExtractor={item => item.id}
-          renderItem={renderItem}
-          refreshing={notificationsQuery.isRefetching}
-          onRefresh={() => {
-            if (!isOffline) {
-              notificationsQuery.refetch();
+
+        {notificationsQuery.isLoading ? (
+          <StateView
+            status="loading"
+            loadingMessage="Đang tải danh sách thông báo..."
+            testID="notification-state"
+          />
+        ) : notificationsQuery.isError ? (
+          <StateView
+            status="error"
+            errorMessage={
+              notificationsQuery.error instanceof Error
+                ? notificationsQuery.error.message
+                : 'Không thể tải danh sách thông báo.'
             }
-          }}
-          ListFooterComponent={
-            totalPages > 1 ? (
-              <View style={[styles.paginationRow, { marginTop: theme.spacing.sm }]}>
-                <LargeButton
-                  testID="notification-prev-page"
-                  label="Trang trước"
-                  variant="secondary"
-                  disabled={page <= 1}
-                  onPress={() => setPage(prev => Math.max(1, prev - 1))}
-                  style={styles.pageButton}
-                />
-                <Text
-                  testID="notification-page-indicator"
-                  style={{
-                    color: theme.colors.textMuted,
-                    fontSize: theme.typography.label,
-                  }}
-                >
-                  {`Trang ${page}/${totalPages}`}
-                </Text>
-                <LargeButton
-                  testID="notification-next-page"
-                  label="Trang sau"
-                  variant="secondary"
-                  disabled={page >= totalPages}
-                  onPress={() => setPage(prev => Math.min(totalPages, prev + 1))}
-                  style={styles.pageButton}
-                />
-              </View>
-            ) : undefined
-          }
-        />
-      )}
+            onRetry={() => {
+              notificationsQuery.refetch();
+            }}
+            testID="notification-state"
+          />
+        ) : items.length === 0 ? (
+          <StateView
+            status="empty"
+            emptyTitle="Chưa có thông báo nào"
+            emptyDescription="Các cập nhật về lịch khám và kết quả xét nghiệm sẽ xuất hiện tại đây."
+            testID="notification-state"
+          />
+        ) : (
+          <FlatList
+            testID="notification-flat-list"
+            data={items}
+            keyExtractor={item => item.id}
+            renderItem={renderItem}
+            contentContainerStyle={styles.listContent}
+            refreshing={notificationsQuery.isRefetching}
+            onRefresh={() => {
+              if (!isOffline) {
+                notificationsQuery.refetch();
+              }
+            }}
+            ListFooterComponent={
+              totalPages > 1 ? (
+                <View style={styles.paginationRow}>
+                  <LargeButton
+                    testID="notification-prev-page"
+                    label="Trang trước"
+                    variant="secondary"
+                    size="compact"
+                    disabled={page <= 1}
+                    onPress={() => setPage(prev => Math.max(1, prev - 1))}
+                    style={styles.pageButton}
+                  />
+                  <Text
+                    testID="notification-page-indicator"
+                    style={styles.pageIndicator}
+                  >
+                    {`Trang ${page}/${totalPages}`}
+                  </Text>
+                  <LargeButton
+                    testID="notification-next-page"
+                    label="Trang sau"
+                    variant="secondary"
+                    size="compact"
+                    disabled={page >= totalPages}
+                    onPress={() =>
+                      setPage(prev => Math.min(totalPages, prev + 1))
+                    }
+                    style={styles.pageButton}
+                  />
+                </View>
+              ) : undefined
+            }
+          />
+        )}
+      </View>
     </ScreenContainer>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  heading: {
-    fontWeight: '700',
-  },
-  badge: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeText: {
-    fontWeight: '700',
-  },
-  card: {
-    borderWidth: 1,
-  },
-  itemPressable: {
-    justifyContent: 'center',
-  },
-  itemHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  itemTitle: {
-    fontWeight: '700',
-    flex: 1,
-  },
-  unreadDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginLeft: 8,
-  },
-  itemBody: {
-    lineHeight: 20,
-  },
-  itemFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  timestamp: {
-    flex: 1,
-  },
-  deleteButton: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  deleteText: {
-    fontWeight: '600',
-  },
-  paginationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  pageButton: {
-    minWidth: 110,
-  },
-});
+function createStyles(theme: ThemeTokens) {
+  return StyleSheet.create({
+    safeAreaSurface: {
+      backgroundColor: theme.colors.surface,
+    },
+    screenContent: {
+      paddingHorizontal: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
+    },
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: theme.colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.colors.borderSubtle,
+      paddingHorizontal: theme.spacing.md,
+      paddingVertical: theme.spacing.smd,
+      minHeight: 56,
+    },
+    topBarTitle: {
+      color: theme.colors.text,
+      fontSize: 17,
+      lineHeight: 24,
+      fontWeight: theme.typography.fontWeight.semibold,
+    },
+    badge: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: theme.radii.pill,
+      paddingHorizontal: theme.spacing.smd,
+      paddingVertical: theme.spacing.xs,
+    },
+    badgeActive: {
+      backgroundColor: theme.colors.primarySoft,
+    },
+    badgeInactive: {
+      backgroundColor: theme.colors.surfaceSubtle,
+    },
+    badgeText: {
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontWeight: theme.typography.fontWeight.semibold,
+    },
+    badgeTextActive: {
+      color: theme.colors.primary,
+    },
+    badgeTextInactive: {
+      color: theme.colors.textMuted,
+    },
+    bodyContainer: {
+      flex: 1,
+      backgroundColor: theme.colors.background,
+      paddingHorizontal: theme.spacing.md,
+      paddingTop: theme.spacing.md,
+    },
+    bannerGap: {
+      marginBottom: theme.spacing.md,
+    },
+    listContent: {
+      paddingBottom: theme.spacing.lg,
+    },
+    card: {
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: theme.radii.lg,
+      padding: theme.spacing.md,
+      marginBottom: theme.spacing.sm,
+      ...theme.shadows.sm,
+    },
+    cardUnread: {
+      backgroundColor: theme.colors.primarySoft,
+    },
+    cardRead: {
+      backgroundColor: theme.colors.surface,
+    },
+    itemPressable: {
+      minHeight: theme.touchTarget.min,
+      justifyContent: 'center',
+    },
+    itemPressablePressed: {
+      opacity: 0.85,
+    },
+    itemHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    itemTitle: {
+      flex: 1,
+      color: theme.colors.text,
+      fontSize: theme.typography.body,
+      lineHeight: theme.typography.lineHeight.body,
+      fontWeight: theme.typography.fontWeight.semibold,
+    },
+    unreadDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: theme.colors.primary,
+      marginLeft: theme.spacing.sm,
+    },
+    itemBody: {
+      color: theme.colors.textSecondary,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      marginTop: theme.spacing.xs,
+    },
+    itemFooter: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: theme.spacing.sm,
+      paddingTop: theme.spacing.xs,
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.borderSubtle,
+    },
+    timestamp: {
+      flex: 1,
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+    },
+    deleteButton: {
+      minHeight: theme.touchTarget.min,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: theme.spacing.smd,
+      borderRadius: theme.radii.sm,
+    },
+    deleteButtonPressed: {
+      backgroundColor: theme.colors.dangerSurface,
+    },
+    deleteButtonDisabled: {
+      opacity: 0.5,
+    },
+    deleteText: {
+      color: theme.colors.danger,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontWeight: theme.typography.fontWeight.medium,
+    },
+    deleteTextDisabled: {
+      color: theme.colors.disabledText,
+    },
+    paginationRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: theme.spacing.sm,
+      marginTop: theme.spacing.sm,
+    },
+    pageButton: {
+      minWidth: 110,
+    },
+    pageIndicator: {
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+    },
+  });
+}

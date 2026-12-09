@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
-import { useTheme } from '../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import {
@@ -14,6 +14,8 @@ interface SettingRowConfig {
   title: string;
   description: string;
 }
+
+const SETTINGS_SCREEN_EDGES = ['left', 'right'] as const;
 
 const SETTING_ROWS: SettingRowConfig[] = [
   {
@@ -44,6 +46,7 @@ const SETTING_ROWS: SettingRowConfig[] = [
 
 export function NotificationSettingsScreen(): React.JSX.Element {
   const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const settings = useNotificationSettingsStore(state => state.settings);
   const updateSetting = useNotificationSettingsStore(
     state => state.updateSetting,
@@ -56,106 +59,96 @@ export function NotificationSettingsScreen(): React.JSX.Element {
     <ScreenContainer
       testID="profile-notification-settings-screen"
       showOfflineBanner={false}
+      edges={SETTINGS_SCREEN_EDGES}
     >
-      <Text
-        style={[
-          styles.heading,
-          {
-            color: theme.colors.text,
-            fontSize: theme.typography.heading,
-            marginBottom: theme.spacing.xs,
-          },
-        ]}
-      >
-        Cấu hình thông báo
-      </Text>
-      <Text
-        style={{
-          color: theme.colors.textMuted,
-          fontSize: theme.typography.body,
-          marginBottom: theme.spacing.lg,
-        }}
-      >
+      <Text style={styles.subtitle}>
         Tùy chỉnh các loại thông báo đẩy và âm thanh. Thiết lập được lưu trực
         tiếp trên thiết bị.
       </Text>
 
-      {SETTING_ROWS.map(row => (
-        <View
-          key={row.key}
-          style={[
-            styles.card,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.border,
-              borderRadius: theme.radii.md,
-              padding: theme.spacing.md,
-              marginBottom: theme.spacing.sm,
-            },
-          ]}
-        >
-          <View style={styles.textBlock}>
-            <Text
-              style={[
-                styles.rowTitle,
-                {
-                  color: theme.colors.text,
-                  fontSize: theme.typography.body,
-                },
-              ]}
-            >
-              {row.title}
-            </Text>
-            <Text
-              style={{
-                color: theme.colors.textMuted,
-                fontSize: theme.typography.caption,
-                marginTop: theme.spacing.xs,
+      <View style={styles.card}>
+        {SETTING_ROWS.map((row, index) => (
+          <View
+            key={row.key}
+            style={[styles.row, index > 0 && styles.rowDivider]}
+          >
+            <View style={styles.textBlock}>
+              <Text style={styles.rowTitle}>{row.title}</Text>
+              <Text style={styles.rowDescription}>{row.description}</Text>
+            </View>
+            <Switch
+              testID={row.testID}
+              accessibilityLabel={row.title}
+              value={settings[row.key]}
+              onValueChange={nextValue => updateSetting(row.key, nextValue)}
+              trackColor={{
+                false: theme.colors.border,
+                true: theme.colors.primary,
               }}
-            >
-              {row.description}
-            </Text>
+              thumbColor={theme.colors.surface}
+            />
           </View>
-          <Switch
-            testID={row.testID}
-            accessibilityLabel={row.title}
-            value={settings[row.key]}
-            onValueChange={nextValue => updateSetting(row.key, nextValue)}
-            trackColor={{
-              false: theme.colors.border,
-              true: theme.colors.primary,
-            }}
-            thumbColor={theme.colors.background}
-          />
-        </View>
-      ))}
+        ))}
+      </View>
 
       <LargeButton
         testID="notif-reset-button"
         label="Khôi phục mặc định"
         variant="outline"
+        size="compact"
         onPress={resetToDefaults}
-        style={{ marginTop: theme.spacing.md }}
+        style={styles.resetButton}
       />
     </ScreenContainer>
   );
 }
 
-const styles = StyleSheet.create({
-  heading: {
-    fontWeight: '700',
-  },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    gap: 12,
-  },
-  textBlock: {
-    flex: 1,
-  },
-  rowTitle: {
-    fontWeight: '700',
-  },
-});
+function createStyles(theme: ThemeTokens) {
+  return StyleSheet.create({
+    subtitle: {
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      marginBottom: theme.spacing.md,
+    },
+    card: {
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: theme.radii.lg,
+      overflow: 'hidden',
+      ...theme.shadows.sm,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      padding: theme.spacing.md,
+      gap: theme.spacing.smd,
+    },
+    rowDivider: {
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.borderSubtle,
+    },
+    textBlock: {
+      flex: 1,
+    },
+    rowTitle: {
+      color: theme.colors.text,
+      fontSize: theme.typography.body,
+      lineHeight: theme.typography.lineHeight.body,
+      fontWeight: theme.typography.fontWeight.semibold,
+    },
+    rowDescription: {
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      marginTop: theme.spacing.xs,
+    },
+    resetButton: {
+      marginTop: theme.spacing.lg,
+      backgroundColor: theme.colors.surface,
+      borderColor: theme.colors.primaryBorder,
+    },
+  });
+}
