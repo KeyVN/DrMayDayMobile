@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Polyline } from 'react-native-svg';
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type {
   DynamicFormAnswerValue,
@@ -165,7 +166,7 @@ function QuestionItemComponent({
   );
 
   const displayLabel = question.is_required
-    ? `${question.question_text} *`
+    ? `${question.question_text}\u00A0*`
     : question.question_text;
 
   const isTextLike =
@@ -173,71 +174,78 @@ function QuestionItemComponent({
     question.question_type === 'number' ||
     question.question_type === 'date';
 
+  const isNumericOrDate =
+    question.question_type === 'number' || question.question_type === 'date';
+
   return (
     <View
       testID={`question-card-${question.id}`}
       style={[
         styles.card,
+        theme.shadows.sm,
         {
           backgroundColor: theme.colors.surface,
-          borderColor: errorMessage ? theme.colors.danger : theme.colors.border,
+          borderColor: errorMessage
+            ? theme.colors.dangerBorder
+            : theme.colors.borderSubtle,
           borderRadius: theme.radii.md,
           padding: theme.spacing.md,
-          marginBottom: theme.spacing.md,
+          marginBottom: theme.spacing.smd,
         },
       ]}
     >
       {isTextLike ? (
         <FormField
           testID={`question-input-${question.id}`}
-          label={question.question_text}
-          required={question.is_required}
+          label={displayLabel}
+          accessibilityLabel={question.question_text}
+          required={false}
           editable={!readOnly}
           value={answer?.answer_text ?? answer?.answer_value ?? ''}
           placeholder={
-            question.placeholder ??
-            (question.question_type === 'date' ? 'YYYY-MM-DD' : undefined)
+            readOnly
+              ? 'Chưa khai báo'
+              : question.placeholder ??
+                (question.question_type === 'date' ? 'YYYY-MM-DD' : undefined)
           }
-          helperText={question.help_text ?? undefined}
+          helperText={readOnly ? undefined : question.help_text ?? undefined}
           errorMessage={errorMessage}
           keyboardType={
             question.question_type === 'number' ? 'numeric' : 'default'
           }
+          style={isNumericOrDate ? styles.tabularNums : undefined}
           onChangeText={text => onTextChange(question.id, text)}
         />
       ) : (
         <View>
           <Text
-            style={[
-              styles.questionLabel,
-              {
-                color: theme.colors.text,
-                fontSize: theme.typography.label,
-                marginBottom: theme.spacing.xs,
-              },
-            ]}
+            style={{
+              color: theme.colors.text,
+              fontSize: theme.typography.label,
+              lineHeight: theme.typography.lineHeight.label,
+              fontWeight: theme.typography.fontWeight.medium,
+              marginBottom: theme.spacing.xs,
+            }}
           >
             {displayLabel}
           </Text>
 
-          {question.help_text ? (
+          {question.help_text && !readOnly ? (
             <Text
               testID={`question-help-${question.id}`}
-              style={[
-                styles.helpText,
-                {
-                  color: theme.colors.textMuted,
-                  fontSize: theme.typography.caption,
-                  marginBottom: theme.spacing.sm,
-                },
-              ]}
+              style={{
+                color: theme.colors.textMuted,
+                fontSize: theme.typography.caption,
+                lineHeight: theme.typography.lineHeight.caption,
+                marginBottom: theme.spacing.sm,
+              }}
             >
               {question.help_text}
             </Text>
           ) : null}
 
           {question.question_type === 'radio' ? (
-            <View style={{ gap: theme.spacing.xs }}>
+            <View style={{ gap: theme.spacing.xs, marginTop: theme.spacing.xs }}>
               {sortedOptions.map(opt => {
                 const selected = answer?.answer_value === opt.option_value;
                 return (
@@ -255,28 +263,58 @@ function QuestionItemComponent({
                       {
                         minHeight: theme.touchTarget.min,
                         borderColor: selected
-                          ? theme.colors.primary
+                          ? theme.colors.primaryBorder
+                          : readOnly
+                          ? theme.colors.borderSubtle
                           : theme.colors.border,
                         backgroundColor: selected
-                          ? theme.colors.background
+                          ? theme.colors.primarySoft
+                          : readOnly
+                          ? theme.colors.surfaceSubtle
                           : theme.colors.inputBackground,
                         borderRadius: theme.radii.sm,
                         paddingHorizontal: theme.spacing.md,
+                        paddingVertical: theme.spacing.sm,
+                        gap: theme.spacing.smd,
                       },
                     ]}
                   >
+                    <View
+                      style={[
+                        styles.radioOuter,
+                        {
+                          borderColor: selected
+                            ? theme.colors.primary
+                            : theme.colors.border,
+                          backgroundColor: theme.colors.surface,
+                        },
+                      ]}
+                    >
+                      {selected ? (
+                        <View
+                          style={[
+                            styles.radioInner,
+                            { backgroundColor: theme.colors.primary },
+                          ]}
+                        />
+                      ) : null}
+                    </View>
                     <Text
                       style={[
-                        selected ? styles.optionTextSelected : styles.optionText,
+                        styles.optionTextWrap,
                         {
                           color: selected
                             ? theme.colors.primary
                             : theme.colors.text,
                           fontSize: theme.typography.body,
+                          lineHeight: theme.typography.lineHeight.body,
+                          fontWeight: selected
+                            ? theme.typography.fontWeight.semibold
+                            : theme.typography.fontWeight.regular,
                         },
                       ]}
                     >
-                      {`${selected ? '●' : '○'}  ${opt.option_label}`}
+                      {opt.option_label}
                     </Text>
                   </Pressable>
                 );
@@ -285,7 +323,7 @@ function QuestionItemComponent({
           ) : null}
 
           {question.question_type === 'checkbox' ? (
-            <View style={{ gap: theme.spacing.xs }}>
+            <View style={{ gap: theme.spacing.xs, marginTop: theme.spacing.xs }}>
               {sortedOptions.map(opt => {
                 const checked = selectedCheckboxValues.includes(
                   opt.option_value,
@@ -305,26 +343,63 @@ function QuestionItemComponent({
                       {
                         minHeight: theme.touchTarget.min,
                         borderColor: checked
-                          ? theme.colors.primary
+                          ? theme.colors.primaryBorder
+                          : readOnly
+                          ? theme.colors.borderSubtle
                           : theme.colors.border,
-                        backgroundColor: theme.colors.inputBackground,
+                        backgroundColor: checked
+                          ? theme.colors.primarySoft
+                          : readOnly
+                          ? theme.colors.surfaceSubtle
+                          : theme.colors.inputBackground,
                         borderRadius: theme.radii.sm,
                         paddingHorizontal: theme.spacing.md,
+                        paddingVertical: theme.spacing.sm,
+                        gap: theme.spacing.smd,
                       },
                     ]}
                   >
+                    <View
+                      style={[
+                        styles.checkboxBox,
+                        {
+                          borderColor: checked
+                            ? theme.colors.primary
+                            : theme.colors.border,
+                          backgroundColor: checked
+                            ? theme.colors.primary
+                            : theme.colors.surface,
+                        },
+                      ]}
+                    >
+                      {checked ? (
+                        <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
+                          <Polyline
+                            points="20 6 9 17 4 12"
+                            stroke={theme.colors.onPrimary}
+                            strokeWidth={3}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </Svg>
+                      ) : null}
+                    </View>
                     <Text
                       style={[
-                        checked ? styles.optionTextSelected : styles.optionText,
+                        styles.optionTextWrap,
                         {
                           color: checked
                             ? theme.colors.primary
                             : theme.colors.text,
                           fontSize: theme.typography.body,
+                          lineHeight: theme.typography.lineHeight.body,
+                          fontWeight: checked
+                            ? theme.typography.fontWeight.semibold
+                            : theme.typography.fontWeight.regular,
                         },
                       ]}
                     >
-                      {`${checked ? '☑' : '☐'}  ${opt.option_label}`}
+                      {opt.option_label}
                     </Text>
                   </Pressable>
                 );
@@ -336,14 +411,13 @@ function QuestionItemComponent({
             <Text
               testID={`question-error-${question.id}`}
               accessibilityRole="alert"
-              style={[
-                styles.errorText,
-                {
-                  color: theme.colors.danger,
-                  fontSize: theme.typography.caption,
-                  marginTop: theme.spacing.xs,
-                },
-              ]}
+              style={{
+                color: theme.colors.danger,
+                fontSize: theme.typography.caption,
+                lineHeight: theme.typography.lineHeight.caption,
+                fontWeight: theme.typography.fontWeight.medium,
+                marginTop: theme.spacing.xs,
+              }}
             >
               {errorMessage}
             </Text>
@@ -459,27 +533,40 @@ const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
   },
-  questionLabel: {
-    fontWeight: '600',
-  },
-  helpText: {
-    lineHeight: 18,
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
   optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  radioOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     borderWidth: 1.5,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  optionText: {
-    fontWeight: '400',
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
-  optionTextSelected: {
-    fontWeight: '700',
+  checkboxBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionTextWrap: {
+    flex: 1,
   },
   triggerHint: {
     fontWeight: '600',
-  },
-  errorText: {
-    fontWeight: '500',
   },
   linkedRow: {
     flexDirection: 'row',

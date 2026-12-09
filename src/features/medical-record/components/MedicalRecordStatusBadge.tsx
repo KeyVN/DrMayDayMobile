@@ -24,18 +24,21 @@ export function MedicalRecordStatusBadge({
         {
           backgroundColor: meta.backgroundColor,
           borderColor: meta.borderColor,
-          borderRadius: theme.radii.sm,
+          borderRadius: theme.radii.pill,
           paddingHorizontal: theme.spacing.sm,
-          paddingVertical: theme.spacing.xs,
+          paddingVertical: theme.spacing.xxs,
         },
       ]}
     >
       <Text
+        numberOfLines={1}
         style={[
           styles.label,
           {
             color: meta.textColor,
             fontSize: theme.typography.caption,
+            lineHeight: theme.typography.lineHeight.caption,
+            fontWeight: theme.typography.fontWeight.semibold,
           },
         ]}
       >
@@ -49,8 +52,7 @@ const styles = StyleSheet.create({
   badge: {
     borderWidth: 1,
     alignSelf: 'flex-start',
+    flexShrink: 0,
   },
-  label: {
-    fontWeight: '700',
-  },
+  label: {},
 });

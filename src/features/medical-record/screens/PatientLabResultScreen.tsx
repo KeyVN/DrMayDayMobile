@@ -6,6 +6,7 @@ import { useTheme } from '../../../core/theme/ThemeProvider';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { StateView } from '../../../core/ui/StateView';
 import { usePatientLabRequestsCache } from '../hooks/usePatientRecordCache';
+import { formatMedicalRecordDate } from '../utils/medicalRecordStatus';
 
 export type PatientLabResultScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
@@ -40,22 +41,10 @@ export function PatientLabResultScreen({
   return (
     <ScreenContainer
       testID="patient-lab-result-screen"
+      edges={['left', 'right']}
       isOffline={isOffline}
       showOfflineBanner
     >
-      <Text
-        style={[
-          styles.heading,
-          {
-            color: theme.colors.text,
-            fontSize: theme.typography.title,
-            marginBottom: theme.spacing.md,
-          },
-        ]}
-      >
-        Phiếu & Kết quả xét nghiệm
-      </Text>
-
       {isLoading ? (
         <StateView
           testID="lab-result-state"
@@ -88,12 +77,13 @@ export function PatientLabResultScreen({
               testID={`lab-request-card-${request.id}`}
               style={[
                 styles.requestCard,
+                theme.shadows.sm,
                 {
                   backgroundColor: theme.colors.surface,
                   borderColor:
                     labRequestId === request.id
                       ? theme.colors.primary
-                      : theme.colors.border,
+                      : theme.colors.borderSubtle,
                   borderRadius: theme.radii.md,
                   padding: theme.spacing.md,
                 },
@@ -101,29 +91,36 @@ export function PatientLabResultScreen({
             >
               <Text
                 style={[
-                  styles.requestTitle,
+                  styles.tabularNums,
                   {
                     color: theme.colors.text,
                     fontSize: theme.typography.label,
+                    lineHeight: theme.typography.lineHeight.label,
+                    fontWeight: theme.typography.fontWeight.semibold,
                   },
                 ]}
               >
                 {`Phiếu xét nghiệm #${request.id}`}
               </Text>
               <Text
-                style={{
-                  color: theme.colors.textMuted,
-                  fontSize: theme.typography.caption,
-                  marginTop: theme.spacing.xs,
-                }}
+                style={[
+                  styles.tabularNums,
+                  {
+                    color: theme.colors.textMuted,
+                    fontSize: theme.typography.caption,
+                    lineHeight: theme.typography.lineHeight.caption,
+                    marginTop: theme.spacing.xs,
+                  },
+                ]}
               >
-                {`Ngày chỉ định: ${request.created_at.slice(0, 10)}`}
+                {`Ngày chỉ định: ${formatMedicalRecordDate(request.created_at)}`}
               </Text>
               {request.note ? (
                 <Text
                   style={{
-                    color: theme.colors.text,
+                    color: theme.colors.textSecondary,
                     fontSize: theme.typography.caption,
+                    lineHeight: theme.typography.lineHeight.caption,
                     marginTop: theme.spacing.xs,
                   }}
                 >
@@ -131,7 +128,7 @@ export function PatientLabResultScreen({
                 </Text>
               ) : null}
 
-              <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
+              <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.smd }}>
                 {request.items.map(item => {
                   const hasResult = hasLabItemResult(item.result_id);
                   return (
@@ -141,20 +138,22 @@ export function PatientLabResultScreen({
                       style={[
                         styles.itemRow,
                         {
-                          backgroundColor: theme.colors.background,
-                          borderColor: theme.colors.border,
+                          backgroundColor: theme.colors.surfaceSubtle,
+                          borderColor: theme.colors.borderSubtle,
                           borderRadius: theme.radii.sm,
-                          padding: theme.spacing.sm,
+                          padding: theme.spacing.smd,
                         },
                       ]}
                     >
-                      <View style={styles.itemHeader}>
+                      <View style={[styles.itemHeader, { gap: theme.spacing.sm }]}>
                         <Text
                           style={[
                             styles.testName,
                             {
                               color: theme.colors.text,
                               fontSize: theme.typography.body,
+                              lineHeight: theme.typography.lineHeight.body,
+                              fontWeight: theme.typography.fontWeight.semibold,
                             },
                           ]}
                         >
@@ -169,24 +168,24 @@ export function PatientLabResultScreen({
                                 ? theme.colors.successSurface
                                 : theme.colors.warningSurface,
                               borderColor: hasResult
-                                ? theme.colors.success
-                                : theme.colors.warning,
-                              borderRadius: theme.radii.sm,
+                                ? theme.colors.successBorder
+                                : theme.colors.warningBorder,
+                              borderRadius: theme.radii.pill,
                               paddingHorizontal: theme.spacing.sm,
-                              paddingVertical: theme.spacing.xs,
+                              paddingVertical: theme.spacing.xxs,
                             },
                           ]}
                         >
                           <Text
-                            style={[
-                              styles.boldText,
-                              {
-                                color: hasResult
-                                  ? theme.colors.success
-                                  : theme.colors.warning,
-                                fontSize: theme.typography.caption,
-                              },
-                            ]}
+                            numberOfLines={1}
+                            style={{
+                              color: hasResult
+                                ? theme.colors.success
+                                : theme.colors.warning,
+                              fontSize: theme.typography.caption,
+                              lineHeight: theme.typography.lineHeight.caption,
+                              fontWeight: theme.typography.fontWeight.semibold,
+                            }}
                           >
                             {hasResult ? 'Đã có kết quả' : 'Đang chờ kết quả'}
                           </Text>
@@ -198,6 +197,7 @@ export function PatientLabResultScreen({
                           style={{
                             color: theme.colors.textMuted,
                             fontSize: theme.typography.caption,
+                            lineHeight: theme.typography.lineHeight.caption,
                             marginTop: theme.spacing.xs,
                           }}
                         >
@@ -210,10 +210,12 @@ export function PatientLabResultScreen({
                           <Text
                             testID={`lab-item-value-${item.id}`}
                             style={[
-                              styles.boldText,
+                              styles.tabularNums,
                               {
                                 color: theme.colors.text,
                                 fontSize: theme.typography.label,
+                                lineHeight: theme.typography.lineHeight.label,
+                                fontWeight: theme.typography.fontWeight.semibold,
                               },
                             ]}
                           >
@@ -225,6 +227,7 @@ export function PatientLabResultScreen({
                               style={{
                                 color: theme.colors.textMuted,
                                 fontSize: theme.typography.caption,
+                                lineHeight: theme.typography.lineHeight.caption,
                                 marginTop: theme.spacing.xs,
                               }}
                             >
@@ -246,14 +249,8 @@ export function PatientLabResultScreen({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    fontWeight: '700',
-  },
   requestCard: {
     borderWidth: 1,
-  },
-  requestTitle: {
-    fontWeight: '700',
   },
   itemRow: {
     borderWidth: 1,
@@ -262,16 +259,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
   },
   testName: {
     flex: 1,
-    fontWeight: '700',
   },
   statusBadge: {
     borderWidth: 1,
+    flexShrink: 0,
   },
-  boldText: {
-    fontWeight: '700',
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
 });

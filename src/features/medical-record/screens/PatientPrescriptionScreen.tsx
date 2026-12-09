@@ -6,6 +6,7 @@ import { useTheme } from '../../../core/theme/ThemeProvider';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { StateView } from '../../../core/ui/StateView';
 import { usePatientPrescriptionsCache } from '../hooks/usePatientRecordCache';
+import { formatMedicalRecordDate } from '../utils/medicalRecordStatus';
 
 export type PatientPrescriptionScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
@@ -30,22 +31,10 @@ export function PatientPrescriptionScreen({
   return (
     <ScreenContainer
       testID="patient-prescription-screen"
+      edges={['left', 'right']}
       isOffline={isOffline}
       showOfflineBanner
     >
-      <Text
-        style={[
-          styles.heading,
-          {
-            color: theme.colors.text,
-            fontSize: theme.typography.title,
-            marginBottom: theme.spacing.md,
-          },
-        ]}
-      >
-        Đơn thuốc điện tử
-      </Text>
-
       {isLoading ? (
         <StateView
           testID="prescription-state"
@@ -76,9 +65,10 @@ export function PatientPrescriptionScreen({
               testID={`prescription-card-${prescription.id}`}
               style={[
                 styles.card,
+                theme.shadows.sm,
                 {
                   backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.border,
+                  borderColor: theme.colors.borderSubtle,
                   borderRadius: theme.radii.md,
                   padding: theme.spacing.md,
                 },
@@ -86,23 +76,29 @@ export function PatientPrescriptionScreen({
             >
               <Text
                 style={[
-                  styles.cardTitle,
+                  styles.tabularNums,
                   {
                     color: theme.colors.text,
                     fontSize: theme.typography.label,
+                    lineHeight: theme.typography.lineHeight.label,
+                    fontWeight: theme.typography.fontWeight.semibold,
                   },
                 ]}
               >
                 {`Đơn thuốc #${prescription.id}`}
               </Text>
               <Text
-                style={{
-                  color: theme.colors.textMuted,
-                  fontSize: theme.typography.caption,
-                  marginTop: theme.spacing.xs,
-                }}
+                style={[
+                  styles.tabularNums,
+                  {
+                    color: theme.colors.textMuted,
+                    fontSize: theme.typography.caption,
+                    lineHeight: theme.typography.lineHeight.caption,
+                    marginTop: theme.spacing.xs,
+                  },
+                ]}
               >
-                {`Ngày kê: ${prescription.created_at.slice(0, 10)}`}
+                {`Ngày kê: ${formatMedicalRecordDate(prescription.created_at)}`}
               </Text>
 
               {prescription.note ? (
@@ -112,7 +108,7 @@ export function PatientPrescriptionScreen({
                     styles.noteBox,
                     {
                       backgroundColor: theme.colors.warningSurface,
-                      borderColor: theme.colors.warning,
+                      borderColor: theme.colors.warningBorder,
                       borderRadius: theme.radii.sm,
                       padding: theme.spacing.sm,
                       marginTop: theme.spacing.sm,
@@ -120,20 +116,19 @@ export function PatientPrescriptionScreen({
                   ]}
                 >
                   <Text
-                    style={[
-                      styles.noteText,
-                      {
-                        color: theme.colors.warning,
-                        fontSize: theme.typography.caption,
-                      },
-                    ]}
+                    style={{
+                      color: theme.colors.warning,
+                      fontSize: theme.typography.caption,
+                      lineHeight: theme.typography.lineHeight.caption,
+                      fontWeight: theme.typography.fontWeight.semibold,
+                    }}
                   >
                     {`Lời dặn chung: ${prescription.note}`}
                   </Text>
                 </View>
               ) : null}
 
-              <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
+              <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.smd }}>
                 {prescription.items.map((item, idx) => (
                   <View
                     key={item.id}
@@ -141,30 +136,33 @@ export function PatientPrescriptionScreen({
                     style={[
                       styles.itemBox,
                       {
-                        backgroundColor: theme.colors.background,
-                        borderColor: theme.colors.border,
+                        backgroundColor: theme.colors.surfaceSubtle,
+                        borderColor: theme.colors.borderSubtle,
                         borderRadius: theme.radii.sm,
-                        padding: theme.spacing.sm,
+                        padding: theme.spacing.smd,
                       },
                     ]}
                   >
                     <Text
-                      style={[
-                        styles.medicineName,
-                        {
-                          color: theme.colors.primary,
-                          fontSize: theme.typography.body,
-                        },
-                      ]}
+                      style={{
+                        color: theme.colors.primary,
+                        fontSize: theme.typography.body,
+                        lineHeight: theme.typography.lineHeight.body,
+                        fontWeight: theme.typography.fontWeight.semibold,
+                      }}
                     >
                       {`${idx + 1}. ${item.medicine_name}`}
                     </Text>
                     <Text
-                      style={{
-                        color: theme.colors.text,
-                        fontSize: theme.typography.caption,
-                        marginTop: theme.spacing.xs,
-                      }}
+                      style={[
+                        styles.tabularNums,
+                        {
+                          color: theme.colors.text,
+                          fontSize: theme.typography.caption,
+                          lineHeight: theme.typography.lineHeight.caption,
+                          marginTop: theme.spacing.xs,
+                        },
+                      ]}
                     >
                       {`Liều dùng: ${item.dosage} • Tần suất: ${item.frequency} • Thời gian: ${item.duration}`}
                     </Text>
@@ -173,6 +171,7 @@ export function PatientPrescriptionScreen({
                         style={{
                           color: theme.colors.textMuted,
                           fontSize: theme.typography.caption,
+                          lineHeight: theme.typography.lineHeight.caption,
                           marginTop: theme.spacing.xs,
                         }}
                       >
@@ -191,14 +190,8 @@ export function PatientPrescriptionScreen({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    fontWeight: '700',
-  },
   card: {
     borderWidth: 1,
-  },
-  cardTitle: {
-    fontWeight: '700',
   },
   noteBox: {
     borderWidth: 1,
@@ -206,10 +199,7 @@ const styles = StyleSheet.create({
   itemBox: {
     borderWidth: 1,
   },
-  medicineName: {
-    fontWeight: '700',
-  },
-  noteText: {
-    fontWeight: '700',
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
 });

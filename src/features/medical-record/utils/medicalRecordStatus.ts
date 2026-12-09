@@ -7,6 +7,7 @@ export interface MedicalRecordStatusMeta {
   backgroundColor: string;
   textColor: string;
   borderColor: string;
+  accentColor: string;
 }
 
 const STATUS_LABELS: Record<MedicalRecordStatus, string> = {
@@ -16,6 +17,18 @@ const STATUS_LABELS: Record<MedicalRecordStatus, string> = {
   completed: 'Đã hoàn tất',
   cancelled: 'Đã hủy',
 };
+
+export function formatMedicalRecordDate(iso?: string | null): string {
+  if (!iso) {
+    return '—';
+  }
+  const datePart = iso.slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+  if (!match) {
+    return datePart;
+  }
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
 
 export function getMedicalRecordStatusLabel(
   status: MedicalRecordStatus,
@@ -32,9 +45,10 @@ export function getMedicalRecordStatusMeta(
       return {
         status,
         label: STATUS_LABELS.draft,
-        backgroundColor: theme.colors.surface,
+        backgroundColor: theme.colors.surfaceSubtle,
         textColor: theme.colors.textMuted,
         borderColor: theme.colors.border,
+        accentColor: theme.colors.textMuted,
       };
     case 'pending':
       return {
@@ -42,15 +56,17 @@ export function getMedicalRecordStatusMeta(
         label: STATUS_LABELS.pending,
         backgroundColor: theme.colors.warningSurface,
         textColor: theme.colors.warning,
-        borderColor: theme.colors.warning,
+        borderColor: theme.colors.warningBorder,
+        accentColor: theme.colors.warning,
       };
     case 'in_progress':
       return {
         status,
         label: STATUS_LABELS.in_progress,
-        backgroundColor: theme.colors.surface,
-        textColor: theme.colors.primary,
-        borderColor: theme.colors.primary,
+        backgroundColor: theme.colors.infoSurface,
+        textColor: theme.colors.info,
+        borderColor: theme.colors.infoBorder,
+        accentColor: theme.colors.info,
       };
     case 'completed':
       return {
@@ -58,7 +74,8 @@ export function getMedicalRecordStatusMeta(
         label: STATUS_LABELS.completed,
         backgroundColor: theme.colors.successSurface,
         textColor: theme.colors.success,
-        borderColor: theme.colors.success,
+        borderColor: theme.colors.successBorder,
+        accentColor: theme.colors.success,
       };
     case 'cancelled':
       return {
@@ -66,7 +83,8 @@ export function getMedicalRecordStatusMeta(
         label: STATUS_LABELS.cancelled,
         backgroundColor: theme.colors.dangerSurface,
         textColor: theme.colors.danger,
-        borderColor: theme.colors.danger,
+        borderColor: theme.colors.dangerBorder,
+        accentColor: theme.colors.danger,
       };
   }
 }

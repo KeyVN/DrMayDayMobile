@@ -85,25 +85,15 @@ export function ClassifyStartScreen({
   return (
     <ScreenContainer
       testID="patient-classify-start-screen"
+      edges={['left', 'right']}
       isOffline={isOffline}
       showOfflineBanner
     >
       <Text
-        style={[
-          styles.heading,
-          {
-            color: theme.colors.text,
-            fontSize: theme.typography.title,
-            marginBottom: theme.spacing.xs,
-          },
-        ]}
-      >
-        Phân loại triệu chứng ban đầu
-      </Text>
-      <Text
         style={{
           color: theme.colors.textMuted,
           fontSize: theme.typography.body,
+          lineHeight: theme.typography.lineHeight.body,
           marginBottom: theme.spacing.md,
         }}
       >
@@ -148,23 +138,23 @@ export function ClassifyStartScreen({
               testID={`classify-question-${question.id}`}
               style={[
                 styles.questionCard,
+                theme.shadows.sm,
                 {
                   backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.border,
+                  borderColor: theme.colors.borderSubtle,
                   borderRadius: theme.radii.md,
                   padding: theme.spacing.md,
                 },
               ]}
             >
               <Text
-                style={[
-                  styles.questionText,
-                  {
-                    color: theme.colors.text,
-                    fontSize: theme.typography.label,
-                    marginBottom: theme.spacing.sm,
-                  },
-                ]}
+                style={{
+                  color: theme.colors.text,
+                  fontSize: theme.typography.label,
+                  lineHeight: theme.typography.lineHeight.label,
+                  fontWeight: theme.typography.fontWeight.semibold,
+                  marginBottom: theme.spacing.smd,
+                }}
               >
                 {`${index + 1}. ${question.question_text}`}
               </Text>
@@ -192,24 +182,49 @@ export function ClassifyStartScreen({
                           minHeight: theme.touchTarget.min,
                           borderRadius: theme.radii.sm,
                           borderColor: isSelected
-                            ? theme.colors.primary
+                            ? theme.colors.primaryBorder
                             : theme.colors.border,
                           backgroundColor: isSelected
-                            ? theme.colors.primary
-                            : theme.colors.background,
+                            ? theme.colors.primarySoft
+                            : theme.colors.surface,
                           paddingHorizontal: theme.spacing.md,
                           paddingVertical: theme.spacing.sm,
+                          gap: theme.spacing.smd,
                         },
                       ]}
                     >
+                      <View
+                        style={[
+                          styles.radioOuter,
+                          {
+                            borderColor: isSelected
+                              ? theme.colors.primary
+                              : theme.colors.border,
+                            backgroundColor: theme.colors.surface,
+                          },
+                        ]}
+                      >
+                        {isSelected ? (
+                          <View
+                            style={[
+                              styles.radioInner,
+                              { backgroundColor: theme.colors.primary },
+                            ]}
+                          />
+                        ) : null}
+                      </View>
                       <Text
                         style={[
-                          isSelected ? styles.optionTextSelected : styles.optionText,
+                          styles.optionText,
                           {
                             color: isSelected
-                              ? theme.colors.onPrimary
+                              ? theme.colors.primary
                               : theme.colors.text,
                             fontSize: theme.typography.body,
+                            lineHeight: theme.typography.lineHeight.body,
+                            fontWeight: isSelected
+                              ? theme.typography.fontWeight.semibold
+                              : theme.typography.fontWeight.regular,
                           },
                         ]}
                       >
@@ -236,23 +251,28 @@ export function ClassifyStartScreen({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    fontWeight: '700',
-  },
   questionCard: {
     borderWidth: 1,
   },
-  questionText: {
-    fontWeight: '700',
-  },
   optionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  radioOuter: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     borderWidth: 1.5,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  optionText: {
-    fontWeight: '500',
+  radioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
   },
-  optionTextSelected: {
-    fontWeight: '700',
+  optionText: {
+    flex: 1,
   },
 });

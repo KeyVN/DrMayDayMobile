@@ -55,50 +55,43 @@ export function MedicalRecordHistoryScreen({
   return (
     <ScreenContainer
       testID="patient-record-history-screen"
+      edges={['left', 'right']}
       isOffline={isOffline}
       showOfflineBanner
     >
-      <View style={[styles.headerRow, { marginBottom: theme.spacing.md }]}>
-        <View style={styles.headerTextWrap}>
-          <Text
-            style={[
-              styles.heading,
-              {
-                color: theme.colors.text,
-                fontSize: theme.typography.title,
-              },
-            ]}
-          >
-            Lịch sử bệnh án
-          </Text>
-          {isFromCache ? (
-            <Text
-              testID="history-cache-indicator"
-              style={{
-                color: theme.colors.textMuted,
-                fontSize: theme.typography.caption,
-                marginTop: theme.spacing.xs,
-              }}
-            >
-              Đang hiển thị dữ liệu đã lưu trên thiết bị
-            </Text>
-          ) : null}
-        </View>
-
+      <View style={[styles.headerBar, { marginBottom: theme.spacing.sm }]}>
         <LargeButton
           testID="history-create-record-btn"
           label="Tạo bệnh án mới"
+          size="compact"
           onPress={() => navigation.navigate('ClassifyStart')}
           disabled={isOffline}
         />
+        {isFromCache ? (
+          <Text
+            testID="history-cache-indicator"
+            style={[
+              styles.cacheIndicator,
+              {
+                color: theme.colors.textMuted,
+                fontSize: theme.typography.caption,
+                lineHeight: theme.typography.lineHeight.caption,
+                marginTop: theme.spacing.xs,
+              },
+            ]}
+          >
+            Đang hiển thị dữ liệu đã lưu trên thiết bị
+          </Text>
+        ) : null}
       </View>
 
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={[styles.filterScroll, { marginBottom: theme.spacing.md }]}
         contentContainerStyle={[
           styles.filterRow,
-          { gap: theme.spacing.sm, marginBottom: theme.spacing.md },
+          { gap: theme.spacing.sm, paddingRight: theme.spacing.md },
         ]}
       >
         {FILTER_OPTIONS.map(option => {
@@ -114,7 +107,7 @@ export function MedicalRecordHistoryScreen({
                 styles.filterChip,
                 {
                   minHeight: theme.touchTarget.min,
-                  borderRadius: theme.radii.md,
+                  borderRadius: theme.radii.pill,
                   borderColor: isSelected
                     ? theme.colors.primary
                     : theme.colors.border,
@@ -122,17 +115,21 @@ export function MedicalRecordHistoryScreen({
                     ? theme.colors.primary
                     : theme.colors.surface,
                   paddingHorizontal: theme.spacing.md,
+                  paddingVertical: theme.spacing.xs,
                 },
               ]}
             >
               <Text
+                numberOfLines={1}
                 style={[
                   styles.filterText,
                   {
                     color: isSelected
                       ? theme.colors.onPrimary
-                      : theme.colors.text,
+                      : theme.colors.textSecondary,
                     fontSize: theme.typography.caption,
+                    lineHeight: theme.typography.lineHeight.caption,
+                    fontWeight: theme.typography.fontWeight.semibold,
                   },
                 ]}
               >
@@ -192,25 +189,23 @@ export function MedicalRecordHistoryScreen({
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
-    gap: 12,
-  },
-  headerTextWrap: {
-    flex: 1,
-  },
-  heading: {
-    fontWeight: '700',
+  headerBar: {},
+  cacheIndicator: {},
+  filterScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
   },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   filterChip: {
+    flexShrink: 0,
     borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   filterText: {
-    fontWeight: '600',
+    flexShrink: 0,
   },
 });

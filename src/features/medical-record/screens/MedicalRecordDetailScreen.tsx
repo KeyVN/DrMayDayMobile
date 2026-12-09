@@ -21,7 +21,11 @@ import {
   saveRecordDetailToMmkvCache,
   useMedicalRecordDetailCache,
 } from '../hooks/usePatientRecordCache';
-import { isMedicalRecordLockedForPatientEdit } from '../utils/medicalRecordStatus';
+import {
+  formatMedicalRecordDate,
+  getMedicalRecordStatusMeta,
+  isMedicalRecordLockedForPatientEdit,
+} from '../utils/medicalRecordStatus';
 
 export type MedicalRecordDetailScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
@@ -123,6 +127,7 @@ export function MedicalRecordDetailScreen({
     return (
       <ScreenContainer
         testID="patient-record-detail-screen"
+        edges={['left', 'right']}
         isOffline={isOffline}
         showOfflineBanner
       >
@@ -139,6 +144,7 @@ export function MedicalRecordDetailScreen({
     return (
       <ScreenContainer
         testID="patient-record-detail-screen"
+        edges={['left', 'right']}
         isOffline={isOffline}
         showOfflineBanner
       >
@@ -155,10 +161,12 @@ export function MedicalRecordDetailScreen({
   }
 
   const isLocked = isMedicalRecordLockedForPatientEdit(detail.status);
+  const statusMeta = getMedicalRecordStatusMeta(detail.status, theme);
 
   return (
     <ScreenContainer
       testID="patient-record-detail-screen"
+      edges={['left', 'right']}
       scrollable={false}
       isOffline={isOffline}
       showOfflineBanner={false}
@@ -173,99 +181,117 @@ export function MedicalRecordDetailScreen({
         testID="detail-summary-card"
         style={[
           styles.summaryCard,
+          theme.shadows.sm,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
+            borderColor: theme.colors.borderSubtle,
             borderRadius: theme.radii.md,
-            padding: theme.spacing.md,
             marginBottom: theme.spacing.sm,
           },
         ]}
       >
-        <View style={styles.summaryHeader}>
-          <Text
+        <View style={[styles.summaryInner, { borderRadius: theme.radii.md }]}>
+          <View
             style={[
-              styles.title,
-              {
-                color: theme.colors.text,
-                fontSize: theme.typography.label,
-              },
+              styles.accentBar,
+              { backgroundColor: statusMeta.accentColor },
             ]}
-          >
-            {detail.template_name ?? 'Hồ sơ bệnh án'}
-          </Text>
-          <MedicalRecordStatusBadge
-            status={detail.status}
-            testID="detail-status-badge"
           />
-        </View>
+          <View style={[styles.summaryBody, { padding: theme.spacing.md }]}>
+            <View style={[styles.summaryHeader, { gap: theme.spacing.sm }]}>
+              <Text
+                style={[
+                  styles.title,
+                  {
+                    color: theme.colors.text,
+                    fontSize: theme.typography.label,
+                    lineHeight: theme.typography.lineHeight.label,
+                    fontWeight: theme.typography.fontWeight.semibold,
+                  },
+                ]}
+              >
+                {detail.template_name ?? 'Hồ sơ bệnh án'}
+              </Text>
+              <MedicalRecordStatusBadge
+                status={detail.status}
+                testID="detail-status-badge"
+              />
+            </View>
 
-        <Text
-          style={{
-            color: theme.colors.textMuted,
-            fontSize: theme.typography.caption,
-            marginTop: theme.spacing.xs,
-          }}
-        >
-          {`Mã: ${detail.id} • Ngày tạo: ${detail.created_at.slice(0, 10)}`}
-        </Text>
+            <Text
+              style={[
+                styles.tabularNums,
+                {
+                  color: theme.colors.textMuted,
+                  fontSize: theme.typography.caption,
+                  lineHeight: theme.typography.lineHeight.caption,
+                  marginTop: theme.spacing.xs,
+                },
+              ]}
+            >
+              {`Mã: ${detail.id} • Ngày tạo: ${formatMedicalRecordDate(detail.created_at)}`}
+            </Text>
 
-        <Text
-          style={{
-            color: theme.colors.textMuted,
-            fontSize: theme.typography.caption,
-            marginTop: theme.spacing.xs,
-          }}
-        >
-          {detail.assigned_doctor_name
-            ? `Bác sĩ phụ trách: ${detail.assigned_doctor_name}`
-            : 'Chưa có bác sĩ tiếp nhận'}
-        </Text>
-
-        {detail.instructions ? (
-          <Text
-            testID="detail-instructions"
-            style={[
-              styles.semiBoldText,
-              {
-                color: theme.colors.text,
+            <Text
+              style={{
+                color: theme.colors.textMuted,
                 fontSize: theme.typography.caption,
-                marginTop: theme.spacing.xs,
-              },
-            ]}
-          >
-            {`Chỉ dẫn y tế: ${detail.instructions}`}
-          </Text>
-        ) : null}
+                lineHeight: theme.typography.lineHeight.caption,
+                marginTop: theme.spacing.xxs,
+              }}
+            >
+              {detail.assigned_doctor_name
+                ? `Bác sĩ phụ trách: ${detail.assigned_doctor_name}`
+                : 'Chưa có bác sĩ tiếp nhận'}
+            </Text>
 
-        <View
-          style={[
-            styles.clinicalActions,
-            { gap: theme.spacing.sm, marginTop: theme.spacing.sm },
-          ]}
-        >
-          <LargeButton
-            testID="detail-view-lab-btn"
-            label="Xét nghiệm"
-            variant="outline"
-            onPress={() =>
-              navigation.navigate('PatientLabResult', {
-                medicalRecordId: detail.id,
-              })
-            }
-            style={styles.clinicalBtn}
-          />
-          <LargeButton
-            testID="detail-view-prescription-btn"
-            label="Đơn thuốc"
-            variant="secondary"
-            onPress={() =>
-              navigation.navigate('PatientPrescription', {
-                medicalRecordId: detail.id,
-              })
-            }
-            style={styles.clinicalBtn}
-          />
+            {detail.instructions ? (
+              <Text
+                testID="detail-instructions"
+                style={{
+                  color: theme.colors.text,
+                  fontSize: theme.typography.caption,
+                  lineHeight: theme.typography.lineHeight.caption,
+                  fontWeight: theme.typography.fontWeight.medium,
+                  marginTop: theme.spacing.xs,
+                }}
+              >
+                {`Chỉ dẫn y tế: ${detail.instructions}`}
+              </Text>
+            ) : null}
+
+            <View
+              style={[
+                styles.clinicalActions,
+                { gap: theme.spacing.sm, marginTop: theme.spacing.smd },
+              ]}
+            >
+              <LargeButton
+                testID="detail-view-lab-btn"
+                label="Xét nghiệm"
+                variant="outline"
+                size="compact"
+                onPress={() =>
+                  navigation.navigate('PatientLabResult', {
+                    medicalRecordId: detail.id,
+                  })
+                }
+                style={styles.clinicalBtn}
+              />
+              <LargeButton
+                testID="detail-view-prescription-btn"
+                label="Đơn thuốc"
+                variant="outline"
+                size="compact"
+                onPress={() =>
+                  navigation.navigate('PatientPrescription', {
+                    medicalRecordId: detail.id,
+                  })
+                }
+                style={styles.clinicalBtn}
+              />
+            </View>
+          </View>
         </View>
       </View>
 
@@ -276,7 +302,7 @@ export function MedicalRecordDetailScreen({
             styles.noticeBanner,
             {
               backgroundColor: theme.colors.warningSurface,
-              borderColor: theme.colors.warning,
+              borderColor: theme.colors.warningBorder,
               borderRadius: theme.radii.sm,
               padding: theme.spacing.sm,
               marginBottom: theme.spacing.sm,
@@ -284,13 +310,12 @@ export function MedicalRecordDetailScreen({
           ]}
         >
           <Text
-            style={[
-              styles.semiBoldText,
-              {
-                color: theme.colors.warning,
-                fontSize: theme.typography.caption,
-              },
-            ]}
+            style={{
+              color: theme.colors.warning,
+              fontSize: theme.typography.caption,
+              lineHeight: theme.typography.lineHeight.caption,
+              fontWeight: theme.typography.fontWeight.semibold,
+            }}
           >
             {detail.status === 'completed'
               ? 'Bệnh án đã hoàn tất — chỉ xem, không thể chỉnh sửa câu trả lời.'
@@ -312,7 +337,7 @@ export function MedicalRecordDetailScreen({
             styles.noticeBanner,
             {
               backgroundColor: theme.colors.successSurface,
-              borderColor: theme.colors.success,
+              borderColor: theme.colors.successBorder,
               borderRadius: theme.radii.sm,
               padding: theme.spacing.sm,
               marginBottom: theme.spacing.sm,
@@ -320,13 +345,12 @@ export function MedicalRecordDetailScreen({
           ]}
         >
           <Text
-            style={[
-              styles.semiBoldText,
-              {
-                color: theme.colors.success,
-                fontSize: theme.typography.caption,
-              },
-            ]}
+            style={{
+              color: theme.colors.success,
+              fontSize: theme.typography.caption,
+              lineHeight: theme.typography.lineHeight.caption,
+              fontWeight: theme.typography.fontWeight.semibold,
+            }}
           >
             {saveSuccessMessage}
           </Text>
@@ -360,26 +384,36 @@ const styles = StyleSheet.create({
   summaryCard: {
     borderWidth: 1,
   },
+  summaryInner: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    overflow: 'hidden',
+  },
+  accentBar: {
+    width: 3,
+  },
+  summaryBody: {
+    flex: 1,
+  },
   summaryHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
   },
   title: {
     flex: 1,
-    fontWeight: '700',
+  },
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
   clinicalActions: {
     flexDirection: 'row',
+    alignItems: 'stretch',
   },
   clinicalBtn: {
     flex: 1,
   },
   noticeBanner: {
     borderWidth: 1,
-  },
-  semiBoldText: {
-    fontWeight: '600',
   },
 });

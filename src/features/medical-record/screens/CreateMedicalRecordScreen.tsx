@@ -25,6 +25,14 @@ export type CreateMedicalRecordScreenProps = NativeStackScreenProps<
 
 type SubmissionStatus = 'pending' | 'draft';
 
+const SUBMISSION_MODES: ReadonlyArray<{
+  value: SubmissionStatus;
+  label: string;
+}> = [
+  { value: 'pending', label: 'Nộp chính thức' },
+  { value: 'draft', label: 'Lưu bản nháp' },
+];
+
 function mapAnswersToPayload(
   answers: DynamicFormAnswerValue[],
 ): RecordAnswerInput[] {
@@ -106,21 +114,10 @@ export function CreateMedicalRecordScreen({
     return (
       <ScreenContainer
         testID="patient-create-record-screen"
+        edges={['left', 'right']}
         isOffline={isOffline}
         showOfflineBanner
       >
-        <Text
-          style={[
-            styles.heading,
-            {
-              color: theme.colors.text,
-              fontSize: theme.typography.title,
-              marginBottom: theme.spacing.md,
-            },
-          ]}
-        >
-          Chọn mẫu phiếu khám
-        </Text>
         <TemplatePickerView
           onSelectTemplate={selected => setSelectedTemplateId(selected.id)}
         />
@@ -131,91 +128,60 @@ export function CreateMedicalRecordScreen({
   return (
     <ScreenContainer
       testID="patient-create-record-screen"
+      edges={['left', 'right']}
       scrollable={false}
       isOffline={isOffline}
       showOfflineBanner={false}
     >
       <View
         style={[
-          styles.modeRow,
-          { gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
+          styles.modeTray,
+          {
+            backgroundColor: theme.colors.surfaceSubtle,
+            borderColor: theme.colors.borderSubtle,
+            borderRadius: theme.radii.md,
+            padding: theme.spacing.xs,
+            gap: theme.spacing.xs,
+            marginBottom: theme.spacing.sm,
+          },
         ]}
       >
-        <Pressable
-          testID="create-record-mode-pending"
-          accessibilityRole="radio"
-          accessibilityState={{ checked: submitStatus === 'pending' }}
-          onPress={() => setSubmitStatus('pending')}
-          style={[
-            styles.modeChip,
-            {
-              minHeight: theme.touchTarget.min,
-              borderRadius: theme.radii.sm,
-              borderColor:
-                submitStatus === 'pending'
-                  ? theme.colors.primary
-                  : theme.colors.border,
-              backgroundColor:
-                submitStatus === 'pending'
-                  ? theme.colors.primary
-                  : theme.colors.surface,
-              paddingHorizontal: theme.spacing.md,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.modeText,
-              {
-                color:
-                  submitStatus === 'pending'
-                    ? theme.colors.onPrimary
-                    : theme.colors.text,
-                fontSize: theme.typography.caption,
-              },
-            ]}
-          >
-            Nộp chính thức
-          </Text>
-        </Pressable>
-
-        <Pressable
-          testID="create-record-mode-draft"
-          accessibilityRole="radio"
-          accessibilityState={{ checked: submitStatus === 'draft' }}
-          onPress={() => setSubmitStatus('draft')}
-          style={[
-            styles.modeChip,
-            {
-              minHeight: theme.touchTarget.min,
-              borderRadius: theme.radii.sm,
-              borderColor:
-                submitStatus === 'draft'
-                  ? theme.colors.primary
-                  : theme.colors.border,
-              backgroundColor:
-                submitStatus === 'draft'
-                  ? theme.colors.primary
-                  : theme.colors.surface,
-              paddingHorizontal: theme.spacing.md,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.modeText,
-              {
-                color:
-                  submitStatus === 'draft'
-                    ? theme.colors.onPrimary
-                    : theme.colors.text,
-                fontSize: theme.typography.caption,
-              },
-            ]}
-          >
-            Lưu bản nháp
-          </Text>
-        </Pressable>
+        {SUBMISSION_MODES.map(mode => {
+          const isSelected = submitStatus === mode.value;
+          return (
+            <Pressable
+              key={mode.value}
+              testID={`create-record-mode-${mode.value}`}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: isSelected }}
+              onPress={() => setSubmitStatus(mode.value)}
+              style={[
+                styles.modeSegment,
+                isSelected ? theme.shadows.sm : styles.modeSegmentInactive,
+                isSelected ? { backgroundColor: theme.colors.surface } : null,
+                {
+                  borderRadius: theme.radii.sm,
+                  paddingHorizontal: theme.spacing.sm,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color: isSelected
+                    ? theme.colors.primary
+                    : theme.colors.textMuted,
+                  fontSize: theme.typography.caption,
+                  lineHeight: theme.typography.lineHeight.caption,
+                  fontWeight: isSelected
+                    ? theme.typography.fontWeight.semibold
+                    : theme.typography.fontWeight.medium,
+                }}
+              >
+                {mode.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       <ErrorBanner
@@ -255,19 +221,17 @@ export function CreateMedicalRecordScreen({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    fontWeight: '700',
-  },
-  modeRow: {
+  modeTray: {
     flexDirection: 'row',
+    borderWidth: 1,
   },
-  modeChip: {
+  modeSegment: {
     flex: 1,
-    borderWidth: 1.5,
+    minHeight: 38,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  modeText: {
-    fontWeight: '700',
+  modeSegmentInactive: {
+    backgroundColor: 'transparent',
   },
 });

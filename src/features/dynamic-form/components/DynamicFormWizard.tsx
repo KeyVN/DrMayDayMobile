@@ -217,6 +217,9 @@ export function DynamicFormWizard({
 
   const isFirstStep = safeStepIndex === 0;
   const isLastStep = safeStepIndex === visibleSections.length - 1;
+  const progressPercent = `${Math.round(
+    ((safeStepIndex + 1) / visibleSections.length) * 100,
+  )}%` as const;
 
   return (
     <View testID="dynamic-form-wizard" style={styles.container}>
@@ -230,7 +233,7 @@ export function DynamicFormWizard({
         style={[
           styles.stepHeader,
           {
-            borderBottomColor: theme.colors.border,
+            borderBottomColor: theme.colors.borderSubtle,
             paddingBottom: theme.spacing.sm,
             marginBottom: theme.spacing.md,
           },
@@ -239,25 +242,49 @@ export function DynamicFormWizard({
         <Text
           testID="dynamic-form-step-indicator"
           style={[
-            styles.stepIndicator,
+            styles.tabularNums,
             {
               color: theme.colors.primary,
               fontSize: theme.typography.caption,
+              lineHeight: theme.typography.lineHeight.caption,
+              fontWeight: theme.typography.fontWeight.semibold,
             },
           ]}
         >
           {`Bước ${safeStepIndex + 1} / ${visibleSections.length}`}
         </Text>
-        <Text
-          testID="dynamic-form-section-title"
+        <View
+          testID="dynamic-form-progress-track"
           style={[
-            styles.sectionTitle,
+            styles.progressTrack,
             {
-              color: theme.colors.text,
-              fontSize: theme.typography.title,
+              backgroundColor: theme.colors.surfaceSubtle,
+              borderRadius: theme.radii.pill,
               marginTop: theme.spacing.xs,
             },
           ]}
+        >
+          <View
+            testID="dynamic-form-progress-fill"
+            style={[
+              styles.progressFill,
+              {
+                width: progressPercent,
+                backgroundColor: theme.colors.primary,
+                borderRadius: theme.radii.pill,
+              },
+            ]}
+          />
+        </View>
+        <Text
+          testID="dynamic-form-section-title"
+          style={{
+            color: theme.colors.text,
+            fontSize: theme.typography.title,
+            lineHeight: theme.typography.lineHeight.title,
+            fontWeight: theme.typography.fontWeight.semibold,
+            marginTop: theme.spacing.sm,
+          }}
         >
           {currentSection.title}
         </Text>
@@ -266,6 +293,7 @@ export function DynamicFormWizard({
             style={{
               color: theme.colors.textMuted,
               fontSize: theme.typography.caption,
+              lineHeight: theme.typography.lineHeight.caption,
               marginTop: theme.spacing.xs,
             }}
           >
@@ -278,23 +306,22 @@ export function DynamicFormWizard({
             style={[
               styles.readOnlyBadge,
               {
-                backgroundColor: theme.colors.warningSurface,
-                borderColor: theme.colors.warning,
-                borderRadius: theme.radii.sm,
+                backgroundColor: theme.colors.infoSurface,
+                borderColor: theme.colors.infoBorder,
+                borderRadius: theme.radii.pill,
                 marginTop: theme.spacing.xs,
                 paddingHorizontal: theme.spacing.sm,
-                paddingVertical: theme.spacing.xs,
+                paddingVertical: theme.spacing.xxs,
               },
             ]}
           >
             <Text
-              style={[
-                styles.readOnlyText,
-                {
-                  color: theme.colors.warning,
-                  fontSize: theme.typography.caption,
-                },
-              ]}
+              style={{
+                color: theme.colors.info,
+                fontSize: theme.typography.caption,
+                lineHeight: theme.typography.lineHeight.caption,
+                fontWeight: theme.typography.fontWeight.semibold,
+              }}
             >
               Phần bệnh nhân khai (Chỉ đọc)
             </Text>
@@ -305,7 +332,7 @@ export function DynamicFormWizard({
       <ScrollView
         style={styles.scrollArea}
         nestedScrollEnabled
-        contentContainerStyle={{ paddingBottom: theme.spacing.md }}
+        contentContainerStyle={{ paddingBottom: theme.spacing.xl }}
       >
         {visibleQuestions.map(question => (
           <QuestionItem
@@ -330,7 +357,7 @@ export function DynamicFormWizard({
           {
             gap: theme.spacing.sm,
             paddingTop: theme.spacing.sm,
-            borderTopColor: theme.colors.border,
+            borderTopColor: theme.colors.borderSubtle,
           },
         ]}
       >
@@ -375,18 +402,20 @@ const styles = StyleSheet.create({
   stepHeader: {
     borderBottomWidth: 1,
   },
-  stepIndicator: {
-    fontWeight: '700',
+  tabularNums: {
+    fontVariant: ['tabular-nums'],
   },
-  sectionTitle: {
-    fontWeight: '700',
+  progressTrack: {
+    height: 4,
+    width: '100%',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
   },
   readOnlyBadge: {
     alignSelf: 'flex-start',
     borderWidth: 1,
-  },
-  readOnlyText: {
-    fontWeight: '600',
   },
   scrollArea: {
     flex: 1,

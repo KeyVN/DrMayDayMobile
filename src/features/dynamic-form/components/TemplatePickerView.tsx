@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Template } from '../../../contracts/template.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
+import { AppIcon } from '../../../core/ui/AppIcon';
 import { OfflineBanner } from '../../../core/ui/OfflineBanner';
 import { StateView } from '../../../core/ui/StateView';
 import { useTemplateListCache } from '../hooks/useTemplateCache';
@@ -78,41 +79,50 @@ export function TemplatePickerView({
             onPress={() => onSelectTemplate(template)}
             style={[
               styles.item,
+              theme.shadows.sm,
               {
                 minHeight: theme.touchTarget.min,
                 borderColor: isSelected
-                  ? theme.colors.primary
-                  : theme.colors.border,
+                  ? theme.colors.primaryBorder
+                  : theme.colors.borderSubtle,
                 backgroundColor: isSelected
-                  ? theme.colors.surface
-                  : theme.colors.background,
+                  ? theme.colors.primarySoft
+                  : theme.colors.surface,
                 borderRadius: theme.radii.md,
                 padding: theme.spacing.md,
+                gap: theme.spacing.sm,
               },
             ]}
           >
-            <Text
-              style={[
-                styles.title,
-                {
-                  color: isSelected ? theme.colors.primary : theme.colors.text,
-                  fontSize: theme.typography.label,
-                },
-              ]}
-            >
-              {template.name}
-            </Text>
-            {template.description ? (
+            <View style={styles.itemBody}>
               <Text
                 style={{
-                  color: theme.colors.textMuted,
-                  fontSize: theme.typography.caption,
-                  marginTop: theme.spacing.xs,
+                  color: isSelected ? theme.colors.primary : theme.colors.text,
+                  fontSize: theme.typography.label,
+                  lineHeight: theme.typography.lineHeight.label,
+                  fontWeight: theme.typography.fontWeight.semibold,
                 }}
               >
-                {template.description}
+                {template.name}
               </Text>
-            ) : null}
+              {template.description ? (
+                <Text
+                  style={{
+                    color: theme.colors.textMuted,
+                    fontSize: theme.typography.caption,
+                    lineHeight: theme.typography.lineHeight.caption,
+                    marginTop: theme.spacing.xs,
+                  }}
+                >
+                  {template.description}
+                </Text>
+              ) : null}
+            </View>
+            <AppIcon
+              name="chevron-right"
+              size={theme.icon.md}
+              color={isSelected ? theme.colors.primary : theme.colors.textMuted}
+            />
           </Pressable>
         );
       })}
@@ -122,9 +132,11 @@ export function TemplatePickerView({
 
 const styles = StyleSheet.create({
   item: {
-    borderWidth: 1.5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
   },
-  title: {
-    fontWeight: '700',
+  itemBody: {
+    flex: 1,
   },
 });
