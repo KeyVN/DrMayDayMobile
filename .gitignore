@@ -90,3 +90,15 @@ yarn-error.log
 
 # Personal AI workflow prompts & local notes
 *.local.md
+
+# Archify artifacts, receipts & temp files
+.archify/
+.archify-*
+*.archify.md
+*.delivery.json
+*.delivery-pending.json
+*.delivery-lock.json
+*.finalize.json
+*.finalize-summary.json
+*.browser-check.json
+repo.analysis.html
