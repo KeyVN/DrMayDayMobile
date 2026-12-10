@@ -182,15 +182,13 @@ function QuestionItemComponent({
       testID={`question-card-${question.id}`}
       style={[
         styles.card,
-        theme.shadows.sm,
+        styles.cardPad,
         {
           backgroundColor: theme.colors.surface,
           borderColor: errorMessage
             ? theme.colors.dangerBorder
-            : theme.colors.borderSubtle,
-          borderRadius: theme.radii.md,
-          padding: theme.spacing.md,
-          marginBottom: theme.spacing.smd,
+            : theme.colors.border,
+          borderRadius: theme.radii.card,
         },
       ]}
     >
@@ -223,7 +221,8 @@ function QuestionItemComponent({
               color: theme.colors.text,
               fontSize: theme.typography.label,
               lineHeight: theme.typography.lineHeight.label,
-              fontWeight: theme.typography.fontWeight.medium,
+              fontFamily: theme.typography.fontFamily.semibold,
+              fontWeight: theme.typography.fontWeight.semibold,
               marginBottom: theme.spacing.xs,
             }}
           >
@@ -237,6 +236,7 @@ function QuestionItemComponent({
                 color: theme.colors.textMuted,
                 fontSize: theme.typography.caption,
                 lineHeight: theme.typography.lineHeight.caption,
+                fontFamily: theme.typography.fontFamily.regular,
                 marginBottom: theme.spacing.sm,
               }}
             >
@@ -261,9 +261,9 @@ function QuestionItemComponent({
                     style={[
                       styles.optionRow,
                       {
-                        minHeight: theme.touchTarget.min,
+                        minHeight: theme.touchTarget.button,
                         borderColor: selected
-                          ? theme.colors.primaryBorder
+                          ? theme.colors.primary
                           : readOnly
                           ? theme.colors.borderSubtle
                           : theme.colors.border,
@@ -272,7 +272,7 @@ function QuestionItemComponent({
                           : readOnly
                           ? theme.colors.surfaceSubtle
                           : theme.colors.inputBackground,
-                        borderRadius: theme.radii.sm,
+                        borderRadius: theme.radii.md,
                         paddingHorizontal: theme.spacing.md,
                         paddingVertical: theme.spacing.sm,
                         gap: theme.spacing.smd,
@@ -308,8 +308,11 @@ function QuestionItemComponent({
                             : theme.colors.text,
                           fontSize: theme.typography.body,
                           lineHeight: theme.typography.lineHeight.body,
+                          fontFamily: selected
+                            ? theme.typography.fontFamily.bold
+                            : theme.typography.fontFamily.regular,
                           fontWeight: selected
-                            ? theme.typography.fontWeight.semibold
+                            ? theme.typography.fontWeight.bold
                             : theme.typography.fontWeight.regular,
                         },
                       ]}
@@ -341,9 +344,9 @@ function QuestionItemComponent({
                     style={[
                       styles.optionRow,
                       {
-                        minHeight: theme.touchTarget.min,
+                        minHeight: theme.touchTarget.button,
                         borderColor: checked
-                          ? theme.colors.primaryBorder
+                          ? theme.colors.primary
                           : readOnly
                           ? theme.colors.borderSubtle
                           : theme.colors.border,
@@ -352,7 +355,7 @@ function QuestionItemComponent({
                           : readOnly
                           ? theme.colors.surfaceSubtle
                           : theme.colors.inputBackground,
-                        borderRadius: theme.radii.sm,
+                        borderRadius: theme.radii.md,
                         paddingHorizontal: theme.spacing.md,
                         paddingVertical: theme.spacing.sm,
                         gap: theme.spacing.smd,
@@ -393,8 +396,11 @@ function QuestionItemComponent({
                             : theme.colors.text,
                           fontSize: theme.typography.body,
                           lineHeight: theme.typography.lineHeight.body,
+                          fontFamily: checked
+                            ? theme.typography.fontFamily.bold
+                            : theme.typography.fontFamily.regular,
                           fontWeight: checked
-                            ? theme.typography.fontWeight.semibold
+                            ? theme.typography.fontWeight.bold
                             : theme.typography.fontWeight.regular,
                         },
                       ]}
@@ -415,6 +421,7 @@ function QuestionItemComponent({
                 color: theme.colors.danger,
                 fontSize: theme.typography.caption,
                 lineHeight: theme.typography.lineHeight.caption,
+                fontFamily: theme.typography.fontFamily.medium,
                 fontWeight: theme.typography.fontWeight.medium,
                 marginTop: theme.spacing.xs,
               }}
@@ -532,6 +539,10 @@ export const QuestionItem = React.memo(QuestionItemComponent);
 const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
+  },
+  cardPad: {
+    padding: 15,
+    marginBottom: 10,
   },
   tabularNums: {
     fontVariant: ['tabular-nums'],

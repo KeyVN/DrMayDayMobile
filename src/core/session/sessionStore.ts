@@ -97,6 +97,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       if (refreshToken) {
         await clearRefreshToken();
       }
+      clearMedicalCache();
+      queryClient.clear();
       set({
         token: null,
         refreshToken: null,
@@ -111,6 +113,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     if (!meta) {
       await clearToken();
       await clearRefreshToken();
+      clearMedicalCache();
+      queryClient.clear();
       set({
         token: null,
         refreshToken: null,
@@ -131,6 +135,16 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     });
   },
   setSession: async ({ token, refreshToken, role, user }) => {
+    const previousMeta = readPersistedSessionMeta();
+    const previousUserId = previousMeta?.user.id ?? get().user?.id ?? null;
+    const previousRole = previousMeta?.role ?? get().role ?? null;
+    if (
+      (previousUserId !== null && previousUserId !== user.id) ||
+      (previousRole !== null && previousRole !== role)
+    ) {
+      clearMedicalCache();
+      queryClient.clear();
+    }
     await saveToken(token);
     await persistRefreshTokenDelta(refreshToken);
     getMedicalMmkv().set(SESSION_META_KEY, JSON.stringify({ role, user }));

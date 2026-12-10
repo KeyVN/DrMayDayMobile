@@ -4,14 +4,14 @@ title: 'Áp chuẩn Warm Paper & Ink V3 cho Auth, Profile & Notifications'
 type: task-brief
 wave: 2
 size: S
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/shared-auth-profile-notif-v3
 blocked_by:
   - ./01-v3-design-system-foundation.md
 blocks:
-  - 12-doctor-v3-navigation-integration-regression (planned)
+  - ./12-doctor-v3-navigation-integration-regression.md
 files_owned:
   - src/features/auth/screens/*
   - src/features/profile/screens/*
@@ -76,7 +76,7 @@ files_readonly:
 ## 4. Phụ thuộc & Giao tiếp giữa các Task
 
 - **Nhận từ `blocked_by`:** [./01-v3-design-system-foundation.md](./01-v3-design-system-foundation.md) — sử dụng token V3 và `src/core/ui/index.ts`.
-- **Bàn giao cho `blocks`:** `12-doctor-v3-navigation-integration-regression (planned)` — tích hợp `Profile` & `NotificationList` vào Quick Sheet / Bell của Doctor V3.
+- **Bàn giao cho `blocks`:** [./12-doctor-v3-navigation-integration-regression.md](./12-doctor-v3-navigation-integration-regression.md) — tích hợp `Profile` & `NotificationList` vào Quick Sheet / Bell của Doctor V3.
 - **Lưu ý chồng lấn (Overlap):** Không sửa `AuthNavigator.tsx`, `ProfileNavigator.tsx`, `NotificationNavigator.tsx`, `deepLinkRouter.ts`, `RootNavigator.test.tsx`.
 
 ## 5. Phạm vi Loại trừ (Out of Scope)

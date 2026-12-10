@@ -9,9 +9,12 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
+import { AppIcon } from '../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import { SectionHeader } from '../../../core/ui/V3DataDisplay';
+import { WarmCard } from '../../../core/ui/WarmCard';
 import {
   getNotificationSettings,
   NOTIFICATION_SETTINGS_OFFLINE_ERROR_MESSAGE,
@@ -205,12 +208,21 @@ export function NotificationSettingsScreen(): React.JSX.Element {
         </View>
       ) : null}
 
-      <View style={styles.card}>
+      <SectionHeader title="Kênh thông báo" style={styles.sectionHeader} />
+
+      <WarmCard testID="notif-settings-card" style={styles.card}>
         {SETTING_ROWS.map((row, index) => (
           <View
             key={row.key}
             style={[styles.row, index > 0 && styles.rowDivider]}
           >
+            <View style={styles.rowIconWrap}>
+              <AppIcon
+                name={row.key === 'labResultEnabled' ? 'activity' : 'bell'}
+                size={18}
+                color={theme.colors.primary}
+              />
+            </View>
             <View style={styles.textBlock}>
               <Text style={styles.rowTitle}>{row.title}</Text>
               <Text style={styles.rowDescription}>{row.description}</Text>
@@ -229,12 +241,12 @@ export function NotificationSettingsScreen(): React.JSX.Element {
             />
           </View>
         ))}
-      </View>
+      </WarmCard>
 
       <LargeButton
         testID="notif-reset-button"
         label="Khôi phục mặc định"
-        variant="outline"
+        variant="surface"
         size="compact"
         disabled={controlsDisabled}
         onPress={handleReset}
@@ -249,8 +261,12 @@ function createStyles(theme: ThemeTokens) {
     subtitle: {
       color: theme.colors.textMuted,
       fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
+      lineHeight: 22,
+      fontFamily: theme.typography.fontFamily.regular,
       marginBottom: theme.spacing.md,
+    },
+    sectionHeader: {
+      marginBottom: theme.spacing.sm,
     },
     bannerSpacer: {
       marginBottom: theme.spacing.md,
@@ -265,14 +281,11 @@ function createStyles(theme: ThemeTokens) {
       color: theme.colors.textMuted,
       fontSize: theme.typography.caption,
       lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.regular,
     },
     card: {
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.lg,
+      padding: 0,
       overflow: 'hidden',
-      ...theme.shadows.sm,
     },
     row: {
       flexDirection: 'row',
@@ -285,24 +298,33 @@ function createStyles(theme: ThemeTokens) {
       borderTopWidth: 1,
       borderTopColor: theme.colors.borderSubtle,
     },
+    rowIconWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: 12,
+      backgroundColor: theme.colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     textBlock: {
       flex: 1,
     },
     rowTitle: {
       color: theme.colors.text,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontWeight: theme.typography.fontWeight.semibold,
+      fontSize: theme.typography.label,
+      lineHeight: 20,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
     },
     rowDescription: {
       color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      marginTop: theme.spacing.xs,
+      fontSize: theme.typography.small,
+      lineHeight: 18,
+      fontFamily: theme.typography.fontFamily.regular,
+      marginTop: theme.spacing.xxs,
     },
     resetButton: {
       marginTop: theme.spacing.lg,
-      backgroundColor: theme.colors.surface,
       borderColor: theme.colors.primaryBorder,
     },
   });

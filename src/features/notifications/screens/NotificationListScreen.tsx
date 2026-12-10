@@ -1,15 +1,31 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PaginatedResponse } from '../../../contracts/api.contract';
-import type { NotificationItem } from '../../../contracts/notification.contract';
+import type {
+  NotificationItem,
+  NotificationType,
+} from '../../../contracts/notification.contract';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
+import { FilterChip } from '../../../core/ui/FilterChip';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { OfflineBanner } from '../../../core/ui/OfflineBanner';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { StateView } from '../../../core/ui/StateView';
+import {
+  StatusBadge,
+  type StatusBadgeTone,
+} from '../../../core/ui/V3Badges';
+import { WarmCard } from '../../../core/ui/WarmCard';
 import {
   deleteNotification,
   getNotifications,
@@ -20,6 +36,42 @@ import { deepLinkRouter } from '../services/deepLinkRouter';
 
 const DEFAULT_PAGE_SIZE = 20;
 const NOTIFICATION_SCREEN_EDGES = ['top', 'left', 'right'] as const;
+
+type NotificationFilter = 'all' | 'unread' | 'appointment' | 'lab_result';
+
+const FILTER_OPTIONS: Array<{
+  value: NotificationFilter;
+  label: string;
+  testID: string;
+}> = [
+  { value: 'all', label: 'Tất cả', testID: 'notification-filter-all' },
+  { value: 'unread', label: 'Chưa đọc', testID: 'notification-filter-unread' },
+  {
+    value: 'appointment',
+    label: 'Lịch khám',
+    testID: 'notification-filter-appointment',
+  },
+  {
+    value: 'lab_result',
+    label: 'Xét nghiệm',
+    testID: 'notification-filter-lab',
+  },
+];
+
+function getNotificationTypeMeta(type: NotificationType): {
+  label: string;
+  tone: StatusBadgeTone;
+} {
+  switch (type) {
+    case 'appointment':
+      return { label: 'Lịch khám', tone: 'info' };
+    case 'lab_result':
+      return { label: 'Xét nghiệm', tone: 'teal' };
+    case 'general':
+    default:
+      return { label: 'Hệ thống', tone: 'neutral' };
+  }
+}
 
 export interface NotificationListScreenProps {
   pageSize?: number;
@@ -50,6 +102,7 @@ export function NotificationListScreen({
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
   const [page, setPage] = useState(1);
+  const [activeFilter, setActiveFilter] = useState<NotificationFilter>('all');
   const [actionError, setActionError] = useState<string | null>(null);
 
   const queryKey = useMemo(
@@ -125,6 +178,20 @@ export function NotificationListScreen({
     [items],
   );
 
+  const filteredItems = useMemo(() => {
+    switch (activeFilter) {
+      case 'unread':
+        return items.filter(item => !item.is_read);
+      case 'appointment':
+        return items.filter(item => item.type === 'appointment');
+      case 'lab_result':
+        return items.filter(item => item.type === 'lab_result');
+      case 'all':
+      default:
+        return items;
+    }
+  }, [activeFilter, items]);
+
   const totalPages = notificationsQuery.data?.total_pages ?? 1;
 
   const handlePressNotification = useCallback(
@@ -165,8 +232,10 @@ export function NotificationListScreen({
   const renderItem = useCallback(
     ({ item }: { item: NotificationItem }) => {
       const isUnread = !item.is_read;
+      const typeMeta = getNotificationTypeMeta(item.type);
+
       return (
-        <View
+        <WarmCard
           style={[styles.card, isUnread ? styles.cardUnread : styles.cardRead]}
         >
           <Pressable
@@ -181,14 +250,21 @@ export function NotificationListScreen({
               pressed && styles.itemPressablePressed,
             ]}
           >
-            <View style={styles.itemHeader}>
-              <Text style={styles.itemTitle}>{item.title}</Text>
+            <View style={styles.badgeRow}>
+              <StatusBadge
+                testID={`notification-type-badge-${item.id}`}
+                label={typeMeta.label}
+                tone={typeMeta.tone}
+              />
               {isUnread ? (
                 <View
                   testID={`notification-unread-dot-${item.id}`}
                   style={styles.unreadDot}
                 />
               ) : null}
+            </View>
+            <View style={styles.itemHeader}>
+              <Text style={styles.itemTitle}>{item.title}</Text>
             </View>
             <Text style={styles.itemBody}>{item.body}</Text>
           </Pressable>
@@ -222,7 +298,7 @@ export function NotificationListScreen({
               </Text>
             </Pressable>
           </View>
-        </View>
+        </WarmCard>
       );
     },
     [
@@ -240,29 +316,16 @@ export function NotificationListScreen({
       scrollable={false}
       showOfflineBanner={false}
       edges={NOTIFICATION_SCREEN_EDGES}
-      style={styles.safeAreaSurface}
+      style={styles.safeAreaBackground}
       contentStyle={styles.screenContent}
     >
       <View style={styles.topBar}>
         <Text style={styles.topBarTitle}>Thông báo</Text>
-        <View
+        <StatusBadge
           testID="notification-unread-badge"
-          style={[
-            styles.badge,
-            unreadCount > 0 ? styles.badgeActive : styles.badgeInactive,
-          ]}
-        >
-          <Text
-            style={[
-              styles.badgeText,
-              unreadCount > 0
-                ? styles.badgeTextActive
-                : styles.badgeTextInactive,
-            ]}
-          >
-            {`${unreadCount} chưa đọc`}
-          </Text>
-        </View>
+          label={`${unreadCount} chưa đọc`}
+          tone={unreadCount > 0 ? 'teal' : 'neutral'}
+        />
       </View>
 
       <View style={styles.bodyContainer}>
@@ -273,6 +336,23 @@ export function NotificationListScreen({
           message={actionError}
           style={styles.bannerGap}
         />
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
+          style={styles.filterScroll}
+        >
+          {FILTER_OPTIONS.map(option => (
+            <FilterChip
+              key={option.value}
+              testID={option.testID}
+              label={option.label}
+              selected={activeFilter === option.value}
+              onPress={() => setActiveFilter(option.value)}
+            />
+          ))}
+        </ScrollView>
 
         {notificationsQuery.isLoading ? (
           <StateView
@@ -293,17 +373,25 @@ export function NotificationListScreen({
             }}
             testID="notification-state"
           />
-        ) : items.length === 0 ? (
+        ) : filteredItems.length === 0 ? (
           <StateView
             status="empty"
-            emptyTitle="Chưa có thông báo nào"
-            emptyDescription="Các cập nhật về lịch khám và kết quả xét nghiệm sẽ xuất hiện tại đây."
+            emptyTitle={
+              items.length === 0
+                ? 'Chưa có thông báo nào'
+                : 'Không có thông báo phù hợp'
+            }
+            emptyDescription={
+              items.length === 0
+                ? 'Các cập nhật về lịch khám và kết quả xét nghiệm sẽ xuất hiện tại đây.'
+                : 'Thử chuyển sang bộ lọc Tất cả để xem toàn bộ thông báo.'
+            }
             testID="notification-state"
           />
         ) : (
           <FlatList
             testID="notification-flat-list"
-            data={items}
+            data={filteredItems}
             keyExtractor={item => item.id}
             renderItem={renderItem}
             contentContainerStyle={styles.listContent}
@@ -319,7 +407,7 @@ export function NotificationListScreen({
                   <LargeButton
                     testID="notification-prev-page"
                     label="Trang trước"
-                    variant="secondary"
+                    variant="surface"
                     size="compact"
                     disabled={page <= 1}
                     onPress={() => setPage(prev => Math.max(1, prev - 1))}
@@ -334,7 +422,7 @@ export function NotificationListScreen({
                   <LargeButton
                     testID="notification-next-page"
                     label="Trang sau"
-                    variant="secondary"
+                    variant="surface"
                     size="compact"
                     disabled={page >= totalPages}
                     onPress={() =>
@@ -354,8 +442,8 @@ export function NotificationListScreen({
 
 function createStyles(theme: ThemeTokens) {
   return StyleSheet.create({
-    safeAreaSurface: {
-      backgroundColor: theme.colors.surface,
+    safeAreaBackground: {
+      backgroundColor: theme.colors.background,
     },
     screenContent: {
       paddingHorizontal: 0,
@@ -366,42 +454,20 @@ function createStyles(theme: ThemeTokens) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.background,
       borderBottomWidth: 1,
-      borderBottomColor: theme.colors.borderSubtle,
+      borderBottomColor: theme.colors.border,
       paddingHorizontal: theme.spacing.md,
       paddingVertical: theme.spacing.smd,
-      minHeight: 56,
+      minHeight: 60,
     },
     topBarTitle: {
       color: theme.colors.text,
-      fontSize: 17,
-      lineHeight: 24,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    badge: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: theme.radii.pill,
-      paddingHorizontal: theme.spacing.smd,
-      paddingVertical: theme.spacing.xs,
-    },
-    badgeActive: {
-      backgroundColor: theme.colors.primarySoft,
-    },
-    badgeInactive: {
-      backgroundColor: theme.colors.surfaceSubtle,
-    },
-    badgeText: {
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    badgeTextActive: {
-      color: theme.colors.primary,
-    },
-    badgeTextInactive: {
-      color: theme.colors.textMuted,
+      fontSize: 22,
+      lineHeight: 28,
+      letterSpacing: -0.3,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
     },
     bodyContainer: {
       flex: 1,
@@ -412,19 +478,23 @@ function createStyles(theme: ThemeTokens) {
     bannerGap: {
       marginBottom: theme.spacing.md,
     },
+    filterScroll: {
+      flexGrow: 0,
+      marginBottom: theme.spacing.smd,
+    },
+    filterRow: {
+      gap: theme.spacing.sm,
+      paddingRight: theme.spacing.md,
+    },
     listContent: {
       paddingBottom: theme.spacing.lg,
     },
     card: {
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.lg,
-      padding: theme.spacing.md,
       marginBottom: theme.spacing.sm,
-      ...theme.shadows.sm,
     },
     cardUnread: {
       backgroundColor: theme.colors.primarySoft,
+      borderColor: theme.colors.primaryBorder,
     },
     cardRead: {
       backgroundColor: theme.colors.surface,
@@ -436,6 +506,12 @@ function createStyles(theme: ThemeTokens) {
     itemPressablePressed: {
       opacity: 0.85,
     },
+    badgeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: theme.spacing.xs,
+    },
     itemHeader: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -444,21 +520,23 @@ function createStyles(theme: ThemeTokens) {
     itemTitle: {
       flex: 1,
       color: theme.colors.text,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontWeight: theme.typography.fontWeight.semibold,
+      fontSize: theme.typography.label,
+      lineHeight: 21,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
     },
     unreadDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
+      width: 9,
+      height: 9,
+      borderRadius: 5,
       backgroundColor: theme.colors.primary,
       marginLeft: theme.spacing.sm,
     },
     itemBody: {
       color: theme.colors.textSecondary,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
+      fontSize: theme.typography.caption,
+      lineHeight: 20,
+      fontFamily: theme.typography.fontFamily.regular,
       marginTop: theme.spacing.xs,
     },
     itemFooter: {
@@ -473,8 +551,9 @@ function createStyles(theme: ThemeTokens) {
     timestamp: {
       flex: 1,
       color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
+      fontSize: theme.typography.small,
+      lineHeight: 17,
+      fontFamily: theme.typography.fontFamily.regular,
     },
     deleteButton: {
       minHeight: theme.touchTarget.min,
@@ -491,9 +570,10 @@ function createStyles(theme: ThemeTokens) {
     },
     deleteText: {
       color: theme.colors.danger,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontWeight: theme.typography.fontWeight.medium,
+      fontSize: theme.typography.caption,
+      lineHeight: 18,
+      fontFamily: theme.typography.fontFamily.semibold,
+      fontWeight: theme.typography.fontWeight.semibold,
     },
     deleteTextDisabled: {
       color: theme.colors.disabledText,
@@ -510,8 +590,9 @@ function createStyles(theme: ThemeTokens) {
     },
     pageIndicator: {
       color: theme.colors.textMuted,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
+      fontSize: theme.typography.caption,
+      lineHeight: 18,
+      fontFamily: theme.typography.fontFamily.medium,
     },
   });
 }

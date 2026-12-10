@@ -51,6 +51,14 @@ export type PatientTabsParamList = {
   ProfileTab: NavigatorScreenParams<ProfileStackParamList> | undefined;
 };
 
+export interface DoctorClinicalRouteParams {
+  medicalRecordId: string;
+  patientId?: string;
+  examId?: string;
+  assignedDoctorId?: string;
+  labRequestId?: string;
+}
+
 export type DoctorWorkspaceStackParamList = {
   DoctorPatientsList: undefined;
   DoctorPatientCreate: undefined;
@@ -62,6 +70,28 @@ export type DoctorWorkspaceStackParamList = {
       }
     | undefined;
   DoctorCaseDetail: { medicalRecordId: string; patientId?: string };
+  DoctorHome: { initialDate?: string } | undefined;
+  DoctorSchedule:
+    | {
+        initialDate?: string;
+        filter?: 'today' | 'week' | 'follow_up';
+        showHisError?: boolean;
+      }
+    | undefined;
+  DoctorPreExamSummary: DoctorClinicalRouteParams;
+  DoctorDataSource: DoctorClinicalRouteParams;
+  DoctorClinicalRecordHub: DoctorClinicalRouteParams;
+  DoctorWheal: DoctorClinicalRouteParams;
+  DoctorAngioedema: DoctorClinicalRouteParams;
+  DoctorHistory: DoctorClinicalRouteParams;
+  DoctorPhysicalExam: DoctorClinicalRouteParams;
+  DoctorLabs: DoctorClinicalRouteParams;
+  DoctorCinduTest: DoctorClinicalRouteParams;
+  DoctorDiagnosis: DoctorClinicalRouteParams;
+  DoctorTreatment: DoctorClinicalRouteParams;
+  DoctorPhotos: DoctorClinicalRouteParams;
+  DoctorFollowUp: DoctorClinicalRouteParams;
+  DoctorRecordReviewSign: DoctorClinicalRouteParams;
 };
 
 export type DoctorTabsParamList = {
@@ -72,18 +102,41 @@ export type DoctorTabsParamList = {
     | NavigatorScreenParams<NotificationStackParamList>
     | undefined;
   DoctorProfileTab: NavigatorScreenParams<ProfileStackParamList> | undefined;
+  DoctorHomeTab?: { initialDate?: string } | undefined;
+  DoctorPatientsTab?: undefined;
+  DoctorScheduleTab?:
+    | {
+        initialDate?: string;
+        filter?: 'today' | 'week' | 'follow_up';
+        showHisError?: boolean;
+      }
+    | undefined;
 };
 
 export interface ClinicalFlowScreenParams {
   medicalRecordId: string;
   assignedDoctorId: string;
   labRequestId?: string;
+  examId?: string;
+  patientId?: string;
 }
 
 export type ClinicalFlowParamList = {
   LabRequest: ClinicalFlowScreenParams;
   LabResultEntry: ClinicalFlowScreenParams;
   Prescription: ClinicalFlowScreenParams;
+  DoctorClinicalRecordHub: DoctorClinicalRouteParams;
+  DoctorWheal: DoctorClinicalRouteParams;
+  DoctorAngioedema: DoctorClinicalRouteParams;
+  DoctorHistory: DoctorClinicalRouteParams;
+  DoctorPhysicalExam: DoctorClinicalRouteParams;
+  DoctorLabs: DoctorClinicalRouteParams;
+  DoctorCinduTest: DoctorClinicalRouteParams;
+  DoctorDiagnosis: DoctorClinicalRouteParams;
+  DoctorTreatment: DoctorClinicalRouteParams;
+  DoctorPhotos: DoctorClinicalRouteParams;
+  DoctorFollowUp: DoctorClinicalRouteParams;
+  DoctorRecordReviewSign: DoctorClinicalRouteParams;
 };
 
 export type DoctorRootStackParamList = {

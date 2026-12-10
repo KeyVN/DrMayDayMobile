@@ -10,12 +10,16 @@ import {
 import type { LesionStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { AppIcon } from '../../../core/ui/AppIcon';
-import { ErrorBanner } from '../../../core/ui/ErrorBanner';
-import { FormField } from '../../../core/ui/FormField';
-import { LargeButton } from '../../../core/ui/LargeButton';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  AppIcon,
+  ErrorBanner,
+  FormField,
+  LargeButton,
+  ScreenContainer,
+  SectionHeader,
+  StateView,
+  WarmCard,
+} from '../../../core/ui';
 import { AiPredictResultPanel } from '../../ai-predict/components/AiPredictResultPanel';
 import { useAiPredict } from '../../ai-predict/hooks/useAiPredict';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
@@ -205,9 +209,8 @@ export function LesionPhotoScreen({
 
   return (
     <ScreenContainer testID="lesion-photo-screen" edges={['left', 'right']}>
-
       {!readOnly ? (
-        <View style={{ marginBottom: theme.spacing.lg }}>
+        <WarmCard style={{ marginBottom: theme.spacing.lg }}>
           <ErrorBanner
             testID="lesion-photo-submit-error"
             message={submitError}
@@ -230,6 +233,7 @@ export function LesionPhotoScreen({
               style={{
                 color: theme.colors.danger,
                 fontSize: theme.typography.caption,
+                fontFamily: theme.typography.fontFamily.medium,
                 marginBottom: theme.spacing.sm,
               }}
             >
@@ -238,7 +242,9 @@ export function LesionPhotoScreen({
           ) : null}
 
           {uploadedLocalUri ? (
-            <View style={{ marginBottom: theme.spacing.md, gap: theme.spacing.sm }}>
+            <View
+              style={{ marginBottom: theme.spacing.md, gap: theme.spacing.sm }}
+            >
               <LargeButton
                 testID="lesion-photo-ai-predict-btn"
                 label="Phân tích AI (Gợi ý số nốt sẩn)"
@@ -264,8 +270,9 @@ export function LesionPhotoScreen({
                     color:
                       aiPredict.status === 'success'
                         ? theme.colors.primary
-                        : theme.colors.warning,
+                        : theme.colors.warningText,
                     fontSize: theme.typography.caption,
+                    fontFamily: theme.typography.fontFamily.medium,
                   }}
                 >
                   {aiStatusMessage}
@@ -277,7 +284,11 @@ export function LesionPhotoScreen({
           <Text
             style={[
               styles.sectionLabel,
-              { color: theme.colors.text, fontSize: theme.typography.label },
+              {
+                color: theme.colors.text,
+                fontSize: theme.typography.label,
+                fontFamily: theme.typography.fontFamily.semibold,
+              },
             ]}
           >
             Mốc tiến triển
@@ -293,17 +304,18 @@ export function LesionPhotoScreen({
                   accessibilityLabel={`Mốc ${MILESTONE_LABELS[item]}`}
                   accessibilityState={{ selected: isSelected }}
                   onPress={() => setMilestone(item)}
-                  style={[
+                  style={({ pressed }) => [
                     styles.milestoneChip,
                     {
-                      minHeight: theme.touchTarget.min,
+                      minHeight: theme.touchTarget.button,
                       borderColor: isSelected
                         ? theme.colors.primary
                         : theme.colors.border,
                       backgroundColor: isSelected
-                        ? theme.colors.primary
+                        ? theme.colors.primarySoft
                         : theme.colors.surface,
                       borderRadius: theme.radii.md,
+                      opacity: pressed ? 0.9 : 1,
                     },
                   ]}
                 >
@@ -312,9 +324,12 @@ export function LesionPhotoScreen({
                       styles.milestoneChipText,
                       {
                         color: isSelected
-                          ? theme.colors.onPrimary
+                          ? theme.colors.primary
                           : theme.colors.text,
                         fontSize: theme.typography.caption,
+                        fontFamily: isSelected
+                          ? theme.typography.fontFamily.bold
+                          : theme.typography.fontFamily.medium,
                       },
                     ]}
                   >
@@ -360,6 +375,7 @@ export function LesionPhotoScreen({
                     {
                       color: theme.colors.primary,
                       fontSize: theme.typography.caption,
+                      fontFamily: theme.typography.fontFamily.bold,
                     },
                   ]}
                 >
@@ -441,17 +457,13 @@ export function LesionPhotoScreen({
             disabled={isOffline || createMutation.isPending}
             onPress={() => createMutation.mutate()}
           />
-        </View>
+        </WarmCard>
       ) : null}
 
-      <Text
-        style={[
-          styles.galleryTitle,
-          { color: theme.colors.text, fontSize: theme.typography.title },
-        ]}
-      >
-        Tiến triển qua 3 mốc
-      </Text>
+      <SectionHeader
+        title="Tiến triển qua 3 mốc"
+        style={{ marginBottom: theme.spacing.sm }}
+      />
 
       {photosQuery.isLoading ? (
         <StateView status="loading" loadingMessage="Đang tải ảnh..." />
@@ -488,7 +500,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
   milestoneChipText: {
     fontWeight: '700',
@@ -499,7 +511,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   nowButtonText: {
-    fontWeight: '600',
+    fontWeight: '700',
   },
   scoreRow: {
     flexDirection: 'row',
@@ -507,9 +519,5 @@ const styles = StyleSheet.create({
   },
   scoreField: {
     flex: 1,
-  },
-  galleryTitle: {
-    fontWeight: '700',
-    marginBottom: 10,
   },
 });

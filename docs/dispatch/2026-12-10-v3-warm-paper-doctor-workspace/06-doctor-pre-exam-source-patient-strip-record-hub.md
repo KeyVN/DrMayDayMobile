@@ -4,7 +4,7 @@ title: 'Doctor Pre-Exam Summary, Nguồn dữ liệu, PatientStrip & Hub Bệnh 
 type: task-brief
 wave: 2
 size: M
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/doctor-pre-exam-record-hub
@@ -12,12 +12,12 @@ blocked_by:
   - ./01-v3-design-system-foundation.md
   - ./02-clinical-v3-contracts-repositories-adapters.md
 blocks:
-  - 07-doctor-clinical-wheal-angioedema (planned)
-  - 08-doctor-clinical-history-physical-exam (planned)
-  - 09-doctor-clinical-labs-cindu-tests (planned)
-  - 10-doctor-clinical-diagnosis-treatment (planned)
-  - 11-doctor-clinical-photos-followup-sign (planned)
-  - 12-doctor-v3-navigation-integration-regression (planned)
+  - ./07-doctor-clinical-wheal-angioedema.md
+  - ./08-doctor-clinical-history-physical-exam.md
+  - ./09-doctor-clinical-labs-cindu-tests.md
+  - ./10-doctor-clinical-diagnosis-treatment.md
+  - ./11-doctor-clinical-photos-followup-sign.md
+  - ./12-doctor-v3-navigation-integration-regression.md
 files_owned:
   - src/features/doctor-clinical/components/PatientStrip.tsx
   - src/features/doctor-clinical/components/ClinicalStepNavBar.tsx
@@ -100,7 +100,7 @@ files_readonly:
 | `__tests__/features/doctor-clinical/DoctorClinicalRecordHubScreen.test.tsx` | Test màn `#record` & `PatientStrip` | Tạo mới        | Kiểm tra Nhóm 1/2 API save, `CAP` vs `MAN`, autosave indicator |
 | `__tests__/features/doctor/cases/DoctorCaseDetailScreen.test.tsx`           | Test `DoctorCaseDetailScreen`       | Sửa (nếu cần)  | Đảm bảo toàn bộ assertion cũ pass                              |
 
-- **State / Type / API / Event contract:** Xuất `PatientStrip` và `ClinicalStepNavBar` với props ổn định để toàn bộ Wave 3 (`07`–`11` _(planned)_) import trực tiếp.
+- **State / Type / API / Event contract:** Xuất `PatientStrip` và `ClinicalStepNavBar` với props ổn định để toàn bộ Wave 3 ([07](./07-doctor-clinical-wheal-angioedema.md), [08](./08-doctor-clinical-history-physical-exam.md), [09](./09-doctor-clinical-labs-cindu-tests.md), [10](./10-doctor-clinical-diagnosis-treatment.md), [11](./11-doctor-clinical-photos-followup-sign.md)) import trực tiếp.
 - **Tài liệu nền cần tuân thủ:** `GLOSSARY.md`, `docs/adr/0003-single-multi-role-app-and-core-stack.md`, `docs/adr/0004-mmkv-read-only-offline-cache.md`, `D:\DrMayDay\doctor_mobile_mockup_v3_final.html` (`#patient`, `#source`, `#record`).
 - **Độ tươi ngữ cảnh:** Khảo sát ngày 2026-12-10; đối chiếu `git diff` sau khi `./01-v3-design-system-foundation.md` và `./02-clinical-v3-contracts-repositories-adapters.md` merge trước khi sửa.
 
@@ -110,7 +110,7 @@ files_readonly:
   - [./01-v3-design-system-foundation.md](./01-v3-design-system-foundation.md) — `ThemeTokens` V3 & `src/core/ui/index.ts`.
   - [./02-clinical-v3-contracts-repositories-adapters.md](./02-clinical-v3-contracts-repositories-adapters.md) — `examRepository`, `clinicalDraftStore`, `promsLocalAdapter`, `hisSourceAdapter`, `routeTypes.ts`.
 - **Bàn giao cho `blocks`:**
-  - `07-doctor-clinical-wheal-angioedema (planned)`, `08-doctor-clinical-history-physical-exam (planned)`, `09-doctor-clinical-labs-cindu-tests (planned)`, `10-doctor-clinical-diagnosis-treatment (planned)`, `11-doctor-clinical-photos-followup-sign (planned)`, `12-doctor-v3-navigation-integration-regression (planned)` — bàn giao `PatientStrip`, `ClinicalStepNavBar` và luồng mở từ `#patient` → `#record`.
+  - [./07-doctor-clinical-wheal-angioedema.md](./07-doctor-clinical-wheal-angioedema.md), [./08-doctor-clinical-history-physical-exam.md](./08-doctor-clinical-history-physical-exam.md), [./09-doctor-clinical-labs-cindu-tests.md](./09-doctor-clinical-labs-cindu-tests.md), [./10-doctor-clinical-diagnosis-treatment.md](./10-doctor-clinical-diagnosis-treatment.md), [./11-doctor-clinical-photos-followup-sign.md](./11-doctor-clinical-photos-followup-sign.md), [./12-doctor-v3-navigation-integration-regression.md](./12-doctor-v3-navigation-integration-regression.md) — bàn giao `PatientStrip`, `ClinicalStepNavBar` và luồng mở từ `#patient` → `#record`.
 - **Lưu ý chồng lấn (Overlap):** Không sửa `DoctorPendingQueueScreen.tsx` (thuộc [05](./05-doctor-home-patients-schedule-v3.md)) và không sửa Navigator (thuộc Wave 4).
 
 ## 5. Phạm vi Loại trừ (Out of Scope)

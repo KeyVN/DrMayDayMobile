@@ -5,11 +5,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LesionStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { ErrorBanner } from '../../../core/ui/ErrorBanner';
-import { FormField } from '../../../core/ui/FormField';
-import { LargeButton } from '../../../core/ui/LargeButton';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  ErrorBanner,
+  FormField,
+  LargeButton,
+  ScreenContainer,
+  SectionHeader,
+  StateView,
+  StatusBadge,
+  WarmCard,
+} from '../../../core/ui';
 import {
   createLesionLocation,
   deleteLesionLocation,
@@ -115,7 +120,7 @@ export function LesionLocationScreen({
       />
 
       {!readOnly ? (
-        <View style={{ marginBottom: theme.spacing.lg }}>
+        <WarmCard style={{ marginBottom: theme.spacing.lg }}>
           <ErrorBanner
             testID="lesion-location-form-error"
             message={formError}
@@ -138,17 +143,16 @@ export function LesionLocationScreen({
             disabled={isOffline || createMutation.isPending}
             onPress={() => createMutation.mutate()}
           />
-        </View>
+        </WarmCard>
       ) : null}
 
-      <Text
-        style={[
-          styles.sectionTitle,
-          { color: theme.colors.text, fontSize: theme.typography.title },
-        ]}
-      >
-        Danh sách vị trí đã ghi nhận
-      </Text>
+      <SectionHeader
+        title="Danh sách vị trí đã ghi nhận"
+        rightAccessory={
+          <StatusBadge label={`${locations.length} vị trí`} tone="neutral" />
+        }
+        style={{ marginBottom: theme.spacing.sm }}
+      />
 
       {locationsQuery.isLoading ? (
         <StateView status="loading" loadingMessage="Đang tải vị trí..." />
@@ -166,18 +170,13 @@ export function LesionLocationScreen({
         />
       ) : (
         locations.map(loc => (
-          <View
+          <WarmCard
             key={loc.id}
             testID={`lesion-location-card-${loc.id}`}
             style={[
               styles.card,
-              theme.shadows.sm,
               {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.borderSubtle,
                 borderLeftColor: theme.colors.primary,
-                borderRadius: theme.radii.md,
-                padding: theme.spacing.md,
                 marginBottom: theme.spacing.sm,
               },
             ]}
@@ -185,7 +184,11 @@ export function LesionLocationScreen({
             <Text
               style={[
                 styles.cardTitle,
-                { color: theme.colors.text, fontSize: theme.typography.label },
+                {
+                  color: theme.colors.text,
+                  fontSize: theme.typography.label,
+                  fontFamily: theme.typography.fontFamily.bold,
+                },
               ]}
             >
               {getBodyPartLabel(loc.body_part)}
@@ -197,6 +200,7 @@ export function LesionLocationScreen({
                   {
                     color: theme.colors.textMuted,
                     fontSize: theme.typography.caption,
+                    fontFamily: theme.typography.fontFamily.regular,
                   },
                 ]}
               >
@@ -209,16 +213,25 @@ export function LesionLocationScreen({
                 accessibilityRole="button"
                 accessibilityLabel={`Xem ảnh tiến triển ${getBodyPartLabel(loc.body_part)}`}
                 onPress={() => handleOpenPhoto(loc.id)}
-                style={[
+                style={({ pressed }) => [
                   styles.smallBtn,
                   {
-                    borderColor: theme.colors.primary,
+                    minHeight: theme.touchTarget.min,
+                    borderColor: theme.colors.primaryBorder,
+                    backgroundColor: theme.colors.primarySoft,
                     borderRadius: theme.radii.sm,
+                    opacity: pressed ? 0.85 : 1,
                   },
                 ]}
               >
                 <Text
-                  style={[styles.smallBtnText, { color: theme.colors.primary }]}
+                  style={[
+                    styles.smallBtnText,
+                    {
+                      color: theme.colors.primary,
+                      fontFamily: theme.typography.fontFamily.bold,
+                    },
+                  ]}
                 >
                   Ảnh tiến triển (3 mốc)
                 </Text>
@@ -230,18 +243,24 @@ export function LesionLocationScreen({
                   accessibilityRole="button"
                   accessibilityLabel={`Xóa vị trí ${getBodyPartLabel(loc.body_part)}`}
                   onPress={() => deleteMutation.mutate(loc.id)}
-                  style={[
+                  style={({ pressed }) => [
                     styles.smallBtn,
                     {
-                      borderColor: theme.colors.danger,
+                      minHeight: theme.touchTarget.min,
+                      borderColor: theme.colors.dangerBorder,
+                      backgroundColor: theme.colors.dangerSurface,
                       borderRadius: theme.radii.sm,
+                      opacity: pressed ? 0.85 : 1,
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.smallBtnText,
-                      { color: theme.colors.danger },
+                      {
+                        color: theme.colors.danger,
+                        fontFamily: theme.typography.fontFamily.bold,
+                      },
                     ]}
                   >
                     Xóa
@@ -249,7 +268,7 @@ export function LesionLocationScreen({
                 </Pressable>
               ) : null}
             </View>
-          </View>
+          </WarmCard>
         ))
       )}
     </ScreenContainer>
@@ -257,12 +276,7 @@ export function LesionLocationScreen({
 }
 
 const styles = StyleSheet.create({
-  sectionTitle: {
-    fontWeight: '700',
-    marginBottom: 10,
-  },
   card: {
-    borderWidth: 1,
     borderLeftWidth: 3,
   },
   cardTitle: {
@@ -275,11 +289,13 @@ const styles = StyleSheet.create({
   cardActions: {
     flexDirection: 'row',
     marginTop: 4,
+    flexWrap: 'wrap',
   },
   smallBtn: {
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   smallBtnText: {
     fontSize: 13,

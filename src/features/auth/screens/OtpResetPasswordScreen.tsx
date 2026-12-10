@@ -6,11 +6,13 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
+import { AlertBox } from '../../../core/ui/AlertBox';
 import { AppIcon } from '../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import { WarmCard } from '../../../core/ui/WarmCard';
 import { getAuthErrorMessage, useResetPasswordMutation } from '../hooks';
 import {
   otpResetPasswordFormSchema,
@@ -90,26 +92,19 @@ export function OtpResetPasswordScreen({
       />
 
       {successMessage ? (
-        <View testID="reset-success-banner" style={styles.successBanner}>
-          <View style={styles.successHeaderRow}>
-            <AppIcon
-              name="check-circle"
-              size={18}
-              color={theme.colors.success}
-            />
-            <Text style={styles.successText}>{successMessage}</Text>
-          </View>
+        <View testID="reset-success-banner" style={styles.successBox}>
+          <AlertBox tone="success" message={successMessage} />
           <LargeButton
             testID="reset-back-to-login-button"
             label="Quay lại Đăng nhập"
-            variant="secondary"
+            variant="surface"
             onPress={() => navigation.navigate('Login')}
             style={styles.backToLoginButton}
           />
         </View>
       ) : null}
 
-      <View style={styles.formCard}>
+      <WarmCard testID="reset-form-card" style={styles.formCard}>
         <Controller
           control={control}
           name="identifier"
@@ -234,7 +229,7 @@ export function OtpResetPasswordScreen({
           loading={resetMutation.isPending}
           disabled={isOffline}
         />
-      </View>
+      </WarmCard>
     </ScreenContainer>
   );
 }
@@ -246,52 +241,31 @@ function createStyles(theme: ThemeTokens) {
     },
     title: {
       color: theme.colors.text,
-      fontSize: theme.typography.title,
-      lineHeight: theme.typography.lineHeight.title,
-      fontWeight: theme.typography.fontWeight.semibold,
+      fontSize: 22,
+      lineHeight: 28,
+      letterSpacing: -0.3,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
     },
     subtitle: {
       color: theme.colors.textMuted,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
+      fontSize: theme.typography.label,
+      lineHeight: 22,
+      fontFamily: theme.typography.fontFamily.regular,
       marginTop: theme.spacing.xs,
     },
     bannerGap: {
       marginBottom: theme.spacing.md,
     },
-    successBanner: {
-      backgroundColor: theme.colors.successSurface,
-      borderWidth: 1,
-      borderLeftWidth: 4,
-      borderColor: theme.colors.successBorder,
-      borderLeftColor: theme.colors.success,
-      borderRadius: theme.radii.md,
-      padding: theme.spacing.md,
+    successBox: {
       marginBottom: theme.spacing.md,
     },
-    successHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.sm,
-    },
-    successText: {
-      flex: 1,
-      color: theme.colors.success,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
     backToLoginButton: {
-      marginTop: theme.spacing.md,
+      marginTop: theme.spacing.smd,
     },
     formCard: {
       width: '100%',
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.lg,
-      padding: theme.spacing.lg,
-      ...theme.shadows.sm,
+      padding: theme.spacing.mlg,
     },
     fieldGap: {
       marginBottom: theme.spacing.md,

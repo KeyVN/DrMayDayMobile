@@ -9,10 +9,12 @@ import type { SlideGender } from '../../../../contracts/profile.contract';
 import type { DoctorWorkspaceStackParamList } from '../../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../../core/theme/ThemeProvider';
+import { AlertBox } from '../../../../core/ui/AlertBox';
 import { ErrorBanner } from '../../../../core/ui/ErrorBanner';
 import { FormField } from '../../../../core/ui/FormField';
 import { LargeButton } from '../../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../../core/ui/ScreenContainer';
+import { WarmCard } from '../../../../core/ui/V3Primitives';
 import {
   createDoctorPatient,
   type CreateDoctorPatientPayload,
@@ -167,6 +169,36 @@ export function DoctorPatientCreateScreen({
       edges={['left', 'right']}
       testID="doctor-patient-create-screen"
     >
+      <WarmCard
+        variant="summary"
+        style={{ marginBottom: theme.spacing.md }}
+      >
+        <Text
+          style={[
+            styles.introTitle,
+            {
+              color: theme.colors.primary,
+              fontSize: theme.typography.label,
+              fontFamily: theme.typography.fontFamily.bold,
+              fontWeight: theme.typography.fontWeight.bold,
+            },
+          ]}
+        >
+          Tạo hồ sơ bệnh nhân mới
+        </Text>
+        <Text
+          style={[
+            styles.introDesc,
+            {
+              color: theme.colors.infoTealText,
+              fontSize: theme.typography.caption,
+            },
+          ]}
+        >
+          Nhập thông tin hành chính, địa chỉ và BHYT để mở lượt khám mày đay.
+        </Text>
+      </WarmCard>
+
       <ErrorBanner
         message={submitError}
         testID="doctor-patient-create-error"
@@ -174,52 +206,23 @@ export function DoctorPatientCreateScreen({
       />
 
       {createdSuccessName ? (
-        <View
+        <AlertBox
+          tone="success"
+          message={`Đã tạo thành công bệnh nhân ${createdSuccessName}.`}
           testID="doctor-patient-create-success"
-          style={[
-            styles.successBanner,
-            {
-              backgroundColor: theme.colors.successSurface,
-              borderColor: theme.colors.successBorder,
-              borderRadius: theme.radii.md,
-              padding: theme.spacing.md,
-              marginBottom: theme.spacing.md,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.successText,
-              {
-                color: theme.colors.success,
-                fontSize: theme.typography.label,
-              },
-            ]}
-          >
-            {`Đã tạo thành công bệnh nhân ${createdSuccessName}.`}
-          </Text>
-        </View>
+          style={{ marginBottom: theme.spacing.md }}
+        />
       ) : null}
 
-      <View
-        style={[
-          styles.sectionCard,
-          theme.shadows.sm,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.borderSubtle,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.md,
-            marginBottom: theme.spacing.md,
-          },
-        ]}
-      >
+      <WarmCard style={{ marginBottom: theme.spacing.md }}>
         <Text
           style={[
             styles.sectionTitle,
             {
-              color: theme.colors.primary,
-              fontSize: theme.typography.label,
+              color: theme.colors.text,
+              fontSize: theme.typography.body,
+              fontFamily: theme.typography.fontFamily.extrabold,
+              fontWeight: theme.typography.fontWeight.extrabold,
               marginBottom: theme.spacing.smd,
             },
           ]}
@@ -270,6 +273,8 @@ export function DoctorPatientCreateScreen({
             {
               color: theme.colors.text,
               fontSize: theme.typography.label,
+              fontFamily: theme.typography.fontFamily.semibold,
+              fontWeight: theme.typography.fontWeight.semibold,
               marginBottom: theme.spacing.xs,
             },
           ]}
@@ -298,13 +303,14 @@ export function DoctorPatientCreateScreen({
                     style={[
                       styles.chip,
                       {
-                        borderRadius: theme.radii.sm,
+                        minHeight: theme.touchTarget.button,
+                        borderRadius: theme.radii.md,
                         borderColor: selected
                           ? theme.colors.primary
                           : theme.colors.border,
                         backgroundColor: selected
-                          ? theme.colors.primary
-                          : theme.colors.background,
+                          ? theme.colors.primarySoft
+                          : theme.colors.surface,
                         paddingHorizontal: theme.spacing.md,
                       },
                     ]}
@@ -314,9 +320,12 @@ export function DoctorPatientCreateScreen({
                         styles.chipText,
                         {
                           color: selected
-                            ? theme.colors.onPrimary
+                            ? theme.colors.primary
                             : theme.colors.text,
                           fontSize: theme.typography.label,
+                          fontWeight: selected
+                            ? theme.typography.fontWeight.extrabold
+                            : theme.typography.fontWeight.medium,
                         },
                       ]}
                     >
@@ -346,27 +355,17 @@ export function DoctorPatientCreateScreen({
             />
           )}
         />
-      </View>
+      </WarmCard>
 
-      <View
-        style={[
-          styles.sectionCard,
-          theme.shadows.sm,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.borderSubtle,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.md,
-            marginBottom: theme.spacing.md,
-          },
-        ]}
-      >
+      <WarmCard style={{ marginBottom: theme.spacing.md }}>
         <Text
           style={[
             styles.sectionTitle,
             {
-              color: theme.colors.primary,
-              fontSize: theme.typography.label,
+              color: theme.colors.text,
+              fontSize: theme.typography.body,
+              fontFamily: theme.typography.fontFamily.extrabold,
+              fontWeight: theme.typography.fontWeight.extrabold,
               marginBottom: theme.spacing.smd,
             },
           ]}
@@ -484,27 +483,17 @@ export function DoctorPatientCreateScreen({
             />
           )}
         />
-      </View>
+      </WarmCard>
 
-      <View
-        style={[
-          styles.sectionCard,
-          theme.shadows.sm,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.borderSubtle,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.md,
-            marginBottom: theme.spacing.md,
-          },
-        ]}
-      >
+      <WarmCard style={{ marginBottom: theme.spacing.md }}>
         <Text
           style={[
             styles.sectionTitle,
             {
-              color: theme.colors.primary,
-              fontSize: theme.typography.label,
+              color: theme.colors.text,
+              fontSize: theme.typography.body,
+              fontFamily: theme.typography.fontFamily.extrabold,
+              fontWeight: theme.typography.fontWeight.extrabold,
               marginBottom: theme.spacing.smd,
             },
           ]}
@@ -577,7 +566,7 @@ export function DoctorPatientCreateScreen({
             />
           )}
         />
-      </View>
+      </WarmCard>
 
       <LargeButton
         label="Lưu hồ sơ bệnh nhân"
@@ -591,27 +580,30 @@ export function DoctorPatientCreateScreen({
 }
 
 const styles = StyleSheet.create({
-  sectionCard: {
-    borderWidth: 1,
+  introTitle: {
+    lineHeight: 19,
+  },
+  introDesc: {
+    lineHeight: 18,
+    marginTop: 4,
   },
   sectionTitle: {
-    fontWeight: '700',
+    lineHeight: 20,
   },
   fieldLabel: {
-    fontWeight: '600',
+    lineHeight: 19,
   },
   chipRow: {
     flexDirection: 'row',
   },
   chip: {
     flex: 1,
-    minHeight: 44,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   chipText: {
-    fontWeight: '600',
+    lineHeight: 18,
   },
   gridRow: {
     flexDirection: 'row',
@@ -619,11 +611,5 @@ const styles = StyleSheet.create({
   },
   gridCol: {
     flex: 1,
-  },
-  successBanner: {
-    borderWidth: 1,
-  },
-  successText: {
-    fontWeight: '700',
   },
 });

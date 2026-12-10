@@ -9,7 +9,13 @@ import {
 } from 'react-native';
 import { useTheme, type ThemeTokens } from '../theme/ThemeProvider';
 
-export type LargeButtonVariant = 'primary' | 'secondary' | 'danger' | 'outline';
+export type LargeButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'surface'
+  | 'dark'
+  | 'danger'
+  | 'outline';
 export type LargeButtonSize = 'default' | 'compact';
 
 export interface LargeButtonProps {
@@ -58,6 +64,18 @@ function getVariantPalette(
       textColor: theme.colors.onSecondary,
       borderWidth: 0,
     },
+    dark: {
+      backgroundColor: theme.colors.secondary,
+      borderColor: theme.colors.secondary,
+      textColor: theme.colors.onSecondary,
+      borderWidth: 0,
+    },
+    surface: {
+      backgroundColor: theme.colors.surface,
+      borderColor: theme.colors.border,
+      textColor: theme.colors.text,
+      borderWidth: 1,
+    },
     danger: {
       backgroundColor: theme.colors.danger,
       borderColor: theme.colors.danger,
@@ -76,7 +94,7 @@ function getVariantPalette(
 }
 
 /**
- * Patient-friendly large touch-target button (>= 52dp default / >= 48dp compact)
+ * Warm Paper & Ink V3 touch-target button (>= 52dp default / >= 48dp compact)
  * with clinical contrast and subtle press feedback.
  */
 export function LargeButton({
@@ -97,7 +115,7 @@ export function LargeButton({
     size === 'compact' ? theme.touchTarget.min : theme.touchTarget.button;
   const shadowStyle =
     variant === 'primary' && !isDisabled
-      ? theme.shadows.sm
+      ? theme.shadows.cta
       : theme.shadows.none;
 
   return (
@@ -116,7 +134,7 @@ export function LargeButton({
           backgroundColor: palette.backgroundColor,
           borderColor: palette.borderColor,
           borderWidth: palette.borderWidth,
-          borderRadius: theme.radii.md,
+          borderRadius: theme.radii.button,
           paddingHorizontal:
             size === 'compact' ? theme.spacing.md : theme.spacing.lg,
           paddingVertical: theme.spacing.sm,
@@ -141,7 +159,8 @@ export function LargeButton({
             color: palette.textColor,
             fontSize: theme.typography.button,
             lineHeight: theme.typography.lineHeight.button,
-            fontWeight: theme.typography.fontWeight.semibold,
+            fontFamily: theme.typography.fontFamily.bold,
+            fontWeight: theme.typography.fontWeight.bold,
           },
         ]}
       >

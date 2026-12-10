@@ -9,10 +9,14 @@ import {
 import type { LesionStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { ErrorBanner } from '../../../core/ui/ErrorBanner';
-import { FormField } from '../../../core/ui/FormField';
-import { LargeButton } from '../../../core/ui/LargeButton';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import {
+  ErrorBanner,
+  FilterChip,
+  FormField,
+  LargeButton,
+  ScreenContainer,
+  WarmCard,
+} from '../../../core/ui';
 import {
   createLesionEpisode,
   getLesionEpisode,
@@ -147,165 +151,149 @@ export function LesionEpisodeFormScreen({
       testID="lesion-episode-form-screen"
       edges={['left', 'right']}
     >
-
       <ErrorBanner
         testID="lesion-episode-submit-error"
         message={submitError}
         style={{ marginBottom: theme.spacing.md }}
       />
 
-      <FormField
-        testID="lesion-episode-name-input"
-        label="Tên đợt bùng phát"
-        required
-        placeholder="Ví dụ: Bùng phát tối thứ Hai"
-        value={name}
-        onChangeText={setName}
-        errorMessage={fieldErrors.name}
-        containerStyle={{ marginBottom: theme.spacing.md }}
-      />
+      <WarmCard style={{ marginBottom: theme.spacing.md }}>
+        <FormField
+          testID="lesion-episode-name-input"
+          label="Tên đợt bùng phát"
+          required
+          placeholder="Ví dụ: Bùng phát tối thứ Hai"
+          value={name}
+          onChangeText={setName}
+          errorMessage={fieldErrors.name}
+          containerStyle={{ marginBottom: theme.spacing.md }}
+        />
 
-      <FormField
-        testID="lesion-episode-occurred-at-input"
-        label="Thời điểm khởi phát"
-        required
-        placeholder="YYYY-MM-DDTHH:mm:ssZ"
-        value={occurredAt}
-        onChangeText={setOccurredAt}
-        errorMessage={fieldErrors.occurred_at}
-        containerStyle={{ marginBottom: theme.spacing.md }}
-      />
+        <FormField
+          testID="lesion-episode-occurred-at-input"
+          label="Thời điểm khởi phát"
+          required
+          placeholder="YYYY-MM-DDTHH:mm:ssZ"
+          value={occurredAt}
+          onChangeText={setOccurredAt}
+          errorMessage={fieldErrors.occurred_at}
+          containerStyle={{ marginBottom: theme.spacing.md }}
+        />
 
-      <Text
-        style={[
-          styles.sectionLabel,
-          { color: theme.colors.text, fontSize: theme.typography.label },
-        ]}
-      >
-        Bối cảnh khởi phát
-      </Text>
-      <View style={[styles.chipsRow, { gap: theme.spacing.xs }]}>
-        {PRESET_CONTEXT_TAGS.map(tag => {
-          const isSelected = selectedTags.includes(tag);
-          return (
-            <Pressable
-              key={tag}
-              testID={`lesion-context-tag-${tag}`}
-              accessibilityRole="button"
-              accessibilityLabel={`Bối cảnh ${tag}`}
-              accessibilityState={{ selected: isSelected }}
-              onPress={() => toggleTag(tag)}
-              style={[
-                styles.chip,
-                {
-                  borderColor: isSelected
-                    ? theme.colors.primary
-                    : theme.colors.border,
-                  backgroundColor: isSelected
-                    ? theme.colors.primary
-                    : theme.colors.surface,
-                  borderRadius: theme.radii.pill,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
+        <Text
+          style={[
+            styles.sectionLabel,
+            {
+              color: theme.colors.text,
+              fontSize: theme.typography.label,
+              fontFamily: theme.typography.fontFamily.semibold,
+            },
+          ]}
+        >
+          Bối cảnh khởi phát
+        </Text>
+        <View style={[styles.chipsRow, { gap: theme.spacing.xs }]}>
+          {PRESET_CONTEXT_TAGS.map(tag => {
+            const isSelected = selectedTags.includes(tag);
+            return (
+              <FilterChip
+                key={tag}
+                testID={`lesion-context-tag-${tag}`}
+                label={tag}
+                accessibilityLabel={`Bối cảnh ${tag}`}
+                selected={isSelected}
+                tone="ink"
+                onPress={() => toggleTag(tag)}
+              />
+            );
+          })}
+        </View>
+
+        <FormField
+          testID="lesion-episode-context-other-input"
+          label="Bối cảnh khác"
+          placeholder="Ghi chú thêm nếu có"
+          value={contextOther}
+          onChangeText={setContextOther}
+        />
+      </WarmCard>
+
+      <WarmCard style={{ marginBottom: theme.spacing.md }}>
+        <FormField
+          testID="lesion-episode-medication-name-input"
+          label="Thuốc đã dùng"
+          placeholder="Ví dụ: Cetirizine 10mg"
+          value={medicationName}
+          onChangeText={setMedicationName}
+          containerStyle={{ marginBottom: theme.spacing.md }}
+        />
+
+        <FormField
+          testID="lesion-episode-medication-ago-input"
+          label="Đã dùng cách đây"
+          placeholder="Số giờ hoặc số ngày"
+          keyboardType="numeric"
+          value={medicationTakenAgo}
+          onChangeText={setMedicationTakenAgo}
+          errorMessage={fieldErrors.medication_taken_ago}
+          containerStyle={{ marginBottom: theme.spacing.sm }}
+        />
+
+        <View style={[styles.unitRow, { gap: theme.spacing.sm }]}>
+          {LESION_MEDICATION_UNITS.map(unit => {
+            const isSelected = medicationUnit === unit;
+            return (
+              <Pressable
+                key={unit}
+                testID={`lesion-medication-unit-${unit}`}
+                accessibilityRole="button"
+                accessibilityLabel={unit === 'hour' ? 'Đơn vị giờ' : 'Đơn vị ngày'}
+                accessibilityState={{ selected: isSelected }}
+                onPress={() => setMedicationUnit(unit)}
+                style={({ pressed }) => [
+                  styles.unitButton,
                   {
-                    color: isSelected
-                      ? theme.colors.onPrimary
-                      : theme.colors.text,
-                    fontSize: theme.typography.caption,
+                    minHeight: theme.touchTarget.button,
+                    borderColor: isSelected
+                      ? theme.colors.primary
+                      : theme.colors.border,
+                    backgroundColor: isSelected
+                      ? theme.colors.primarySoft
+                      : theme.colors.surface,
+                    borderRadius: theme.radii.md,
+                    opacity: pressed ? 0.9 : 1,
                   },
                 ]}
               >
-                {tag}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+                <Text
+                  style={[
+                    styles.unitText,
+                    {
+                      color: isSelected
+                        ? theme.colors.primary
+                        : theme.colors.text,
+                      fontFamily: isSelected
+                        ? theme.typography.fontFamily.bold
+                        : theme.typography.fontFamily.medium,
+                    },
+                  ]}
+                >
+                  {unit === 'hour' ? 'Giờ (hour)' : 'Ngày (day)'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
-      <FormField
-        testID="lesion-episode-context-other-input"
-        label="Bối cảnh khác"
-        placeholder="Ghi chú thêm nếu có"
-        value={contextOther}
-        onChangeText={setContextOther}
-        containerStyle={{ marginBottom: theme.spacing.md }}
-      />
-
-      <FormField
-        testID="lesion-episode-medication-name-input"
-        label="Thuốc đã dùng"
-        placeholder="Ví dụ: Cetirizine 10mg"
-        value={medicationName}
-        onChangeText={setMedicationName}
-        containerStyle={{ marginBottom: theme.spacing.md }}
-      />
-
-      <FormField
-        testID="lesion-episode-medication-ago-input"
-        label="Đã dùng cách đây"
-        placeholder="Số giờ hoặc số ngày"
-        keyboardType="numeric"
-        value={medicationTakenAgo}
-        onChangeText={setMedicationTakenAgo}
-        errorMessage={fieldErrors.medication_taken_ago}
-        containerStyle={{ marginBottom: theme.spacing.sm }}
-      />
-
-      <View style={[styles.unitRow, { gap: theme.spacing.sm }]}>
-        {LESION_MEDICATION_UNITS.map(unit => {
-          const isSelected = medicationUnit === unit;
-          return (
-            <Pressable
-              key={unit}
-              testID={`lesion-medication-unit-${unit}`}
-              accessibilityRole="button"
-              accessibilityLabel={unit === 'hour' ? 'Đơn vị giờ' : 'Đơn vị ngày'}
-              accessibilityState={{ selected: isSelected }}
-              onPress={() => setMedicationUnit(unit)}
-              style={[
-                styles.unitButton,
-                {
-                  minHeight: theme.touchTarget.min,
-                  borderColor: isSelected
-                    ? theme.colors.primary
-                    : theme.colors.border,
-                  backgroundColor: isSelected
-                    ? theme.colors.primary
-                    : theme.colors.surface,
-                  borderRadius: theme.radii.md,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.unitText,
-                  {
-                    color: isSelected
-                      ? theme.colors.onPrimary
-                      : theme.colors.text,
-                  },
-                ]}
-              >
-                {unit === 'hour' ? 'Giờ (hour)' : 'Ngày (day)'}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <FormField
-        testID="lesion-episode-description-input"
-        label="Mô tả thêm"
-        placeholder="Triệu chứng toàn thân hoặc ghi chú"
-        multiline
-        value={description}
-        onChangeText={setDescription}
-        containerStyle={{ marginBottom: theme.spacing.lg }}
-      />
+        <FormField
+          testID="lesion-episode-description-input"
+          label="Mô tả thêm"
+          placeholder="Triệu chứng toàn thân hoặc ghi chú"
+          multiline
+          value={description}
+          onChangeText={setDescription}
+        />
+      </WarmCard>
 
       <LargeButton
         testID="lesion-episode-submit-btn"
@@ -328,14 +316,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     marginBottom: 14,
   },
-  chip: {
-    borderWidth: 1.5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  chipText: {
-    fontWeight: '600',
-  },
   unitRow: {
     flexDirection: 'row',
     marginBottom: 16,
@@ -344,7 +324,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
   unitText: {
     fontWeight: '700',

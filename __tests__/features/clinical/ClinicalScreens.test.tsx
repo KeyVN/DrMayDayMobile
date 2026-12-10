@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -10,9 +11,14 @@ import {
   QueryClientProvider,
   onlineManager,
 } from '@tanstack/react-query';
-import { NavigationContainer } from '@react-navigation/native';
+import {
+  NavigationContainer,
+  createNavigationContainerRef,
+} from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../../src/core/api/apiClient';
+import { DoctorRootStack } from '../../../src/core/navigation/DoctorRootStack';
+import type { DoctorRootStackParamList } from '../../../src/core/navigation/routeTypes';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { resetClinicalMockStore } from '../../../src/features/clinical/api/clinicalMock';
@@ -245,7 +251,10 @@ describe('Clinical screens (EPIC-11)', () => {
     it('validates empty items[] and required medicine fields', async () => {
       await render(
         wrapWithProviders(
-          <PrescriptionScreen navigation={mockNavigation} route={makeRoute()} />,
+          <PrescriptionScreen
+            navigation={mockNavigation}
+            route={makeRoute()}
+          />,
           queryClient,
         ),
       );
@@ -258,7 +267,9 @@ describe('Clinical screens (EPIC-11)', () => {
       expect(screen.getByText('Vui lòng nhập tên thuốc.')).toBeTruthy();
       expect(screen.getByText('Vui lòng nhập liều dùng.')).toBeTruthy();
       expect(screen.getByText('Vui lòng nhập tần suất dùng.')).toBeTruthy();
-      expect(screen.getByText('Vui lòng nhập thời gian điều trị.')).toBeTruthy();
+      expect(
+        screen.getByText('Vui lòng nhập thời gian điều trị.'),
+      ).toBeTruthy();
 
       await fireEvent.press(screen.getByTestId('prescription-remove-item-0'));
       await fireEvent.press(screen.getByTestId('prescription-submit'));
@@ -270,7 +281,10 @@ describe('Clinical screens (EPIC-11)', () => {
     it('submits rx01 and updates prescription React Query cache immediately', async () => {
       await render(
         wrapWithProviders(
-          <PrescriptionScreen navigation={mockNavigation} route={makeRoute()} />,
+          <PrescriptionScreen
+            navigation={mockNavigation}
+            route={makeRoute()}
+          />,
           queryClient,
         ),
       );
@@ -337,7 +351,10 @@ describe('Clinical screens (EPIC-11)', () => {
 
       await render(
         wrapWithProviders(
-          <PrescriptionScreen navigation={mockNavigation} route={makeRoute()} />,
+          <PrescriptionScreen
+            navigation={mockNavigation}
+            route={makeRoute()}
+          />,
           queryClient,
         ),
       );
@@ -368,7 +385,10 @@ describe('Clinical screens (EPIC-11)', () => {
     it('filters and selects a medicine catalog suggestion with accented Vietnamese treatment group label', async () => {
       await render(
         wrapWithProviders(
-          <PrescriptionScreen navigation={mockNavigation} route={makeRoute()} />,
+          <PrescriptionScreen
+            navigation={mockNavigation}
+            route={makeRoute()}
+          />,
           queryClient,
         ),
       );
@@ -385,7 +405,9 @@ describe('Clinical screens (EPIC-11)', () => {
       });
 
       expect(screen.getByText('Gợi ý từ danh mục thuốc')).toBeTruthy();
-      expect(screen.getAllByText('Kháng histamine H1 TH2').length).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText('Kháng histamine H1 TH2').length,
+      ).toBeGreaterThanOrEqual(1);
 
       await fireEvent.changeText(medicineInput, 'omal');
 
@@ -409,7 +431,10 @@ describe('Clinical screens (EPIC-11)', () => {
     it('supports manual medicine entry outside catalog and submits cleanly when catalog API fails', async () => {
       await render(
         wrapWithProviders(
-          <PrescriptionScreen navigation={mockNavigation} route={makeRoute()} />,
+          <PrescriptionScreen
+            navigation={mockNavigation}
+            route={makeRoute()}
+          />,
           queryClient,
         ),
       );
@@ -423,24 +448,33 @@ describe('Clinical screens (EPIC-11)', () => {
       await fireEvent.changeText(medicineInput, 'Thuoc ngoai danh muc ABC');
 
       await waitFor(() => {
-        expect(screen.getByTestId('rx-medicine-manual-fallback-0')).toBeTruthy();
+        expect(
+          screen.getByTestId('rx-medicine-manual-fallback-0'),
+        ).toBeTruthy();
       });
       expect(
         screen.getByText('Không có trong danh mục — sẽ kê theo tên nhập tay.'),
       ).toBeTruthy();
 
-      await fireEvent.press(screen.getByTestId('rx-medicine-suggestions-close-0'));
+      await fireEvent.press(
+        screen.getByTestId('rx-medicine-suggestions-close-0'),
+      );
       expect(screen.queryByTestId('rx-medicine-suggestions-0')).toBeNull();
 
       queryClient.clear();
       jest
         .spyOn(clinicalRepository, 'getMedicines')
-        .mockRejectedValue(new ApiError('Catalog unavailable', { status: 500 }));
+        .mockRejectedValue(
+          new ApiError('Catalog unavailable', { status: 500 }),
+        );
       const createSpy = jest.spyOn(clinicalRepository, 'createPrescription');
 
       await render(
         wrapWithProviders(
-          <PrescriptionScreen navigation={mockNavigation} route={makeRoute()} />,
+          <PrescriptionScreen
+            navigation={mockNavigation}
+            route={makeRoute()}
+          />,
           queryClient,
         ),
       );
@@ -522,6 +556,101 @@ describe('Clinical screens (EPIC-11)', () => {
       );
 
       expect(screen.getByTestId('clinical-role-guard-banner')).toBeTruthy();
+    });
+
+    it('blocks unauthenticated null role (fail-closed per ADR-0003)', async () => {
+      useSessionStore.setState({
+        token: null,
+        role: null,
+        user: null,
+        isHydrated: true,
+        sessionExpiredMessage: null,
+      });
+
+      await render(
+        wrapWithProviders(
+          <NavigationContainer>
+            <ClinicalNavigator />
+          </NavigationContainer>,
+          queryClient,
+        ),
+      );
+
+      expect(screen.getByTestId('clinical-role-guard-banner')).toBeTruthy();
+    });
+
+    it('mounts V3 ClinicalFlow screens from DoctorRootStack and routes cross-stack back to workspace', async () => {
+      const doctorNavRef =
+        createNavigationContainerRef<DoctorRootStackParamList>();
+
+      await render(
+        wrapWithProviders(
+          <NavigationContainer ref={doctorNavRef}>
+            <DoctorRootStack />
+          </NavigationContainer>,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('doctor-home-screen')).toBeTruthy();
+      });
+
+      await act(async () => {
+        doctorNavRef.navigate('ClinicalFlow', {
+          screen: 'DoctorClinicalRecordHub',
+          params: {
+            medicalRecordId: 'mr-active-001',
+            assignedDoctorId: 'doc-1',
+            patientId: 'pat-001',
+          },
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('doctor-clinical-record-hub-screen'),
+        ).toBeTruthy();
+      });
+
+      await act(async () => {
+        fireEvent.press(
+          screen.getByTestId('record-hub-open-legacy-form-button'),
+        );
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('doctor-case-summary-card')).toBeTruthy();
+      });
+
+      await act(async () => {
+        doctorNavRef.navigate('ClinicalFlow', {
+          screen: 'DoctorWheal',
+          params: {
+            medicalRecordId: 'mr-active-001',
+            assignedDoctorId: 'doc-1',
+            patientId: 'pat-001',
+          },
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('doctor-wheal-screen')).toBeTruthy();
+      });
+
+      await act(async () => {
+        doctorNavRef.navigate('ClinicalFlow', {
+          screen: 'Prescription',
+          params: {
+            medicalRecordId: 'mr-active-001',
+            assignedDoctorId: 'doc-1',
+          },
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('prescription-submit')).toBeTruthy();
+      });
     });
   });
 });

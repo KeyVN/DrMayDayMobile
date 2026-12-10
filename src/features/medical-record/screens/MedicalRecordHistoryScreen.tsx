@@ -1,11 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   MEDICAL_RECORD_STATUSES,
@@ -13,9 +7,15 @@ import {
 } from '../../../contracts/medicalRecord.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { LargeButton } from '../../../core/ui/LargeButton';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  FilterChip,
+  LargeButton,
+  ScreenContainer,
+  SectionHeader,
+  StateView,
+  StatusBadge,
+  WarmCard,
+} from '../../../core/ui';
 import { MedicalRecordSummaryCard } from '../components/MedicalRecordSummaryCard';
 import { useMedicalRecordHistoryCache } from '../hooks/usePatientRecordCache';
 import { getMedicalRecordStatusLabel } from '../utils/medicalRecordStatus';
@@ -59,7 +59,50 @@ export function MedicalRecordHistoryScreen({
       isOffline={isOffline}
       showOfflineBanner
     >
-      <View style={[styles.headerBar, { marginBottom: theme.spacing.sm }]}>
+      <WarmCard
+        variant="hero"
+        style={{ marginBottom: theme.spacing.md }}
+      >
+        <Text
+          style={[
+            styles.heroEyebrow,
+            {
+              color: theme.colors.onSecondary,
+              fontSize: theme.typography.small,
+              fontFamily: theme.typography.fontFamily.bold,
+              fontWeight: theme.typography.fontWeight.bold,
+            },
+          ]}
+        >
+          Hồ sơ sức khỏe
+        </Text>
+        <Text
+          style={{
+            color: theme.colors.onSecondary,
+            fontSize: theme.typography.heading,
+            lineHeight: theme.typography.lineHeight.heading,
+            fontFamily: theme.typography.fontFamily.extrabold,
+            fontWeight: theme.typography.fontWeight.extrabold,
+            marginTop: theme.spacing.xs,
+          }}
+        >
+          Bệnh án mề đay
+        </Text>
+        <Text
+          style={[
+            styles.heroSubtitle,
+            {
+              color: theme.colors.onSecondary,
+              fontSize: theme.typography.caption,
+              lineHeight: theme.typography.lineHeight.caption,
+              fontFamily: theme.typography.fontFamily.regular,
+              marginTop: theme.spacing.xs,
+              marginBottom: theme.spacing.md,
+            },
+          ]}
+        >
+          Khai báo triệu chứng trước khám và theo dõi chỉ dẫn từ bác sĩ.
+        </Text>
         <LargeButton
           testID="history-create-record-btn"
           label="Tạo bệnh án mới"
@@ -67,23 +110,27 @@ export function MedicalRecordHistoryScreen({
           onPress={() => navigation.navigate('ClassifyStart')}
           disabled={isOffline}
         />
-        {isFromCache ? (
+      </WarmCard>
+
+      {isFromCache ? (
+        <View style={[styles.cacheRow, { marginBottom: theme.spacing.sm }]}>
+          <StatusBadge label="Bộ nhớ đệm" tone="teal" />
           <Text
             testID="history-cache-indicator"
             style={[
-              styles.cacheIndicator,
+              styles.cacheText,
               {
                 color: theme.colors.textMuted,
                 fontSize: theme.typography.caption,
                 lineHeight: theme.typography.lineHeight.caption,
-                marginTop: theme.spacing.xs,
+                fontFamily: theme.typography.fontFamily.medium,
               },
             ]}
           >
             Đang hiển thị dữ liệu đã lưu trên thiết bị
           </Text>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
 
       <ScrollView
         horizontal
@@ -94,51 +141,28 @@ export function MedicalRecordHistoryScreen({
           { gap: theme.spacing.sm, paddingRight: theme.spacing.md },
         ]}
       >
-        {FILTER_OPTIONS.map(option => {
-          const isSelected = selectedStatus === option.value;
-          return (
-            <Pressable
-              key={option.value}
-              testID={`history-filter-${option.value}`}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isSelected }}
-              onPress={() => setSelectedStatus(option.value)}
-              style={[
-                styles.filterChip,
-                {
-                  minHeight: theme.touchTarget.min,
-                  borderRadius: theme.radii.pill,
-                  borderColor: isSelected
-                    ? theme.colors.primary
-                    : theme.colors.border,
-                  backgroundColor: isSelected
-                    ? theme.colors.primary
-                    : theme.colors.surface,
-                  paddingHorizontal: theme.spacing.md,
-                  paddingVertical: theme.spacing.xs,
-                },
-              ]}
-            >
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.filterText,
-                  {
-                    color: isSelected
-                      ? theme.colors.onPrimary
-                      : theme.colors.textSecondary,
-                    fontSize: theme.typography.caption,
-                    lineHeight: theme.typography.lineHeight.caption,
-                    fontWeight: theme.typography.fontWeight.semibold,
-                  },
-                ]}
-              >
-                {option.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {FILTER_OPTIONS.map(option => (
+          <FilterChip
+            key={option.value}
+            testID={`history-filter-${option.value}`}
+            label={option.label}
+            selected={selectedStatus === option.value}
+            tone="ink"
+            onPress={() => setSelectedStatus(option.value)}
+          />
+        ))}
       </ScrollView>
+
+      <SectionHeader
+        title="Danh sách hồ sơ"
+        rightAccessory={
+          <StatusBadge
+            label={`${records.length} hồ sơ`}
+            tone="neutral"
+          />
+        }
+        style={{ marginBottom: theme.spacing.sm }}
+      />
 
       {isLoading ? (
         <StateView
@@ -169,7 +193,7 @@ export function MedicalRecordHistoryScreen({
           }
         />
       ) : (
-        <View style={{ gap: theme.spacing.sm }}>
+        <View style={{ gap: theme.spacing.smd }}>
           {records.map(record => (
             <MedicalRecordSummaryCard
               key={record.id}
@@ -189,8 +213,22 @@ export function MedicalRecordHistoryScreen({
 }
 
 const styles = StyleSheet.create({
-  headerBar: {},
-  cacheIndicator: {},
+  heroEyebrow: {
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    opacity: 0.72,
+  },
+  heroSubtitle: {
+    opacity: 0.85,
+  },
+  cacheRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cacheText: {
+    flex: 1,
+  },
   filterScroll: {
     flexGrow: 0,
     flexShrink: 0,
@@ -198,14 +236,5 @@ const styles = StyleSheet.create({
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  filterChip: {
-    flexShrink: 0,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  filterText: {
-    flexShrink: 0,
   },
 });

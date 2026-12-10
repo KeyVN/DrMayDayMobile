@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { LayoutChangeEvent } from 'react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import type {
   BarChartPropsType,
@@ -8,7 +8,13 @@ import type {
 } from 'react-native-gifted-charts';
 import type { Uas7HistoryEntry } from '../../../contracts/uas7.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  SegmentedControl,
+  StateView,
+  StatusBadge,
+  WarmCard,
+  type SegmentedOption,
+} from '../../../core/ui';
 import { getUas7History, UAS7_QUERY_KEYS } from '../api/uas7Repository';
 import {
   addDaysToScoreDate,
@@ -103,6 +109,19 @@ function FallbackChartBars({
 }
 
 export type Uas7ChartMode = 'daily' | 'weekly';
+
+const CHART_MODE_OPTIONS: ReadonlyArray<SegmentedOption<Uas7ChartMode>> = [
+  {
+    value: 'daily',
+    label: 'Theo ngày (0–6)',
+    testID: 'uas7-chart-mode-daily',
+  },
+  {
+    value: 'weekly',
+    label: 'Theo tuần (0–42)',
+    testID: 'uas7-chart-mode-weekly',
+  },
+];
 
 export interface Uas7ChartCardProps {
   /**
@@ -269,19 +288,7 @@ function Uas7ChartCardView({
     weeklyLineData.length <= 1 ? Math.floor(plotWidth * 0.45) : 18;
 
   return (
-    <View
-      testID={testID}
-      style={[
-        styles.card,
-        theme.shadows.sm,
-        {
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.borderSubtle,
-          borderRadius: theme.radii.lg,
-          padding: theme.spacing.md,
-        },
-      ]}
-    >
+    <WarmCard testID={testID} style={styles.card}>
       <View style={styles.headerRow}>
         <Text
           style={[
@@ -289,6 +296,8 @@ function Uas7ChartCardView({
             {
               color: theme.colors.text,
               fontSize: theme.typography.title,
+              fontFamily: theme.typography.fontFamily.extrabold,
+              fontWeight: theme.typography.fontWeight.extrabold,
             },
           ]}
         >
@@ -332,10 +341,11 @@ function Uas7ChartCardView({
               testID="uas7-chart-latest-daily"
               style={[
                 styles.metricBox,
+                styles.metricBoxPad,
                 {
                   backgroundColor: theme.colors.surfaceSubtle,
-                  borderRadius: theme.radii.md,
-                  padding: theme.spacing.smd,
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radii.metric,
                 },
               ]}
             >
@@ -344,7 +354,8 @@ function Uas7ChartCardView({
                   styles.metricLabel,
                   {
                     color: theme.colors.textMuted,
-                    fontSize: theme.typography.caption,
+                    fontSize: theme.typography.small,
+                    fontFamily: theme.typography.fontFamily.regular,
                   },
                 ]}
               >
@@ -357,6 +368,7 @@ function Uas7ChartCardView({
                   {
                     color: theme.colors.primary,
                     fontSize: theme.typography.title,
+                    fontFamily: theme.typography.fontFamily.extrabold,
                   },
                 ]}
               >
@@ -368,7 +380,8 @@ function Uas7ChartCardView({
                     styles.tabularNums,
                     {
                       color: theme.colors.textMuted,
-                      fontSize: theme.typography.caption,
+                      fontSize: theme.typography.small,
+                      fontFamily: theme.typography.fontFamily.regular,
                     },
                   ]}
                 >
@@ -381,10 +394,11 @@ function Uas7ChartCardView({
               testID="uas7-chart-seven-day-total"
               style={[
                 styles.metricBox,
+                styles.metricBoxPad,
                 {
                   backgroundColor: theme.colors.surfaceSubtle,
-                  borderRadius: theme.radii.md,
-                  padding: theme.spacing.smd,
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radii.metric,
                 },
               ]}
             >
@@ -394,7 +408,8 @@ function Uas7ChartCardView({
                     styles.metricLabel,
                     {
                       color: theme.colors.textMuted,
-                      fontSize: theme.typography.caption,
+                      fontSize: theme.typography.small,
+                      fontFamily: theme.typography.fontFamily.regular,
                     },
                   ]}
                 >
@@ -407,7 +422,8 @@ function Uas7ChartCardView({
                     styles.tabularNums,
                     {
                       color: theme.colors.textSecondary,
-                      fontSize: theme.typography.caption,
+                      fontSize: theme.typography.small,
+                      fontFamily: theme.typography.fontFamily.semibold,
                     },
                   ]}
                 >
@@ -421,103 +437,35 @@ function Uas7ChartCardView({
                   {
                     color: theme.colors.secondary,
                     fontSize: theme.typography.title,
+                    fontFamily: theme.typography.fontFamily.extrabold,
                   },
                 ]}
               >
                 {`${sevenDayTotal}/42`}
               </Text>
-              <Text
+              <StatusBadge
                 testID="uas7-chart-severity-label"
-                style={[
-                  styles.severityText,
-                  {
-                    color: theme.colors.text,
-                    fontSize: theme.typography.caption,
-                  },
-                ]}
-              >
-                {severityLabel}
-              </Text>
+                label={severityLabel}
+                tone={
+                  sevenDayTotal === 0
+                    ? 'ok'
+                    : sevenDayTotal <= 15
+                    ? 'teal'
+                    : sevenDayTotal <= 27
+                    ? 'wait'
+                    : 'danger'
+                }
+              />
             </View>
           </View>
 
-          <View
-            style={[
-              styles.segmentedTray,
-              {
-                backgroundColor: theme.colors.surfaceSubtle,
-                borderColor: theme.colors.borderSubtle,
-                borderRadius: theme.radii.md,
-                padding: theme.spacing.xs,
-                marginBottom: theme.spacing.md,
-                gap: theme.spacing.xs,
-              },
-            ]}
-          >
-            <Pressable
-              testID="uas7-chart-mode-daily"
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === 'daily' }}
-              onPress={() => setMode('daily')}
-              style={[
-                styles.segmentedItem,
-                mode === 'daily' ? theme.shadows.sm : theme.shadows.none,
-                { borderRadius: theme.radii.sm },
-                mode === 'daily'
-                  ? { backgroundColor: theme.colors.surface }
-                  : styles.transparentBg,
-              ]}
-            >
-              <Text
-                style={[
-                  mode === 'daily'
-                    ? styles.segmentedTextActive
-                    : styles.segmentedText,
-                  {
-                    color:
-                      mode === 'daily'
-                        ? theme.colors.primary
-                        : theme.colors.textMuted,
-                    fontSize: theme.typography.caption,
-                  },
-                ]}
-              >
-                Theo ngày (0–6)
-              </Text>
-            </Pressable>
-
-            <Pressable
-              testID="uas7-chart-mode-weekly"
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === 'weekly' }}
-              onPress={() => setMode('weekly')}
-              style={[
-                styles.segmentedItem,
-                mode === 'weekly' ? theme.shadows.sm : theme.shadows.none,
-                { borderRadius: theme.radii.sm },
-                mode === 'weekly'
-                  ? { backgroundColor: theme.colors.surface }
-                  : styles.transparentBg,
-              ]}
-            >
-              <Text
-                style={[
-                  mode === 'weekly'
-                    ? styles.segmentedTextActive
-                    : styles.segmentedText,
-                  {
-                    color:
-                      mode === 'weekly'
-                        ? theme.colors.primary
-                        : theme.colors.textMuted,
-                    fontSize: theme.typography.caption,
-                  },
-                ]}
-              >
-                Theo tuần (0–42)
-              </Text>
-            </Pressable>
-          </View>
+          <SegmentedControl
+            variant="tabs"
+            options={CHART_MODE_OPTIONS}
+            value={mode}
+            onChange={setMode}
+            style={{ marginBottom: theme.spacing.md }}
+          />
 
           {mode === 'daily' ? (
             <View
@@ -619,7 +567,7 @@ function Uas7ChartCardView({
           )}
         </>
       )}
-    </View>
+    </WarmCard>
   );
 }
 
@@ -689,7 +637,6 @@ export function Uas7ChartCard(props: Uas7ChartCardProps): React.JSX.Element {
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
     width: '100%',
   },
   headerRow: {
@@ -698,13 +645,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   title: {
-    fontWeight: '700',
+    fontWeight: '800',
   },
   summaryRow: {
     flexDirection: 'row',
   },
   metricBox: {
     flex: 1,
+    borderWidth: 1,
+  },
+  metricBoxPad: {
+    padding: 13,
   },
   metricHeaderRow: {
     flexDirection: 'row',

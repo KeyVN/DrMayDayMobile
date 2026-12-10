@@ -14,11 +14,18 @@ import {
   type LesionPhoto,
 } from '../../../contracts/lesion.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
+import { StatusBadge, WarmCard, type StatusBadgeTone } from '../../../core/ui';
 
 const MILESTONE_LABELS: Record<LesionMilestone, string> = {
   start: 'Khởi phát (start)',
   peak: 'Đỉnh điểm (peak)',
   normal: 'Hồi phục (normal)',
+};
+
+const MILESTONE_TONES: Record<LesionMilestone, StatusBadgeTone> = {
+  start: 'info',
+  peak: 'wait',
+  normal: 'ok',
 };
 
 export interface LesionProgressGalleryProps {
@@ -60,33 +67,30 @@ export function LesionProgressGallery({
       {LESION_MILESTONES.map(milestone => {
         const milestonePhotos = photos.filter(p => p.milestone === milestone);
         return (
-          <View
+          <WarmCard
             key={milestone}
             testID={`lesion-milestone-section-${milestone}`}
-            style={[
-              styles.sectionCard,
-              theme.shadows.sm,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.borderSubtle,
-                borderRadius: theme.radii.md,
-                padding: theme.spacing.md,
-                marginBottom: theme.spacing.md,
-              },
-            ]}
+            style={{ marginBottom: theme.spacing.md }}
           >
             <View style={styles.sectionHeader}>
-              <Text
-                style={[
-                  styles.sectionTitle,
-                  {
-                    color: theme.colors.text,
-                    fontSize: theme.typography.label,
-                  },
-                ]}
-              >
-                {MILESTONE_LABELS[milestone]}
-              </Text>
+              <View style={styles.sectionTitleGroup}>
+                <Text
+                  style={[
+                    styles.sectionTitle,
+                    {
+                      color: theme.colors.text,
+                      fontSize: theme.typography.label,
+                      fontFamily: theme.typography.fontFamily.bold,
+                    },
+                  ]}
+                >
+                  {MILESTONE_LABELS[milestone]}
+                </Text>
+                <StatusBadge
+                  tone={MILESTONE_TONES[milestone]}
+                  label={`${milestonePhotos.length} ảnh`}
+                />
+              </View>
 
               {!readOnly && onAddPhotoForMilestone ? (
                 <Pressable
@@ -94,16 +98,25 @@ export function LesionProgressGallery({
                   accessibilityRole="button"
                   accessibilityLabel={`Thêm ảnh mốc ${milestone}`}
                   onPress={() => onAddPhotoForMilestone(milestone)}
-                  style={[
+                  style={({ pressed }) => [
                     styles.addBadge,
                     {
-                      borderColor: theme.colors.primary,
+                      minHeight: theme.touchTarget.min,
+                      borderColor: theme.colors.primaryBorder,
+                      backgroundColor: theme.colors.primarySoft,
                       borderRadius: theme.radii.sm,
+                      opacity: pressed ? 0.85 : 1,
                     },
                   ]}
                 >
                   <Text
-                    style={[styles.addBadgeText, { color: theme.colors.primary }]}
+                    style={[
+                      styles.addBadgeText,
+                      {
+                        color: theme.colors.primary,
+                        fontFamily: theme.typography.fontFamily.bold,
+                      },
+                    ]}
                   >
                     + Thêm ảnh
                   </Text>
@@ -119,6 +132,7 @@ export function LesionProgressGallery({
                   {
                     color: theme.colors.textMuted,
                     fontSize: theme.typography.caption,
+                    fontFamily: theme.typography.fontFamily.regular,
                   },
                 ]}
               >
@@ -134,15 +148,13 @@ export function LesionProgressGallery({
                   : (photo.attachment?.file_url ?? '');
 
                 return (
-                  <View
+                  <WarmCard
                     key={photo.id}
+                    variant="subtle"
                     testID={`lesion-photo-card-${photo.id}`}
                     style={[
                       styles.photoCard,
                       {
-                        borderColor: theme.colors.border,
-                        borderRadius: theme.radii.sm,
-                        padding: theme.spacing.sm,
                         marginTop: theme.spacing.sm,
                       },
                     ]}
@@ -166,6 +178,7 @@ export function LesionProgressGallery({
                           {
                             color: theme.colors.text,
                             fontSize: theme.typography.caption,
+                            fontFamily: theme.typography.fontFamily.semibold,
                           },
                         ]}
                       >
@@ -181,6 +194,7 @@ export function LesionProgressGallery({
                           {
                             color: theme.colors.primary,
                             fontSize: theme.typography.caption,
+                            fontFamily: theme.typography.fontFamily.bold,
                           },
                         ]}
                       >
@@ -199,6 +213,7 @@ export function LesionProgressGallery({
                         {
                           color: theme.colors.textMuted,
                           fontSize: theme.typography.caption,
+                          fontFamily: theme.typography.fontFamily.regular,
                         },
                       ]}
                     >
@@ -216,18 +231,24 @@ export function LesionProgressGallery({
                               : 'Xem ảnh AI khoanh vùng'
                           }
                           onPress={() => toggleAnnotated(photo.id)}
-                          style={[
+                          style={({ pressed }) => [
                             styles.actionButton,
                             {
-                              borderColor: theme.colors.primary,
+                              minHeight: theme.touchTarget.min,
+                              borderColor: theme.colors.primaryBorder,
+                              backgroundColor: theme.colors.primarySoft,
                               borderRadius: theme.radii.sm,
+                              opacity: pressed ? 0.85 : 1,
                             },
                           ]}
                         >
                           <Text
                             style={[
                               styles.actionButtonText,
-                              { color: theme.colors.primary },
+                              {
+                                color: theme.colors.primary,
+                                fontFamily: theme.typography.fontFamily.bold,
+                              },
                             ]}
                           >
                             {useAnnotated ? 'Đang xem: Ảnh AI' : 'Xem ảnh AI'}
@@ -241,18 +262,24 @@ export function LesionProgressGallery({
                           accessibilityRole="button"
                           accessibilityLabel={`Xóa ảnh mốc ${milestone}`}
                           onPress={() => onDeletePhoto(photo.id)}
-                          style={[
+                          style={({ pressed }) => [
                             styles.actionButton,
                             {
-                              borderColor: theme.colors.danger,
+                              minHeight: theme.touchTarget.min,
+                              borderColor: theme.colors.dangerBorder,
+                              backgroundColor: theme.colors.dangerSurface,
                               borderRadius: theme.radii.sm,
+                              opacity: pressed ? 0.85 : 1,
                             },
                           ]}
                         >
                           <Text
                             style={[
                               styles.actionButtonText,
-                              { color: theme.colors.danger },
+                              {
+                                color: theme.colors.danger,
+                                fontFamily: theme.typography.fontFamily.bold,
+                              },
                             ]}
                           >
                             Xóa ảnh
@@ -260,11 +287,11 @@ export function LesionProgressGallery({
                         </Pressable>
                       ) : null}
                     </View>
-                  </View>
+                  </WarmCard>
                 );
               })
             )}
-          </View>
+          </WarmCard>
         );
       })}
     </View>
@@ -275,22 +302,28 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
   },
-  sectionCard: {
-    borderWidth: 1,
-  },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    gap: 8,
+    marginBottom: 8,
+  },
+  sectionTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+    flex: 1,
   },
   sectionTitle: {
     fontWeight: '700',
   },
   addBadge: {
     borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   addBadgeText: {
     fontSize: 13,
@@ -300,7 +333,8 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   photoCard: {
-    borderWidth: 1,
+    borderRadius: 15,
+    padding: 13,
   },
   photoImage: {
     width: '100%',
@@ -329,8 +363,9 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   actionButtonText: {
     fontSize: 13,

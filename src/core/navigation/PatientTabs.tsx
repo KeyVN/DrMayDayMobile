@@ -37,16 +37,17 @@ export function PatientTabs(): React.JSX.Element {
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textMuted,
         tabBarStyle: {
-          backgroundColor: theme.colors.surface,
-          borderTopColor: theme.colors.borderSubtle,
+          backgroundColor: theme.colors.background,
+          borderTopColor: theme.colors.border,
           borderTopWidth: 1,
-          height: 56 + bottomInset,
+          height: 60 + bottomInset,
           paddingBottom: bottomInset,
           paddingTop: theme.spacing.xs,
         },
         tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: theme.typography.fontWeight.medium,
+          fontSize: 11,
+          fontFamily: theme.typography.fontFamily.semibold,
+          fontWeight: theme.typography.fontWeight.semibold,
         },
       }}
     >

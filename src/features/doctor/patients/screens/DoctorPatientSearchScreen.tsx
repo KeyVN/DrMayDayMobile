@@ -13,9 +13,16 @@ import { LargeButton } from '../../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../../core/ui/ScreenContainer';
 import { StateView } from '../../../../core/ui/StateView';
 import {
+  AvatarBadge,
+  FilterChip,
+  StatusBadge,
+  WarmCard,
+} from '../../../../core/ui/V3Primitives';
+import {
   searchDoctorPatients,
   type DoctorPatient,
 } from '../../api/doctorPatientRepository';
+import { listDoctorPendingRecords } from '../../api/doctorPendingRepository';
 import { normalizeBirthYearFilter } from '../utils/birthYearFilter';
 
 export type DoctorPatientSearchScreenProps = NativeStackScreenProps<
@@ -24,8 +31,17 @@ export type DoctorPatientSearchScreenProps = NativeStackScreenProps<
 >;
 
 type GenderFilterOption = SlideGender | 'all';
+type QuickPatientFilter = 'all' | 'today' | 'pending' | 'follow_up';
 
 const PAGE_LIMIT = 5;
+
+const QUICK_FILTER_OPTIONS: Array<{ value: QuickPatientFilter; label: string }> =
+  [
+    { value: 'all', label: 'Tất cả' },
+    { value: 'today', label: 'Hôm nay' },
+    { value: 'pending', label: 'Đang chờ' },
+    { value: 'follow_up', label: 'Tái khám' },
+  ];
 
 const GENDER_OPTIONS: Array<{ value: GenderFilterOption; label: string }> = [
   { value: 'all', label: 'Tất cả' },
@@ -65,12 +81,21 @@ function formatAddress(patient: DoctorPatient): string | null {
   return parts.length > 0 ? parts.join(', ') : null;
 }
 
+function formatAgeLabel(yearOfBirth: number): string {
+  if (yearOfBirth <= 0) {
+    return 'Chưa rõ tuổi';
+  }
+  const age = Math.max(0, new Date().getFullYear() - yearOfBirth);
+  return `${age} tuổi (${yearOfBirth})`;
+}
+
 export function DoctorPatientSearchScreen({
   navigation,
 }: DoctorPatientSearchScreenProps): React.JSX.Element {
   const theme = useTheme();
   const { isOffline } = useNetworkStatus();
 
+  const [quickFilter, setQuickFilter] = useState<QuickPatientFilter>('all');
   const [keywordInput, setKeywordInput] = useState('');
   const [genderInput, setGenderInput] = useState<GenderFilterOption>('all');
   const [minYearInput, setMinYearInput] = useState('');
@@ -108,6 +133,27 @@ export function DoctorPatientSearchScreen({
       }),
   });
 
+  const recordsContextQuery = useQuery({
+    networkMode: 'offlineFirst',
+    queryKey: ['doctor', 'patients', 'records-context'],
+    queryFn: () => listDoctorPendingRecords({ page: 1, limit: 50 }),
+  });
+
+  const patientRecordFlags = useMemo(() => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const pendingIds = new Set<string>();
+    const todayIds = new Set<string>();
+    for (const record of recordsContextQuery.data?.items ?? []) {
+      if (record.status === 'pending') {
+        pendingIds.add(record.patient_id);
+      }
+      if (record.created_at.slice(0, 10) === todayIso) {
+        todayIds.add(record.patient_id);
+      }
+    }
+    return { pendingIds, todayIds, todayIso };
+  }, [recordsContextQuery.data]);
+
   const handleApplyFilters = (): void => {
     if (!draftYearFilter.isValid) {
       return;
@@ -122,6 +168,7 @@ export function DoctorPatientSearchScreen({
   };
 
   const handleResetFilters = (): void => {
+    setQuickFilter('all');
     setKeywordInput('');
     setGenderInput('all');
     setMinYearInput('');
@@ -129,11 +176,35 @@ export function DoctorPatientSearchScreen({
     setApplied(INITIAL_FILTERS);
   };
 
-  const totalRecords = query.data?.total_records ?? 0;
+  const rawItems = useMemo(() => query.data?.items ?? [], [query.data?.items]);
+  const filteredItems = useMemo(() => {
+    if (quickFilter === 'all') {
+      return rawItems;
+    }
+    if (quickFilter === 'follow_up') {
+      return rawItems.filter(patient => !patient.firstVisit);
+    }
+    if (quickFilter === 'pending') {
+      return rawItems.filter(patient =>
+        patientRecordFlags.pendingIds.has(patient.id),
+      );
+    }
+    return rawItems.filter(
+      patient =>
+        patientRecordFlags.todayIds.has(patient.id) ||
+        patient.createdAt?.slice(0, 10) === patientRecordFlags.todayIso,
+    );
+  }, [quickFilter, rawItems, patientRecordFlags]);
+
+  const totalRecords =
+    quickFilter === 'all'
+      ? query.data?.total_records ?? 0
+      : filteredItems.length;
   const currentPage = query.data?.page ?? applied.page;
   const totalPages =
-    query.data?.total_pages ?? Math.max(1, Math.ceil(totalRecords / PAGE_LIMIT));
-  const items = query.data?.items ?? [];
+    quickFilter === 'all'
+      ? query.data?.total_pages ?? Math.max(1, Math.ceil(totalRecords / PAGE_LIMIT))
+      : 1;
 
   const yearHint = useMemo(() => {
     if (!draftYearFilter.isValid) {
@@ -157,36 +228,72 @@ export function DoctorPatientSearchScreen({
       edges={['left', 'right']}
       testID="doctor-patients-list-screen"
     >
-      <LargeButton
-        label="+ Tạo mới bệnh nhân"
-        size="compact"
-        onPress={() => navigation.navigate('DoctorPatientCreate')}
-        disabled={isOffline}
-        testID="doctor-patient-go-create"
-        style={{ marginBottom: theme.spacing.smd }}
-      />
+      {/* V3 Header (#patients) */}
+      <View style={[styles.headerRow, { marginBottom: theme.spacing.smd }]}>
+        <View style={styles.headerText}>
+          <Text
+            style={[
+              styles.headerTitle,
+              {
+                color: theme.colors.text,
+                fontSize: theme.typography.title,
+                fontFamily: theme.typography.fontFamily.extrabold,
+                fontWeight: theme.typography.fontWeight.extrabold,
+              },
+            ]}
+          >
+            Bệnh nhân
+          </Text>
+          <Text
+            style={[
+              styles.headerSubtitle,
+              {
+                color: theme.colors.textMuted,
+                fontSize: theme.typography.caption,
+              },
+            ]}
+          >
+            Hồ sơ mày đay
+          </Text>
+        </View>
+        <LargeButton
+          label="+ Tạo mới bệnh nhân"
+          size="compact"
+          onPress={() => navigation.navigate('DoctorPatientCreate')}
+          disabled={isOffline}
+          testID="doctor-patient-go-create"
+        />
+      </View>
 
+      {/* V3 Quick Filter Chips */}
       <View
+        testID="doctor-patient-quick-filters"
         style={[
-          styles.filterCard,
-          theme.shadows.sm,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.borderSubtle,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.smd,
-            marginBottom: theme.spacing.smd,
-          },
+          styles.quickFiltersRow,
+          { marginBottom: theme.spacing.smd, gap: theme.spacing.xs },
         ]}
       >
+        {QUICK_FILTER_OPTIONS.map(option => (
+          <FilterChip
+            key={option.value}
+            label={option.label}
+            selected={quickFilter === option.value}
+            onPress={() => setQuickFilter(option.value)}
+            testID={`doctor-patient-quick-${option.value}`}
+          />
+        ))}
+      </View>
+
+      {/* Search & Demographic Filters Card */}
+      <WarmCard style={{ marginBottom: theme.spacing.smd }}>
         <FormField
           label="Tìm kiếm (Họ tên, SĐT, BHYT)"
           value={keywordInput}
           onChangeText={setKeywordInput}
-          placeholder="VD: Nguyễn Văn An hoặc 0901..."
+          placeholder="Tên, mã BN, số điện thoại..."
           rightAccessory={
             <AppIcon
-              name="filter"
+              name="search"
               size={theme.icon.sm}
               color={theme.colors.textMuted}
             />
@@ -226,11 +333,11 @@ export function DoctorPatientSearchScreen({
                   {
                     borderRadius: theme.radii.pill,
                     borderColor: selected
-                      ? theme.colors.primary
+                      ? theme.colors.secondary
                       : theme.colors.border,
                     backgroundColor: selected
-                      ? theme.colors.primary
-                      : theme.colors.background,
+                      ? theme.colors.secondary
+                      : theme.colors.surface,
                     paddingHorizontal: theme.spacing.smd,
                     paddingVertical: theme.spacing.xs,
                   },
@@ -241,7 +348,7 @@ export function DoctorPatientSearchScreen({
                     styles.chipText,
                     {
                       color: selected
-                        ? theme.colors.onPrimary
+                        ? theme.colors.onSecondary
                         : theme.colors.text,
                       fontSize: theme.typography.caption,
                     },
@@ -315,14 +422,14 @@ export function DoctorPatientSearchScreen({
           />
           <LargeButton
             label="Đặt lại"
-            variant="outline"
+            variant="surface"
             size="compact"
             onPress={handleResetFilters}
             testID="doctor-patient-search-reset"
             style={styles.actionButton}
           />
         </View>
-      </View>
+      </WarmCard>
 
       {query.isLoading ? (
         <StateView
@@ -343,13 +450,22 @@ export function DoctorPatientSearchScreen({
           }}
           testID="doctor-patients-state"
         />
-      ) : items.length === 0 ? (
-        <StateView
-          status="empty"
-          emptyTitle="Không tìm thấy bệnh nhân"
-          emptyDescription="Thử thay đổi từ khóa hoặc bộ lọc năm sinh / giới tính."
-          testID="doctor-patients-state"
-        />
+      ) : filteredItems.length === 0 ? (
+        <View testID="doctor-patient-empty-box">
+          <StateView
+            status="empty"
+            emptyTitle="Chưa tìm thấy bệnh nhân"
+            emptyDescription="Thử đổi bộ lọc hoặc tìm bằng mã bệnh nhân / số điện thoại."
+            testID="doctor-patients-state"
+          />
+          <LargeButton
+            label="Xóa bộ lọc"
+            variant="surface"
+            size="compact"
+            onPress={handleResetFilters}
+            testID="doctor-patient-empty-clear-filters"
+          />
+        </View>
       ) : (
         <View>
           <Text
@@ -366,7 +482,7 @@ export function DoctorPatientSearchScreen({
             {`Tổng: ${totalRecords} bệnh nhân — Trang ${currentPage}/${totalPages}`}
           </Text>
 
-          {items.map(patient => {
+          {filteredItems.map(patient => {
             const address = formatAddress(patient);
             const birthYearDisplay =
               patient.yearOfBirth > 0
@@ -386,78 +502,102 @@ export function DoctorPatientSearchScreen({
                   });
                 }}
                 style={({ pressed }) => [
-                  styles.patientCard,
-                  theme.shadows.sm,
                   {
-                    backgroundColor: pressed
-                      ? theme.colors.surfaceSubtle
-                      : theme.colors.surface,
-                    borderColor: theme.colors.borderSubtle,
-                    borderLeftColor: theme.colors.primary,
-                    borderRadius: theme.radii.md,
-                    padding: theme.spacing.md,
                     marginBottom: theme.spacing.sm,
+                    opacity: pressed ? 0.92 : 1,
                   },
                 ]}
               >
-                <View style={styles.patientHeader}>
-                  <Text
-                    style={[
-                      styles.patientName,
-                      {
-                        color: theme.colors.text,
-                        fontSize: theme.typography.body,
-                      },
-                    ]}
-                  >
-                    {patient.fullName}
-                  </Text>
-                  <AppIcon
-                    name="chevron-right"
-                    size={theme.icon.sm}
-                    color={theme.colors.textMuted}
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.patientMeta,
-                    {
-                      color: theme.colors.textMuted,
-                      fontSize: theme.typography.caption,
-                      marginTop: theme.spacing.xs,
-                    },
-                  ]}
-                >
-                  {`SĐT: ${patient.phone} • ${GENDER_LABELS[patient.gender]} • Năm sinh: ${birthYearDisplay}`}
-                </Text>
-                {patient.healthInsuranceNumber ? (
-                  <Text
-                    style={[
-                      styles.patientMeta,
-                      {
-                        color: theme.colors.textMuted,
-                        fontSize: theme.typography.caption,
-                        marginTop: theme.spacing.xs,
-                      },
-                    ]}
-                  >
-                    {`BHYT: ${patient.healthInsuranceNumber}`}
-                  </Text>
-                ) : null}
-                {address ? (
-                  <Text
-                    style={[
-                      styles.patientMeta,
-                      {
-                        color: theme.colors.textMuted,
-                        fontSize: theme.typography.caption,
-                        marginTop: theme.spacing.xs,
-                      },
-                    ]}
-                  >
-                    {`Địa chỉ: ${address}`}
-                  </Text>
-                ) : null}
+                <WarmCard>
+                  <View style={[styles.patientRow, { gap: theme.spacing.smd }]}>
+                    <AvatarBadge
+                      variant="patient"
+                      name={patient.fullName}
+                      size={48}
+                    />
+                    <View style={styles.patientInfo}>
+                      <View style={styles.patientHeader}>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.patientName,
+                            {
+                              color: theme.colors.text,
+                              fontSize: theme.typography.body,
+                              fontFamily: theme.typography.fontFamily.extrabold,
+                              fontWeight: theme.typography.fontWeight.extrabold,
+                            },
+                          ]}
+                        >
+                          {patient.fullName}
+                        </Text>
+                        <StatusBadge
+                          label={patient.firstVisit ? 'Khám mới' : 'Tái khám'}
+                          tone={patient.firstVisit ? 'wait' : 'info'}
+                        />
+                      </View>
+                      <Text
+                        style={[
+                          styles.patientMeta,
+                          {
+                            color: theme.colors.textMuted,
+                            fontSize: theme.typography.caption,
+                            marginTop: theme.spacing.xs,
+                          },
+                        ]}
+                      >
+                        {`${patient.id.toUpperCase()} · ${formatAgeLabel(
+                          patient.yearOfBirth,
+                        )} · ${GENDER_LABELS[patient.gender]}`}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.patientMeta,
+                          styles.tightTop,
+                          {
+                            color: theme.colors.textMuted,
+                            fontSize: theme.typography.caption,
+                          },
+                        ]}
+                      >
+                        {`SĐT: ${patient.phone} • Năm sinh: ${birthYearDisplay}`}
+                      </Text>
+                      {patient.healthInsuranceNumber ? (
+                        <Text
+                          style={[
+                            styles.patientMeta,
+                            styles.tightTop,
+                            {
+                              color: theme.colors.textMuted,
+                              fontSize: theme.typography.caption,
+                            },
+                          ]}
+                        >
+                          {`BHYT: ${patient.healthInsuranceNumber}`}
+                        </Text>
+                      ) : null}
+                      {address ? (
+                        <Text
+                          style={[
+                            styles.patientMeta,
+                            styles.tightTop,
+                            {
+                              color: theme.colors.textMuted,
+                              fontSize: theme.typography.caption,
+                            },
+                          ]}
+                        >
+                          {`Địa chỉ: ${address}`}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <AppIcon
+                      name="chevron-right"
+                      size={theme.icon.sm}
+                      color={theme.colors.chevron}
+                    />
+                  </View>
+                </WarmCard>
               </Pressable>
             );
           })}
@@ -470,9 +610,9 @@ export function DoctorPatientSearchScreen({
           >
             <LargeButton
               label="Trang trước"
-              variant="outline"
+              variant="surface"
               size="compact"
-              disabled={currentPage <= 1}
+              disabled={currentPage <= 1 || quickFilter !== 'all'}
               onPress={() =>
                 setApplied(prev => ({
                   ...prev,
@@ -484,9 +624,9 @@ export function DoctorPatientSearchScreen({
             />
             <LargeButton
               label="Trang sau"
-              variant="outline"
+              variant="surface"
               size="compact"
-              disabled={currentPage >= totalPages}
+              disabled={currentPage >= totalPages || quickFilter !== 'all'}
               onPress={() =>
                 setApplied(prev => ({
                   ...prev,
@@ -504,8 +644,26 @@ export function DoctorPatientSearchScreen({
 }
 
 const styles = StyleSheet.create({
-  filterCard: {
-    borderWidth: 1,
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  headerTitle: {
+    lineHeight: 26,
+  },
+  headerSubtitle: {
+    marginTop: 2,
+    lineHeight: 18,
+  },
+  quickFiltersRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
   },
   sectionLabel: {
     fontWeight: '600',
@@ -516,7 +674,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   chip: {
-    minHeight: 36,
+    minHeight: 40,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -544,9 +702,13 @@ const styles = StyleSheet.create({
   summaryText: {
     fontWeight: '600',
   },
-  patientCard: {
-    borderWidth: 1,
-    borderLeftWidth: 3,
+  patientRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  patientInfo: {
+    flex: 1,
+    minWidth: 0,
   },
   patientHeader: {
     flexDirection: 'row',
@@ -555,11 +717,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   patientName: {
-    fontWeight: '700',
     flex: 1,
   },
   patientMeta: {
     lineHeight: 18,
+  },
+  tightTop: {
+    marginTop: 2,
   },
   paginationRow: {
     flexDirection: 'row',

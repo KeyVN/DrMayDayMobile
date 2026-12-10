@@ -4,14 +4,14 @@ title: 'Áp chuẩn Warm Paper & Ink V3 cho toàn bộ vai trò Bệnh nhân'
 type: task-brief
 wave: 2
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: unslop
 suggested_branch: feat/patient-v3-warm-paper
 blocked_by:
   - ./01-v3-design-system-foundation.md
 blocks:
-  - 12-doctor-v3-navigation-integration-regression (planned)
+  - ./12-doctor-v3-navigation-integration-regression.md
 files_owned:
   - src/core/navigation/PatientTabs.tsx
   - src/features/medical-record/components/*
@@ -86,7 +86,7 @@ files_readonly:
 ## 4. Phụ thuộc & Giao tiếp giữa các Task
 
 - **Nhận từ `blocked_by`:** [./01-v3-design-system-foundation.md](./01-v3-design-system-foundation.md) — sử dụng `defaultThemeTokens` (Warm Paper & Ink V3 + `BeVietnamPro`) và bộ component trong `src/core/ui/index.ts`.
-- **Bàn giao cho `blocks`:** `12-doctor-v3-navigation-integration-regression (planned)` — kiểm tra hồi quy toàn app (`patientFlow.test.tsx` + `RootNavigator.test.tsx`).
+- **Bàn giao cho `blocks`:** [./12-doctor-v3-navigation-integration-regression.md](./12-doctor-v3-navigation-integration-regression.md) — kiểm tra hồi quy toàn app (`patientFlow.test.tsx` + `RootNavigator.test.tsx`).
 - **Lưu ý chồng lấn (Overlap):** Chỉ chạm `PatientTabs` và các module của Bệnh nhân (`medical-record`, `uas7`, `lesion`, `dynamic-form`, `ai-predict`); không chạm `auth`, `profile`, `notifications`, `doctor`, `doctor-clinical`, `clinical`.
 
 ## 5. Phạm vi Loại trừ (Out of Scope)

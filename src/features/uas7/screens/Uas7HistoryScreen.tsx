@@ -4,7 +4,13 @@ import { useQuery } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Uas7StackParamList } from '../../../core/navigation/routeTypes';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import {
+  ScreenContainer,
+  SectionHeader,
+  StatusBadge,
+  WarmCard,
+  type StatusBadgeTone,
+} from '../../../core/ui';
 import { getUas7History, UAS7_QUERY_KEYS } from '../api/uas7Repository';
 import { Uas7ChartCard } from '../components/Uas7ChartCard';
 
@@ -59,18 +65,16 @@ export function Uas7HistoryScreen({
 
       {entriesNewestFirst.length > 0 ? (
         <View style={{ marginTop: theme.spacing.lg }}>
-          <Text
-            style={[
-              styles.listTitle,
-              {
-                color: theme.colors.text,
-                fontSize: theme.typography.title,
-                marginBottom: theme.spacing.sm,
-              },
-            ]}
-          >
-            Nhật ký điểm hằng ngày
-          </Text>
+          <SectionHeader
+            title="Nhật ký điểm hằng ngày"
+            rightAccessory={
+              <StatusBadge
+                label={`${entriesNewestFirst.length} ngày`}
+                tone="neutral"
+              />
+            }
+            style={{ marginBottom: theme.spacing.sm }}
+          />
 
           {entriesNewestFirst.map(entry => {
             const scoreAccent =
@@ -82,19 +86,23 @@ export function Uas7HistoryScreen({
                 ? theme.colors.severity2
                 : theme.colors.severity3;
 
+            const badgeTone: StatusBadgeTone =
+              entry.daily_total === 0
+                ? 'ok'
+                : entry.daily_total <= 2
+                ? 'teal'
+                : entry.daily_total <= 4
+                ? 'wait'
+                : 'danger';
+
             return (
-              <View
+              <WarmCard
                 key={entry.id}
                 testID={`uas7-history-item-${entry.score_date}`}
                 style={[
                   styles.entryCard,
-                  theme.shadows.sm,
                   {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.borderSubtle,
                     borderLeftColor: scoreAccent,
-                    borderRadius: theme.radii.md,
-                    padding: theme.spacing.md,
                     marginBottom: theme.spacing.sm,
                   },
                 ]}
@@ -107,23 +115,16 @@ export function Uas7HistoryScreen({
                       {
                         color: theme.colors.text,
                         fontSize: theme.typography.body,
+                        fontFamily: theme.typography.fontFamily.bold,
                       },
                     ]}
                   >
                     {entry.score_date}
                   </Text>
-                  <Text
-                    style={[
-                      styles.entryTotal,
-                      styles.tabularNums,
-                      {
-                        color: scoreAccent,
-                        fontSize: theme.typography.body,
-                      },
-                    ]}
-                  >
-                    {`${entry.daily_total}/6`}
-                  </Text>
+                  <StatusBadge
+                    tone={badgeTone}
+                    label={`${entry.daily_total}/6`}
+                  />
                 </View>
                 <Text
                   style={[
@@ -131,6 +132,7 @@ export function Uas7HistoryScreen({
                     {
                       color: theme.colors.textMuted,
                       fontSize: theme.typography.caption,
+                      fontFamily: theme.typography.fontFamily.regular,
                       marginTop: theme.spacing.xs,
                     },
                   ]}
@@ -140,15 +142,16 @@ export function Uas7HistoryScreen({
                 {entry.note ? (
                   <Text
                     style={{
-                      color: theme.colors.text,
-                      fontSize: theme.typography.label,
+                      color: theme.colors.textSecondary,
+                      fontSize: theme.typography.caption,
+                      fontFamily: theme.typography.fontFamily.medium,
                       marginTop: theme.spacing.xs,
                     }}
                   >
                     {`Ghi chú: ${entry.note}`}
                   </Text>
                 ) : null}
-              </View>
+              </WarmCard>
             );
           })}
         </View>
@@ -158,12 +161,8 @@ export function Uas7HistoryScreen({
 }
 
 const styles = StyleSheet.create({
-  listTitle: {
-    fontWeight: '700',
-  },
   entryCard: {
-    borderWidth: 1,
-    borderLeftWidth: 4,
+    borderLeftWidth: 3,
   },
   entryHeader: {
     flexDirection: 'row',
@@ -171,9 +170,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   entryDate: {
-    fontWeight: '700',
-  },
-  entryTotal: {
     fontWeight: '700',
   },
   tabularNums: {

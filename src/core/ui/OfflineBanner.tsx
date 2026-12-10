@@ -48,7 +48,7 @@ export function OfflineBanner({
           backgroundColor: theme.colors.warningSurface,
           borderColor: theme.colors.warningBorder,
           borderLeftColor: theme.colors.warning,
-          borderRadius: theme.radii.md,
+          borderRadius: theme.radii.button,
           padding: theme.spacing.md,
           gap: theme.spacing.sm,
         },
@@ -60,9 +60,10 @@ export function OfflineBanner({
         style={[
           styles.text,
           {
-            color: theme.colors.warning,
+            color: theme.colors.warningText,
             fontSize: theme.typography.label,
             lineHeight: theme.typography.lineHeight.label,
+            fontFamily: theme.typography.fontFamily.medium,
             fontWeight: theme.typography.fontWeight.medium,
           },
         ]}

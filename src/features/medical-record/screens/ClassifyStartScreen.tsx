@@ -6,10 +6,14 @@ import type { ClassifyQuestion } from '../../../contracts/medicalRecord.contract
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { ErrorBanner } from '../../../core/ui/ErrorBanner';
-import { LargeButton } from '../../../core/ui/LargeButton';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  AlertBox,
+  ErrorBanner,
+  LargeButton,
+  ScreenContainer,
+  StateView,
+  WarmCard,
+} from '../../../core/ui';
 import {
   patientRecordRepository,
   type ClassifyAnswerInput,
@@ -89,16 +93,11 @@ export function ClassifyStartScreen({
       isOffline={isOffline}
       showOfflineBanner
     >
-      <Text
-        style={{
-          color: theme.colors.textMuted,
-          fontSize: theme.typography.body,
-          lineHeight: theme.typography.lineHeight.body,
-          marginBottom: theme.spacing.md,
-        }}
-      >
-        Trả lời nhanh để hệ thống chọn mẫu phiếu khám phù hợp nhất cho bạn.
-      </Text>
+      <AlertBox
+        tone="info"
+        message="Trả lời nhanh để hệ thống chọn mẫu phiếu khám phù hợp nhất cho bạn."
+        style={{ marginBottom: theme.spacing.md }}
+      />
 
       <ErrorBanner
         testID="classify-error-banner"
@@ -131,28 +130,19 @@ export function ClassifyStartScreen({
           emptyTitle="Không có câu hỏi phân loại"
         />
       ) : (
-        <View style={{ gap: theme.spacing.md }}>
+        <View style={{ gap: theme.spacing.smd }}>
           {(questionsQuery.data ?? []).map((question, index) => (
-            <View
+            <WarmCard
               key={question.id}
               testID={`classify-question-${question.id}`}
-              style={[
-                styles.questionCard,
-                theme.shadows.sm,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.borderSubtle,
-                  borderRadius: theme.radii.md,
-                  padding: theme.spacing.md,
-                },
-              ]}
             >
               <Text
                 style={{
                   color: theme.colors.text,
                   fontSize: theme.typography.label,
                   lineHeight: theme.typography.lineHeight.label,
-                  fontWeight: theme.typography.fontWeight.semibold,
+                  fontFamily: theme.typography.fontFamily.bold,
+                  fontWeight: theme.typography.fontWeight.bold,
                   marginBottom: theme.spacing.smd,
                 }}
               >
@@ -176,13 +166,13 @@ export function ClassifyStartScreen({
                           option.option_value,
                         )
                       }
-                      style={[
+                      style={({ pressed }) => [
                         styles.optionButton,
                         {
-                          minHeight: theme.touchTarget.min,
-                          borderRadius: theme.radii.sm,
+                          minHeight: theme.touchTarget.button,
+                          borderRadius: theme.radii.md,
                           borderColor: isSelected
-                            ? theme.colors.primaryBorder
+                            ? theme.colors.primary
                             : theme.colors.border,
                           backgroundColor: isSelected
                             ? theme.colors.primarySoft
@@ -190,6 +180,7 @@ export function ClassifyStartScreen({
                           paddingHorizontal: theme.spacing.md,
                           paddingVertical: theme.spacing.sm,
                           gap: theme.spacing.smd,
+                          opacity: pressed ? 0.9 : 1,
                         },
                       ]}
                     >
@@ -222,8 +213,11 @@ export function ClassifyStartScreen({
                               : theme.colors.text,
                             fontSize: theme.typography.body,
                             lineHeight: theme.typography.lineHeight.body,
+                            fontFamily: isSelected
+                              ? theme.typography.fontFamily.bold
+                              : theme.typography.fontFamily.regular,
                             fontWeight: isSelected
-                              ? theme.typography.fontWeight.semibold
+                              ? theme.typography.fontWeight.bold
                               : theme.typography.fontWeight.regular,
                           },
                         ]}
@@ -234,7 +228,7 @@ export function ClassifyStartScreen({
                   );
                 })}
               </View>
-            </View>
+            </WarmCard>
           ))}
 
           <LargeButton
@@ -243,6 +237,7 @@ export function ClassifyStartScreen({
             loading={classifyMutation.isPending}
             disabled={isOffline || classifyMutation.isPending}
             onPress={handleContinue}
+            style={{ marginTop: theme.spacing.xs }}
           />
         </View>
       )}
@@ -251,18 +246,15 @@ export function ClassifyStartScreen({
 }
 
 const styles = StyleSheet.create({
-  questionCard: {
-    borderWidth: 1,
-  },
   optionButton: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
   },
   radioOuter: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
