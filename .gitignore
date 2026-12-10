@@ -102,3 +102,7 @@ yarn-error.log
 *.finalize-summary.json
 *.browser-check.json
 repo.analysis.html
+
+# Git worktrees
+.worktrees/
+worktrees/
