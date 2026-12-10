@@ -12,6 +12,7 @@ import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
   AppIcon,
+  DatePickerField,
   ErrorBanner,
   FormField,
   LargeButton,
@@ -48,7 +49,11 @@ function formatDisplayDateTime(isoValue: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return isoValue;
   }
-  return `${pad2(parsed.getDate())}/${pad2(parsed.getMonth() + 1)}/${parsed.getFullYear()} · ${pad2(parsed.getHours())}:${pad2(parsed.getMinutes())}`;
+  return `${pad2(parsed.getDate())}/${pad2(
+    parsed.getMonth() + 1,
+  )}/${parsed.getFullYear()} · ${pad2(parsed.getHours())}:${pad2(
+    parsed.getMinutes(),
+  )}`;
 }
 
 export interface LesionPhotoScreenProps
@@ -134,8 +139,7 @@ export function LesionPhotoScreen({
       const trimmed = text.trim();
       const parsed = trimmed === '' ? null : Number(trimmed);
       aiPredict.setManualOverride({
-        hives_count:
-          parsed !== null && Number.isFinite(parsed) ? parsed : null,
+        hives_count: parsed !== null && Number.isFinite(parsed) ? parsed : null,
       });
     }
   };
@@ -340,13 +344,14 @@ export function LesionPhotoScreen({
             })}
           </View>
 
-          <FormField
+          <DatePickerField
             testID="lesion-photo-taken-at-input"
             label="Thời điểm chụp"
             required
+            valueMode="iso"
             value={takenAt}
-            onChangeText={setTakenAt}
-            helperText={`Hiển thị: ${formatDisplayDateTime(takenAt)}`}
+            onChange={setTakenAt}
+            helperText={`Thời điểm đã lưu: ${formatDisplayDateTime(takenAt)}`}
             errorMessage={fieldErrors.taken_at}
             rightAccessory={
               <Pressable

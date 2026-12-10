@@ -82,21 +82,23 @@ const RECORD_STATUS_LABELS: Record<MedicalRecordStatus, string> = {
   cancelled: 'Đã hủy',
 };
 
-const SIMILAR_OPTIONS: ReadonlyArray<SegmentedOption<'yes' | 'no' | 'unknown'>> =
-  [
-    { value: 'yes', label: 'Có', testID: 'history-similar-yes' },
-    { value: 'no', label: 'Không', testID: 'history-similar-no' },
-    { value: 'unknown', label: 'Không rõ', testID: 'history-similar-unknown' },
-  ];
-
-const COURSE_OPTIONS: ReadonlyArray<SegmentedOption<'Tung dot' | 'Lien tuc'>> = [
-  { value: 'Tung dot', label: 'Từng đợt', testID: 'history-course-episodic' },
-  {
-    value: 'Lien tuc',
-    label: 'Liên tục',
-    testID: 'history-course-continuous',
-  },
+const SIMILAR_OPTIONS: ReadonlyArray<
+  SegmentedOption<'yes' | 'no' | 'unknown'>
+> = [
+  { value: 'yes', label: 'Có', testID: 'history-similar-yes' },
+  { value: 'no', label: 'Không', testID: 'history-similar-no' },
+  { value: 'unknown', label: 'Không rõ', testID: 'history-similar-unknown' },
 ];
+
+const COURSE_OPTIONS: ReadonlyArray<SegmentedOption<'Tung dot' | 'Lien tuc'>> =
+  [
+    { value: 'Tung dot', label: 'Từng đợt', testID: 'history-course-episodic' },
+    {
+      value: 'Lien tuc',
+      label: 'Liên tục',
+      testID: 'history-course-continuous',
+    },
+  ];
 
 const HOSP_OPTIONS: ReadonlyArray<SegmentedOption<'Co' | 'Khong'>> = [
   { value: 'Co', label: 'Có', testID: 'history-hosp-yes' },
@@ -340,7 +342,9 @@ export function DoctorHistoryScreen({
     }
     const existing = clinicalDraftStore.getDraft(medicalRecordId);
     setDraftState(existing);
-    setPriorMedications(clinicalDraftStore.getPriorMedications(medicalRecordId));
+    setPriorMedications(
+      clinicalDraftStore.getPriorMedications(medicalRecordId),
+    );
 
     const historySnap = existing?.sections?.history as
       | HistoryDraftSnapshot
@@ -367,7 +371,10 @@ export function DoctorHistoryScreen({
       if (ep.previous_episode_count != null) {
         setPreviousEpisodeCount(String(ep.previous_episode_count));
       }
-      if (ep.episode_course === 'Tung dot' || ep.episode_course === 'Lien tuc') {
+      if (
+        ep.episode_course === 'Tung dot' ||
+        ep.episode_course === 'Lien tuc'
+      ) {
         setEpisodeCourse(ep.episode_course);
       }
       if (
@@ -423,7 +430,9 @@ export function DoctorHistoryScreen({
       setAsthma(Boolean(selfSnap.asthma));
       setAllergicRhinitis(Boolean(selfSnap.allergic_rhinitis));
       setAtopicDetails(
-        selfSnap.other_atopic_condition_details ?? selfSnap.atopic_history ?? '',
+        selfSnap.other_atopic_condition_details ??
+          selfSnap.atopic_history ??
+          '',
       );
       setThyroidHistory(Boolean(selfSnap.thyroid_disease_history));
       setThyroidDetails(selfSnap.thyroid_disease_details ?? '');
@@ -446,7 +455,9 @@ export function DoctorHistoryScreen({
       setAnaphylaxisHistory(Boolean(selfSnap.anaphylaxis_history));
       setAnaphylaxisDetails(selfSnap.anaphylaxis_history_details ?? '');
       setChronicInfectionHistory(Boolean(selfSnap.chronic_infection_history));
-      setChronicInfectionDetails(selfSnap.chronic_infection_history_details ?? '');
+      setChronicInfectionDetails(
+        selfSnap.chronic_infection_history_details ?? '',
+      );
     }
 
     if (allergySnap) {
@@ -514,8 +525,7 @@ export function DoctorHistoryScreen({
         age_at_onset: similarChoice === 'no' ? null : ageParsed.value,
         previous_episode_count:
           similarChoice === 'no' ? null : countParsed.value,
-        episode_course:
-          similarChoice === 'no' ? null : episodeCourse || null,
+        episode_course: similarChoice === 'no' ? null : episodeCourse || null,
         previous_hospitalization:
           similarChoice === 'no' ? null : prevHosp || null,
         hospitalization_count:
@@ -628,7 +638,9 @@ export function DoctorHistoryScreen({
         p.other_infection_details,
     );
 
-  const persistHistoryDraftBundle = (overrides?: Partial<HistoryDraftSnapshot>) => {
+  const persistHistoryDraftBundle = (
+    overrides?: Partial<HistoryDraftSnapshot>,
+  ) => {
     const existingHistory = (clinicalDraftStore.getDraft(medicalRecordId)
       ?.sections?.history ?? {}) as HistoryDraftSnapshot;
     const nextHistory: HistoryDraftSnapshot = {
@@ -673,7 +685,9 @@ export function DoctorHistoryScreen({
     onError: error => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      setDraftState(clinicalDraftStore.markDraftSyncError(medicalRecordId, msg));
+      setDraftState(
+        clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
+      );
     },
   });
 
@@ -691,7 +705,9 @@ export function DoctorHistoryScreen({
     onError: error => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      setDraftState(clinicalDraftStore.markDraftSyncError(medicalRecordId, msg));
+      setDraftState(
+        clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
+      );
     },
   });
 
@@ -717,7 +733,9 @@ export function DoctorHistoryScreen({
     onError: error => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      setDraftState(clinicalDraftStore.markDraftSyncError(medicalRecordId, msg));
+      setDraftState(
+        clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
+      );
     },
   });
 
@@ -1085,7 +1103,6 @@ export function DoctorHistoryScreen({
                 testID="history-age-onset-input"
                 label="Tuổi khởi phát"
                 keyboardType="numeric"
-                placeholder="VD: 33"
                 value={ageAtOnset}
                 onChangeText={text => {
                   setAgeAtOnset(text);
@@ -1101,7 +1118,6 @@ export function DoctorHistoryScreen({
                 testID="history-episode-count-input"
                 label="Số đợt trước"
                 keyboardType="numeric"
-                placeholder="VD: 3"
                 value={previousEpisodeCount}
                 onChangeText={text => {
                   setPreviousEpisodeCount(text);
@@ -1163,7 +1179,6 @@ export function DoctorHistoryScreen({
                 testID="history-hosp-count-input"
                 label="Số lần nhập viện"
                 keyboardType="numeric"
-                placeholder="VD: 1"
                 value={hospCount}
                 onChangeText={text => {
                   setHospCount(text);
@@ -1180,7 +1195,6 @@ export function DoctorHistoryScreen({
             <FormField
               testID="history-episode-details-input"
               label="Diễn biến các đợt trước"
-              placeholder="VD: Các đợt kéo dài 1–2 tuần, đáp ứng một phần với kháng histamine."
               value={prevEpisodeDetails}
               onChangeText={setPrevEpisodeDetails}
               multiline
@@ -1262,10 +1276,9 @@ export function DoctorHistoryScreen({
         ) : (
           <View style={{ marginBottom: theme.spacing.sm }}>
             {priorMedications.map(med => {
-              const metaParts = [
-                med.dosage_duration,
-                med.response_note,
-              ].filter(Boolean);
+              const metaParts = [med.dosage_duration, med.response_note].filter(
+                Boolean,
+              );
               return (
                 <Pressable
                   key={med.id}
@@ -1429,7 +1442,9 @@ export function DoctorHistoryScreen({
             >
               Chi tiết cơ địa
             </Text>
-            <View style={[styles.chipGroup, { marginBottom: theme.spacing.sm }]}>
+            <View
+              style={[styles.chipGroup, { marginBottom: theme.spacing.sm }]}
+            >
               <FilterChip
                 testID="history-subchip-atopic-dermatitis"
                 label="Viêm da cơ địa"
@@ -1458,7 +1473,6 @@ export function DoctorHistoryScreen({
             <FormField
               testID="history-atopic-details-input"
               label="Cơ địa khác — ghi rõ"
-              placeholder="VD: Cơ địa dị ứng thời tiết"
               value={atopicDetails}
               onChangeText={setAtopicDetails}
               editable={!isEditBlocked}
@@ -1470,7 +1484,6 @@ export function DoctorHistoryScreen({
           <FormField
             testID="history-thyroid-details-input"
             label="Bệnh tuyến giáp — ghi rõ"
-            placeholder="VD: Suy giáp / Hashimoto"
             value={thyroidDetails}
             onChangeText={setThyroidDetails}
             editable={!isEditBlocked}
@@ -1482,7 +1495,6 @@ export function DoctorHistoryScreen({
           <FormField
             testID="history-autoimmune-details-input"
             label="Bệnh tự miễn — ghi rõ"
-            placeholder="VD: Lupus ban đỏ hệ thống"
             value={autoimmuneDetails}
             onChangeText={setAutoimmuneDetails}
             editable={!isEditBlocked}
@@ -1512,7 +1524,9 @@ export function DoctorHistoryScreen({
             >
               Phân loại dị ứng
             </Text>
-            <View style={[styles.chipGroup, { marginBottom: theme.spacing.sm }]}>
+            <View
+              style={[styles.chipGroup, { marginBottom: theme.spacing.sm }]}
+            >
               <FilterChip
                 testID="history-subchip-drug-allergy"
                 label="Dị ứng thuốc"
@@ -1542,7 +1556,6 @@ export function DoctorHistoryScreen({
               <FormField
                 testID="history-drug-allergy-details-input"
                 label="Dị ứng thuốc — ghi rõ"
-                placeholder="VD: NSAIDs: nổi mày đay tăng sau dùng"
                 value={drugAllergyDetails}
                 onChangeText={setDrugAllergyDetails}
                 editable={!isEditBlocked}
@@ -1553,7 +1566,6 @@ export function DoctorHistoryScreen({
               <FormField
                 testID="history-food-allergy-details-input"
                 label="Dị ứng thức ăn — ghi rõ"
-                placeholder="VD: Hải sản có vỏ"
                 value={foodAllergyDetails}
                 onChangeText={setFoodAllergyDetails}
                 editable={!isEditBlocked}
@@ -1564,7 +1576,6 @@ export function DoctorHistoryScreen({
               <FormField
                 testID="history-other-allergy-details-input"
                 label="Dị nguyên khác — ghi rõ"
-                placeholder="VD: Phấn hoa, mạt bụi nhà"
                 value={otherAllergyDetails}
                 onChangeText={setOtherAllergyDetails}
                 editable={!isEditBlocked}
@@ -1577,7 +1588,6 @@ export function DoctorHistoryScreen({
           <FormField
             testID="history-anaphylaxis-details-input"
             label="Tiền sử phản vệ — ghi rõ"
-            placeholder="VD: Phản vệ độ II sau dùng kháng sinh"
             value={anaphylaxisDetails}
             onChangeText={setAnaphylaxisDetails}
             editable={!isEditBlocked}
@@ -1589,7 +1599,6 @@ export function DoctorHistoryScreen({
           <FormField
             testID="history-chronic-infection-details-input"
             label="Viêm nhiễm mạn — ghi rõ"
-            placeholder="VD: Viêm xoang mạn, HP dạ dày"
             value={chronicInfectionDetails}
             onChangeText={setChronicInfectionDetails}
             editable={!isEditBlocked}
@@ -1642,7 +1651,6 @@ export function DoctorHistoryScreen({
             <FormField
               testID="history-suspected-medication-input"
               label="Thuốc nghi ngờ đợt này"
-              placeholder="VD: Ibuprofen"
               value={suspectedMedication}
               onChangeText={setSuspectedMedication}
               editable={!isEditBlocked}
@@ -1671,7 +1679,6 @@ export function DoctorHistoryScreen({
             <FormField
               testID="history-med-context-details-input"
               label="Chi tiết phản ứng thuốc nghi ngờ"
-              placeholder="VD: Xuất hiện sẩn phù sau uống 30 phút"
               value={medHistoryDetails}
               onChangeText={setMedHistoryDetails}
               editable={!isEditBlocked}
@@ -1681,7 +1688,6 @@ export function DoctorHistoryScreen({
             <FormField
               testID="history-suspected-food-input"
               label="Thức ăn nghi ngờ"
-              placeholder="VD: Tôm, cua"
               value={suspectedFood}
               onChangeText={setSuspectedFood}
               editable={!isEditBlocked}
@@ -1710,7 +1716,6 @@ export function DoctorHistoryScreen({
             <FormField
               testID="history-other-trigger-input"
               label="Côn trùng / yếu tố nghi ngờ khác"
-              placeholder="VD: Ong đốt, tiếp xúc hóa chất"
               value={otherSuspectedTrigger}
               onChangeText={setOtherSuspectedTrigger}
               editable={!isEditBlocked}
@@ -1729,7 +1734,9 @@ export function DoctorHistoryScreen({
             >
               Dấu hiệu nhiễm trùng kèm theo
             </Text>
-            <View style={[styles.chipGroup, { marginBottom: theme.spacing.sm }]}>
+            <View
+              style={[styles.chipGroup, { marginBottom: theme.spacing.sm }]}
+            >
               <FilterChip
                 testID="history-infection-cough"
                 label="Ho"
@@ -1790,7 +1797,6 @@ export function DoctorHistoryScreen({
             <FormField
               testID="history-other-infection-input"
               label="Nhiễm trùng khác — ghi rõ"
-              placeholder="VD: Nhiễm trùng răng miệng"
               value={otherInfectionDetails}
               onChangeText={setOtherInfectionDetails}
               editable={!isEditBlocked}
@@ -1840,8 +1846,6 @@ export function DoctorHistoryScreen({
         <FormField
           testID="history-family-details-input"
           label="Thành viên – bệnh lý – diễn biến"
-          helperText="Mẫu chuẩn: Thành viên – bệnh lý – diễn biến"
-          placeholder="VD: Mẹ – viêm mũi dị ứng – ổn định."
           value={familyHistoryDetails}
           onChangeText={setFamilyHistoryDetails}
           multiline

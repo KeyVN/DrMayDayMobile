@@ -1,9 +1,14 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { Text } from 'react-native';
-import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import { formatDisplayDate } from '../../../src/core/ui';
 import {
   resetMockUas7State,
   setMockUas7Eligibility,
@@ -38,7 +43,9 @@ function collectText(tree: ReactTestRenderer.ReactTestRenderer): string {
     .findAllByType(Text)
     .map(node => {
       const children = node.props.children;
-      return Array.isArray(children) ? children.join('') : String(children ?? '');
+      return Array.isArray(children)
+        ? children.join('')
+        : String(children ?? '');
     })
     .join(' ');
 }
@@ -203,7 +210,9 @@ describe('Uas7DailyScoreScreen', () => {
       tree.root.findAllByProps({ testID: 'uas7-duplicate-banner' }).length,
     ).toBe(0);
 
-    const noteInputInEdit = tree.root.findByProps({ testID: 'uas7-note-input' });
+    const noteInputInEdit = tree.root.findByProps({
+      testID: 'uas7-note-input',
+    });
     expect(noteInputInEdit.props.editable).toBe(false);
 
     const hss3 = tree.root.findByProps({
@@ -328,6 +337,35 @@ describe('Uas7DailyScoreScreen', () => {
       accessibilityRole: 'button',
     });
     expect(editBtn.props.disabled).toBe(true);
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
+  it('renders DatePickerField for score date in DD/MM/YYYY and switches target date cleanly', async () => {
+    const { tree, client } = await renderScreen();
+    const today = formatLocalScoreDate(new Date());
+    const dateDisplay = tree.root.findByProps({
+      testID: 'uas7-score-date-input-display',
+    });
+    expect(dateDisplay.props.children).toBe(formatDisplayDate(today));
+
+    const dateTrigger = tree.root.findByProps({
+      testID: 'uas7-score-date-input',
+      accessibilityRole: 'button',
+    });
+    await act(async () => {
+      dateTrigger.props.onChangeText('2026-10-01');
+    });
+
+    expect(
+      tree.root.findByProps({ testID: 'uas7-score-date-input-display' }).props
+        .children,
+    ).toBe('01/10/2026');
+    expect(collectText(tree)).toContain('Ngày chấm điểm: 01/10/2026');
+    expect(collectText(tree)).toContain('Gửi điểm UAS7 ngày 01/10/2026');
 
     await act(async () => {
       tree.unmount();

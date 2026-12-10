@@ -279,7 +279,6 @@ export function DoctorPhotoCaptureSheet({
       <FormField
         testID="photo-sheet-description-input"
         label="Mô tả tổn thương (tùy chọn)"
-        placeholder="VD: Cẳng tay trái, mật độ sẩn trung bình"
         value={description}
         onChangeText={setDescription}
         editable={!isUploading && !isReadOnly}
@@ -296,7 +295,7 @@ export function DoctorPhotoCaptureSheet({
           <FormField
             testID="photo-sheet-fallback-uri-input"
             label="URI ảnh đính kèm"
-            placeholder="file:///path/to/photo.jpg"
+            placeholder="Nhập đường dẫn URI ảnh"
             value={fallbackUri}
             onChangeText={setFallbackUri}
             editable={!isBlocked}

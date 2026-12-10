@@ -1,11 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LabRequestRecord } from '../../../contracts/clinical.contract';
 import type { ClinicalFlowParamList } from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
@@ -208,7 +204,10 @@ export function LabResultEntryScreen({
       ) : null}
 
       {labRequestsQuery.isLoading ? (
-        <StateView status="loading" loadingMessage="Đang tải danh sách xét nghiệm..." />
+        <StateView
+          status="loading"
+          loadingMessage="Đang tải danh sách xét nghiệm..."
+        />
       ) : labRequestsQuery.isError ? (
         <StateView
           status="error"
@@ -318,7 +317,6 @@ export function LabResultEntryScreen({
                         label="Kết quả xét nghiệm"
                         required
                         testID={`lab-result-value-input-${item.id}`}
-                        placeholder="Ví dụ: 180 IU/mL hoặc Âm tính"
                         value={draft.resultValue}
                         editable={isAuthorized}
                         errorMessage={itemErrors[item.id]}

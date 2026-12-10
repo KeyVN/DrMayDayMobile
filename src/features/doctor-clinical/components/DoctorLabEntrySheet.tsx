@@ -56,7 +56,11 @@ const IGE_TPO_OPTIONS = buildTriStateOptions('lab-entry-ige-tpo');
 const IGE_IL24_OPTIONS = buildTriStateOptions('lab-entry-ige-il24');
 
 const ANA_OPTIONS: ReadonlyArray<SegmentedOption<LabBinaryResult>> = [
-  { value: 'Duong tinh', label: 'Dương tính', testID: 'lab-entry-ana-Duong tinh' },
+  {
+    value: 'Duong tinh',
+    label: 'Dương tính',
+    testID: 'lab-entry-ana-Duong tinh',
+  },
   { value: 'Am tinh', label: 'Âm tính', testID: 'lab-entry-ana-Am tinh' },
 ];
 
@@ -101,7 +105,9 @@ export function DoctorLabEntrySheet({
   );
   const [batResult, setBatResult] = useState<LabTriStateResult | ''>('');
   const [igeTpoResult, setIgeTpoResult] = useState<LabTriStateResult | ''>('');
-  const [igeIl24Result, setIgeIl24Result] = useState<LabTriStateResult | ''>('');
+  const [igeIl24Result, setIgeIl24Result] = useState<LabTriStateResult | ''>(
+    '',
+  );
   const [anaResult, setAnaResult] = useState<LabBinaryResult | ''>('');
   const [otherTest, setOtherTest] = useState('');
   const [otherNote, setOtherNote] = useState('');
@@ -290,7 +296,6 @@ export function DoctorLabEntrySheet({
           label="Đường kính sẩn phù ASST"
           unitLabel="mm"
           keyboardType="numeric"
-          placeholder="Ví dụ: 6"
           helperText="Chỉ nhập khi ASST Dương tính."
           value={asstDiameter}
           onChangeText={text => {
@@ -450,7 +455,6 @@ export function DoctorLabEntrySheet({
       <FormField
         testID="lab-entry-other-test-input"
         label="Xét nghiệm khác"
-        placeholder="Ví dụ: D-dimer, H. pylori..."
         value={otherTest}
         onChangeText={setOtherTest}
         containerStyle={styles.fieldBlock}

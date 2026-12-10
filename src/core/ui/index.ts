@@ -6,12 +6,11 @@ export {
   type LargeButtonVariant,
 } from './LargeButton';
 export { FormField, type FormFieldProps } from './FormField';
+export { DatePickerField, type DatePickerFieldProps } from './DatePickerField';
+export { formatDisplayDate, formatLocalYmd } from './dateUtils';
 export { ErrorBanner, type ErrorBannerProps } from './ErrorBanner';
 export { OfflineBanner, type OfflineBannerProps } from './OfflineBanner';
-export {
-  ScreenContainer,
-  type ScreenContainerProps,
-} from './ScreenContainer';
+export { ScreenContainer, type ScreenContainerProps } from './ScreenContainer';
 export {
   StateView,
   type StateViewProps,

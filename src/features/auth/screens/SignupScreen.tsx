@@ -113,7 +113,7 @@ export function SignupScreen({
               testID="signup-fullname-input"
               label="Họ và tên"
               required
-              placeholder="Nguyễn Văn A"
+              placeholder="Nhập họ và tên"
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
@@ -131,7 +131,7 @@ export function SignupScreen({
               testID="signup-phone-input"
               label="Số điện thoại"
               required
-              placeholder="0912345678"
+              placeholder="Nhập số điện thoại"
               keyboardType="phone-pad"
               value={value}
               onChangeText={onChange}
@@ -149,7 +149,7 @@ export function SignupScreen({
             <FormField
               testID="signup-email-input"
               label="Email (tùy chọn)"
-              placeholder="email@domain.vn"
+              placeholder="Nhập email"
               autoCapitalize="none"
               keyboardType="email-address"
               value={value ?? ''}

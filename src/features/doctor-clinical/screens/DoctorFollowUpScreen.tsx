@@ -22,6 +22,7 @@ import {
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
   AlertBox,
+  DatePickerField,
   ErrorBanner,
   FormField,
   LargeButton,
@@ -457,12 +458,12 @@ export function DoctorFollowUpScreen({
         >
           Hẹn khám lại
         </Text>
-        <FormField
+        <DatePickerField
           testID="followup-date-input"
           label="Ngày hẹn"
-          placeholder="YYYY-MM-DD (VD: 2026-10-13)"
+          clearable
           value={followUpDate}
-          onChangeText={text => {
+          onChange={text => {
             setFollowUpDate(text);
             if (dateError) {
               setDateError(null);
@@ -489,7 +490,6 @@ export function DoctorFollowUpScreen({
         <FormField
           testID="followup-summary-input"
           label="Tóm tắt buổi khám"
-          placeholder="VD: CSU + CIndU, kiểm soát chưa đạt; UCT 7/16, UAS7 24/42."
           multiline
           numberOfLines={3}
           value={visitSummary}
@@ -515,7 +515,6 @@ export function DoctorFollowUpScreen({
         <FormField
           testID="followup-next-plan-input"
           label="Kế hoạch lần khám tới"
-          placeholder="VD: Đánh giá lại kiểm soát bệnh, xem kết quả test sau thời gian ngừng thuốc."
           multiline
           numberOfLines={3}
           value={nextVisitPlan}

@@ -15,13 +15,9 @@ import { StateView } from '../../../../core/ui/StateView';
 import {
   AvatarBadge,
   FilterChip,
-  StatusBadge,
   WarmCard,
 } from '../../../../core/ui/V3Primitives';
-import {
-  searchDoctorPatients,
-  type DoctorPatient,
-} from '../../api/doctorPatientRepository';
+import { searchDoctorPatients } from '../../api/doctorPatientRepository';
 import { listDoctorPendingRecords } from '../../api/doctorPendingRepository';
 import { normalizeBirthYearFilter } from '../utils/birthYearFilter';
 
@@ -35,13 +31,15 @@ type QuickPatientFilter = 'all' | 'today' | 'pending' | 'follow_up';
 
 const PAGE_LIMIT = 5;
 
-const QUICK_FILTER_OPTIONS: Array<{ value: QuickPatientFilter; label: string }> =
-  [
-    { value: 'all', label: 'Tất cả' },
-    { value: 'today', label: 'Hôm nay' },
-    { value: 'pending', label: 'Đang chờ' },
-    { value: 'follow_up', label: 'Tái khám' },
-  ];
+const QUICK_FILTER_OPTIONS: Array<{
+  value: QuickPatientFilter;
+  label: string;
+}> = [
+  { value: 'all', label: 'Tất cả' },
+  { value: 'today', label: 'Hôm nay' },
+  { value: 'pending', label: 'Đang chờ' },
+  { value: 'follow_up', label: 'Tái khám' },
+];
 
 const GENDER_OPTIONS: Array<{ value: GenderFilterOption; label: string }> = [
   { value: 'all', label: 'Tất cả' },
@@ -71,23 +69,6 @@ const INITIAL_FILTERS: AppliedSearchFilters = {
   maxYear: '',
   page: 1,
 };
-
-function formatAddress(patient: DoctorPatient): string | null {
-  const parts = [
-    patient.hamletAddress,
-    patient.communeAddress,
-    patient.cityAddress,
-  ].filter((part): part is string => Boolean(part && part.trim().length > 0));
-  return parts.length > 0 ? parts.join(', ') : null;
-}
-
-function formatAgeLabel(yearOfBirth: number): string {
-  if (yearOfBirth <= 0) {
-    return 'Chưa rõ tuổi';
-  }
-  const age = Math.max(0, new Date().getFullYear() - yearOfBirth);
-  return `${age} tuổi (${yearOfBirth})`;
-}
 
 export function DoctorPatientSearchScreen({
   navigation,
@@ -203,7 +184,8 @@ export function DoctorPatientSearchScreen({
   const currentPage = query.data?.page ?? applied.page;
   const totalPages =
     quickFilter === 'all'
-      ? query.data?.total_pages ?? Math.max(1, Math.ceil(totalRecords / PAGE_LIMIT))
+      ? query.data?.total_pages ??
+        Math.max(1, Math.ceil(totalRecords / PAGE_LIMIT))
       : 1;
 
   const yearHint = useMemo(() => {
@@ -367,7 +349,6 @@ export function DoctorPatientSearchScreen({
               label="Năm sinh từ"
               value={minYearInput}
               onChangeText={setMinYearInput}
-              placeholder="VD: 1985"
               keyboardType="numeric"
               testID="doctor-patient-min-year"
             />
@@ -377,7 +358,6 @@ export function DoctorPatientSearchScreen({
               label="Năm sinh đến"
               value={maxYearInput}
               onChangeText={setMaxYearInput}
-              placeholder="VD: 1995"
               keyboardType="numeric"
               testID="doctor-patient-max-year"
             />
@@ -483,7 +463,6 @@ export function DoctorPatientSearchScreen({
           </Text>
 
           {filteredItems.map(patient => {
-            const address = formatAddress(patient);
             const birthYearDisplay =
               patient.yearOfBirth > 0
                 ? String(patient.yearOfBirth)
@@ -516,26 +495,20 @@ export function DoctorPatientSearchScreen({
                       size={48}
                     />
                     <View style={styles.patientInfo}>
-                      <View style={styles.patientHeader}>
-                        <Text
-                          numberOfLines={1}
-                          style={[
-                            styles.patientName,
-                            {
-                              color: theme.colors.text,
-                              fontSize: theme.typography.body,
-                              fontFamily: theme.typography.fontFamily.extrabold,
-                              fontWeight: theme.typography.fontWeight.extrabold,
-                            },
-                          ]}
-                        >
-                          {patient.fullName}
-                        </Text>
-                        <StatusBadge
-                          label={patient.firstVisit ? 'Khám mới' : 'Tái khám'}
-                          tone={patient.firstVisit ? 'wait' : 'info'}
-                        />
-                      </View>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.patientName,
+                          {
+                            color: theme.colors.text,
+                            fontSize: theme.typography.body,
+                            fontFamily: theme.typography.fontFamily.extrabold,
+                            fontWeight: theme.typography.fontWeight.extrabold,
+                          },
+                        ]}
+                      >
+                        {patient.fullName}
+                      </Text>
                       <Text
                         style={[
                           styles.patientMeta,
@@ -546,9 +519,9 @@ export function DoctorPatientSearchScreen({
                           },
                         ]}
                       >
-                        {`${patient.id.toUpperCase()} · ${formatAgeLabel(
-                          patient.yearOfBirth,
-                        )} · ${GENDER_LABELS[patient.gender]}`}
+                        {`ID: ${patient.id.toUpperCase()} · ${
+                          GENDER_LABELS[patient.gender]
+                        } · Năm sinh: ${birthYearDisplay}`}
                       </Text>
                       <Text
                         style={[
@@ -560,36 +533,8 @@ export function DoctorPatientSearchScreen({
                           },
                         ]}
                       >
-                        {`SĐT: ${patient.phone} • Năm sinh: ${birthYearDisplay}`}
+                        {`SĐT: ${patient.phone}`}
                       </Text>
-                      {patient.healthInsuranceNumber ? (
-                        <Text
-                          style={[
-                            styles.patientMeta,
-                            styles.tightTop,
-                            {
-                              color: theme.colors.textMuted,
-                              fontSize: theme.typography.caption,
-                            },
-                          ]}
-                        >
-                          {`BHYT: ${patient.healthInsuranceNumber}`}
-                        </Text>
-                      ) : null}
-                      {address ? (
-                        <Text
-                          style={[
-                            styles.patientMeta,
-                            styles.tightTop,
-                            {
-                              color: theme.colors.textMuted,
-                              fontSize: theme.typography.caption,
-                            },
-                          ]}
-                        >
-                          {`Địa chỉ: ${address}`}
-                        </Text>
-                      ) : null}
                     </View>
                     <AppIcon
                       name="chevron-right"
@@ -710,14 +655,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  patientHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
   patientName: {
-    flex: 1,
+    width: '100%',
   },
   patientMeta: {
     lineHeight: 18,

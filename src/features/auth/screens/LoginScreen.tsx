@@ -104,7 +104,7 @@ export function LoginScreen({
               testID="login-identifier-input"
               label="Số điện thoại hoặc Email"
               required
-              placeholder="Ví dụ: 0912345678 hoặc email@domain.vn"
+              placeholder="Số điện thoại hoặc email"
               autoCapitalize="none"
               keyboardType="email-address"
               value={value}

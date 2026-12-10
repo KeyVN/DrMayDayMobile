@@ -824,7 +824,6 @@ export function DoctorRecordReviewSignScreen({
             <FormField
               testID="sign-doctor-name-input"
               label="Họ tên"
-              placeholder="BS. Nguyễn Minh An"
               value={doctorName}
               onChangeText={setDoctorName}
               containerStyle={{ marginBottom: theme.spacing.sm }}
@@ -833,7 +832,6 @@ export function DoctorRecordReviewSignScreen({
             <FormField
               testID="sign-license-input"
               label="Mã hành nghề"
-              placeholder="VD: CCHN-000428"
               value={practiceLicenseCode}
               onChangeText={setPracticeLicenseCode}
               containerStyle={{ marginBottom: theme.spacing.sm }}

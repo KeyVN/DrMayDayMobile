@@ -1181,7 +1181,6 @@ export function DoctorAngioedemaScreen({
             testID="angioedema-episode-count-input"
             label="Số lần trong đợt"
             keyboardType="numeric"
-            placeholder="VD: 4"
             value={episodeCount}
             editable={!isEditBlocked}
             onChangeText={text => {
@@ -1194,7 +1193,6 @@ export function DoctorAngioedemaScreen({
             testID="angioedema-hospitalization-count-input"
             label="Số lần nhập viện"
             keyboardType="numeric"
-            placeholder="VD: 1"
             value={hospitalizationCount}
             editable={!isEditBlocked}
             onChangeText={text => {
@@ -1208,7 +1206,6 @@ export function DoctorAngioedemaScreen({
         <FormField
           testID="angioedema-duration-no-med-input"
           label="Thời gian tồn tại khi không dùng thuốc"
-          placeholder="VD: 12–18 giờ"
           value={durationWithoutMedication}
           editable={!isEditBlocked}
           onChangeText={text => {
@@ -1221,7 +1218,6 @@ export function DoctorAngioedemaScreen({
         <FormField
           testID="angioedema-duration-with-med-input"
           label="Thời gian tồn tại khi có dùng thuốc"
-          placeholder="VD: 4–6 giờ"
           value={durationWithMedication}
           editable={!isEditBlocked}
           onChangeText={text => {
@@ -1282,7 +1278,6 @@ export function DoctorAngioedemaScreen({
           label="Khoảng cách thời gian"
           unitLabel="giờ"
           keyboardType="numeric"
-          placeholder="VD: 2"
           value={occurrenceInterval}
           editable={!isEditBlocked}
           onChangeText={text => {

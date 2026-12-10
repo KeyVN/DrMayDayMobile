@@ -84,7 +84,7 @@ export function ForgotPasswordScreen({
               testID="forgot-identifier-input"
               label="Số điện thoại hoặc Email"
               required
-              placeholder="0912345678"
+              placeholder="Nhập số điện thoại hoặc email"
               autoCapitalize="none"
               keyboardType="email-address"
               value={value}

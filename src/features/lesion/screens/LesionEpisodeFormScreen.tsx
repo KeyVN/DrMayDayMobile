@@ -10,6 +10,7 @@ import type { LesionStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
+  DatePickerField,
   ErrorBanner,
   FilterChip,
   FormField,
@@ -162,20 +163,19 @@ export function LesionEpisodeFormScreen({
           testID="lesion-episode-name-input"
           label="Tên đợt bùng phát"
           required
-          placeholder="Ví dụ: Bùng phát tối thứ Hai"
           value={name}
           onChangeText={setName}
           errorMessage={fieldErrors.name}
           containerStyle={{ marginBottom: theme.spacing.md }}
         />
 
-        <FormField
+        <DatePickerField
           testID="lesion-episode-occurred-at-input"
           label="Thời điểm khởi phát"
           required
-          placeholder="YYYY-MM-DDTHH:mm:ssZ"
+          valueMode="iso"
           value={occurredAt}
-          onChangeText={setOccurredAt}
+          onChange={setOccurredAt}
           errorMessage={fieldErrors.occurred_at}
           containerStyle={{ marginBottom: theme.spacing.md }}
         />
@@ -222,7 +222,6 @@ export function LesionEpisodeFormScreen({
         <FormField
           testID="lesion-episode-medication-name-input"
           label="Thuốc đã dùng"
-          placeholder="Ví dụ: Cetirizine 10mg"
           value={medicationName}
           onChangeText={setMedicationName}
           containerStyle={{ marginBottom: theme.spacing.md }}
@@ -247,7 +246,9 @@ export function LesionEpisodeFormScreen({
                 key={unit}
                 testID={`lesion-medication-unit-${unit}`}
                 accessibilityRole="button"
-                accessibilityLabel={unit === 'hour' ? 'Đơn vị giờ' : 'Đơn vị ngày'}
+                accessibilityLabel={
+                  unit === 'hour' ? 'Đơn vị giờ' : 'Đơn vị ngày'
+                }
                 accessibilityState={{ selected: isSelected }}
                 onPress={() => setMedicationUnit(unit)}
                 style={({ pressed }) => [

@@ -2,11 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { PriorMedicationEntry } from '../../../contracts/doctorClinicalV3.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import {
-  BottomSheetModal,
-  FormField,
-  LargeButton,
-} from '../../../core/ui';
+import { BottomSheetModal, FormField, LargeButton } from '../../../core/ui';
 
 export interface DoctorDrugHistorySheetPayload {
   id?: string;
@@ -114,7 +110,6 @@ export function DoctorDrugHistorySheet({
         testID="drug-sheet-name-input"
         label="Tên thuốc"
         required
-        placeholder="VD: Cetirizine 10 mg"
         value={medicationName}
         onChangeText={text => {
           setMedicationName(text);
@@ -129,7 +124,6 @@ export function DoctorDrugHistorySheet({
       <FormField
         testID="drug-sheet-dosage-input"
         label="Liều / thời gian dùng"
-        placeholder="VD: 1 lần/ngày · 10 ngày"
         value={dosageDuration}
         onChangeText={setDosageDuration}
         editable={!disabled}
@@ -138,7 +132,6 @@ export function DoctorDrugHistorySheet({
       <FormField
         testID="drug-sheet-response-input"
         label="Ghi chú đáp ứng & tuân thủ"
-        placeholder="VD: Đáp ứng một phần · tuân thủ chưa đều"
         value={responseNote}
         onChangeText={setResponseNote}
         multiline

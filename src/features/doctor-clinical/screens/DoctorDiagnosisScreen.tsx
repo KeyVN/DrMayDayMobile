@@ -51,10 +51,7 @@ import {
   DOCTOR_CASE_QUERY_KEYS,
   getDoctorCaseDetail,
 } from '../../doctor/api/doctorCaseDetailRepository';
-import {
-  getUas7History,
-  UAS7_QUERY_KEYS,
-} from '../../uas7/api/uas7Repository';
+import { getUas7History, UAS7_QUERY_KEYS } from '../../uas7/api/uas7Repository';
 import { calculateSevenDayTotal } from '../../uas7/utils/uas7Calculator';
 import { clinicalDraftStore } from '../adapters/clinicalDraftStore';
 import { promsLocalAdapter } from '../adapters/promsLocalAdapter';
@@ -151,7 +148,10 @@ const ACUTE_DIAGNOSIS_FLAGS: ReadonlyArray<{
   { key: 'diagnosed_anaphylactic_shock', label: 'Sốc phản vệ' },
   { key: 'diagnosed_anaphylaxis', label: 'Phản vệ' },
   { key: 'diagnosed_severe_acute_urticaria', label: 'Mày đay cấp nặng' },
-  { key: 'diagnosed_common_acute_urticaria', label: 'Mày đay cấp thông thường' },
+  {
+    key: 'diagnosed_common_acute_urticaria',
+    label: 'Mày đay cấp thông thường',
+  },
 ];
 
 const TRIGGER_GROUP_OPTIONS = [
@@ -257,7 +257,10 @@ function formatCinduSummary(
   const results = session?.results ?? [];
   const positives = results
     .filter(item => item.result === 'Duong tinh')
-    .map(item => item.test_type_name || item.other_trigger_name || item.test_type_id);
+    .map(
+      item =>
+        item.test_type_name || item.other_trigger_name || item.test_type_id,
+    );
 
   if (positives.length > 0) {
     return positives.join(' + ');
@@ -658,8 +661,7 @@ export function DoctorDiagnosisScreen({
     }>,
   ): UpsertChronicDiagnosisPayload => {
     const nextPrimary = overrides?.primary ?? primaryDiagnosis;
-    const nextHasCsu =
-      nextPrimary === 'CSU' || nextPrimary === 'CSU + CIndU';
+    const nextHasCsu = nextPrimary === 'CSU' || nextPrimary === 'CSU + CIndU';
     const nextSubtype = overrides?.subtype ?? csuSubtype;
     const nextFlags = overrides?.flags ?? cinduFlags;
     const nextOther = overrides?.otherDetails ?? otherCinduDetails;
@@ -710,8 +712,7 @@ export function DoctorDiagnosisScreen({
     const nextTrigName = overrides?.trigName ?? suspectedTriggerName;
     const nextPrev = overrides?.prevReact ?? previousReaction;
     const nextAllergy = overrides?.allergyDetails ?? allergyHistoryDetails;
-    const nextAna =
-      overrides?.anaphylaxisDetails ?? anaphylaxisHistoryDetails;
+    const nextAna = overrides?.anaphylaxisDetails ?? anaphylaxisHistoryDetails;
 
     return {
       record_id: medicalRecordId,
@@ -721,14 +722,12 @@ export function DoctorDiagnosisScreen({
         nextFlags.diagnosed_severe_acute_urticaria,
       diagnosed_common_acute_urticaria:
         nextFlags.diagnosed_common_acute_urticaria,
-      hospitalized:
-        nextHosp === '' ? null : nextHosp === 'yes',
+      hospitalized: nextHosp === '' ? null : nextHosp === 'yes',
       suspected_trigger_this_episode:
         nextTrigEp === '' ? null : nextTrigEp === 'yes',
       suspected_trigger_group: nextTrigGroup.trim() || null,
       suspected_trigger_name: nextTrigName.trim() || null,
-      previous_reaction:
-        nextPrev === '' ? null : nextPrev === 'yes',
+      previous_reaction: nextPrev === '' ? null : nextPrev === 'yes',
       allergy_history_details: nextAllergy.trim() || null,
       anaphylaxis_history_details: nextAna.trim() || null,
     };
@@ -1225,9 +1224,7 @@ export function DoctorDiagnosisScreen({
               onChange={val => {
                 if (val === 'yes' || val === 'no') {
                   setHospitalized(val);
-                  persistLocalDiagnosisDraft(
-                    buildAcutePayload({ hosp: val }),
-                  );
+                  persistLocalDiagnosisDraft(buildAcutePayload({ hosp: val }));
                 }
               }}
             />
@@ -1316,8 +1313,7 @@ export function DoctorDiagnosisScreen({
                   tone="teal"
                   disabled={isEditBlocked}
                   onPress={() => {
-                    const next =
-                      suspectedTriggerGroup === group ? '' : group;
+                    const next = suspectedTriggerGroup === group ? '' : group;
                     setSuspectedTriggerGroup(next);
                     persistLocalDiagnosisDraft(
                       buildAcutePayload({ trigGroup: next }),
@@ -1330,7 +1326,6 @@ export function DoctorDiagnosisScreen({
             <FormField
               testID="diagnosis-cap-trigger-name-input"
               label="Tên tác nhân nghi ngờ"
-              placeholder="VD: Amoxicillin, tôm cua, ong đốt..."
               value={suspectedTriggerName}
               editable={!isEditBlocked}
               onChangeText={text => {
