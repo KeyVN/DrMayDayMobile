@@ -4,9 +4,12 @@ import type { MediaAttachment } from '../../../contracts/media.contract';
 import type { DynamicFormWizardProps } from '../../../contracts/template.contract';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { LargeButton } from '../../../core/ui/LargeButton';
-import { OfflineBanner } from '../../../core/ui/OfflineBanner';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  LargeButton,
+  OfflineBanner,
+  StateView,
+  StatusBadge,
+} from '../../../core/ui';
 import {
   answerReducer,
   createInitialDynamicFormState,
@@ -233,8 +236,8 @@ export function DynamicFormWizard({
         style={[
           styles.stepHeader,
           {
-            borderBottomColor: theme.colors.borderSubtle,
-            paddingBottom: theme.spacing.sm,
+            borderBottomColor: theme.colors.border,
+            paddingBottom: theme.spacing.smd,
             marginBottom: theme.spacing.md,
           },
         ]}
@@ -247,7 +250,8 @@ export function DynamicFormWizard({
               color: theme.colors.primary,
               fontSize: theme.typography.caption,
               lineHeight: theme.typography.lineHeight.caption,
-              fontWeight: theme.typography.fontWeight.semibold,
+              fontFamily: theme.typography.fontFamily.bold,
+              fontWeight: theme.typography.fontWeight.bold,
             },
           ]}
         >
@@ -258,7 +262,7 @@ export function DynamicFormWizard({
           style={[
             styles.progressTrack,
             {
-              backgroundColor: theme.colors.surfaceSubtle,
+              backgroundColor: theme.colors.border,
               borderRadius: theme.radii.pill,
               marginTop: theme.spacing.xs,
             },
@@ -282,7 +286,8 @@ export function DynamicFormWizard({
             color: theme.colors.text,
             fontSize: theme.typography.title,
             lineHeight: theme.typography.lineHeight.title,
-            fontWeight: theme.typography.fontWeight.semibold,
+            fontFamily: theme.typography.fontFamily.extrabold,
+            fontWeight: theme.typography.fontWeight.extrabold,
             marginTop: theme.spacing.sm,
           }}
         >
@@ -294,6 +299,7 @@ export function DynamicFormWizard({
               color: theme.colors.textMuted,
               fontSize: theme.typography.caption,
               lineHeight: theme.typography.lineHeight.caption,
+              fontFamily: theme.typography.fontFamily.regular,
               marginTop: theme.spacing.xs,
             }}
           >
@@ -301,31 +307,12 @@ export function DynamicFormWizard({
           </Text>
         ) : null}
         {role === 'doctor' && currentSection.filled_by === 'patient' ? (
-          <View
+          <StatusBadge
             testID="dynamic-form-readonly-badge"
-            style={[
-              styles.readOnlyBadge,
-              {
-                backgroundColor: theme.colors.infoSurface,
-                borderColor: theme.colors.infoBorder,
-                borderRadius: theme.radii.pill,
-                marginTop: theme.spacing.xs,
-                paddingHorizontal: theme.spacing.sm,
-                paddingVertical: theme.spacing.xxs,
-              },
-            ]}
-          >
-            <Text
-              style={{
-                color: theme.colors.info,
-                fontSize: theme.typography.caption,
-                lineHeight: theme.typography.lineHeight.caption,
-                fontWeight: theme.typography.fontWeight.semibold,
-              }}
-            >
-              Phần bệnh nhân khai (Chỉ đọc)
-            </Text>
-          </View>
+            tone="info"
+            label="Phần bệnh nhân khai (Chỉ đọc)"
+            style={{ marginTop: theme.spacing.xs }}
+          />
         ) : null}
       </View>
 
@@ -357,7 +344,7 @@ export function DynamicFormWizard({
           {
             gap: theme.spacing.sm,
             paddingTop: theme.spacing.sm,
-            borderTopColor: theme.colors.borderSubtle,
+            borderTopColor: theme.colors.border,
           },
         ]}
       >
@@ -365,7 +352,7 @@ export function DynamicFormWizard({
           <LargeButton
             testID="dynamic-form-prev-btn"
             label="Quay lại"
-            variant="outline"
+            variant="surface"
             onPress={handlePreviousStep}
             style={styles.footerButton}
           />
@@ -406,16 +393,12 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   progressTrack: {
-    height: 4,
+    height: 7,
     width: '100%',
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-  },
-  readOnlyBadge: {
-    alignSelf: 'flex-start',
-    borderWidth: 1,
   },
   scrollArea: {
     flex: 1,

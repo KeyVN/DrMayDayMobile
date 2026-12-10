@@ -7,11 +7,16 @@ import type { DynamicFormAnswerValue } from '../../../contracts/template.contrac
 import { ApiError } from '../../../core/api/apiClient';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { ErrorBanner } from '../../../core/ui/ErrorBanner';
-import { LargeButton } from '../../../core/ui/LargeButton';
-import { OfflineBanner } from '../../../core/ui/OfflineBanner';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  AlertBox,
+  ErrorBanner,
+  KeyValueRow,
+  LargeButton,
+  OfflineBanner,
+  ScreenContainer,
+  StateView,
+  WarmCard,
+} from '../../../core/ui';
 import { DynamicFormWizard } from '../../dynamic-form/components/DynamicFormWizard';
 import { useTemplateCache } from '../../dynamic-form/hooks/useTemplateCache';
 import { patientRecordRepository } from '../api/patientRecordRepository';
@@ -177,151 +182,124 @@ export function MedicalRecordDetailScreen({
         style={{ marginBottom: theme.spacing.sm }}
       />
 
-      <View
+      <WarmCard
         testID="detail-summary-card"
         style={[
           styles.summaryCard,
-          theme.shadows.sm,
           {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.borderSubtle,
-            borderRadius: theme.radii.md,
+            borderLeftColor: statusMeta.accentColor,
             marginBottom: theme.spacing.sm,
           },
         ]}
       >
-        <View style={[styles.summaryInner, { borderRadius: theme.radii.md }]}>
-          <View
+        <View style={[styles.summaryHeader, { gap: theme.spacing.sm }]}>
+          <Text
             style={[
-              styles.accentBar,
-              { backgroundColor: statusMeta.accentColor },
+              styles.title,
+              {
+                color: theme.colors.text,
+                fontSize: theme.typography.label,
+                lineHeight: theme.typography.lineHeight.label,
+                fontFamily: theme.typography.fontFamily.bold,
+                fontWeight: theme.typography.fontWeight.bold,
+              },
             ]}
+          >
+            {detail.template_name ?? 'Hồ sơ bệnh án'}
+          </Text>
+          <MedicalRecordStatusBadge
+            status={detail.status}
+            testID="detail-status-badge"
           />
-          <View style={[styles.summaryBody, { padding: theme.spacing.md }]}>
-            <View style={[styles.summaryHeader, { gap: theme.spacing.sm }]}>
-              <Text
-                style={[
-                  styles.title,
-                  {
-                    color: theme.colors.text,
-                    fontSize: theme.typography.label,
-                    lineHeight: theme.typography.lineHeight.label,
-                    fontWeight: theme.typography.fontWeight.semibold,
-                  },
-                ]}
-              >
-                {detail.template_name ?? 'Hồ sơ bệnh án'}
-              </Text>
-              <MedicalRecordStatusBadge
-                status={detail.status}
-                testID="detail-status-badge"
-              />
-            </View>
+        </View>
 
-            <Text
-              style={[
-                styles.tabularNums,
-                {
-                  color: theme.colors.textMuted,
-                  fontSize: theme.typography.caption,
-                  lineHeight: theme.typography.lineHeight.caption,
-                  marginTop: theme.spacing.xs,
-                },
-              ]}
-            >
-              {`Mã: ${detail.id} • Ngày tạo: ${formatMedicalRecordDate(detail.created_at)}`}
-            </Text>
+        <View style={{ marginTop: theme.spacing.xs }}>
+          <KeyValueRow
+            label="Mã hồ sơ · Ngày tạo"
+            value={`${detail.id} • ${formatMedicalRecordDate(detail.created_at)}`}
+          />
+          <KeyValueRow
+            label="Bác sĩ phụ trách"
+            value={
+              detail.assigned_doctor_name ?? 'Chưa có bác sĩ tiếp nhận'
+            }
+            showDivider={Boolean(detail.instructions)}
+          />
+        </View>
 
+        {detail.instructions ? (
+          <View
+            testID="detail-instructions"
+            style={[
+              styles.instructionsBox,
+              {
+                backgroundColor: theme.colors.primarySoft,
+                borderColor: theme.colors.infoTealBorder,
+                borderRadius: theme.radii.sm,
+                paddingHorizontal: theme.spacing.sm,
+                paddingVertical: theme.spacing.xs,
+                marginTop: theme.spacing.xs,
+              },
+            ]}
+          >
             <Text
               style={{
-                color: theme.colors.textMuted,
+                color: theme.colors.infoTealText,
                 fontSize: theme.typography.caption,
                 lineHeight: theme.typography.lineHeight.caption,
-                marginTop: theme.spacing.xxs,
+                fontFamily: theme.typography.fontFamily.medium,
+                fontWeight: theme.typography.fontWeight.medium,
               }}
             >
-              {detail.assigned_doctor_name
-                ? `Bác sĩ phụ trách: ${detail.assigned_doctor_name}`
-                : 'Chưa có bác sĩ tiếp nhận'}
+              {`Chỉ dẫn y tế: ${detail.instructions}`}
             </Text>
-
-            {detail.instructions ? (
-              <Text
-                testID="detail-instructions"
-                style={{
-                  color: theme.colors.text,
-                  fontSize: theme.typography.caption,
-                  lineHeight: theme.typography.lineHeight.caption,
-                  fontWeight: theme.typography.fontWeight.medium,
-                  marginTop: theme.spacing.xs,
-                }}
-              >
-                {`Chỉ dẫn y tế: ${detail.instructions}`}
-              </Text>
-            ) : null}
-
-            <View
-              style={[
-                styles.clinicalActions,
-                { gap: theme.spacing.sm, marginTop: theme.spacing.smd },
-              ]}
-            >
-              <LargeButton
-                testID="detail-view-lab-btn"
-                label="Xét nghiệm"
-                variant="outline"
-                size="compact"
-                onPress={() =>
-                  navigation.navigate('PatientLabResult', {
-                    medicalRecordId: detail.id,
-                  })
-                }
-                style={styles.clinicalBtn}
-              />
-              <LargeButton
-                testID="detail-view-prescription-btn"
-                label="Đơn thuốc"
-                variant="outline"
-                size="compact"
-                onPress={() =>
-                  navigation.navigate('PatientPrescription', {
-                    medicalRecordId: detail.id,
-                  })
-                }
-                style={styles.clinicalBtn}
-              />
-            </View>
           </View>
-        </View>
-      </View>
+        ) : null}
 
-      {isLocked ? (
         <View
-          testID="detail-locked-banner"
           style={[
-            styles.noticeBanner,
-            {
-              backgroundColor: theme.colors.warningSurface,
-              borderColor: theme.colors.warningBorder,
-              borderRadius: theme.radii.sm,
-              padding: theme.spacing.sm,
-              marginBottom: theme.spacing.sm,
-            },
+            styles.clinicalActions,
+            { gap: theme.spacing.sm, marginTop: theme.spacing.smd },
           ]}
         >
-          <Text
-            style={{
-              color: theme.colors.warning,
-              fontSize: theme.typography.caption,
-              lineHeight: theme.typography.lineHeight.caption,
-              fontWeight: theme.typography.fontWeight.semibold,
-            }}
-          >
-            {detail.status === 'completed'
-              ? 'Bệnh án đã hoàn tất — chỉ xem, không thể chỉnh sửa câu trả lời.'
-              : 'Bệnh án đã hủy — chỉ xem, không thể chỉnh sửa câu trả lời.'}
-          </Text>
+          <LargeButton
+            testID="detail-view-lab-btn"
+            label="Xét nghiệm"
+            variant="surface"
+            size="compact"
+            onPress={() =>
+              navigation.navigate('PatientLabResult', {
+                medicalRecordId: detail.id,
+              })
+            }
+            style={styles.clinicalBtn}
+          />
+          <LargeButton
+            testID="detail-view-prescription-btn"
+            label="Đơn thuốc"
+            variant="surface"
+            size="compact"
+            onPress={() =>
+              navigation.navigate('PatientPrescription', {
+                medicalRecordId: detail.id,
+              })
+            }
+            style={styles.clinicalBtn}
+          />
         </View>
+      </WarmCard>
+
+      {isLocked ? (
+        <AlertBox
+          testID="detail-locked-banner"
+          tone="warn"
+          message={
+            detail.status === 'completed'
+              ? 'Bệnh án đã hoàn tất — chỉ xem, không thể chỉnh sửa câu trả lời.'
+              : 'Bệnh án đã hủy — chỉ xem, không thể chỉnh sửa câu trả lời.'
+          }
+          style={{ marginBottom: theme.spacing.sm }}
+        />
       ) : null}
 
       <ErrorBanner
@@ -331,30 +309,12 @@ export function MedicalRecordDetailScreen({
       />
 
       {saveSuccessMessage ? (
-        <View
+        <AlertBox
           testID="detail-success-banner"
-          style={[
-            styles.noticeBanner,
-            {
-              backgroundColor: theme.colors.successSurface,
-              borderColor: theme.colors.successBorder,
-              borderRadius: theme.radii.sm,
-              padding: theme.spacing.sm,
-              marginBottom: theme.spacing.sm,
-            },
-          ]}
-        >
-          <Text
-            style={{
-              color: theme.colors.success,
-              fontSize: theme.typography.caption,
-              lineHeight: theme.typography.lineHeight.caption,
-              fontWeight: theme.typography.fontWeight.semibold,
-            }}
-          >
-            {saveSuccessMessage}
-          </Text>
-        </View>
+          tone="success"
+          message={saveSuccessMessage}
+          style={{ marginBottom: theme.spacing.sm }}
+        />
       ) : null}
 
       {resolvedTemplate ? (
@@ -382,18 +342,7 @@ export function MedicalRecordDetailScreen({
 
 const styles = StyleSheet.create({
   summaryCard: {
-    borderWidth: 1,
-  },
-  summaryInner: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    overflow: 'hidden',
-  },
-  accentBar: {
-    width: 3,
-  },
-  summaryBody: {
-    flex: 1,
+    borderLeftWidth: 3,
   },
   summaryHeader: {
     flexDirection: 'row',
@@ -403,8 +352,8 @@ const styles = StyleSheet.create({
   title: {
     flex: 1,
   },
-  tabularNums: {
-    fontVariant: ['tabular-nums'],
+  instructionsBox: {
+    borderWidth: 1,
   },
   clinicalActions: {
     flexDirection: 'row',
@@ -412,8 +361,5 @@ const styles = StyleSheet.create({
   },
   clinicalBtn: {
     flex: 1,
-  },
-  noticeBanner: {
-    borderWidth: 1,
   },
 });

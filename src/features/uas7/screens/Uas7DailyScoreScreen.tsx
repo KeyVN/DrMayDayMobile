@@ -9,11 +9,15 @@ import type {
 import type { Uas7StackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
-import { ErrorBanner } from '../../../core/ui/ErrorBanner';
-import { FormField } from '../../../core/ui/FormField';
-import { LargeButton } from '../../../core/ui/LargeButton';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  AlertBox,
+  ErrorBanner,
+  FormField,
+  LargeButton,
+  ScreenContainer,
+  StateView,
+  WarmCard,
+} from '../../../core/ui';
 import {
   checkUas7Eligibility,
   getUas7History,
@@ -106,11 +110,16 @@ function ScoreSelector({
   const theme = useTheme();
 
   return (
-    <View style={[styles.section, { marginBottom: theme.spacing.lg }]}>
+    <WarmCard style={[styles.section, { marginBottom: theme.spacing.md }]}>
       <Text
         style={[
           styles.sectionTitle,
-          { color: theme.colors.text, fontSize: theme.typography.title },
+          {
+            color: theme.colors.text,
+            fontSize: theme.typography.label,
+            fontFamily: theme.typography.fontFamily.bold,
+            fontWeight: theme.typography.fontWeight.bold,
+          },
         ]}
       >
         {title}
@@ -121,6 +130,7 @@ function ScoreSelector({
           {
             color: theme.colors.textMuted,
             fontSize: theme.typography.caption,
+            fontFamily: theme.typography.fontFamily.regular,
             marginBottom: theme.spacing.sm,
           },
         ]}
@@ -160,15 +170,15 @@ function ScoreSelector({
               accessibilityState={{ selected: isSelected, disabled }}
               disabled={disabled}
               onPress={() => onSelect(option.value)}
-              style={[
+              style={({ pressed }) => [
                 styles.optionButton,
-                isSelected && !disabled ? theme.shadows.sm : theme.shadows.none,
                 {
-                  minHeight: theme.touchTarget.button,
+                  minHeight: theme.touchTarget.button + 8,
                   borderRadius: theme.radii.md,
                   borderColor: cardBorder,
                   backgroundColor: cardBackground,
                   padding: theme.spacing.sm,
+                  opacity: pressed && !disabled ? 0.88 : 1,
                 },
               ]}
             >
@@ -189,6 +199,8 @@ function ScoreSelector({
                   {
                     color: numberColor,
                     fontSize: theme.typography.title,
+                    fontFamily: theme.typography.fontFamily.extrabold,
+                    fontWeight: theme.typography.fontWeight.extrabold,
                   },
                 ]}
               >
@@ -200,6 +212,9 @@ function ScoreSelector({
                   {
                     color: descColor,
                     fontSize: theme.typography.caption,
+                    fontFamily: isSelected
+                      ? theme.typography.fontFamily.bold
+                      : theme.typography.fontFamily.medium,
                   },
                 ]}
               >
@@ -209,7 +224,7 @@ function ScoreSelector({
           );
         })}
       </View>
-    </View>
+    </WarmCard>
   );
 }
 
@@ -400,15 +415,14 @@ export function Uas7DailyScoreScreen({
         testID="uas7-daily-score-screen"
         edges={['left', 'right']}
       >
-        <View
+        <WarmCard
           testID="uas7-ineligible-guide"
           style={[
             styles.guideCard,
             {
               backgroundColor: theme.colors.warningSurface,
-              borderColor: theme.colors.warning,
-              borderRadius: theme.radii.lg,
-              padding: theme.spacing.lg,
+              borderColor: theme.colors.warningBorder,
+              padding: theme.spacing.mlg,
             },
           ]}
         >
@@ -416,8 +430,9 @@ export function Uas7DailyScoreScreen({
             style={[
               styles.guideTitle,
               {
-                color: theme.colors.warning,
+                color: theme.colors.warningText,
                 fontSize: theme.typography.title,
+                fontFamily: theme.typography.fontFamily.extrabold,
                 marginBottom: theme.spacing.sm,
               },
             ]}
@@ -430,6 +445,7 @@ export function Uas7DailyScoreScreen({
               {
                 color: theme.colors.text,
                 fontSize: theme.typography.body,
+                fontFamily: theme.typography.fontFamily.regular,
                 marginBottom: theme.spacing.md,
               },
             ]}
@@ -443,6 +459,7 @@ export function Uas7DailyScoreScreen({
               {
                 color: theme.colors.textMuted,
                 fontSize: theme.typography.label,
+                fontFamily: theme.typography.fontFamily.regular,
                 marginBottom: theme.spacing.md,
               },
             ]}
@@ -453,10 +470,10 @@ export function Uas7DailyScoreScreen({
           <LargeButton
             testID="uas7-go-history-button"
             label="Xem lịch sử UAS7"
-            variant="outline"
+            variant="surface"
             onPress={handleOpenHistory}
           />
-        </View>
+        </WarmCard>
       </ScreenContainer>
     );
   }
@@ -473,19 +490,9 @@ export function Uas7DailyScoreScreen({
 
   return (
     <ScreenContainer testID="uas7-daily-score-screen" edges={['left', 'right']}>
-      <View
-        style={[
-          styles.summaryBanner,
-          theme.shadows.sm,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.borderSubtle,
-            borderLeftColor: theme.colors.primary,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.md,
-            marginBottom: theme.spacing.md,
-          },
-        ]}
+      <WarmCard
+        variant="summary"
+        style={{ marginBottom: theme.spacing.md }}
       >
         <View style={styles.summaryRow}>
           <View style={styles.summaryMetaCol}>
@@ -493,8 +500,9 @@ export function Uas7DailyScoreScreen({
               style={[
                 styles.summaryLabel,
                 {
-                  color: theme.colors.textSecondary,
+                  color: theme.colors.infoTealText,
                   fontSize: theme.typography.label,
+                  fontFamily: theme.typography.fontFamily.bold,
                 },
               ]}
             >
@@ -506,6 +514,7 @@ export function Uas7DailyScoreScreen({
                 {
                   color: theme.colors.textMuted,
                   fontSize: theme.typography.caption,
+                  fontFamily: theme.typography.fontFamily.regular,
                   marginTop: theme.spacing.xxs,
                 },
               ]}
@@ -520,96 +529,42 @@ export function Uas7DailyScoreScreen({
               {
                 color: theme.colors.primary,
                 fontSize: theme.typography.heading,
+                fontFamily: theme.typography.fontFamily.extrabold,
               },
             ]}
           >
             {`${dailyTotal}/6`}
           </Text>
         </View>
-      </View>
+      </WarmCard>
 
       {successMode ? (
-        <View
+        <AlertBox
           testID="uas7-submit-success"
-          style={[
-            styles.noticeBanner,
-            {
-              backgroundColor: theme.colors.successSurface,
-              borderColor: theme.colors.success,
-              borderRadius: theme.radii.md,
-              padding: theme.spacing.md,
-              marginBottom: theme.spacing.md,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.noticeText,
-              {
-                color: theme.colors.success,
-                fontSize: theme.typography.label,
-              },
-            ]}
-          >
-            {successMode === 'update'
+          tone="success"
+          message={
+            successMode === 'update'
               ? 'Đã cập nhật điểm UAS7 hôm nay thành công.'
-              : 'Đã lưu điểm UAS7 hôm nay thành công.'}
-          </Text>
-        </View>
+              : 'Đã lưu điểm UAS7 hôm nay thành công.'
+          }
+          style={{ marginBottom: theme.spacing.md }}
+        />
       ) : null}
 
       {isEditingToday ? (
-        <View
+        <AlertBox
           testID="uas7-edit-mode-banner"
-          style={[
-            styles.noticeBanner,
-            {
-              backgroundColor: theme.colors.primarySoft,
-              borderColor: theme.colors.primaryBorder,
-              borderRadius: theme.radii.md,
-              padding: theme.spacing.md,
-              marginBottom: theme.spacing.md,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.noticeText,
-              {
-                color: theme.colors.primary,
-                fontSize: theme.typography.label,
-              },
-            ]}
-          >
-            {`Đang chỉnh sửa điểm UAS7 ngày ${todayLocal}`}
-          </Text>
-        </View>
+          tone="info"
+          message={`Đang chỉnh sửa điểm UAS7 ngày ${todayLocal}`}
+          style={{ marginBottom: theme.spacing.md }}
+        />
       ) : alreadySubmittedToday ? (
-        <View
+        <AlertBox
           testID="uas7-duplicate-banner"
-          style={[
-            styles.noticeBanner,
-            {
-              backgroundColor: theme.colors.warningSurface,
-              borderColor: theme.colors.warning,
-              borderRadius: theme.radii.md,
-              padding: theme.spacing.md,
-              marginBottom: theme.spacing.md,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.noticeText,
-              {
-                color: theme.colors.warning,
-                fontSize: theme.typography.label,
-              },
-            ]}
-          >
-            {UAS7_DUPLICATE_ERROR_MESSAGE}
-          </Text>
-        </View>
+          tone="warn"
+          message={UAS7_DUPLICATE_ERROR_MESSAGE}
+          style={{ marginBottom: theme.spacing.md }}
+        />
       ) : null}
 
       {errorMessage && (!alreadySubmittedToday || isEditingToday) ? (
@@ -705,7 +660,7 @@ export function Uas7DailyScoreScreen({
         <LargeButton
           testID="uas7-edit-today-button"
           label="Chỉnh sửa điểm hôm nay"
-          variant="outline"
+          variant="surface"
           disabled={
             isOffline ||
             !todayEntry?.id ||
@@ -730,7 +685,7 @@ export function Uas7DailyScoreScreen({
         <LargeButton
           testID="uas7-cancel-edit-button"
           label="Hủy chỉnh sửa"
-          variant="outline"
+          variant="surface"
           disabled={updateMutation.isPending}
           onPress={() => {
             if (todayEntry) {
@@ -748,7 +703,7 @@ export function Uas7DailyScoreScreen({
       <LargeButton
         testID="uas7-go-history-button"
         label="Xem lịch sử & Biểu đồ UAS7"
-        variant="outline"
+        variant="surface"
         onPress={handleOpenHistory}
       />
     </ScreenContainer>

@@ -1,8 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { MedicalRecordSummary } from '../../../contracts/medicalRecord.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { AppIcon } from '../../../core/ui/AppIcon';
+import { AppIcon, WarmCard } from '../../../core/ui';
 import {
   formatMedicalRecordDate,
   getMedicalRecordStatusMeta,
@@ -16,7 +16,7 @@ export interface MedicalRecordSummaryCardProps {
 }
 
 /**
- * Summary card for `medrec06` / `medrec13` Medical Record entries.
+ * Summary card for `medrec06` / `medrec13` Medical Record entries using V3 WarmCard.
  */
 export function MedicalRecordSummaryCard({
   record,
@@ -26,27 +26,20 @@ export function MedicalRecordSummaryCard({
   const theme = useTheme();
   const statusMeta = getMedicalRecordStatusMeta(record.status, theme);
 
-  const content = (
-    <View
+  return (
+    <WarmCard
+      testID={testID}
+      onPress={onPress}
+      accessibilityLabel={record.template_name ?? 'Phiếu khám bệnh'}
       style={[
         styles.card,
-        theme.shadows.sm,
         {
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.borderSubtle,
-          borderRadius: theme.radii.md,
+          borderLeftColor: statusMeta.accentColor,
         },
       ]}
     >
-      <View style={[styles.cardInner, { borderRadius: theme.radii.md }]}>
-        <View
-          style={[
-            styles.accentBar,
-            { backgroundColor: statusMeta.accentColor },
-          ]}
-        />
-
-        <View style={[styles.cardBody, { padding: theme.spacing.md }]}>
+      <View style={[styles.row, { gap: theme.spacing.smd }]}>
+        <View style={styles.cardBody}>
           <View style={[styles.headerRow, { gap: theme.spacing.sm }]}>
             <Text
               style={[
@@ -55,7 +48,8 @@ export function MedicalRecordSummaryCard({
                   color: theme.colors.text,
                   fontSize: theme.typography.label,
                   lineHeight: theme.typography.lineHeight.label,
-                  fontWeight: theme.typography.fontWeight.semibold,
+                  fontFamily: theme.typography.fontFamily.bold,
+                  fontWeight: theme.typography.fontWeight.bold,
                 },
               ]}
             >
@@ -69,12 +63,12 @@ export function MedicalRecordSummaryCard({
 
           <Text
             style={[
-              styles.metaText,
               styles.tabularNums,
               {
                 color: theme.colors.textMuted,
                 fontSize: theme.typography.caption,
                 lineHeight: theme.typography.lineHeight.caption,
+                fontFamily: theme.typography.fontFamily.regular,
                 marginTop: theme.spacing.xs,
               },
             ]}
@@ -83,15 +77,13 @@ export function MedicalRecordSummaryCard({
           </Text>
 
           <Text
-            style={[
-              styles.metaText,
-              {
-                color: theme.colors.textMuted,
-                fontSize: theme.typography.caption,
-                lineHeight: theme.typography.lineHeight.caption,
-                marginTop: theme.spacing.xxs,
-              },
-            ]}
+            style={{
+              color: theme.colors.textMuted,
+              fontSize: theme.typography.caption,
+              lineHeight: theme.typography.lineHeight.caption,
+              fontFamily: theme.typography.fontFamily.regular,
+              marginTop: theme.spacing.xxs,
+            }}
           >
             {record.assigned_doctor_name
               ? `Bác sĩ phụ trách: ${record.assigned_doctor_name}`
@@ -99,72 +91,57 @@ export function MedicalRecordSummaryCard({
           </Text>
 
           {record.instructions ? (
-            <Text
+            <View
               style={[
-                styles.instructions,
+                styles.instructionPill,
                 {
-                  color: theme.colors.textSecondary,
-                  fontSize: theme.typography.caption,
-                  lineHeight: theme.typography.lineHeight.caption,
-                  fontWeight: theme.typography.fontWeight.medium,
+                  backgroundColor: theme.colors.surfaceSubtle,
+                  borderRadius: theme.radii.sm,
+                  paddingHorizontal: theme.spacing.sm,
+                  paddingVertical: theme.spacing.xs,
                   marginTop: theme.spacing.sm,
                 },
               ]}
-              numberOfLines={2}
             >
-              {`Chỉ dẫn: ${record.instructions}`}
-            </Text>
+              <Text
+                style={{
+                  color: theme.colors.textSecondary,
+                  fontSize: theme.typography.caption,
+                  lineHeight: theme.typography.lineHeight.caption,
+                  fontFamily: theme.typography.fontFamily.medium,
+                  fontWeight: theme.typography.fontWeight.medium,
+                }}
+                numberOfLines={2}
+              >
+                {`Chỉ dẫn: ${record.instructions}`}
+              </Text>
+            </View>
           ) : null}
         </View>
 
         {onPress ? (
-          <View
-            style={[
-              styles.chevronWrap,
-              { paddingRight: theme.spacing.smd },
-            ]}
-          >
-            <AppIcon
-              name="chevron-right"
-              size={theme.icon.md}
-              color={theme.colors.textMuted}
-            />
-          </View>
+          <AppIcon
+            name="chevron-right"
+            size={theme.icon.md}
+            color={theme.colors.chevron}
+          />
         ) : null}
       </View>
-    </View>
-  );
-
-  if (!onPress) {
-    return <View testID={testID}>{content}</View>;
-  }
-
-  return (
-    <Pressable
-      testID={testID}
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [pressed ? styles.pressed : null]}
-    >
-      {content}
-    </Pressable>
+    </WarmCard>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
+    borderLeftWidth: 3,
   },
-  cardInner: {
+  row: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    overflow: 'hidden',
-  },
-  accentBar: {
-    width: 3,
+    alignItems: 'center',
   },
   cardBody: {
     flex: 1,
+    minWidth: 0,
   },
   headerRow: {
     flexDirection: 'row',
@@ -174,16 +151,8 @@ const styles = StyleSheet.create({
   title: {
     flex: 1,
   },
-  metaText: {},
   tabularNums: {
     fontVariant: ['tabular-nums'],
   },
-  instructions: {},
-  chevronWrap: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  pressed: {
-    opacity: 0.9,
-  },
+  instructionPill: {},
 });

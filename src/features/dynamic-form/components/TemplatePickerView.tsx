@@ -2,9 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Template } from '../../../contracts/template.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { AppIcon } from '../../../core/ui/AppIcon';
-import { OfflineBanner } from '../../../core/ui/OfflineBanner';
-import { StateView } from '../../../core/ui/StateView';
+import { AppIcon, OfflineBanner, StateView } from '../../../core/ui';
 import { useTemplateListCache } from '../hooks/useTemplateCache';
 
 export interface TemplatePickerViewProps {
@@ -77,20 +75,20 @@ export function TemplatePickerView({
             accessibilityRole="button"
             accessibilityState={{ selected: isSelected }}
             onPress={() => onSelectTemplate(template)}
-            style={[
+            style={({ pressed }) => [
               styles.item,
-              theme.shadows.sm,
               {
-                minHeight: theme.touchTarget.min,
+                minHeight: theme.touchTarget.button,
                 borderColor: isSelected
-                  ? theme.colors.primaryBorder
-                  : theme.colors.borderSubtle,
+                  ? theme.colors.primary
+                  : theme.colors.border,
                 backgroundColor: isSelected
                   ? theme.colors.primarySoft
                   : theme.colors.surface,
-                borderRadius: theme.radii.md,
-                padding: theme.spacing.md,
+                borderRadius: theme.radii.card,
+                padding: 15,
                 gap: theme.spacing.sm,
+                opacity: pressed ? 0.92 : 1,
               },
             ]}
           >
@@ -100,7 +98,8 @@ export function TemplatePickerView({
                   color: isSelected ? theme.colors.primary : theme.colors.text,
                   fontSize: theme.typography.label,
                   lineHeight: theme.typography.lineHeight.label,
-                  fontWeight: theme.typography.fontWeight.semibold,
+                  fontFamily: theme.typography.fontFamily.bold,
+                  fontWeight: theme.typography.fontWeight.bold,
                 }}
               >
                 {template.name}
@@ -111,6 +110,7 @@ export function TemplatePickerView({
                     color: theme.colors.textMuted,
                     fontSize: theme.typography.caption,
                     lineHeight: theme.typography.lineHeight.caption,
+                    fontFamily: theme.typography.fontFamily.regular,
                     marginTop: theme.spacing.xs,
                   }}
                 >
@@ -121,7 +121,7 @@ export function TemplatePickerView({
             <AppIcon
               name="chevron-right"
               size={theme.icon.md}
-              color={isSelected ? theme.colors.primary : theme.colors.textMuted}
+              color={isSelected ? theme.colors.primary : theme.colors.chevron}
             />
           </Pressable>
         );
