@@ -4,7 +4,7 @@ title: 'Review Diff Tổng, Audit Security/Regression & Mở PR Tích hợp lên
 type: task-brief
 wave: 5
 size: S
-status: pending
+status: done
 primary_skill: combo-ship
 supporting_skill: differential-review
 suggested_branch: integration/v3-warm-paper-doctor-workspace
