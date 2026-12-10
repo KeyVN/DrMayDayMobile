@@ -9,6 +9,7 @@ import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import { WarmCard } from '../../../core/ui/WarmCard';
 import { getAuthErrorMessage, useChangePasswordMutation } from '../hooks';
 import {
   changePasswordFormSchema,
@@ -69,7 +70,7 @@ export function ChangePasswordScreen(): React.JSX.Element {
         style={styles.bannerGap}
       />
 
-      <View style={styles.formCard}>
+      <WarmCard testID="change-password-form-card" style={styles.formCard}>
         <Controller
           control={control}
           name="old_password"
@@ -195,7 +196,7 @@ export function ChangePasswordScreen(): React.JSX.Element {
           loading={changePasswordMutation.isPending}
           disabled={isOffline}
         />
-      </View>
+      </WarmCard>
     </ScreenContainer>
   );
 }
@@ -207,14 +208,17 @@ function createStyles(theme: ThemeTokens) {
     },
     title: {
       color: theme.colors.text,
-      fontSize: theme.typography.title,
-      lineHeight: theme.typography.lineHeight.title,
-      fontWeight: theme.typography.fontWeight.semibold,
+      fontSize: 22,
+      lineHeight: 28,
+      letterSpacing: -0.3,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
     },
     subtitle: {
       color: theme.colors.textMuted,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
+      fontSize: theme.typography.label,
+      lineHeight: 22,
+      fontFamily: theme.typography.fontFamily.regular,
       marginTop: theme.spacing.xs,
     },
     bannerGap: {
@@ -222,12 +226,7 @@ function createStyles(theme: ThemeTokens) {
     },
     formCard: {
       width: '100%',
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.lg,
-      padding: theme.spacing.lg,
-      ...theme.shadows.sm,
+      padding: theme.spacing.mlg,
     },
     fieldGap: {
       marginBottom: theme.spacing.md,

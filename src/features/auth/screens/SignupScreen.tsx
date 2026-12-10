@@ -12,6 +12,8 @@ import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import { SegmentedControl } from '../../../core/ui/SegmentedControl';
+import { WarmCard } from '../../../core/ui/WarmCard';
 import { getAuthErrorMessage, useSignupMutation } from '../hooks';
 import {
   signupFormSchema,
@@ -86,44 +88,19 @@ export function SignupScreen({
         style={styles.bannerGap}
       />
 
-      <View style={styles.formCard}>
+      <WarmCard testID="signup-form-card" style={styles.formCard}>
         <Controller
           control={control}
           name="role"
           render={({ field: { onChange, value } }) => (
             <View style={styles.fieldGap}>
               <Text style={styles.roleLabel}>Vai trò tài khoản *</Text>
-              <View style={styles.roleRow}>
-                {ROLE_OPTIONS.map(option => {
-                  const selected = value === option.value;
-                  return (
-                    <Pressable
-                      key={option.value}
-                      testID={option.testID}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: selected }}
-                      onPress={() => onChange(option.value)}
-                      style={[
-                        styles.roleChip,
-                        selected
-                          ? styles.roleChipSelected
-                          : styles.roleChipUnselected,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.roleChipText,
-                          selected
-                            ? styles.roleChipTextSelected
-                            : styles.roleChipTextUnselected,
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <SegmentedControl
+                options={ROLE_OPTIONS}
+                value={value}
+                onChange={onChange}
+                variant="grid"
+              />
             </View>
           )}
         />
@@ -269,7 +246,7 @@ export function SignupScreen({
           loading={signupMutation.isPending}
           disabled={isOffline}
         />
-      </View>
+      </WarmCard>
 
       <Pressable
         testID="signup-back-to-login-button"
@@ -293,14 +270,17 @@ function createStyles(theme: ThemeTokens) {
     },
     title: {
       color: theme.colors.text,
-      fontSize: theme.typography.title,
-      lineHeight: theme.typography.lineHeight.title,
-      fontWeight: theme.typography.fontWeight.semibold,
+      fontSize: 22,
+      lineHeight: 28,
+      letterSpacing: -0.3,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
     },
     subtitle: {
       color: theme.colors.textMuted,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
+      fontSize: theme.typography.label,
+      lineHeight: 22,
+      fontFamily: theme.typography.fontFamily.regular,
       marginTop: theme.spacing.xs,
     },
     bannerGap: {
@@ -308,12 +288,7 @@ function createStyles(theme: ThemeTokens) {
     },
     formCard: {
       width: '100%',
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.lg,
-      padding: theme.spacing.lg,
-      ...theme.shadows.sm,
+      padding: theme.spacing.mlg,
     },
     fieldGap: {
       marginBottom: theme.spacing.md,
@@ -325,40 +300,9 @@ function createStyles(theme: ThemeTokens) {
       color: theme.colors.text,
       fontSize: theme.typography.label,
       lineHeight: theme.typography.lineHeight.label,
-      fontWeight: theme.typography.fontWeight.medium,
-      marginBottom: theme.spacing.sm,
-    },
-    roleRow: {
-      flexDirection: 'row',
-      gap: theme.spacing.smd,
-    },
-    roleChip: {
-      flex: 1,
-      minHeight: theme.touchTarget.min,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 1,
-      borderRadius: theme.radii.md,
-      paddingHorizontal: theme.spacing.smd,
-    },
-    roleChipSelected: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.primary,
-    },
-    roleChipUnselected: {
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceSubtle,
-    },
-    roleChipText: {
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.semibold,
       fontWeight: theme.typography.fontWeight.semibold,
-    },
-    roleChipTextSelected: {
-      color: theme.colors.onPrimary,
-    },
-    roleChipTextUnselected: {
-      color: theme.colors.textSecondary,
+      marginBottom: theme.spacing.sm,
     },
     eyeButton: {
       minWidth: 40,
@@ -376,10 +320,12 @@ function createStyles(theme: ThemeTokens) {
       color: theme.colors.textSecondary,
       fontSize: theme.typography.label,
       lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.regular,
     },
     backLinkText: {
       color: theme.colors.primary,
-      fontWeight: theme.typography.fontWeight.semibold,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
     },
   });
 }

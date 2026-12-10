@@ -175,4 +175,37 @@ describe('Recovery & Password Screens (ForgotPassword, OtpResetPassword, ChangeP
       tree!.unmount();
     });
   });
+
+  it('renders V3 Warm Paper surface and WarmCard on ForgotPasswordScreen and ChangePasswordScreen', async () => {
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderWithProviders(<AuthNavigator />);
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'login-forgot-password-button' })
+        .props.onPress();
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'forgot-form-card' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.unmount();
+    });
+
+    await act(async () => {
+      tree = renderWithProviders(<ChangePasswordScreen />);
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'change-password-form-card' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
 });

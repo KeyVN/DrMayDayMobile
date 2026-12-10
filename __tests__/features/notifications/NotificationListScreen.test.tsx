@@ -158,4 +158,25 @@ describe('NotificationListScreen', () => {
     await unmount();
     client.clear();
   });
+
+  it('renders V3 type StatusBadge and filters unread items with FilterChip', async () => {
+    const { getByTestId, queryByTestId, unmount, client } =
+      await renderNotificationListScreen();
+
+    await waitFor(() => {
+      expect(getByTestId('notification-type-badge-notif-1')).toBeTruthy();
+      expect(getByTestId('notification-filter-unread')).toBeTruthy();
+      expect(getByTestId('notification-item-notif-3')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('notification-filter-unread'));
+
+    await waitFor(() => {
+      expect(getByTestId('notification-item-notif-1')).toBeTruthy();
+      expect(queryByTestId('notification-item-notif-3')).toBeNull();
+    });
+
+    await unmount();
+    client.clear();
+  });
 });

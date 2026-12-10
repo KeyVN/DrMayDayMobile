@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ForegroundPushMessage } from '../../../contracts/notification.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import { AppIcon } from '../../../core/ui/AppIcon';
+import { StatusBadge } from '../../../core/ui/V3Badges';
 import { deepLinkRouter } from '../services/deepLinkRouter';
 
 export interface ForegroundNotificationBannerProps {
@@ -63,10 +64,9 @@ export function ForegroundNotificationBanner({
           styles.banner,
           theme.shadows.md,
           {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.primaryBorder,
-            borderLeftColor: theme.colors.primary,
-            borderRadius: theme.radii.lg,
+            backgroundColor: theme.colors.secondary,
+            borderColor: theme.colors.primary,
+            borderRadius: theme.radii.card,
             paddingVertical: theme.spacing.smd,
             paddingHorizontal: theme.spacing.md,
             gap: theme.spacing.smd,
@@ -82,39 +82,57 @@ export function ForegroundNotificationBanner({
           onPress={handlePress}
           style={({ pressed }) => [
             styles.contentPressable,
-            { opacity: pressed ? 0.8 : 1 },
+            { opacity: pressed ? 0.85 : 1 },
           ]}
         >
           <View
             style={[
               styles.iconBadge,
               {
-                backgroundColor: theme.colors.primarySoft,
+                backgroundColor: theme.colors.primary,
                 borderRadius: theme.radii.md,
               },
             ]}
           >
-            <AppIcon name="bell" size={20} color={theme.colors.primary} />
+            <AppIcon name="bell" size={20} color={theme.colors.onPrimary} />
           </View>
           <View style={styles.textColumn}>
-            <Text
-              numberOfLines={1}
-              style={{
-                color: theme.colors.text,
-                fontSize: theme.typography.label,
-                lineHeight: theme.typography.lineHeight.label,
-                fontWeight: theme.typography.fontWeight.semibold,
-              }}
-            >
-              {titleText}
-            </Text>
+            <View style={styles.titleRow}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.titleText,
+                  {
+                    color: theme.colors.onSecondary,
+                    fontSize: theme.typography.label,
+                    lineHeight: theme.typography.lineHeight.label,
+                    fontFamily: theme.typography.fontFamily.bold,
+                    fontWeight: theme.typography.fontWeight.bold,
+                  },
+                ]}
+              >
+                {titleText}
+              </Text>
+              <StatusBadge
+                label={
+                  message.type === 'appointment'
+                    ? 'Lịch khám'
+                    : message.type === 'lab_result'
+                    ? 'Xét nghiệm'
+                    : 'Thông báo'
+                }
+                tone="teal"
+                style={styles.typePill}
+              />
+            </View>
             {message.body ? (
               <Text
                 numberOfLines={2}
                 style={{
-                  color: theme.colors.textSecondary,
+                  color: theme.colors.primarySoft,
                   fontSize: theme.typography.caption,
                   lineHeight: theme.typography.lineHeight.caption,
+                  fontFamily: theme.typography.fontFamily.regular,
                   marginTop: theme.spacing.xxs,
                 }}
               >
@@ -134,17 +152,18 @@ export function ForegroundNotificationBanner({
             styles.dismissButton,
             {
               minHeight: 36,
-              paddingHorizontal: theme.spacing.sm,
+              paddingHorizontal: theme.spacing.smd,
               borderRadius: theme.radii.sm,
-              backgroundColor: theme.colors.surfaceSubtle,
+              backgroundColor: 'rgba(255, 255, 255, 0.14)',
               opacity: pressed ? 0.75 : 1,
             },
           ]}
         >
           <Text
             style={{
-              color: theme.colors.textMuted,
+              color: theme.colors.onSecondary,
               fontSize: theme.typography.caption,
+              fontFamily: theme.typography.fontFamily.semibold,
               fontWeight: theme.typography.fontWeight.semibold,
             }}
           >
@@ -166,7 +185,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderLeftWidth: 4,
   },
   contentPressable: {
     flex: 1,
@@ -175,13 +193,25 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   iconBadge: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
   },
   textColumn: {
     flex: 1,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  titleText: {
+    flex: 1,
+  },
+  typePill: {
+    paddingVertical: 2,
+    paddingHorizontal: 7,
   },
   dismissButton: {
     alignItems: 'center',
