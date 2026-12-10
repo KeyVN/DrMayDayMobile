@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AcuteDiagnosis,
+  ChronicDiagnosis,
   ClinicalDraftRecord,
   ClinicalRecordType,
   DiseaseCourseManifestation,
@@ -55,6 +57,52 @@ import {
   type ClinicalStepRouteName,
 } from '../components/ClinicalStepNavBar';
 import { PatientStrip } from '../components/PatientStrip';
+
+function formatAcuteDiagnosisSummary(
+  diag?: Partial<AcuteDiagnosis>,
+): string | null {
+  if (!diag) {
+    return null;
+  }
+  const labels: string[] = [];
+  if (diag.diagnosed_anaphylactic_shock) {
+    labels.push('Sốc phản vệ');
+  }
+  if (diag.diagnosed_anaphylaxis) {
+    labels.push('Phản vệ');
+  }
+  if (diag.diagnosed_severe_acute_urticaria) {
+    labels.push('Mày đay cấp nặng');
+  }
+  if (diag.diagnosed_common_acute_urticaria) {
+    labels.push('Mày đay cấp thông thường');
+  }
+  return labels.length > 0 ? labels.join(' · ') : null;
+}
+
+function navigateToWorkspaceRoute(
+  navigation: DoctorClinicalRecordHubScreenProps['navigation'],
+  screen: 'DoctorCaseDetail',
+  params: { medicalRecordId: string; patientId?: string },
+): void {
+  const selfRoutes = navigation.getState?.()?.routeNames;
+  if (!selfRoutes || selfRoutes.includes(screen)) {
+    navigation.navigate(screen, params);
+    return;
+  }
+  const parent = navigation.getParent?.();
+  if (parent) {
+    (parent as { navigate: (routeName: string, p: unknown) => void }).navigate(
+      'DoctorTabs',
+      {
+        screen: 'DoctorWorkspaceTab',
+        params: { screen, params },
+      },
+    );
+    return;
+  }
+  navigation.navigate(screen, params);
+}
 
 export type DoctorClinicalRecordHubScreenProps = NativeStackScreenProps<
   DoctorWorkspaceStackParamList,
@@ -276,6 +324,14 @@ export function DoctorClinicalRecordHubScreen({
   const recordType = inferRecordType(exams, detail);
 
   useEffect(() => {
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    const unsubscribe = navigation.addListener?.('focus', () => {
+      setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    });
+    return unsubscribe;
+  }, [medicalRecordId, navigation]);
+
+  useEffect(() => {
     const currentDraft = clinicalDraftStore.getDraft(medicalRecordId);
     setDraftState(currentDraft);
 
@@ -296,7 +352,11 @@ export function DoctorClinicalRecordHubScreen({
       } else if (activeExam.serum_sample_collected != null) {
         setSerumChoice(activeExam.serum_sample_collected ? 'yes' : 'no');
       }
-    } else if (!activeExam && group1?.serum_sample_collected !== undefined && serumChoice === '') {
+    } else if (
+      !activeExam &&
+      group1?.serum_sample_collected !== undefined &&
+      serumChoice === ''
+    ) {
       setSerumChoice(group1.serum_sample_collected ? 'yes' : 'no');
     }
 
@@ -370,7 +430,10 @@ export function DoctorClinicalRecordHubScreen({
     onError: error => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(medicalRecordId, msg);
+      const errored = clinicalDraftStore.markDraftSyncError(
+        medicalRecordId,
+        msg,
+      );
       setDraftState(errored);
     },
   });
@@ -389,7 +452,10 @@ export function DoctorClinicalRecordHubScreen({
     onError: error => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(medicalRecordId, msg);
+      const errored = clinicalDraftStore.markDraftSyncError(
+        medicalRecordId,
+        msg,
+      );
       setDraftState(errored);
     },
   });
@@ -409,7 +475,10 @@ export function DoctorClinicalRecordHubScreen({
     onError: error => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(medicalRecordId, msg);
+      const errored = clinicalDraftStore.markDraftSyncError(
+        medicalRecordId,
+        msg,
+      );
       setDraftState(errored);
     },
   });
@@ -491,7 +560,17 @@ export function DoctorClinicalRecordHubScreen({
   const completedSteps: ClinicalStepRouteName[] = checklistItems
     .filter(item => Boolean(draftState?.sections?.[item.draftKey]))
     .map(item => item.routeName);
-  if (serumChoice !== '' || onsetWeeksInput.trim() !== '') {
+  if (draftState?.sections?.wheal) {
+    completedSteps.push('DoctorWheal');
+  }
+  if (draftState?.sections?.angioedema) {
+    completedSteps.push('DoctorAngioedema');
+  }
+  if (
+    serumChoice !== '' ||
+    onsetWeeksInput.trim() !== '' ||
+    Boolean(draftState?.sections?.group1_storage)
+  ) {
     completedSteps.push('DoctorClinicalRecordHub');
   }
 
@@ -580,11 +659,14 @@ export function DoctorClinicalRecordHubScreen({
   };
 
   const diagnosisDraft = draftState?.sections?.diagnosis as
-    | { primary_diagnosis?: string }
+    | (Partial<ChronicDiagnosis> & Partial<AcuteDiagnosis>)
     | undefined;
   const classificationText =
     diagnosisDraft?.primary_diagnosis ??
-    (recordType === 'CAP' ? 'CAP · Mày đay cấp tính' : 'MAN · Mày đay mạn tính');
+    formatAcuteDiagnosisSummary(diagnosisDraft) ??
+    (recordType === 'CAP'
+      ? 'CAP · Mày đay cấp tính'
+      : 'MAN · Mày đay mạn tính');
 
   return (
     <ScreenContainer
@@ -885,9 +967,7 @@ export function DoctorClinicalRecordHubScreen({
               testID={`record-hub-checklist-${item.routeName}`}
               accessibilityRole="button"
               accessibilityLabel={item.title}
-              onPress={() =>
-                navigation.navigate(item.routeName, forwardParams)
-              }
+              onPress={() => navigation.navigate(item.routeName, forwardParams)}
               style={({ pressed }) => [
                 styles.taskRow,
                 {
@@ -969,10 +1049,7 @@ export function DoctorClinicalRecordHubScreen({
       </WarmCard>
 
       {/* Legacy Dynamic Form Compatibility Bridge */}
-      <WarmCard
-        variant="subtle"
-        style={{ marginBottom: theme.spacing.md }}
-      >
+      <WarmCard variant="subtle" style={{ marginBottom: theme.spacing.md }}>
         <Text
           style={[
             styles.legacyNote,
@@ -990,7 +1067,7 @@ export function DoctorClinicalRecordHubScreen({
           variant="surface"
           size="compact"
           onPress={() =>
-            navigation.navigate('DoctorCaseDetail', {
+            navigateToWorkspaceRoute(navigation, 'DoctorCaseDetail', {
               medicalRecordId,
               patientId: resolvedPatientId || undefined,
             })

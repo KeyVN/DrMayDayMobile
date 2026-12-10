@@ -4,7 +4,7 @@ title: 'Bệnh án chuyên sâu CSU/CIndU — Sẩn phù & Phù mạch'
 type: task-brief
 wave: 3
 size: M
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/doctor-wheal-angio-v3

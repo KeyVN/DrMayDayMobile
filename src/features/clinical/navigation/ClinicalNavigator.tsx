@@ -40,23 +40,29 @@ function adaptClinicalScreen<RouteName extends keyof ClinicalFlowParamList>() {
 }
 
 const DoctorClinicalRecordHubFlowScreen =
-  adaptClinicalScreen<'DoctorClinicalRecordHub'>()(DoctorClinicalRecordHubScreen);
+  adaptClinicalScreen<'DoctorClinicalRecordHub'>()(
+    DoctorClinicalRecordHubScreen,
+  );
 const DoctorWhealFlowScreen =
   adaptClinicalScreen<'DoctorWheal'>()(DoctorWhealScreen);
-const DoctorAngioedemaFlowScreen =
-  adaptClinicalScreen<'DoctorAngioedema'>()(DoctorAngioedemaScreen);
+const DoctorAngioedemaFlowScreen = adaptClinicalScreen<'DoctorAngioedema'>()(
+  DoctorAngioedemaScreen,
+);
 const DoctorHistoryFlowScreen =
   adaptClinicalScreen<'DoctorHistory'>()(DoctorHistoryScreen);
 const DoctorPhysicalExamFlowScreen =
   adaptClinicalScreen<'DoctorPhysicalExam'>()(DoctorPhysicalExamScreen);
 const DoctorLabsFlowScreen =
   adaptClinicalScreen<'DoctorLabs'>()(DoctorLabsScreen);
-const DoctorCinduTestFlowScreen =
-  adaptClinicalScreen<'DoctorCinduTest'>()(DoctorCinduTestScreen);
-const DoctorDiagnosisFlowScreen =
-  adaptClinicalScreen<'DoctorDiagnosis'>()(DoctorDiagnosisScreen);
-const DoctorTreatmentFlowScreen =
-  adaptClinicalScreen<'DoctorTreatment'>()(DoctorTreatmentScreen);
+const DoctorCinduTestFlowScreen = adaptClinicalScreen<'DoctorCinduTest'>()(
+  DoctorCinduTestScreen,
+);
+const DoctorDiagnosisFlowScreen = adaptClinicalScreen<'DoctorDiagnosis'>()(
+  DoctorDiagnosisScreen,
+);
+const DoctorTreatmentFlowScreen = adaptClinicalScreen<'DoctorTreatment'>()(
+  DoctorTreatmentScreen,
+);
 const DoctorPhotosFlowScreen =
   adaptClinicalScreen<'DoctorPhotos'>()(DoctorPhotosScreen);
 const DoctorFollowUpFlowScreen =
@@ -73,7 +79,7 @@ export function ClinicalNavigator(): React.JSX.Element {
   const theme = useTheme();
   const role = useSessionStore(state => state.role);
 
-  if (role !== null && role !== 'DOCTOR') {
+  if (role !== 'DOCTOR') {
     return (
       <ScreenContainer testID="clinical-role-guard-screen">
         <ErrorBanner

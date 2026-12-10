@@ -232,4 +232,43 @@ describe('sessionStore & QueryPersistProvider (ADR-0003 & ADR-0004)', () => {
     expect(await getToken()).toBeNull();
     expect(await getRefreshToken()).toBeNull();
   });
+
+  it('hydrateSession clears MMKV medical cache when keychain token is missing', async () => {
+    getMedicalMmkv().set('doctor_clinical_v3:draft:mr-1', '{"stale":true}');
+    useSessionStore.setState({
+      token: null,
+      refreshToken: null,
+      role: null,
+      user: null,
+      isHydrated: false,
+    });
+
+    await useSessionStore.getState().hydrateSession();
+
+    expect(getSessionState().isHydrated).toBe(true);
+    expect(getSessionState().token).toBeNull();
+    expect(
+      getMedicalMmkv().getString('doctor_clinical_v3:draft:mr-1'),
+    ).toBeUndefined();
+  });
+
+  it('setSession clears MMKV medical cache when switching to another user', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'jwt-doc-a',
+      role: 'DOCTOR',
+      user: { id: 'doc-a', role: 'DOCTOR', fullName: 'BS A' },
+    });
+    getMedicalMmkv().set('doctor_clinical_v3:draft:mr-a', '{"doc":"a"}');
+
+    await useSessionStore.getState().setSession({
+      token: 'jwt-doc-b',
+      role: 'DOCTOR',
+      user: { id: 'doc-b', role: 'DOCTOR', fullName: 'BS B' },
+    });
+
+    expect(
+      getMedicalMmkv().getString('doctor_clinical_v3:draft:mr-a'),
+    ).toBeUndefined();
+    expect(getSessionState().user?.id).toBe('doc-b');
+  });
 });

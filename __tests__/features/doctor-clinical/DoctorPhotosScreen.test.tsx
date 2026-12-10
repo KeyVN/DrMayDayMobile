@@ -63,7 +63,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -258,10 +259,14 @@ describe('DoctorPhotosScreen & DoctorPhotoCaptureSheet', () => {
     });
 
     await act(async () => {
-      findPressableByTestId(tree, 'photo-sheet-purpose-phu-mach').props.onPress();
-      findInputByTestId(tree, 'photo-sheet-description-input').props.onChangeText(
-        'Sưng môi trên buổi sáng',
-      );
+      findPressableByTestId(
+        tree,
+        'photo-sheet-purpose-phu-mach',
+      ).props.onPress();
+      findInputByTestId(
+        tree,
+        'photo-sheet-description-input',
+      ).props.onChangeText('Sưng môi trên buổi sáng');
     });
 
     await act(async () => {
@@ -334,7 +339,9 @@ describe('DoctorPhotosScreen & DoctorPhotoCaptureSheet', () => {
 
     expect(uploadSpy).not.toHaveBeenCalled();
     expect(
-      collectText(tree.root.findByProps({ testID: 'photo-sheet-error-banner' })),
+      collectText(
+        tree.root.findByProps({ testID: 'photo-sheet-error-banner' }),
+      ),
     ).toContain('không hợp lệ');
 
     jest.spyOn(imagePicker, 'launchCamera').mockResolvedValueOnce({
@@ -358,7 +365,9 @@ describe('DoctorPhotosScreen & DoctorPhotoCaptureSheet', () => {
 
     expect(uploadSpy).not.toHaveBeenCalled();
     expect(
-      collectText(tree.root.findByProps({ testID: 'photo-sheet-error-banner' })),
+      collectText(
+        tree.root.findByProps({ testID: 'photo-sheet-error-banner' }),
+      ),
     ).toContain('10MB');
 
     await act(async () => {
@@ -398,7 +407,10 @@ describe('DoctorPhotosScreen & DoctorPhotoCaptureSheet', () => {
     await flushPromises();
 
     await act(async () => {
-      await findPressableByTestId(tree, 'photo-delete-att-del-1').props.onPress();
+      await findPressableByTestId(
+        tree,
+        'photo-delete-att-del-1',
+      ).props.onPress();
     });
     await flushPromises();
 
@@ -452,6 +464,24 @@ describe('DoctorPhotosScreen & DoctorPhotoCaptureSheet', () => {
       tree,
       'photo-sheet-fallback-uri-input',
     );
+    await act(async () => {
+      fallbackInput.props.onChangeText('https://example.com/report.pdf');
+    });
+    await act(async () => {
+      await findPressableByTestId(
+        tree,
+        'photo-sheet-fallback-submit-button',
+      ).props.onPress();
+    });
+    await flushPromises();
+
+    expect(uploadSpy).not.toHaveBeenCalled();
+    expect(
+      collectText(
+        tree.root.findByProps({ testID: 'photo-sheet-error-banner' }),
+      ),
+    ).toContain('Định dạng ảnh không hợp lệ');
+
     await act(async () => {
       fallbackInput.props.onChangeText('file:///fallback/lesion.jpg');
     });

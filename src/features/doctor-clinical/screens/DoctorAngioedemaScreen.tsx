@@ -236,7 +236,9 @@ function parseOptionalNonNegNumber(raw: string): number | null {
   return num;
 }
 
-function deriveCompletedSteps(draft?: ClinicalDraftRecord | null): ClinicalStepRouteName[] {
+function deriveCompletedSteps(
+  draft?: ClinicalDraftRecord | null,
+): ClinicalStepRouteName[] {
   const sections = draft?.sections ?? {};
   const set = new Set<ClinicalStepRouteName>();
   for (const [key, routeName] of DRAFT_STEP_MAPPING) {
@@ -336,7 +338,10 @@ export function DoctorAngioedemaScreen({
 
   const exams = useMemo(() => {
     const base = examsQuery.data ?? [];
-    if (createdExam && !base.some(item => item.exam_id === createdExam.exam_id)) {
+    if (
+      createdExam &&
+      !base.some(item => item.exam_id === createdExam.exam_id)
+    ) {
       return [...base, createdExam];
     }
     return base;
@@ -648,8 +653,7 @@ export function DoctorAngioedemaScreen({
           angioedema_duration_with_medication:
             draftPayload.durationWithMedication?.trim() || null,
           onset_order_relative_to_wheals: draftPayload.onsetOrder || null,
-          occurrence_interval:
-            draftPayload.occurrenceInterval?.trim() || null,
+          occurrence_interval: draftPayload.occurrenceInterval?.trim() || null,
           aas7_score: parsedAas7,
         });
       }
@@ -678,7 +682,10 @@ export function DoctorAngioedemaScreen({
     onError: error => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(medicalRecordId, msg);
+      const errored = clinicalDraftStore.markDraftSyncError(
+        medicalRecordId,
+        msg,
+      );
       setDraftState(errored);
     },
   });
@@ -749,7 +756,8 @@ export function DoctorAngioedemaScreen({
   );
   const isLocked =
     resolvedStatus === 'completed' || resolvedStatus === 'cancelled';
-  const isEditBlocked = isLocked || isOtherDoctorAssigned;
+  const isPending = resolvedStatus === 'pending';
+  const isEditBlocked = isLocked || isPending || isOtherDoctorAssigned;
 
   const visitNumber = activeExam?.visit_number ?? 1;
   const visitLabel =
@@ -763,8 +771,7 @@ export function DoctorAngioedemaScreen({
     labRequestId: routeLabRequestId,
   };
 
-  const hasAirwayEmergency =
-    sites.tongue_swelling || sites.laryngeal_swelling;
+  const hasAirwayEmergency = sites.tongue_swelling || sites.laryngeal_swelling;
   const completedSteps = deriveCompletedSteps(draftState);
 
   const handleSave = () => {
@@ -926,6 +933,16 @@ export function DoctorAngioedemaScreen({
         />
       ) : null}
 
+      {isPending && !isLocked && !isOtherDoctorAssigned ? (
+        <AlertBox
+          testID="angioedema-guard-pending"
+          tone="warn"
+          title="Hồ sơ đang chờ tiếp nhận"
+          message="Vui lòng tiếp nhận hồ sơ tại màn Tóm tắt hoặc Hub bệnh án trước khi chỉnh sửa phù mạch."
+          style={{ marginBottom: theme.spacing.sm }}
+        />
+      ) : null}
+
       {!activeExamId ? (
         <WarmCard style={{ marginBottom: theme.spacing.sm }}>
           <AlertBox
@@ -941,7 +958,9 @@ export function DoctorAngioedemaScreen({
             variant="surface"
             size="compact"
             loading={createExamMutation.isPending}
-            disabled={isEditBlocked || isOffline || createExamMutation.isPending}
+            disabled={
+              isEditBlocked || isOffline || createExamMutation.isPending
+            }
             onPress={() => createExamMutation.mutate()}
           />
         </WarmCard>

@@ -7,7 +7,10 @@ import type {
   ExamRecord,
   RecordAttachmentItem,
 } from '../../../contracts/doctorClinicalV3.contract';
-import type { LesionMilestone, LesionPhoto } from '../../../contracts/lesion.contract';
+import type {
+  LesionMilestone,
+  LesionPhoto,
+} from '../../../contracts/lesion.contract';
 import type { MedicalRecordStatus } from '../../../contracts/medicalRecord.contract';
 import { ApiError } from '../../../core/api/apiClient';
 import type {
@@ -116,7 +119,8 @@ function buildUnifiedPhotos(
   });
 
   const patientItems: UnifiedPhotoItem[] = lesionPhotos.map(photo => {
-    const ts = photo.taken_at || photo.created_at || `${fallbackDateKey}T08:00:00Z`;
+    const ts =
+      photo.taken_at || photo.created_at || `${fallbackDateKey}T08:00:00Z`;
     return {
       id: `patient-${photo.id}`,
       uri: photo.attachment?.file_url ?? photo.annotated_url ?? '',
@@ -139,6 +143,8 @@ function buildCompletedSteps(
   const sections = draft?.sections ?? {};
   const map: Array<[string, ClinicalStepRouteName]> = [
     ['group1_storage', 'DoctorClinicalRecordHub'],
+    ['wheal', 'DoctorWheal'],
+    ['angioedema', 'DoctorAngioedema'],
     ['history', 'DoctorHistory'],
     ['physicalExam', 'DoctorPhysicalExam'],
     ['labs', 'DoctorLabs'],
@@ -148,7 +154,9 @@ function buildCompletedSteps(
     ['photos', 'DoctorPhotos'],
     ['followUp', 'DoctorFollowUp'],
   ];
-  return map.filter(([key]) => Boolean(sections[key])).map(([, route]) => route);
+  return map
+    .filter(([key]) => Boolean(sections[key]))
+    .map(([, route]) => route);
 }
 
 /**
@@ -248,7 +256,8 @@ export function DoctorPhotosScreen({
   const isEditBlocked = isLocked || isOtherDoctorAssigned;
 
   const actualTodayKey = new Date().toISOString().slice(0, 10);
-  const activeExamDateKey = activeExam?.exam_date?.slice(0, 10) || actualTodayKey;
+  const activeExamDateKey =
+    activeExam?.exam_date?.slice(0, 10) || actualTodayKey;
 
   const attachments = useMemo(
     () => attachmentsQuery.data ?? [],
@@ -582,7 +591,8 @@ export function DoctorPhotosScreen({
             old => [uploaded, ...(old ?? [])],
           );
           queryClient.invalidateQueries({
-            queryKey: DOCTOR_CLINICAL_QUERY_KEYS.recordAttachments(medicalRecordId),
+            queryKey:
+              DOCTOR_CLINICAL_QUERY_KEYS.recordAttachments(medicalRecordId),
           });
           persistPhotosDraft(attachments.length + 1, lesionPhotos.length, true);
         }}
@@ -605,7 +615,10 @@ export function DoctorPhotosScreen({
                 source={{ uri: previewItem.uri }}
                 style={[
                   styles.previewImage,
-                  { borderRadius: theme.radii.md, marginBottom: theme.spacing.sm },
+                  {
+                    borderRadius: theme.radii.md,
+                    marginBottom: theme.spacing.sm,
+                  },
                 ]}
                 resizeMode="contain"
               />

@@ -266,7 +266,9 @@ export async function upsertStimulationTestSession(
     );
   }
   const response = await apiClient.put<SlideApiEnvelope<unknown>>(
-    `/api/v1/medical-records/${recordId}/exams/${examId}/stimulation-test-session`,
+    `/api/v1/medical-records/${encodeURIComponent(
+      recordId,
+    )}/exams/${encodeURIComponent(examId)}/stimulation-test-session`,
     payload,
   );
   return stimulationSessionSchema.parse(response.data.data);
@@ -282,7 +284,9 @@ export async function getStimulationTestSession(
     );
   }
   const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-    `/api/v1/medical-records/${recordId}/exams/${examId}/stimulation-test-session`,
+    `/api/v1/medical-records/${encodeURIComponent(
+      recordId,
+    )}/exams/${encodeURIComponent(examId)}/stimulation-test-session`,
   );
   return stimulationSessionDetailSchema.parse(response.data.data);
 }
@@ -299,7 +303,9 @@ export async function createStimulationTestResults(
       .parse(createStimulationTestResultsMock(recordId, examId, payload));
   }
   const response = await apiClient.post<SlideApiEnvelope<unknown>>(
-    `/api/v1/medical-records/${recordId}/exams/${examId}/stimulation-test-session/results`,
+    `/api/v1/medical-records/${encodeURIComponent(
+      recordId,
+    )}/exams/${encodeURIComponent(examId)}/stimulation-test-session/results`,
     {
       items: payload.items.map(item => ({
         ...item,
@@ -321,7 +327,7 @@ export async function updateStimulationTestResult(
     );
   }
   const response = await apiClient.put<SlideApiEnvelope<unknown>>(
-    `/api/v1/stimulation-test-results/${resultId}`,
+    `/api/v1/stimulation-test-results/${encodeURIComponent(resultId)}`,
     {
       ...payload,
       test_type_id:
@@ -341,7 +347,9 @@ export async function deleteStimulationTestResult(
     deleteStimulationTestResultMock(resultId);
     return;
   }
-  await apiClient.delete(`/api/v1/stimulation-test-results/${resultId}`);
+  await apiClient.delete(
+    `/api/v1/stimulation-test-results/${encodeURIComponent(resultId)}`,
+  );
 }
 
 export async function upsertLabResults(
@@ -433,7 +441,9 @@ export async function upsertStopMedicationInstructions(
       return saveStopInstructionsAsLocalDraft(
         payload,
         options?.medicalRecordId,
-        error instanceof Error ? error.message : 'Lỗi kết nối máy chủ tạm thời.',
+        error instanceof Error
+          ? error.message
+          : 'Lỗi kết nối máy chủ tạm thời.',
       );
     }
     throw error;
@@ -461,9 +471,7 @@ export async function getRecordAttachments(
   recordId: string,
 ): Promise<RecordAttachmentItem[]> {
   if (isMockEnabled('doctorClinical')) {
-    return z
-      .array(attachmentSchema)
-      .parse(getRecordAttachmentsMock(recordId));
+    return z.array(attachmentSchema).parse(getRecordAttachmentsMock(recordId));
   }
   const response = await apiClient.get<SlideApiEnvelope<unknown>>(
     '/api/v1/attachments',
@@ -513,5 +521,7 @@ export async function deleteRecordAttachment(
     deleteRecordAttachmentMock(attachmentId);
     return;
   }
-  await apiClient.delete(`/api/v1/attachments/${attachmentId}`);
+  await apiClient.delete(
+    `/api/v1/attachments/${encodeURIComponent(attachmentId)}`,
+  );
 }

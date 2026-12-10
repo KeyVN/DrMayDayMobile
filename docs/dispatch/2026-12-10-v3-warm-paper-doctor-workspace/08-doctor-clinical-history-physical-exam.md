@@ -4,7 +4,7 @@ title: 'Bệnh án chuyên sâu — Bệnh sử, Tiền sử & Khám thực th�
 type: task-brief
 wave: 3
 size: M
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/doctor-history-exam-v3

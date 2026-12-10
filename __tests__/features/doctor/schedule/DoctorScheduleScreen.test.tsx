@@ -74,7 +74,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -145,7 +146,10 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
     ).toBeGreaterThan(0);
 
     await act(async () => {
-      findPressableByTestId(tree, 'doctor-schedule-item-mr-201').props.onPress();
+      findPressableByTestId(
+        tree,
+        'doctor-schedule-item-mr-201',
+      ).props.onPress();
     });
 
     expect(navigation.navigate).toHaveBeenCalledWith('DoctorPreExamSummary', {
@@ -245,6 +249,31 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
       ).props.onPress();
     });
     expect(navigation.navigate).toHaveBeenCalledWith('DoctorHome');
+
+    await act(async () => {
+      tree.unmount();
+    });
+    queryClient.clear();
+  });
+
+  it('opens HIS sync error view immediately when showHisError route param is true', async () => {
+    const { element, queryClient } = renderScheduleScreen({
+      params: {
+        initialDate: '2026-03-01',
+        filter: 'today',
+        showHisError: true,
+      },
+    });
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(element);
+    });
+    await flushPromises();
+
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-schedule-his-error' }).length,
+    ).toBeGreaterThan(0);
 
     await act(async () => {
       tree.unmount();

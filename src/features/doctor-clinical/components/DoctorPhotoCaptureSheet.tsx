@@ -196,17 +196,34 @@ export function DoctorPhotoCaptureSheet({
 
   const handleSubmitFallbackUri = async () => {
     const trimmed = fallbackUri.trim();
-    if (!trimmed) {
-      reportError('Vui lòng nhập đường dẫn URI ảnh hợp lệ.');
+    if (!trimmed || !/^(file|content|https?):\/\/\S+$/i.test(trimmed)) {
+      reportError(
+        'URI ảnh không hợp lệ (cần bắt đầu bằng file://, content:// hoặc https://).',
+      );
       return;
     }
-    const fileName = trimmed.split('/').pop() || `lesion-${Date.now()}.jpg`;
+    const cleanPath = trimmed.split(/[?#]/)[0];
+    const fileName = cleanPath.split('/').pop() || '';
+    const extMatch = fileName.match(/\.(jpe?g|png|webp|heic)$/i);
+    if (!extMatch) {
+      reportError(
+        'Định dạng ảnh không hợp lệ — chỉ hỗ trợ .jpg, .jpeg, .png, .webp hoặc .heic.',
+      );
+      return;
+    }
+    const ext = extMatch[1].toLowerCase();
+    const mimeType =
+      ext === 'png'
+        ? 'image/png'
+        : ext === 'webp'
+        ? 'image/webp'
+        : ext === 'heic'
+        ? 'image/heic'
+        : 'image/jpeg';
     await processAndUpload({
       uri: trimmed,
-      fileName: /\.(jpe?g|png|webp|heic)$/i.test(fileName)
-        ? fileName
-        : `${fileName}.jpg`,
-      mimeType: 'image/jpeg',
+      fileName,
+      mimeType,
       sizeBytes: 102400,
     });
   };

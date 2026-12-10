@@ -1,14 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AcuteDiagnosis,
   AllergyContextRecord,
   ChronicDiagnosis,
   ChronicExamFindings,
   ClinicalDraftRecord,
   ClinicalRecordType,
   ExamRecord,
+  PromsLocalScores,
   SelfHistoryRecord,
 } from '../../../contracts/doctorClinicalV3.contract';
 import type {
@@ -45,10 +47,7 @@ import {
   getDoctorCaseErrorMessage,
 } from '../../doctor/api/doctorCaseDetailRepository';
 import { claimDoctorMedicalRecord } from '../../doctor/api/doctorPendingRepository';
-import {
-  getUas7History,
-  UAS7_QUERY_KEYS,
-} from '../../uas7/api/uas7Repository';
+import { getUas7History, UAS7_QUERY_KEYS } from '../../uas7/api/uas7Repository';
 import { calculateSevenDayTotal } from '../../uas7/utils/uas7Calculator';
 import { clinicalDraftStore } from '../adapters/clinicalDraftStore';
 import { promsLocalAdapter } from '../adapters/promsLocalAdapter';
@@ -57,6 +56,26 @@ import {
   getRecordAttachments,
 } from '../api/clinicalCatalogRepository';
 import { getExamsByRecord } from '../api/examRepository';
+
+function formatAcuteBadgeLabel(diag?: Partial<AcuteDiagnosis>): string | null {
+  if (!diag) {
+    return null;
+  }
+  const labels: string[] = [];
+  if (diag.diagnosed_anaphylactic_shock) {
+    labels.push('Sốc phản vệ');
+  }
+  if (diag.diagnosed_anaphylaxis) {
+    labels.push('Phản vệ');
+  }
+  if (diag.diagnosed_severe_acute_urticaria) {
+    labels.push('Mày đay cấp nặng');
+  }
+  if (diag.diagnosed_common_acute_urticaria) {
+    labels.push('Mày đay cấp thông thường');
+  }
+  return labels.length > 0 ? labels.join(' · ') : null;
+}
 
 export type DoctorPreExamSummaryScreenProps = NativeStackScreenProps<
   DoctorWorkspaceStackParamList,
@@ -136,14 +155,18 @@ function deriveAllergyWarning(
   if (warnings.length === 0 && detail?.answers) {
     const allergyAnswer = detail.answers.find(ans => {
       const qid = ans.question_id.toLowerCase();
-      const text = `${ans.answer_text ?? ''} ${ans.answer_value ?? ''}`.toLowerCase();
+      const text = `${ans.answer_text ?? ''} ${
+        ans.answer_value ?? ''
+      }`.toLowerCase();
       const isAllergyQuestion =
         qid.includes('allergy') ||
         qid.includes('anaphylaxis') ||
         qid.includes('di-ung') ||
         qid.includes('phan-ve');
       if (isAllergyQuestion) {
-        return text.includes('yes') || text.includes('có') || text.includes('nsaid');
+        return (
+          text.includes('yes') || text.includes('có') || text.includes('nsaid')
+        );
       }
       return (
         text.includes('dị ứng') ||
@@ -153,7 +176,9 @@ function deriveAllergyWarning(
     });
     if (allergyAnswer) {
       warnings.push(
-        `Bệnh nhân khai báo yếu tố dị ứng: ${allergyAnswer.answer_text ?? allergyAnswer.answer_value ?? 'Có'}.`,
+        `Bệnh nhân khai báo yếu tố dị ứng: ${
+          allergyAnswer.answer_text ?? allergyAnswer.answer_value ?? 'Có'
+        }.`,
       );
     }
   }
@@ -189,14 +214,14 @@ function buildPreExamSummaryData(params: {
     | undefined;
 
   const onsetAnswer = answers.find(
-    a =>
-      a.question_id.includes('onset') ||
-      a.question_id.includes('khoi-phat'),
+    a => a.question_id.includes('onset') || a.question_id.includes('khoi-phat'),
   );
   const onsetText =
     group2Draft?.onset_duration_weeks != null
       ? `${group2Draft.onset_duration_weeks} tuần`
-      : onsetAnswer?.answer_text ?? onsetAnswer?.answer_value ?? 'Chưa ghi nhận';
+      : onsetAnswer?.answer_text ??
+        onsetAnswer?.answer_value ??
+        'Chưa ghi nhận';
 
   const manifestRaw =
     group2Draft?.disease_course_manifestation ??
@@ -279,7 +304,10 @@ function buildProgressChecklist(
     Boolean(sections.group1_storage) ||
     latestExam?.serum_sample_collected !== undefined;
   const hasGroup2 =
-    Boolean(sections.group2_orientation) || Boolean(latestExam?.clinical_findings);
+    Boolean(sections.group2_orientation) ||
+    Boolean(sections.wheal) ||
+    Boolean(sections.angioedema) ||
+    Boolean(latestExam?.clinical_findings);
   const hasHistory =
     Boolean(sections.history) ||
     Boolean(sections.selfHistory) ||
@@ -327,9 +355,11 @@ function buildProgressChecklist(
       hasHistory,
       hasPhysical,
       hasLabs,
-      hasDiagnosis && hasTreatment,
+      hasDiagnosis,
+      hasTreatment,
+      hasFollowUp,
     ].filter(Boolean).length;
-    return { tasks, doneGroups, totalGroups: 6 };
+    return { tasks, doneGroups, totalGroups: 8 };
   }
 
   const tasks: ProgressTaskItem[] = [
@@ -483,8 +513,24 @@ export function DoctorPreExamSummaryScreen({
     },
   });
 
-  const draft = clinicalDraftStore.getDraft(medicalRecordId);
-  const promsScores = promsLocalAdapter.getScores(medicalRecordId, activeExamId);
+  const [draft, setDraft] = useState<ClinicalDraftRecord | null>(() =>
+    clinicalDraftStore.getDraft(medicalRecordId),
+  );
+  const [promsScores, setPromsScores] = useState<PromsLocalScores | null>(() =>
+    promsLocalAdapter.getScores(medicalRecordId, activeExamId),
+  );
+
+  useEffect(() => {
+    setDraft(clinicalDraftStore.getDraft(medicalRecordId));
+    setPromsScores(promsLocalAdapter.getScores(medicalRecordId, activeExamId));
+    const unsubscribe = navigation.addListener?.('focus', () => {
+      setDraft(clinicalDraftStore.getDraft(medicalRecordId));
+      setPromsScores(
+        promsLocalAdapter.getScores(medicalRecordId, activeExamId),
+      );
+    });
+    return unsubscribe;
+  }, [medicalRecordId, activeExamId, navigation]);
 
   const isLoading =
     (detailQuery.isLoading || examsQuery.isLoading) &&
@@ -585,10 +631,11 @@ export function DoctorPreExamSummaryScreen({
     'Chưa phân công';
 
   const diagnosisDraft = draft?.sections?.diagnosis as
-    | Partial<ChronicDiagnosis>
+    | (Partial<ChronicDiagnosis> & Partial<AcuteDiagnosis>)
     | undefined;
   const typeBadgeLabel =
     diagnosisDraft?.primary_diagnosis ??
+    formatAcuteBadgeLabel(diagnosisDraft) ??
     (recordType === 'CAP' ? 'CAP · Cấp tính' : 'MAN · Mạn tính');
 
   const progress = buildProgressChecklist(recordType, draft, latestExam);
@@ -806,9 +853,7 @@ export function DoctorPreExamSummaryScreen({
           testID="pre-exam-open-source-button"
           label="Dữ liệu đã khai"
           variant="surface"
-          onPress={() =>
-            navigation.navigate('DoctorDataSource', forwardParams)
-          }
+          onPress={() => navigation.navigate('DoctorDataSource', forwardParams)}
           style={styles.ctaCol}
         />
         <LargeButton

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   createBottomTabNavigator,
@@ -20,7 +20,9 @@ const PATIENT_FOCUSED_ROUTES = new Set([
   'DoctorPatientCreate',
 ]);
 
-function getActiveWorkspaceRouteName(state: BottomTabBarProps['state']): string {
+function getActiveWorkspaceRouteName(
+  state: BottomTabBarProps['state'],
+): string {
   const activeTab = state.routes[state.index];
   if (!activeTab) {
     return 'DoctorHome';
@@ -59,7 +61,9 @@ function DoctorV3TabBar({
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, theme.spacing.sm);
 
-  onRegisterNavigation(navigation);
+  useEffect(() => {
+    onRegisterNavigation(navigation);
+  }, [navigation, onRegisterNavigation]);
 
   const activeTabName = state.routes[state.index]?.name ?? 'DoctorWorkspaceTab';
   const activeWorkspaceRoute = getActiveWorkspaceRouteName(state);
@@ -69,8 +73,7 @@ function DoctorV3TabBar({
     isWorkspaceTab && PATIENT_FOCUSED_ROUTES.has(activeWorkspaceRoute);
   const isScheduleActive =
     isWorkspaceTab && activeWorkspaceRoute === 'DoctorSchedule';
-  const isHomeActive =
-    isWorkspaceTab && !isPatientsActive && !isScheduleActive;
+  const isHomeActive = isWorkspaceTab && !isPatientsActive && !isScheduleActive;
 
   const items: TabBarItemConfig[] = [
     {
@@ -292,6 +295,7 @@ export function DoctorTabs(): React.JSX.Element {
         onOpenHisSyncError={() =>
           tabNavigationRef.current?.navigate('DoctorWorkspaceTab', {
             screen: 'DoctorSchedule',
+            params: { showHisError: true },
           })
         }
       />

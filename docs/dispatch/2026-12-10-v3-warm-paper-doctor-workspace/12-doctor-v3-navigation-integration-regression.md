@@ -4,7 +4,7 @@ title: 'Tích hợp Điều hướng Doctor V3 & Hồi quy Toàn app'
 type: task-brief
 wave: 4
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: verification-before-completion
 suggested_branch: feat/doctor-v3-navigation-integration

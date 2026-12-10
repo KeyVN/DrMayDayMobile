@@ -95,7 +95,9 @@ function deriveDoctorGreetingName(fullName?: string): {
   };
 }
 
-function navigateToWorkspaceScreen<T extends keyof DoctorWorkspaceStackParamList>(
+function navigateToWorkspaceScreen<
+  T extends keyof DoctorWorkspaceStackParamList,
+>(
   navigation: DoctorHomeNavigationLike,
   screen: T,
   params?: DoctorWorkspaceStackParamList[T],
@@ -107,7 +109,10 @@ function navigateToWorkspaceScreen<T extends keyof DoctorWorkspaceStackParamList
   }
   const parent = navigation.getParent?.();
   const parentRoutes = parent?.getState?.()?.routeNames;
-  if (parent && (!parentRoutes || parentRoutes.includes('DoctorWorkspaceTab'))) {
+  if (
+    parent &&
+    (!parentRoutes || parentRoutes.includes('DoctorWorkspaceTab'))
+  ) {
     parent.navigate('DoctorWorkspaceTab', { screen, params });
     return;
   }
@@ -133,7 +138,9 @@ function navigateToDoctorTab(
 }
 
 function hasAllergyWarning(record: MedicalRecordSummary): boolean {
-  const text = `${record.instructions ?? ''} ${record.template_name ?? ''}`.toLowerCase();
+  const text = `${record.instructions ?? ''} ${
+    record.template_name ?? ''
+  }`.toLowerCase();
   return (
     text.includes('nsaid') ||
     text.includes('dị ứng') ||
@@ -245,7 +252,9 @@ function DoctorHomeContent({
   const heroSummary =
     stats.totalCount === 0
       ? 'Chưa có hồ sơ khám nào được ghi nhận hôm nay.'
-      : `${stats.pendingCount} hồ sơ đang chờ, ${stats.inProgressCount} ca đang khám / tái khám${
+      : `${stats.pendingCount} hồ sơ đang chờ, ${
+          stats.inProgressCount
+        } ca đang khám / tái khám${
           stats.warningCount > 0
             ? ` và ${stats.warningCount} cảnh báo cần chú ý.`
             : '.'
@@ -308,7 +317,9 @@ function DoctorHomeContent({
               ? `Thông báo (${unreadCount} chưa đọc)`
               : 'Thông báo'
           }
-          onPress={() => navigateToDoctorTab(navigation, 'DoctorNotificationsTab')}
+          onPress={() =>
+            navigateToDoctorTab(navigation, 'DoctorNotificationsTab')
+          }
           style={({ pressed }) => [
             styles.iconButton,
             {
@@ -388,10 +399,7 @@ function DoctorHomeContent({
       {/* 3 Metric Tiles */}
       <View
         testID="doctor-home-metrics"
-        style={[
-          styles.metricsRow,
-          { marginTop: theme.spacing.smd },
-        ]}
+        style={[styles.metricsRow, { marginTop: theme.spacing.smd }]}
       >
         <Pressable
           testID="doctor-home-metric-pending"
@@ -517,11 +525,7 @@ function DoctorHomeContent({
                 onPress={() => handleOpenCase(record)}
               >
                 <View style={[styles.caseRow, { gap: theme.spacing.smd }]}>
-                  <AvatarBadge
-                    variant="patient"
-                    name={patientName}
-                    size={48}
-                  />
+                  <AvatarBadge variant="patient" name={patientName} size={48} />
                   <View style={styles.caseBody}>
                     <Text
                       numberOfLines={1}
@@ -654,7 +658,9 @@ function DoctorHomeContent({
           navigateToDoctorTab(navigation, 'DoctorProfileTab')
         }
         onOpenHisSyncError={() =>
-          navigateToWorkspaceScreen(navigation, 'DoctorSchedule')
+          navigateToWorkspaceScreen(navigation, 'DoctorSchedule', {
+            showHisError: true,
+          })
         }
       />
     </ScreenContainer>

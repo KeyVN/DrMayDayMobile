@@ -77,6 +77,9 @@ export type DoctorCinduTestScreenProps = NativeStackScreenProps<
 type BoolChoice = 'yes' | 'no' | '';
 
 const STEP_DRAFT_KEYS: Partial<Record<ClinicalStepRouteName, string>> = {
+  DoctorClinicalRecordHub: 'group1_storage',
+  DoctorWheal: 'wheal',
+  DoctorAngioedema: 'angioedema',
   DoctorHistory: 'history',
   DoctorPhysicalExam: 'physicalExam',
   DoctorLabs: 'labs',
@@ -360,41 +363,42 @@ export function DoctorCinduTestScreen({
     }
   }, [sessionQuery.data, hydratedSessionKey]);
 
-  const buildSessionPayload = (): UpsertStimulationTestSessionPayload | null => {
-    let antiParsedDays: number | null = null;
-    if (antiDiscontinued === 'yes') {
-      const check = parseOptionalDays(antiDays, 'Số ngày ngừng kháng H1');
-      if (check.error) {
-        setAntiDaysError(check.error);
-        return null;
+  const buildSessionPayload =
+    (): UpsertStimulationTestSessionPayload | null => {
+      let antiParsedDays: number | null = null;
+      if (antiDiscontinued === 'yes') {
+        const check = parseOptionalDays(antiDays, 'Số ngày ngừng kháng H1');
+        if (check.error) {
+          setAntiDaysError(check.error);
+          return null;
+        }
+        antiParsedDays = check.value;
       }
-      antiParsedDays = check.value;
-    }
-    setAntiDaysError(null);
+      setAntiDaysError(null);
 
-    let corticoParsedDays: number | null = null;
-    if (corticoDiscontinued === 'yes') {
-      const check = parseOptionalDays(
-        corticoDays,
-        'Số ngày ngừng Corticosteroid',
-      );
-      if (check.error) {
-        setCorticoDaysError(check.error);
-        return null;
+      let corticoParsedDays: number | null = null;
+      if (corticoDiscontinued === 'yes') {
+        const check = parseOptionalDays(
+          corticoDays,
+          'Số ngày ngừng Corticosteroid',
+        );
+        if (check.error) {
+          setCorticoDaysError(check.error);
+          return null;
+        }
+        corticoParsedDays = check.value;
       }
-      corticoParsedDays = check.value;
-    }
-    setCorticoDaysError(null);
+      setCorticoDaysError(null);
 
-    return {
-      antihistamine_discontinued:
-        antiDiscontinued === '' ? null : antiDiscontinued === 'yes',
-      antihistamine_discontinuation_days: antiParsedDays,
-      corticosteroid_discontinued:
-        corticoDiscontinued === '' ? null : corticoDiscontinued === 'yes',
-      corticosteroid_discontinuation_days: corticoParsedDays,
+      return {
+        antihistamine_discontinued:
+          antiDiscontinued === '' ? null : antiDiscontinued === 'yes',
+        antihistamine_discontinuation_days: antiParsedDays,
+        corticosteroid_discontinued:
+          corticoDiscontinued === '' ? null : corticoDiscontinued === 'yes',
+        corticosteroid_discontinuation_days: corticoParsedDays,
+      };
     };
-  };
 
   const sessionMutation = useMutation({
     mutationFn: (payload: UpsertStimulationTestSessionPayload) =>
@@ -415,7 +419,10 @@ export function DoctorCinduTestScreen({
     onError: err => {
       const msg = getDoctorClinicalErrorMessage(err);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(medicalRecordId, msg);
+      const errored = clinicalDraftStore.markDraftSyncError(
+        medicalRecordId,
+        msg,
+      );
       setDraftState(errored);
     },
   });
@@ -466,7 +473,10 @@ export function DoctorCinduTestScreen({
     onError: err => {
       const msg = getDoctorClinicalErrorMessage(err);
       setSheetError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(medicalRecordId, msg);
+      const errored = clinicalDraftStore.markDraftSyncError(
+        medicalRecordId,
+        msg,
+      );
       setDraftState(errored);
     },
   });
@@ -558,7 +568,8 @@ export function DoctorCinduTestScreen({
   );
   const isLocked =
     resolvedStatus === 'completed' || resolvedStatus === 'cancelled';
-  const isEditBlocked = isLocked || isOtherDoctorAssigned;
+  const isPending = resolvedStatus === 'pending';
+  const isEditBlocked = isLocked || isPending || isOtherDoctorAssigned;
 
   const visitNumber = activeExam?.visit_number ?? 1;
   const visitLabel =
@@ -714,10 +725,7 @@ export function DoctorCinduTestScreen({
       });
       setPromsScores(saved);
       setPromsEditing(false);
-      persistCinduDraft(
-        { proms: saved },
-        isOffline ? 'local_draft' : 'synced',
-      );
+      persistCinduDraft({ proms: saved }, isOffline ? 'local_draft' : 'synced');
       setToastMessage('Đã lưu 4 thang điểm PROMS.');
     } catch (err) {
       setActionError(
@@ -831,6 +839,16 @@ export function DoctorCinduTestScreen({
         />
       ) : null}
 
+      {isPending && !isLocked && !isOtherDoctorAssigned ? (
+        <AlertBox
+          testID="cindu-guard-pending"
+          tone="warn"
+          title="Hồ sơ đang chờ tiếp nhận"
+          message="Vui lòng tiếp nhận hồ sơ tại màn Tóm tắt hoặc Hub bệnh án trước khi chỉnh sửa test CIndU."
+          style={{ marginBottom: theme.spacing.sm }}
+        />
+      ) : null}
+
       {recordType === 'CAP' ? (
         <View style={{ marginBottom: theme.spacing.md }}>
           <AlertBox
@@ -844,7 +862,9 @@ export function DoctorCinduTestScreen({
             testID="cindu-cap-go-diagnosis-button"
             label="Chuyển thẳng: Chẩn đoán"
             variant="primary"
-            onPress={() => navigation.navigate('DoctorDiagnosis', forwardParams)}
+            onPress={() =>
+              navigation.navigate('DoctorDiagnosis', forwardParams)
+            }
           />
         </View>
       ) : (
@@ -1002,7 +1022,8 @@ export function DoctorCinduTestScreen({
                   },
                 ]}
               >
-                Chưa có test kích thích nào được chọn. Nhấn &quot;+ Thêm test kích thích&quot; để chọn từ 7 nhóm test khi có chỉ định.
+                Chưa có test kích thích nào được chọn. Nhấn &quot;+ Thêm test
+                kích thích&quot; để chọn từ 7 nhóm test khi có chỉ định.
               </Text>
             </WarmCard>
           ) : (
@@ -1163,14 +1184,18 @@ export function DoctorCinduTestScreen({
               <MetricTile
                 testID="cindu-proms-tile-uct"
                 label="UCT"
-                value={`${promsScores?.uct ?? '—'} / ${PROMS_SCORE_BOUNDS.UCT.max}`}
+                value={`${promsScores?.uct ?? '—'} / ${
+                  PROMS_SCORE_BOUNDS.UCT.max
+                }`}
                 variant="subtle"
                 style={styles.flexCol}
               />
               <MetricTile
                 testID="cindu-proms-tile-aect"
                 label="AECT"
-                value={`${promsScores?.aect ?? '—'} / ${PROMS_SCORE_BOUNDS.AECT.max}`}
+                value={`${promsScores?.aect ?? '—'} / ${
+                  PROMS_SCORE_BOUNDS.AECT.max
+                }`}
                 variant="subtle"
                 style={styles.flexCol}
               />
@@ -1179,14 +1204,18 @@ export function DoctorCinduTestScreen({
               <MetricTile
                 testID="cindu-proms-tile-dlqi"
                 label="DLQI"
-                value={`${promsScores?.dlqi ?? '—'} / ${PROMS_SCORE_BOUNDS.DLQI.max}`}
+                value={`${promsScores?.dlqi ?? '—'} / ${
+                  PROMS_SCORE_BOUNDS.DLQI.max
+                }`}
                 variant="subtle"
                 style={styles.flexCol}
               />
               <MetricTile
                 testID="cindu-proms-tile-cuq2ol"
                 label="CU-Q2oL"
-                value={`${promsScores?.cuQ2ol ?? '—'} / ${PROMS_SCORE_BOUNDS['CU-Q2oL'].max}`}
+                value={`${promsScores?.cuQ2ol ?? '—'} / ${
+                  PROMS_SCORE_BOUNDS['CU-Q2oL'].max
+                }`}
                 variant="subtle"
                 style={styles.flexCol}
               />

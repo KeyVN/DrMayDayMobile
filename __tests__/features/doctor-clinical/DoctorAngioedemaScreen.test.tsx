@@ -13,6 +13,7 @@ import { clearToken } from '../../../src/core/storage/keychainTokenStore';
 import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { resetDoctorCaseDetailMockStore } from '../../../src/features/doctor/api/doctorCaseDetailMock';
+import * as doctorCaseDetailRepository from '../../../src/features/doctor/api/doctorCaseDetailRepository';
 import { resetDoctorPendingMockStore } from '../../../src/features/doctor/api/doctorPendingMock';
 import { clinicalDraftStore } from '../../../src/features/doctor-clinical/adapters/clinicalDraftStore';
 import { promsLocalAdapter } from '../../../src/features/doctor-clinical/adapters/promsLocalAdapter';
@@ -59,7 +60,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -260,10 +262,7 @@ describe('DoctorAngioedemaScreen', () => {
       findInputByTestId(tree, 'angioedema-other-site-input').props.onChangeText(
         'Vùng má trái',
       );
-      findPressableByTestId(
-        tree,
-        'angioedema-side-bilateral',
-      ).props.onPress();
+      findPressableByTestId(tree, 'angioedema-side-bilateral').props.onPress();
       findInputByTestId(
         tree,
         'angioedema-episode-count-input',
@@ -453,5 +452,43 @@ describe('DoctorAngioedemaScreen', () => {
       tree.unmount();
     });
     completedRender.queryClient.clear();
+
+    // Pending guard
+    jest
+      .spyOn(doctorCaseDetailRepository, 'getDoctorCaseDetail')
+      .mockResolvedValueOnce({
+        id: 'mr-pending-angio',
+        patient_id: 'pat-001',
+        patient_name: 'BN Chờ Tiếp Nhận',
+        template_id: 'tmpl-man',
+        template_name: 'Mề đay mạn tính',
+        status: 'pending',
+        created_at: '2026-09-29T08:00:00Z',
+        answers: [],
+      });
+    jest.spyOn(examRepository, 'getExamsByRecord').mockResolvedValueOnce([]);
+    const pendingRender = renderAngioedemaScreen({
+      medicalRecordId: 'mr-pending-angio',
+      patientId: 'pat-001',
+    });
+    await act(async () => {
+      tree = ReactTestRenderer.create(pendingRender.element);
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(
+      collectText(
+        tree.root.findByProps({ testID: 'angioedema-guard-pending' }),
+      ),
+    ).toContain('chờ tiếp nhận');
+    expect(
+      findPressableByTestId(tree, 'angioedema-save-button').props.disabled,
+    ).toBe(true);
+
+    await act(async () => {
+      tree.unmount();
+    });
+    pendingRender.queryClient.clear();
   });
 });

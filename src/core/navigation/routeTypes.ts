@@ -72,7 +72,11 @@ export type DoctorWorkspaceStackParamList = {
   DoctorCaseDetail: { medicalRecordId: string; patientId?: string };
   DoctorHome: { initialDate?: string } | undefined;
   DoctorSchedule:
-    | { initialDate?: string; filter?: 'today' | 'week' | 'follow_up' }
+    | {
+        initialDate?: string;
+        filter?: 'today' | 'week' | 'follow_up';
+        showHisError?: boolean;
+      }
     | undefined;
   DoctorPreExamSummary: DoctorClinicalRouteParams;
   DoctorDataSource: DoctorClinicalRouteParams;
@@ -101,7 +105,11 @@ export type DoctorTabsParamList = {
   DoctorHomeTab?: { initialDate?: string } | undefined;
   DoctorPatientsTab?: undefined;
   DoctorScheduleTab?:
-    | { initialDate?: string; filter?: 'today' | 'week' | 'follow_up' }
+    | {
+        initialDate?: string;
+        filter?: 'today' | 'week' | 'follow_up';
+        showHisError?: boolean;
+      }
     | undefined;
 };
 

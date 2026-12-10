@@ -71,6 +71,9 @@ export type DoctorLabsScreenProps = NativeStackScreenProps<
 const ANTI_TPO_HIGH_THRESHOLD = 34;
 
 const STEP_DRAFT_KEYS: Partial<Record<ClinicalStepRouteName, string>> = {
+  DoctorClinicalRecordHub: 'group1_storage',
+  DoctorWheal: 'wheal',
+  DoctorAngioedema: 'angioedema',
   DoctorHistory: 'history',
   DoctorPhysicalExam: 'physicalExam',
   DoctorLabs: 'labs',
@@ -101,7 +104,10 @@ function inferRecordType(
   return 'MAN';
 }
 
-function formatLabNumber(value: number | null | undefined, unit: string): string {
+function formatLabNumber(
+  value: number | null | undefined,
+  unit: string,
+): string {
   if (value === null || value === undefined) {
     return 'Chưa có';
   }
@@ -186,7 +192,10 @@ export function DoctorLabsScreen({
       try {
         return await getDoctorCaseDetail(medicalRecordId);
       } catch (err) {
-        if (err instanceof ApiError && (err.code === '9994' || err.status === 404)) {
+        if (
+          err instanceof ApiError &&
+          (err.code === '9994' || err.status === 404)
+        ) {
           return null;
         }
         throw err;
@@ -226,7 +235,10 @@ export function DoctorLabsScreen({
       try {
         return await getLabResults(activeExamId!);
       } catch (err) {
-        if (err instanceof ApiError && (err.code === '9994' || err.status === 404)) {
+        if (
+          err instanceof ApiError &&
+          (err.code === '9994' || err.status === 404)
+        ) {
           return null;
         }
         throw err;
@@ -267,7 +279,10 @@ export function DoctorLabsScreen({
     onError: err => {
       const msg = getDoctorClinicalErrorMessage(err);
       setSheetError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(medicalRecordId, msg);
+      const errored = clinicalDraftStore.markDraftSyncError(
+        medicalRecordId,
+        msg,
+      );
       setDraftState(errored);
     },
   });
@@ -406,6 +421,23 @@ export function DoctorLabsScreen({
   };
 
   const handleOpenClinicalFlowLabRequest = () => {
+    const clinicalParams = {
+      medicalRecordId,
+      assignedDoctorId: resolvedAssignedDoctorId ?? currentDoctorId ?? '',
+      examId: activeExamId,
+      patientId: resolvedPatientId || undefined,
+    };
+    const selfRoutes = navigation.getState?.()?.routeNames as
+      | string[]
+      | undefined;
+    if (selfRoutes?.includes('LabRequest')) {
+      (
+        navigation as unknown as {
+          navigate: (routeName: string, params: unknown) => void;
+        }
+      ).navigate('LabRequest', clinicalParams);
+      return;
+    }
     const rootNav = navigation.getParent?.()?.getParent?.() ?? navigation;
     (
       rootNav as {
@@ -413,12 +445,7 @@ export function DoctorLabsScreen({
       }
     ).navigate('ClinicalFlow', {
       screen: 'LabRequest',
-      params: {
-        medicalRecordId,
-        assignedDoctorId: resolvedAssignedDoctorId ?? currentDoctorId ?? '',
-        examId: activeExamId,
-        patientId: resolvedPatientId || undefined,
-      },
+      params: clinicalParams,
     });
   };
 
@@ -743,14 +770,16 @@ export function DoctorLabsScreen({
           >
             Phiếu chỉ định XN truyền thống ({labRequests.length})
           </Text>
-          {labRequests.flatMap(req => req.items).map((item, idx, arr) => (
-            <KeyValueRow
-              key={item.id}
-              label={item.test_name}
-              value={item.result_value ?? 'Chờ kết quả'}
-              showDivider={idx < arr.length - 1}
-            />
-          ))}
+          {labRequests
+            .flatMap(req => req.items)
+            .map((item, idx, arr) => (
+              <KeyValueRow
+                key={item.id}
+                label={item.test_name}
+                value={item.result_value ?? 'Chờ kết quả'}
+                showDivider={idx < arr.length - 1}
+              />
+            ))}
         </WarmCard>
       ) : null}
 

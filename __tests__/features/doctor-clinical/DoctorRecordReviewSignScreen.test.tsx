@@ -64,7 +64,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -87,10 +88,22 @@ function renderReviewSignScreen(
 ) {
   const queryClient = createTestQueryClient();
   const navigate = jest.fn();
+  const focusListeners: Array<() => void> = [];
   const navigation = {
     navigate,
     goBack: jest.fn(),
     canGoBack: jest.fn(() => true),
+    addListener: jest.fn((event: string, cb: () => void) => {
+      if (event === 'focus') {
+        focusListeners.push(cb);
+      }
+      return () => {
+        const idx = focusListeners.indexOf(cb);
+        if (idx >= 0) {
+          focusListeners.splice(idx, 1);
+        }
+      };
+    }),
   } as unknown as NativeStackScreenProps<
     DoctorWorkspaceStackParamList,
     'DoctorRecordReviewSign'
@@ -107,6 +120,9 @@ function renderReviewSignScreen(
 
   return {
     navigate,
+    triggerFocus: () => {
+      focusListeners.forEach(fn => fn());
+    },
     queryClient,
     element: (
       <SafeAreaProvider initialMetrics={initialMetrics}>
@@ -209,7 +225,9 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
 
     // Step 1: summary
     expect(
-      collectText(tree.root.findByProps({ testID: 'review-sign-status-badge' })),
+      collectText(
+        tree.root.findByProps({ testID: 'review-sign-status-badge' }),
+      ),
     ).toContain('Chờ ký');
     expect(
       collectText(tree.root.findByProps({ testID: 'summary-diagnosis-card' })),
@@ -221,7 +239,9 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
       collectText(tree.root.findByProps({ testID: 'summary-followup-card' })),
     ).toContain('UCT 7');
     expect(
-      collectText(tree.root.findByProps({ testID: 'summary-completion-alert' })),
+      collectText(
+        tree.root.findByProps({ testID: 'summary-completion-alert' }),
+      ),
     ).toContain('/9 nhóm');
 
     // Step 2: transition to sign
@@ -232,9 +252,9 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
     expect(
       collectText(tree.root.findByProps({ testID: 'sign-assumption-alert' })),
     ).toContain('Assumption');
-    expect(
-      findInputByTestId(tree, 'sign-doctor-name-input').props.value,
-    ).toBe('BS. Trần Minh Khoa');
+    expect(findInputByTestId(tree, 'sign-doctor-name-input').props.value).toBe(
+      'BS. Trần Minh Khoa',
+    );
 
     await act(async () => {
       findInputByTestId(tree, 'sign-license-input').props.onChangeText(
@@ -403,7 +423,8 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
   });
 
   it('opens directly in done read-only state when record is completed and has an audit receipt', async () => {
-    const mmkv = require('../../../src/core/storage/mmkvStorage').getMedicalMmkv();
+    const mmkv =
+      require('../../../src/core/storage/mmkvStorage').getMedicalMmkv();
     mmkv.set(
       'doctor-clinical:v3:sign-receipt:mr-completed-001',
       JSON.stringify({
@@ -420,7 +441,10 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
       }),
     );
 
-    const { element, queryClient } = renderReviewSignScreen('mr-completed-001', 'pat-001');
+    const { element, queryClient } = renderReviewSignScreen(
+      'mr-completed-001',
+      'pat-001',
+    );
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
@@ -477,8 +501,10 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
     await flushPromises();
 
     expect(
-      collectText(tree.root.findByProps({ testID: 'summary-completion-alert' })),
-    ).toContain('/6 nhóm');
+      collectText(
+        tree.root.findByProps({ testID: 'summary-completion-alert' }),
+      ),
+    ).toContain('/8 nhóm');
 
     await act(async () => {
       findPressableByTestId(tree, 'summary-edit-button').props.onPress();
@@ -487,6 +513,79 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
       'DoctorDiagnosis',
       expect.objectContaining({ medicalRecordId: 'mr-002' }),
     );
+
+    await act(async () => {
+      tree.unmount();
+      queryClient.clear();
+    });
+  });
+
+  it('summarizes CAP AcuteDiagnosis, treatment local draft, and refreshes draft state on focus', async () => {
+    jest.spyOn(examRepository, 'getExamsByRecord').mockResolvedValue([
+      {
+        exam_id: '1003',
+        record_id: 'mr-cap-003',
+        record_type: 'CAP',
+        visit_number: 1,
+      },
+    ]);
+    jest
+      .spyOn(doctorCaseDetailRepository, 'getDoctorCaseDetail')
+      .mockResolvedValue({
+        id: 'mr-cap-003',
+        patient_id: 'pat-3',
+        patient_name: 'Lê Minh Tuấn',
+        template_id: 'tmpl-cap',
+        template_name: 'Phiếu khám Mề đay cấp tính',
+        assigned_doctor_id: 'doc-001',
+        status: 'in_progress',
+        created_at: '2026-09-29T08:00:00Z',
+        answers: [],
+      });
+
+    const { element, triggerFocus, queryClient } = renderReviewSignScreen(
+      'mr-cap-003',
+      'pat-3',
+      '1003',
+    );
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(element);
+    });
+    await flushPromises();
+    await flushPromises();
+
+    clinicalDraftStore.saveDraftSection('mr-cap-003', 'diagnosis', {
+      record_id: 'mr-cap-003',
+      diagnosed_anaphylaxis: true,
+      suspected_trigger_name: 'Tôm biển',
+    });
+    clinicalDraftStore.saveDraftSection('mr-cap-003', 'treatment', {
+      prescription_count: 1,
+      selected_group: 'Corticosteroid toan than',
+      stop_enabled: true,
+      stop_instructions: [{ thuoc_can_ngung: 'Cetirizine' }],
+      is_local_draft: true,
+    });
+
+    await act(async () => {
+      triggerFocus();
+    });
+    await flushPromises();
+
+    expect(
+      collectText(tree.root.findByProps({ testID: 'summary-diagnosis-card' })),
+    ).toContain('Phản vệ');
+    expect(
+      collectText(tree.root.findByProps({ testID: 'summary-diagnosis-card' })),
+    ).toContain('Tôm biển');
+    expect(
+      collectText(tree.root.findByProps({ testID: 'summary-treatment-card' })),
+    ).toContain('Đã ghi 1 đơn điều trị');
+    expect(
+      collectText(tree.root.findByProps({ testID: 'summary-treatment-card' })),
+    ).toContain('nháp cục bộ');
 
     await act(async () => {
       tree.unmount();

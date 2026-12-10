@@ -4,7 +4,7 @@ title: 'Bệnh án chuyên sâu — Ảnh tổn thương, Hẹn khám & Ký hoà
 type: task-brief
 wave: 3
 size: M
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/doctor-photos-followup-sign-v3

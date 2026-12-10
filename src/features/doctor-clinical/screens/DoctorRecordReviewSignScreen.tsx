@@ -1,9 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PrescriptionRecord } from '../../../contracts/clinical.contract';
 import type {
+  AcuteDiagnosis,
   ChronicDiagnosis,
   ClinicalDraftRecord,
   ClinicalRecordType,
@@ -42,10 +49,7 @@ import {
   DOCTOR_CASE_QUERY_KEYS,
   getDoctorCaseDetail,
 } from '../../doctor/api/doctorCaseDetailRepository';
-import {
-  getUas7History,
-  UAS7_QUERY_KEYS,
-} from '../../uas7/api/uas7Repository';
+import { getUas7History, UAS7_QUERY_KEYS } from '../../uas7/api/uas7Repository';
 import { calculateSevenDayTotal } from '../../uas7/utils/uas7Calculator';
 import { clinicalDraftStore } from '../adapters/clinicalDraftStore';
 import { doctorSignAdapter } from '../adapters/doctorSignAdapter';
@@ -114,6 +118,8 @@ function computeGroupCompletion(
     activeExam?.serum_sample_collected !== undefined;
   const hasGroup2 =
     Boolean(sections.group2_orientation) ||
+    Boolean(sections.wheal) ||
+    Boolean(sections.angioedema) ||
     Boolean(activeExam?.clinical_findings);
   const hasHistory =
     Boolean(sections.history) ||
@@ -134,9 +140,11 @@ function computeGroupCompletion(
       hasHistory,
       hasPhysical,
       hasLabs,
-      hasDiagnosis && hasTreatment,
+      hasDiagnosis,
+      hasTreatment,
+      hasFollowUp,
     ].filter(Boolean).length;
-    return { done, total: 6 };
+    return { done, total: 8 };
   }
 
   const done = [
@@ -158,16 +166,38 @@ function summarizeDiagnosis(
   recordType: ClinicalRecordType,
 ): { title: string; subtitle: string } {
   const diag = draft?.sections?.diagnosis as
-    | (Partial<ChronicDiagnosis> & { summary?: string })
+    | (Partial<ChronicDiagnosis> &
+        Partial<AcuteDiagnosis> & { summary?: string })
     | undefined;
   if (!diag) {
     return {
       title:
-        recordType === 'CAP' ? 'Mày đay cấp tính (CAP)' : 'Chưa ghi nhận chẩn đoán',
+        recordType === 'CAP'
+          ? 'Mày đay cấp tính (CAP)'
+          : 'Chưa ghi nhận chẩn đoán',
       subtitle: 'Có thể quay lại bước Chẩn đoán để xác nhận chi tiết.',
     };
   }
-  const title = diag.primary_diagnosis || diag.summary || 'Chẩn đoán lâm sàng';
+  const acuteLabels: string[] = [];
+  if (diag.diagnosed_anaphylactic_shock) {
+    acuteLabels.push('Sốc phản vệ');
+  }
+  if (diag.diagnosed_anaphylaxis) {
+    acuteLabels.push('Phản vệ');
+  }
+  if (diag.diagnosed_severe_acute_urticaria) {
+    acuteLabels.push('Mày đay cấp nặng');
+  }
+  if (diag.diagnosed_common_acute_urticaria) {
+    acuteLabels.push('Mày đay cấp thông thường');
+  }
+  const acuteTitle = acuteLabels.length > 0 ? acuteLabels.join(' · ') : null;
+  const title =
+    diag.primary_diagnosis ||
+    acuteTitle ||
+    diag.summary ||
+    (recordType === 'CAP' ? 'Mày đay cấp tính (CAP)' : 'Chẩn đoán lâm sàng');
+
   const details: string[] = [];
   if (diag.csu_subtype) {
     details.push(diag.csu_subtype);
@@ -177,6 +207,24 @@ function summarizeDiagnosis(
   }
   if (diag.cold_urticaria) {
     details.push('Mày đay do lạnh');
+  }
+  if (diag.cholinergic_urticaria) {
+    details.push('Cholinergic');
+  }
+  if (diag.adrenergic_urticaria) {
+    details.push('Adrenergic');
+  }
+  if (diag.aquagenic_urticaria) {
+    details.push('Do nước');
+  }
+  if (diag.solar_urticaria) {
+    details.push('Do ánh sáng');
+  }
+  if (diag.other_inducible_urticaria) {
+    details.push(diag.other_inducible_urticaria_details || 'CIndU khác');
+  }
+  if (diag.suspected_trigger_name) {
+    details.push(`Yếu tố nghi ngờ: ${diag.suspected_trigger_name}`);
   }
   return {
     title,
@@ -199,10 +247,44 @@ function summarizeTreatment(
       .join('\n');
   }
   const txDraft = draft?.sections?.treatment as
-    | { summary?: string; note?: string }
+    | {
+        summary?: string;
+        note?: string;
+        prescription_count?: number;
+        selected_group?: string | null;
+        stop_enabled?: boolean;
+        stop_instructions?: Array<{ thuoc_can_ngung?: string }>;
+        is_local_draft?: boolean;
+      }
     | undefined;
   if (txDraft?.summary || txDraft?.note) {
     return txDraft.summary ?? txDraft.note ?? '';
+  }
+  if (txDraft) {
+    const parts: string[] = [];
+    if (
+      typeof txDraft.prescription_count === 'number' &&
+      txDraft.prescription_count > 0
+    ) {
+      parts.push(`Đã ghi ${txDraft.prescription_count} đơn điều trị`);
+    }
+    if (txDraft.selected_group) {
+      parts.push(`Nhóm: ${txDraft.selected_group}`);
+    }
+    if (txDraft.stop_enabled) {
+      const stopCount = txDraft.stop_instructions?.length ?? 0;
+      parts.push(
+        stopCount > 0
+          ? `Chỉ dẫn ngừng ${stopCount} thuốc trước lần khám sau`
+          : 'Có chỉ dẫn ngừng thuốc trước lần khám sau',
+      );
+    }
+    if (txDraft.is_local_draft) {
+      parts.push('(nháp cục bộ)');
+    }
+    if (parts.length > 0) {
+      return parts.join(' · ');
+    }
   }
   return 'Chưa có đơn thuốc được kê.';
 }
@@ -213,6 +295,8 @@ function buildCompletedSteps(
   const sections = draft?.sections ?? {};
   const map: Array<[string, ClinicalStepRouteName]> = [
     ['group1_storage', 'DoctorClinicalRecordHub'],
+    ['wheal', 'DoctorWheal'],
+    ['angioedema', 'DoctorAngioedema'],
     ['history', 'DoctorHistory'],
     ['physicalExam', 'DoctorPhysicalExam'],
     ['labs', 'DoctorLabs'],
@@ -222,7 +306,41 @@ function buildCompletedSteps(
     ['photos', 'DoctorPhotos'],
     ['followUp', 'DoctorFollowUp'],
   ];
-  return map.filter(([key]) => Boolean(sections[key])).map(([, route]) => route);
+  return map
+    .filter(([key]) => Boolean(sections[key]))
+    .map(([, route]) => route);
+}
+
+function navigateToWorkspaceRoute(
+  navigation: DoctorRecordReviewSignScreenProps['navigation'],
+  screen: 'DoctorHome' | 'DoctorPreExamSummary',
+  params?: DoctorClinicalRouteParams,
+): void {
+  const selfRoutes = navigation.getState?.()?.routeNames;
+  if (!selfRoutes || selfRoutes.includes(screen)) {
+    if (screen === 'DoctorHome') {
+      navigation.navigate('DoctorHome');
+    } else if (params) {
+      navigation.navigate('DoctorPreExamSummary', params);
+    }
+    return;
+  }
+  const parent = navigation.getParent?.();
+  if (parent) {
+    (parent as { navigate: (routeName: string, p: unknown) => void }).navigate(
+      'DoctorTabs',
+      {
+        screen: 'DoctorWorkspaceTab',
+        params: params ? { screen, params } : { screen },
+      },
+    );
+    return;
+  }
+  if (screen === 'DoctorHome') {
+    navigation.navigate('DoctorHome');
+  } else if (params) {
+    navigation.navigate('DoctorPreExamSummary', params);
+  }
 }
 
 /**
@@ -246,14 +364,23 @@ export function DoctorRecordReviewSignScreen({
     assignedDoctorId: routeAssignedDoctorId,
   } = route.params;
 
-  const existingReceipt = useMemo(
-    () => doctorSignAdapter.getAuditReceipt(medicalRecordId),
-    [medicalRecordId],
-  );
-  const draftRecord = useMemo(
+  const [existingReceipt, setExistingReceipt] =
+    useState<DoctorSignAuditReceipt | null>(() =>
+      doctorSignAdapter.getAuditReceipt(medicalRecordId),
+    );
+  const [draftRecord, setDraftRecord] = useState<ClinicalDraftRecord | null>(
     () => clinicalDraftStore.getDraft(medicalRecordId),
-    [medicalRecordId],
   );
+
+  useEffect(() => {
+    const syncLocalState = () => {
+      setExistingReceipt(doctorSignAdapter.getAuditReceipt(medicalRecordId));
+      setDraftRecord(clinicalDraftStore.getDraft(medicalRecordId));
+    };
+    syncLocalState();
+    const unsubscribe = navigation.addListener?.('focus', syncLocalState);
+    return unsubscribe;
+  }, [medicalRecordId, navigation]);
 
   const [step, setStep] = useState<SignWorkflowStep>('summary');
   const [signedReceipt, setSignedReceipt] =
@@ -343,7 +470,10 @@ export function DoctorRecordReviewSignScreen({
   }, [exams, routeExamId]);
 
   useEffect(() => {
-    if (!doctorName && (sessionUser?.fullName || detail?.assigned_doctor_name)) {
+    if (
+      !doctorName &&
+      (sessionUser?.fullName || detail?.assigned_doctor_name)
+    ) {
       setDoctorName(
         sessionUser?.fullName ?? detail?.assigned_doctor_name ?? '',
       );
@@ -386,7 +516,10 @@ export function DoctorRecordReviewSignScreen({
     null;
 
   const prescriptions = prescriptionsQuery.data ?? [];
-  const promsScores = promsLocalAdapter.getScores(medicalRecordId, activeExamId);
+  const promsScores = promsLocalAdapter.getScores(
+    medicalRecordId,
+    activeExamId,
+  );
   const uas7Score = useMemo(() => {
     const entries = uas7Query.data ?? [];
     if (entries.length === 0) {
@@ -560,7 +693,9 @@ export function DoctorRecordReviewSignScreen({
             testID="summary-diagnosis-card"
             style={{ marginBottom: theme.spacing.sm }}
           >
-            <Text style={[styles.cardEyebrow, { color: theme.colors.textMuted }]}>
+            <Text
+              style={[styles.cardEyebrow, { color: theme.colors.textMuted }]}
+            >
               Chẩn đoán
             </Text>
             <Text
@@ -575,7 +710,9 @@ export function DoctorRecordReviewSignScreen({
             >
               {diagnosisSummary.title}
             </Text>
-            <Text style={[styles.cardSubText, { color: theme.colors.textMuted }]}>
+            <Text
+              style={[styles.cardSubText, { color: theme.colors.textMuted }]}
+            >
               {diagnosisSummary.subtitle}
             </Text>
           </WarmCard>
@@ -584,7 +721,9 @@ export function DoctorRecordReviewSignScreen({
             testID="summary-treatment-card"
             style={{ marginBottom: theme.spacing.sm }}
           >
-            <Text style={[styles.cardEyebrow, { color: theme.colors.textMuted }]}>
+            <Text
+              style={[styles.cardEyebrow, { color: theme.colors.textMuted }]}
+            >
               Điều trị
             </Text>
             <Text style={[styles.cardBodyText, { color: theme.colors.text }]}>
@@ -596,11 +735,15 @@ export function DoctorRecordReviewSignScreen({
             testID="summary-followup-card"
             style={{ marginBottom: theme.spacing.sm }}
           >
-            <Text style={[styles.cardEyebrow, { color: theme.colors.textMuted }]}>
+            <Text
+              style={[styles.cardEyebrow, { color: theme.colors.textMuted }]}
+            >
               Theo dõi
             </Text>
             <Text style={[styles.cardSubText, { color: theme.colors.text }]}>
-              {`UAS7 ${uas7Score ?? '—'} · UCT ${promsScores?.uct ?? '—'} · tái khám ${formatDisplayDate(followUpDate)}`}
+              {`UAS7 ${uas7Score ?? '—'} · UCT ${
+                promsScores?.uct ?? '—'
+              } · tái khám ${formatDisplayDate(followUpDate)}`}
             </Text>
           </WarmCard>
 
@@ -843,10 +986,14 @@ export function DoctorRecordReviewSignScreen({
           >
             Bệnh án đã hoàn tất
           </Text>
-          <Text style={[styles.doneSubtitle, { color: theme.colors.textMuted }]}>
+          <Text
+            style={[styles.doneSubtitle, { color: theme.colors.textMuted }]}
+          >
             {`Hồ sơ ${patientName} đã được xác nhận.${
               followUpDate
-                ? ` Lịch tái khám ${formatDisplayDate(followUpDate)} đã được ghi nhận.`
+                ? ` Lịch tái khám ${formatDisplayDate(
+                    followUpDate,
+                  )} đã được ghi nhận.`
                 : ''
             }`}
           </Text>
@@ -872,6 +1019,14 @@ export function DoctorRecordReviewSignScreen({
               <KeyValueRow
                 label="Thời điểm ký"
                 value={formatDateTime(signedReceipt.signedAt)}
+              />
+              <KeyValueRow
+                label="Xác thực PIN"
+                value={
+                  signedReceipt.pinVerificationMode === 'exact_match'
+                    ? 'Đã đối khớp PIN'
+                    : 'Xác thực định dạng 4 số (UX Assumption)'
+                }
                 showDivider={false}
               />
             </WarmCard>
@@ -881,7 +1036,7 @@ export function DoctorRecordReviewSignScreen({
             testID="done-home-button"
             label="Về trang chủ"
             variant="primary"
-            onPress={() => navigation.navigate('DoctorHome')}
+            onPress={() => navigateToWorkspaceRoute(navigation, 'DoctorHome')}
             style={[styles.fullWidth, { marginBottom: theme.spacing.sm }]}
           />
           <LargeButton
@@ -889,7 +1044,11 @@ export function DoctorRecordReviewSignScreen({
             label="Mở lại hồ sơ"
             variant="surface"
             onPress={() =>
-              navigation.navigate('DoctorPreExamSummary', forwardParams)
+              navigateToWorkspaceRoute(
+                navigation,
+                'DoctorPreExamSummary',
+                forwardParams,
+              )
             }
             style={styles.fullWidth}
           />

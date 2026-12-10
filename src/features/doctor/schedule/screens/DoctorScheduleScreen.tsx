@@ -1,4 +1,4 @@
-import React, { useContext, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   QueryClientContext,
@@ -11,10 +11,7 @@ import type {
   HisSourceSummary,
 } from '../../../../contracts/doctorClinicalV3.contract';
 import type { MedicalRecordStatus } from '../../../../contracts/medicalRecord.contract';
-import type {
-  DoctorTabsParamList,
-  DoctorWorkspaceStackParamList,
-} from '../../../../core/navigation/routeTypes';
+import type { DoctorWorkspaceStackParamList } from '../../../../core/navigation/routeTypes';
 import {
   queryClient as sharedQueryClient,
   useNetworkStatus,
@@ -53,6 +50,7 @@ export interface DoctorScheduleScreenProps {
     params?: {
       initialDate?: string;
       filter?: 'today' | 'week' | 'follow_up';
+      showHisError?: boolean;
     };
   };
 }
@@ -98,18 +96,17 @@ function formatSyncTime(isoString?: string | null): string {
 
 function navigateHome(navigation: DoctorScheduleNavigationLike): void {
   const selfRoutes = navigation.getState?.()?.routeNames;
-  if (selfRoutes?.includes('DoctorHome')) {
+  if (!selfRoutes || selfRoutes.includes('DoctorHome')) {
     navigation.navigate('DoctorHome');
-    return;
-  }
-  if (selfRoutes?.includes('DoctorHomeTab' as keyof DoctorTabsParamList)) {
-    navigation.navigate('DoctorHomeTab');
     return;
   }
   const parent = navigation.getParent?.();
   const parentRoutes = parent?.getState?.()?.routeNames;
-  if (parent && (!parentRoutes || parentRoutes.includes('DoctorHomeTab'))) {
-    parent.navigate('DoctorHomeTab');
+  if (
+    parent &&
+    (!parentRoutes || parentRoutes.includes('DoctorWorkspaceTab'))
+  ) {
+    parent.navigate('DoctorWorkspaceTab', { screen: 'DoctorHome' });
     return;
   }
   navigation.navigate('DoctorHome');
@@ -146,7 +143,10 @@ function navigateToCase(
 
   const parent = navigation.getParent?.();
   const parentRoutes = parent?.getState?.()?.routeNames;
-  if (parent && (!parentRoutes || parentRoutes.includes('DoctorWorkspaceTab'))) {
+  if (
+    parent &&
+    (!parentRoutes || parentRoutes.includes('DoctorWorkspaceTab'))
+  ) {
     parent.navigate('DoctorWorkspaceTab', { screen: targetScreen, params });
     return;
   }
@@ -183,7 +183,15 @@ function DoctorScheduleContent({
   const [storedHisState, setStoredHisState] = useState<HisSourceSummary | null>(
     () => hisSourceAdapter.getStoredSyncState(SCHEDULE_HIS_SYNC_KEY),
   );
-  const [manualHisErrorView, setManualHisErrorView] = useState(false);
+  const [manualHisErrorView, setManualHisErrorView] = useState(
+    Boolean(route?.params?.showHisError),
+  );
+
+  useEffect(() => {
+    if (route?.params?.showHisError) {
+      setManualHisErrorView(true);
+    }
+  }, [route?.params?.showHisError]);
 
   const referenceDate =
     route?.params?.initialDate ?? new Date().toISOString().slice(0, 10);
@@ -511,11 +519,12 @@ function DoctorScheduleContent({
       ) : (
         <View testID="doctor-schedule-timeline">
           {scheduleItems.map(item => {
-            const statusMeta =
-              STATUS_BADGE_MAP[item.status as MedicalRecordStatus] ?? {
-                label: item.status,
-                tone: 'neutral' as StatusBadgeTone,
-              };
+            const statusMeta = STATUS_BADGE_MAP[
+              item.status as MedicalRecordStatus
+            ] ?? {
+              label: item.status,
+              tone: 'neutral' as StatusBadgeTone,
+            };
             const visitLabel =
               item.visitType === 'follow_up'
                 ? `Tái khám #${item.visitNumber ?? 1}`
@@ -524,7 +533,9 @@ function DoctorScheduleContent({
               ? `${visitLabel} · ${item.diagnosisSummary}`
               : visitLabel;
             const dateTimeLabel = item.scheduledTime
-              ? `${formatDisplayDate(item.scheduledDate)} · ${item.scheduledTime}`
+              ? `${formatDisplayDate(item.scheduledDate)} · ${
+                  item.scheduledTime
+                }`
               : formatDisplayDate(item.scheduledDate);
 
             return (

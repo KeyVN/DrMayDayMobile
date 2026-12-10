@@ -160,10 +160,7 @@ function formatStopInstructionMeta(item: StopMedicationInstruction): string {
   return parts.join(' · ') || 'Ngừng trước lần khám sau';
 }
 
-function isFirstStepAntihistamine(
-  name: string,
-  note?: string | null,
-): boolean {
+function isFirstStepAntihistamine(name: string, note?: string | null): boolean {
   const lowerName = name.toLowerCase();
   const lowerNote = (note ?? '').toLowerCase();
   return (
@@ -541,11 +538,13 @@ export function DoctorTreatmentScreen({
           prescriptions.length + legacyPrescriptions.length,
         selected_group: selectedOtherGroup ?? null,
         stop_enabled: overrides?.stopEnabledVal ?? stopEnabled === 'yes',
-        stop_instructions:
-          overrides?.stopList ?? displayedStopInstructions,
+        stop_instructions: overrides?.stopList ?? displayedStopInstructions,
         is_local_draft: overrides?.localDraft ?? isStopLocalDraft,
       },
-      { syncState: overrides?.syncState ?? (isOffline ? 'local_draft' : 'synced') },
+      {
+        syncState:
+          overrides?.syncState ?? (isOffline ? 'local_draft' : 'synced'),
+      },
     );
     setDraftState(nextDraft);
   };
@@ -559,17 +558,34 @@ export function DoctorTreatmentScreen({
       old => [created, ...(old ?? [])],
     );
     setActionError(null);
-    const nextCount =
-      prescriptions.length + legacyPrescriptions.length + 1;
+    const nextCount = prescriptions.length + legacyPrescriptions.length + 1;
     saveTreatmentDraft({
       prescriptionCount: nextCount,
       syncState: 'synced',
     });
-    const label = formatMedicineTreatmentGroup(treatmentGroup) ?? treatmentGroup;
+    const label =
+      formatMedicineTreatmentGroup(treatmentGroup) ?? treatmentGroup;
     setToastMessage(`Đã thêm đơn thuốc (${label}).`);
   };
 
   const handleOpenLegacyPrescription = () => {
+    const clinicalParams = {
+      medicalRecordId,
+      assignedDoctorId: resolvedAssignedDoctorId ?? '',
+      examId: activeExamId,
+      patientId: resolvedPatientId || undefined,
+    };
+    const selfRoutes = navigation.getState?.()?.routeNames as
+      | string[]
+      | undefined;
+    if (selfRoutes?.includes('Prescription')) {
+      (
+        navigation as unknown as {
+          navigate: (routeName: string, params: unknown) => void;
+        }
+      ).navigate('Prescription', clinicalParams);
+      return;
+    }
     const rootNav = navigation.getParent?.()?.getParent?.() ?? navigation;
     (
       rootNav as {
@@ -577,12 +593,7 @@ export function DoctorTreatmentScreen({
       }
     ).navigate('ClinicalFlow', {
       screen: 'Prescription',
-      params: {
-        medicalRecordId,
-        assignedDoctorId: resolvedAssignedDoctorId ?? '',
-        examId: activeExamId,
-        patientId: resolvedPatientId || undefined,
-      },
+      params: clinicalParams,
     });
   };
 
@@ -967,7 +978,10 @@ export function DoctorTreatmentScreen({
                 ]}
               >
                 <View
-                  style={[styles.dot, { backgroundColor: theme.colors.primary }]}
+                  style={[
+                    styles.dot,
+                    { backgroundColor: theme.colors.primary },
+                  ]}
                 />
                 <View style={styles.drugBody}>
                   <Text

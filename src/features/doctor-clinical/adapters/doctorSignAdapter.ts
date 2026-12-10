@@ -30,7 +30,9 @@ export const doctorSignAdapter = {
   },
 
   getAuditReceipt(medicalRecordId: string): DoctorSignAuditReceipt | null {
-    const raw = getMedicalMmkv().getString(buildSignReceiptKey(medicalRecordId));
+    const raw = getMedicalMmkv().getString(
+      buildSignReceiptKey(medicalRecordId),
+    );
     if (!raw) {
       return null;
     }
@@ -96,6 +98,10 @@ export const doctorSignAdapter = {
       practiceLicenseCode,
       signatureData: input.signatureData ?? null,
       pinVerified: true,
+      pinVerificationMode:
+        input.expectedPin !== undefined
+          ? 'exact_match'
+          : 'format_only_assumption',
       signedAt: new Date().toISOString(),
       instructions: input.instructions ?? null,
       recordStatus: 'completed',

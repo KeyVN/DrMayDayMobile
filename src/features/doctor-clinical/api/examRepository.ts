@@ -200,8 +200,8 @@ const examRecordSchema: z.ZodType<ExamRecord> = z.object({
     .optional(),
 });
 
-const patientExamHistoryItemSchema: z.ZodType<PatientExamHistoryItem> = z.object(
-  {
+const patientExamHistoryItemSchema: z.ZodType<PatientExamHistoryItem> =
+  z.object({
     record_id: idSchema,
     record_type: recordTypeSchema,
     exam_id: idSchema,
@@ -210,8 +210,7 @@ const patientExamHistoryItemSchema: z.ZodType<PatientExamHistoryItem> = z.object
     doctor_id: optionalIdSchema,
     exam_session_type: optionalNullableString,
     follow_up_date: optionalNullableString,
-  },
-);
+  });
 
 const medicalRecordAdministrativeSchema: z.ZodType<MedicalRecordAdministrativeRecord> =
   z.object({
@@ -511,7 +510,7 @@ export async function getExamDetail(examId: string): Promise<ExamRecord> {
     return examRecordSchema.parse(getExamDetailMock(examId));
   }
   const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-    `/api/v1/exams/${examId}`,
+    `/api/v1/exams/${encodeURIComponent(examId)}`,
   );
   return examRecordSchema.parse(response.data.data);
 }
@@ -525,7 +524,7 @@ export async function updateExam(
     return examRecordSchema.parse(updateExamMock(examId, payload));
   }
   const response = await apiClient.put<SlideApiEnvelope<unknown>>(
-    `/api/v1/exams/${examId}`,
+    `/api/v1/exams/${encodeURIComponent(examId)}`,
     {
       ...payload,
       clinic_id:
@@ -546,7 +545,7 @@ export async function getPatientExamHistory(
       .parse(getPatientExamHistoryMock(patientId));
   }
   const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-    `/api/v1/patients/${patientId}/medical-records/history`,
+    `/api/v1/patients/${encodeURIComponent(patientId)}/medical-records/history`,
   );
   return z.array(patientExamHistoryItemSchema).parse(response.data.data);
 }
@@ -562,7 +561,7 @@ export async function updateMedicalRecordAdministrative(
     );
   }
   const response = await apiClient.put<SlideApiEnvelope<unknown>>(
-    `/api/v1/medical-records/${recordId}`,
+    `/api/v1/medical-records/${encodeURIComponent(recordId)}`,
     payload,
   );
   return medicalRecordAdministrativeSchema.parse(response.data.data);
@@ -667,10 +666,14 @@ export async function updateLesionDetail(
       updateLesionDetailMock(lesionDetailId, payload),
     );
   }
+  const encodedId = encodeURIComponent(lesionDetailId);
   const path = recordType
-    ? `/api/v1/lesion-details/${recordType}/${lesionDetailId}`
-    : `/api/v1/lesion-details/${lesionDetailId}`;
-  const response = await apiClient.put<SlideApiEnvelope<unknown>>(path, payload);
+    ? `/api/v1/lesion-details/${encodeURIComponent(recordType)}/${encodedId}`
+    : `/api/v1/lesion-details/${encodedId}`;
+  const response = await apiClient.put<SlideApiEnvelope<unknown>>(
+    path,
+    payload,
+  );
   return lesionDetailRecordSchema.parse(response.data.data);
 }
 
@@ -683,9 +686,10 @@ export async function deleteLesionDetail(
     deleteLesionDetailMock(lesionDetailId);
     return;
   }
+  const encodedId = encodeURIComponent(lesionDetailId);
   const path = recordType
-    ? `/api/v1/lesion-details/${recordType}/${lesionDetailId}`
-    : `/api/v1/lesion-details/${lesionDetailId}`;
+    ? `/api/v1/lesion-details/${encodeURIComponent(recordType)}/${encodedId}`
+    : `/api/v1/lesion-details/${encodedId}`;
   await apiClient.delete(path);
 }
 

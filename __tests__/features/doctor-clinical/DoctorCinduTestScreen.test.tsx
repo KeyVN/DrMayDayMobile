@@ -14,11 +14,13 @@ import { clearToken } from '../../../src/core/storage/keychainTokenStore';
 import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { resetDoctorCaseDetailMockStore } from '../../../src/features/doctor/api/doctorCaseDetailMock';
+import * as doctorCaseDetailRepository from '../../../src/features/doctor/api/doctorCaseDetailRepository';
 import { resetDoctorPendingMockStore } from '../../../src/features/doctor/api/doctorPendingMock';
 import { clinicalDraftStore } from '../../../src/features/doctor-clinical/adapters/clinicalDraftStore';
 import { promsLocalAdapter } from '../../../src/features/doctor-clinical/adapters/promsLocalAdapter';
 import * as clinicalCatalogRepository from '../../../src/features/doctor-clinical/api/clinicalCatalogRepository';
 import { resetDoctorClinicalMockStore } from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
+import * as examRepository from '../../../src/features/doctor-clinical/api/examRepository';
 import { DoctorCinduTestScreen } from '../../../src/features/doctor-clinical/screens/DoctorCinduTestScreen';
 
 const initialMetrics = {
@@ -60,7 +62,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -181,15 +184,20 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
       findPressableByTestId(tree, 'cindu-corticosteroid-yes').props.onPress();
     });
     await act(async () => {
-      findInputByTestId(tree, 'cindu-antihistamine-days-input').props.onChangeText(
-        '3',
-      );
-      findInputByTestId(tree, 'cindu-corticosteroid-days-input').props.onChangeText(
-        '7',
-      );
+      findInputByTestId(
+        tree,
+        'cindu-antihistamine-days-input',
+      ).props.onChangeText('3');
+      findInputByTestId(
+        tree,
+        'cindu-corticosteroid-days-input',
+      ).props.onChangeText('7');
     });
     await act(async () => {
-      await findPressableByTestId(tree, 'cindu-save-session-button').props.onPress();
+      await findPressableByTestId(
+        tree,
+        'cindu-save-session-button',
+      ).props.onPress();
     });
     await flushPromises();
 
@@ -217,7 +225,10 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
     const capAlert = tree.root.findByProps({ testID: 'cindu-cap-info-alert' });
     expect(collectText(capAlert)).toContain('mạn tính');
     await act(async () => {
-      findPressableByTestId(tree, 'cindu-cap-go-diagnosis-button').props.onPress();
+      findPressableByTestId(
+        tree,
+        'cindu-cap-go-diagnosis-button',
+      ).props.onPress();
     });
     expect(capRender.navigate).toHaveBeenCalledWith(
       'DoctorDiagnosis',
@@ -286,12 +297,16 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
 
     // Out-of-bounds NRS score -> blocks submit
     await act(async () => {
-      findInputByTestId(tree, 'stimulation-sheet-itch-nrs-input').props.onChangeText(
-        '12',
-      );
+      findInputByTestId(
+        tree,
+        'stimulation-sheet-itch-nrs-input',
+      ).props.onChangeText('12');
     });
     await act(async () => {
-      findPressableByTestId(tree, 'stimulation-sheet-save-button').props.onPress();
+      findPressableByTestId(
+        tree,
+        'stimulation-sheet-save-button',
+      ).props.onPress();
     });
     expect(createSpy).not.toHaveBeenCalled();
     expect(
@@ -441,7 +456,9 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
       findInputByTestId(tree, 'cindu-proms-uct-input').props.onChangeText(
         String(PROMS_SCORE_BOUNDS.UCT.max + 1),
       );
-      findInputByTestId(tree, 'cindu-proms-aect-input').props.onChangeText('-1');
+      findInputByTestId(tree, 'cindu-proms-aect-input').props.onChangeText(
+        '-1',
+      );
       findInputByTestId(tree, 'cindu-proms-dlqi-input').props.onChangeText(
         String(PROMS_SCORE_BOUNDS.DLQI.max + 1),
       );
@@ -455,10 +472,14 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
 
     expect(savePromsSpy).not.toHaveBeenCalled();
     expect(
-      collectText(tree.root.findByProps({ testID: 'cindu-proms-uct-input-error' })),
+      collectText(
+        tree.root.findByProps({ testID: 'cindu-proms-uct-input-error' }),
+      ),
     ).toContain('0–16');
     expect(
-      collectText(tree.root.findByProps({ testID: 'cindu-proms-dlqi-input-error' })),
+      collectText(
+        tree.root.findByProps({ testID: 'cindu-proms-dlqi-input-error' }),
+      ),
     ).toContain('0–30');
     expect(
       collectText(
@@ -470,8 +491,12 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
     await act(async () => {
       findInputByTestId(tree, 'cindu-proms-uct-input').props.onChangeText('7');
       findInputByTestId(tree, 'cindu-proms-aect-input').props.onChangeText('9');
-      findInputByTestId(tree, 'cindu-proms-dlqi-input').props.onChangeText('11');
-      findInputByTestId(tree, 'cindu-proms-cuq2ol-input').props.onChangeText('54');
+      findInputByTestId(tree, 'cindu-proms-dlqi-input').props.onChangeText(
+        '11',
+      );
+      findInputByTestId(tree, 'cindu-proms-cuq2ol-input').props.onChangeText(
+        '54',
+      );
     });
     await act(async () => {
       findPressableByTestId(tree, 'cindu-proms-save-button').props.onPress();
@@ -495,7 +520,10 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
     expect(promsCardText).toContain('54 / 100');
 
     await act(async () => {
-      findPressableByTestId(tree, 'cindu-next-diagnosis-button').props.onPress();
+      findPressableByTestId(
+        tree,
+        'cindu-next-diagnosis-button',
+      ).props.onPress();
     });
     expect(navigate).toHaveBeenCalledWith(
       'DoctorDiagnosis',
@@ -533,7 +561,9 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
       findPressableByTestId(tree, 'cindu-save-session-button').props.onPress();
     });
     expect(upsertSessionSpy).not.toHaveBeenCalled();
-    expect(clinicalDraftStore.getDraft('mr-001')?.syncState).toBe('local_draft');
+    expect(clinicalDraftStore.getDraft('mr-001')?.syncState).toBe(
+      'local_draft',
+    );
 
     await act(async () => {
       tree.unmount();
@@ -550,7 +580,9 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
     await flushPromises();
 
     expect(
-      collectText(tree.root.findByProps({ testID: 'cindu-missing-exam-alert' })),
+      collectText(
+        tree.root.findByProps({ testID: 'cindu-missing-exam-alert' }),
+      ),
     ).toContain('phiên khám');
 
     await act(async () => {
@@ -597,5 +629,38 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
       tree.unmount();
     });
     guard1010Render.queryClient.clear();
+
+    // Pending guard
+    jest
+      .spyOn(doctorCaseDetailRepository, 'getDoctorCaseDetail')
+      .mockResolvedValueOnce({
+        id: 'mr-pending-cindu',
+        patient_id: 'pat-001',
+        patient_name: 'BN Chờ Tiếp Nhận',
+        template_id: 'tmpl-man',
+        template_name: 'Mề đay mạn tính',
+        status: 'pending',
+        created_at: '2026-09-29T08:00:00Z',
+        answers: [],
+      });
+    jest.spyOn(examRepository, 'getExamsByRecord').mockResolvedValueOnce([]);
+    const pendingRender = renderCinduScreen('mr-pending-cindu', 'pat-001');
+    await act(async () => {
+      tree = ReactTestRenderer.create(pendingRender.element);
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(
+      collectText(tree.root.findByProps({ testID: 'cindu-guard-pending' })),
+    ).toContain('chờ tiếp nhận');
+    expect(
+      findPressableByTestId(tree, 'cindu-add-test-button').props.disabled,
+    ).toBe(true);
+
+    await act(async () => {
+      tree.unmount();
+    });
+    pendingRender.queryClient.clear();
   });
 });

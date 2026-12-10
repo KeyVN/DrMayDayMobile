@@ -253,11 +253,33 @@ describe('Doctor Clinical V3 Local Adapters', () => {
         'doc-1',
       );
       expect(receipt.pinVerified).toBe(true);
+      expect(receipt.pinVerificationMode).toBe('exact_match');
       expect(receipt.recordStatus).toBe('completed');
       expect(receipt.source).toBe('local_adapter');
       expect(
         doctorSignAdapter.getAuditReceipt('mr-001')?.practiceLicenseCode,
       ).toBe('CCHN-001234');
+
+      closeSpy.mockResolvedValueOnce({
+        id: 'mr-002',
+        patient_id: 'pat-2',
+        template_id: 'tmpl-2',
+        status: 'completed',
+        instructions: null,
+        created_at: '2026-09-29T08:00:00Z',
+        answers: [],
+      });
+
+      const assumptionReceipt = await doctorSignAdapter.signAndCloseRecord({
+        medicalRecordId: 'mr-002',
+        doctorId: 'doc-1',
+        doctorName: 'BS. Nguyễn Minh An',
+        practiceLicenseCode: 'CCHN-001234',
+        pin: '0000',
+      });
+      expect(assumptionReceipt.pinVerificationMode).toBe(
+        'format_only_assumption',
+      );
     });
   });
 });

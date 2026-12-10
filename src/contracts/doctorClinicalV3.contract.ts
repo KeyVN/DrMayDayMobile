@@ -865,6 +865,7 @@ export interface DoctorSignAuditReceipt {
   practiceLicenseCode: string;
   signatureData?: string | null;
   pinVerified: boolean;
+  pinVerificationMode?: 'exact_match' | 'format_only_assumption';
   signedAt: string;
   instructions?: string | null;
   recordStatus: 'completed';

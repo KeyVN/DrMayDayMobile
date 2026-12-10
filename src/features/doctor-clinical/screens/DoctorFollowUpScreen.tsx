@@ -98,6 +98,8 @@ function buildCompletedSteps(
   const sections = draft?.sections ?? {};
   const map: Array<[string, ClinicalStepRouteName]> = [
     ['group1_storage', 'DoctorClinicalRecordHub'],
+    ['wheal', 'DoctorWheal'],
+    ['angioedema', 'DoctorAngioedema'],
     ['history', 'DoctorHistory'],
     ['physicalExam', 'DoctorPhysicalExam'],
     ['labs', 'DoctorLabs'],
@@ -107,7 +109,9 @@ function buildCompletedSteps(
     ['photos', 'DoctorPhotos'],
     ['followUp', 'DoctorFollowUp'],
   ];
-  return map.filter(([key]) => Boolean(sections[key])).map(([, route]) => route);
+  return map
+    .filter(([key]) => Boolean(sections[key]))
+    .map(([, route]) => route);
 }
 
 /**
@@ -290,9 +294,8 @@ export function DoctorFollowUpScreen({
       });
       if (resolvedPatientId) {
         queryClient.invalidateQueries({
-          queryKey: DOCTOR_CLINICAL_QUERY_KEYS.patientExamHistory(
-            resolvedPatientId,
-          ),
+          queryKey:
+            DOCTOR_CLINICAL_QUERY_KEYS.patientExamHistory(resolvedPatientId),
         });
       }
       if (variables.navigateNext) {
@@ -556,17 +559,19 @@ export function DoctorFollowUpScreen({
         <SectionHeader
           title="Lịch sử khám"
           rightAccessory={
-            <StatusBadge
-              label={`${sortedHistory.length} lần`}
-              tone="neutral"
-            />
+            <StatusBadge label={`${sortedHistory.length} lần`} tone="neutral" />
           }
           style={{ marginBottom: theme.spacing.xs }}
         />
 
         {sortedHistory.length === 0 ? (
           <WarmCard variant="subtle">
-            <Text style={[styles.emptyHistoryText, { color: theme.colors.textMuted }]}>
+            <Text
+              style={[
+                styles.emptyHistoryText,
+                { color: theme.colors.textMuted },
+              ]}
+            >
               Chưa có lịch sử các lần khám trước.
             </Text>
           </WarmCard>
@@ -598,7 +603,12 @@ export function DoctorFollowUpScreen({
                   ]}
                 />
                 <View style={styles.visitHeader}>
-                  <Text style={[styles.visitDateText, { color: theme.colors.textMuted }]}>
+                  <Text
+                    style={[
+                      styles.visitDateText,
+                      { color: theme.colors.textMuted },
+                    ]}
+                  >
                     {formatDisplayDate(item.exam_date)}
                   </Text>
                   <StatusBadge label={item.record_type} tone="teal" />
@@ -615,7 +625,12 @@ export function DoctorFollowUpScreen({
                 >
                   {titleText}
                 </Text>
-                <Text style={[styles.visitMetaText, { color: theme.colors.textMuted }]}>
+                <Text
+                  style={[
+                    styles.visitMetaText,
+                    { color: theme.colors.textMuted },
+                  ]}
+                >
                   {metaText}
                 </Text>
               </View>
