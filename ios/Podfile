@@ -8,20 +8,13 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
-linkage = ENV['USE_FRAMEWORKS']
-if linkage != nil
-  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
-  use_frameworks! :linkage => linkage.to_sym
-  $RNFirebaseAsStaticFramework = true
-end
+# Firebase Apple SDK 13+ (@react-native-firebase v27+) is SPM-only and requires dynamic frameworks.
+linkage = ENV['USE_FRAMEWORKS'] || 'dynamic'
+Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
+use_frameworks! :linkage => linkage.to_sym
 
 target 'DrMayDayMobile' do
   config = use_native_modules!
-
-  if linkage == nil
-    pod 'GoogleUtilities', :modular_headers => true
-    pod 'FirebaseCore', :modular_headers => true
-  end
 
   unless File.exist?(File.join(__dir__, 'DrMayDayMobile', 'GoogleService-Info.plist'))
     Pod::UI.puts '[Firebase Guard] GoogleService-Info.plist not found; Firebase native features will remain disabled at runtime.'.yellow

@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       use_frameworks:
-        description: 'CocoaPods linkage mode (static recommended for RNFirebase + Swift AppDelegate)'
+        description: 'CocoaPods linkage mode (dynamic required for @react-native-firebase v27+ SPM)'
         required: true
-        default: 'static'
+        default: 'dynamic'
         type: choice
         options:
+          - dynamic
           - static
           - none
       configuration:

@@ -12,7 +12,7 @@ Tài liệu này hướng dẫn cách build file **unsigned `.ipa`** trên macOS
 1. Push code lên repo `https://github.com/KeyVN/DrMayDayMobile`.
 2. Vào tab **Actions** trên GitHub → chọn workflow **Build iOS Unsigned IPA** (`.github/workflows/ios-unsigned-ipa.yml`).
 3. Bấm **Run workflow** và giữ các giá trị mặc định:
-   - **`use_frameworks`**: `static` _(khuyến nghị cho `@react-native-firebase/_`+ Swift`AppDelegate`; chỉ đổi sang `none` nếu cần test fallback CocoaPods)\*.
+   - **`use_frameworks`**: `dynamic` _(bắt buộc cho `@react-native-firebase` v27+ dùng Firebase 13 SPM)_.
    - **`configuration`**: `Release` _(bắt buộc cho test độc lập trên iPhone vì nhúng sẵn `main.jsbundle`, không cần Metro server)_.
    - **`strip_remote_notification_bg_mode`**: `false` _(chỉ bật `true` nếu Sideloadly báo lỗi/cảnh báo liên quan đến `UIBackgroundModes: remote-notification` — xem mục 3)_.
 4. Chờ workflow hoàn tất:
