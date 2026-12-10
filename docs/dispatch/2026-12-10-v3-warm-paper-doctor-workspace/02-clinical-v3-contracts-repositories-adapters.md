@@ -4,7 +4,7 @@ title: 'Clinical V3 Data Layer: Contracts, Route Types, Repositories & Local Ada
 type: task-brief
 wave: 1
 size: M
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: none
 suggested_branch: feat/clinical-v3-data-layer
@@ -12,6 +12,11 @@ blocked_by: []
 blocks:
   - ./05-doctor-home-patients-schedule-v3.md
   - ./06-doctor-pre-exam-source-patient-strip-record-hub.md
+  - ./07-doctor-clinical-wheal-angioedema.md
+  - ./08-doctor-clinical-history-physical-exam.md
+  - ./09-doctor-clinical-labs-cindu-tests.md
+  - ./10-doctor-clinical-diagnosis-treatment.md
+  - ./11-doctor-clinical-photos-followup-sign.md
 files_owned:
   - src/contracts/doctorClinicalV3.contract.ts
   - src/core/navigation/routeTypes.ts
@@ -100,7 +105,7 @@ files_readonly:
 
 - **Nhận từ `blocked_by`:** Không có — sẵn sàng chạy ngay ở Wave 1.
 - **Bàn giao cho `blocks`:**
-  - [./05-doctor-home-patients-schedule-v3.md](./05-doctor-home-patients-schedule-v3.md), [./06-doctor-pre-exam-source-patient-strip-record-hub.md](./06-doctor-pre-exam-source-patient-strip-record-hub.md) và Wave 3 (`07`–`11` _(planned)_) — cung cấp toàn bộ contracts, `routeTypes.ts`, repositories và 4 local adapters.
+  - [./05-doctor-home-patients-schedule-v3.md](./05-doctor-home-patients-schedule-v3.md), [./06-doctor-pre-exam-source-patient-strip-record-hub.md](./06-doctor-pre-exam-source-patient-strip-record-hub.md) và Wave 3 ([07](./07-doctor-clinical-wheal-angioedema.md), [08](./08-doctor-clinical-history-physical-exam.md), [09](./09-doctor-clinical-labs-cindu-tests.md), [10](./10-doctor-clinical-diagnosis-treatment.md), [11](./11-doctor-clinical-photos-followup-sign.md)) — cung cấp toàn bộ contracts, `routeTypes.ts`, repositories và 4 local adapters.
 - **Lưu ý chồng lấn (Overlap):** Chỉ thêm route params vào `routeTypes.ts` và 1 key vào `mockConfig.ts`; tuyệt đối không sửa `src/core/theme/*`, `src/core/ui/*`, hay các Navigator `.tsx` hiện tại.
 
 ## 5. Phạm vi Loại trừ (Out of Scope)

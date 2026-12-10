@@ -4,7 +4,7 @@ title: 'Design System Warm Paper & Ink V3 Foundation'
 type: task-brief
 wave: 1
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/v3-design-system-foundation
@@ -14,6 +14,11 @@ blocks:
   - ./04-shared-auth-profile-notifications-v3.md
   - ./05-doctor-home-patients-schedule-v3.md
   - ./06-doctor-pre-exam-source-patient-strip-record-hub.md
+  - ./07-doctor-clinical-wheal-angioedema.md
+  - ./08-doctor-clinical-history-physical-exam.md
+  - ./09-doctor-clinical-labs-cindu-tests.md
+  - ./10-doctor-clinical-diagnosis-treatment.md
+  - ./11-doctor-clinical-photos-followup-sign.md
 files_owned:
   - src/core/theme/tokens.ts
   - src/core/theme/ThemeProvider.tsx

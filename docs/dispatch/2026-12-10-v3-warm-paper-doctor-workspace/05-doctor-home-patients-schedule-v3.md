@@ -4,7 +4,7 @@ title: 'Doctor Entry Workspace: Home Hero, Danh sách BN V3, Lịch khám & Quic
 type: task-brief
 wave: 2
 size: M
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/doctor-entry-workspace-v3
@@ -12,7 +12,7 @@ blocked_by:
   - ./01-v3-design-system-foundation.md
   - ./02-clinical-v3-contracts-repositories-adapters.md
 blocks:
-  - 12-doctor-v3-navigation-integration-regression (planned)
+  - ./12-doctor-v3-navigation-integration-regression.md
 files_owned:
   - src/features/doctor/home/screens/DoctorHomeScreen.tsx
   - src/features/doctor/schedule/screens/DoctorScheduleScreen.tsx
@@ -99,7 +99,7 @@ files_readonly:
 - **Nhận từ `blocked_by`:**
   - [./01-v3-design-system-foundation.md](./01-v3-design-system-foundation.md) — `ThemeTokens` V3 & `src/core/ui/index.ts`.
   - [./02-clinical-v3-contracts-repositories-adapters.md](./02-clinical-v3-contracts-repositories-adapters.md) — `routeTypes.ts`, `doctorScheduleAdapter`, `hisSourceAdapter`.
-- **Bàn giao cho `blocks`:** `12-doctor-v3-navigation-integration-regression (planned)` — gắn `DoctorHomeScreen`, `DoctorScheduleScreen`, `DoctorQuickActionsSheet` vào `DoctorTabs` và `DoctorWorkspaceNavigator`.
+- **Bàn giao cho `blocks`:** [./12-doctor-v3-navigation-integration-regression.md](./12-doctor-v3-navigation-integration-regression.md) — gắn `DoctorHomeScreen`, `DoctorScheduleScreen`, `DoctorQuickActionsSheet` vào `DoctorTabs` và `DoctorWorkspaceNavigator`.
 - **Lưu ý chồng lấn (Overlap):** Không sửa `DoctorCaseDetailScreen.tsx` (thuộc [06](./06-doctor-pre-exam-source-patient-strip-record-hub.md)) và không sửa Navigator (thuộc Wave 4).
 
 ## 5. Phạm vi Loại trừ (Out of Scope)
