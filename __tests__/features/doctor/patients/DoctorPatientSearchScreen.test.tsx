@@ -206,4 +206,35 @@ describe('DoctorPatientSearchScreen', () => {
     });
     queryClient.clear();
   });
+
+  it('navigates to DoctorPendingQueue with initialPatientId and initialStatus=all when tapping a patient card', async () => {
+    const { element, navigation, queryClient } = renderSearchScreen();
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(element);
+    });
+    await flushPromises();
+
+    const patientCard = findPressableByTestId(
+      tree,
+      'doctor-patient-item-pat-001',
+    );
+    expect(patientCard.props.accessibilityRole).toBe('button');
+
+    await act(async () => {
+      patientCard.props.onPress();
+    });
+
+    expect(navigation.navigate).toHaveBeenCalledWith('DoctorPendingQueue', {
+      initialPatientId: 'pat-001',
+      initialPatientName: 'Nguyễn Văn An',
+      initialStatus: 'all',
+    });
+
+    await act(async () => {
+      tree.unmount();
+    });
+    queryClient.clear();
+  });
 });

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type {
   BackendProfileDto,
+  BranchSummary,
+  EmployeeProfile,
   PatientProfile,
   SlideGender,
   SlideProfileDto,
@@ -35,7 +37,35 @@ export type RawProfileDto = Partial<
   emergency_contact_name_and_address?: string | null;
   emergency_contact_phone?: string | null;
   emergency_contact_phone_number?: string | null;
+  branch_id?: number | string | null;
+  branch_name?: string | null;
 };
+
+export interface RawEmployeeProfileDto {
+  person_id?: number | string | null;
+  id?: number | string | null;
+  branch_id?: number | string | null;
+  branch_name?: string | null;
+}
+
+export interface BackendEmployeeUpdateDto {
+  person_id: number;
+  branch_id: number;
+}
+
+export interface RawBranchDto {
+  branch_id?: number | string;
+  id?: number | string;
+  branch_name?: string | null;
+  name?: string | null;
+  address?: string | null;
+  phone_number?: string | null;
+  is_active?: boolean | string | null;
+}
+
+export interface RawBranchListEnvelope {
+  items?: RawBranchDto[];
+}
 
 export type BackendOccupation =
   | 'Cong nhan'
@@ -210,6 +240,62 @@ function parseYearOfBirth(
   return fallback;
 }
 
+function parseOptionalPositiveInt(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  const parsed = zodOptionalStringNumber.safeParse(value);
+  if (parsed.success && parsed.data !== undefined) {
+    const intVal = Math.trunc(parsed.data);
+    return Number.isInteger(intVal) && intVal > 0 ? intVal : null;
+  }
+  return null;
+}
+
+export function mapDtoToEmployeeProfile(
+  dto: RawEmployeeProfileDto,
+): EmployeeProfile {
+  return {
+    personId: String(dto.person_id ?? dto.id ?? ''),
+    branchId: parseOptionalPositiveInt(dto.branch_id),
+    branchName: normalizeNullableString(dto.branch_name),
+  };
+}
+
+export function mapBranchListResponse(
+  raw: RawBranchListEnvelope | RawBranchDto[] | null | undefined,
+): BranchSummary[] {
+  const items = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.items)
+    ? raw.items
+    : [];
+
+  return items
+    .map((item): BranchSummary | null => {
+      const branchId = parseOptionalPositiveInt(item.branch_id ?? item.id);
+      const branchName = normalizeNullableString(item.branch_name ?? item.name);
+      if (branchId === null || !branchName) {
+        return null;
+      }
+      let isActive = true;
+      if (item.is_active !== undefined && item.is_active !== null) {
+        const parsedActive = zodStringBoolean.safeParse(item.is_active);
+        if (parsedActive.success) {
+          isActive = parsedActive.data;
+        }
+      }
+      return {
+        branchId,
+        branchName,
+        address: normalizeNullableString(item.address),
+        phoneNumber: normalizeNullableString(item.phone_number),
+        isActive,
+      };
+    })
+    .filter((branch): branch is BranchSummary => branch !== null);
+}
+
 export function mapDtoToPatientProfile(
   dto: RawProfileDto,
   fallback?: Partial<PatientProfile>,
@@ -335,6 +421,22 @@ export function mapDtoToPatientProfile(
           )
         : fallback?.nextOfKinPhone ?? null,
     firstVisit: parseFirstVisit(dto.first_visit, fallback?.firstVisit ?? false),
+    ...(dto.branch_id !== undefined || fallback?.branchId !== undefined
+      ? {
+          branchId:
+            dto.branch_id !== undefined
+              ? parseOptionalPositiveInt(dto.branch_id)
+              : fallback?.branchId ?? null,
+        }
+      : {}),
+    ...(dto.branch_name !== undefined || fallback?.branchName !== undefined
+      ? {
+          branchName:
+            dto.branch_name !== undefined
+              ? normalizeNullableString(dto.branch_name)
+              : fallback?.branchName ?? null,
+        }
+      : {}),
   };
 }
 
@@ -566,6 +668,28 @@ export function mapProfileToPatientUpdateDto(
   }
 
   return hasField ? dto : null;
+}
+
+/**
+ * Maps domain `UpdateProfilePayload` to DrMayDayBackend `PUT /api/v1/profile/employee`.
+ * Backend requires both `person_id` and `branch_id` to be non-null positive integers.
+ */
+export function mapProfileToEmployeeUpdateDto(
+  payload: UpdateProfilePayload,
+  personId: number,
+): BackendEmployeeUpdateDto | null {
+  const branchId = parseOptionalPositiveInt(payload.branchId);
+  if (
+    !Number.isInteger(personId) ||
+    personId <= 0 ||
+    branchId === null
+  ) {
+    return null;
+  }
+  return {
+    person_id: personId,
+    branch_id: branchId,
+  };
 }
 
 export function createProfileFormSchema(

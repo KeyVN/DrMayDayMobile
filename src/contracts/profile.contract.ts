@@ -37,8 +37,22 @@ export interface BackendProfileDto {
   bhyt_code?: string | null;
 }
 
+export interface BranchSummary {
+  branchId: number;
+  branchName: string;
+  address?: string | null;
+  phoneNumber?: string | null;
+  isActive: boolean;
+}
+
+export interface EmployeeProfile {
+  personId: string;
+  branchId: number | null;
+  branchName?: string | null;
+}
+
 /**
- * Unified domain model for Patient profile.
+ * Unified domain model for Patient (and Doctor person/employee) profile.
  */
 export interface PatientProfile {
   id: string;
@@ -57,6 +71,8 @@ export interface PatientProfile {
   nextOfKinName: string | null;
   nextOfKinPhone: string | null;
   firstVisit: boolean;
+  branchId?: number | null;
+  branchName?: string | null;
 }
 
 export type UpdateProfilePayload = Partial<Omit<PatientProfile, 'id'>>;

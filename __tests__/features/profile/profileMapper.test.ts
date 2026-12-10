@@ -1,15 +1,20 @@
 import type {
   BackendProfileDto,
+  BranchSummary,
+  EmployeeProfile,
   PatientProfile,
   SlideProfileDto,
   UpdateProfilePayload,
 } from '../../../src/contracts/profile.contract';
 import {
   joinThreeLevelAddress,
+  mapBranchListResponse,
+  mapDtoToEmployeeProfile,
   mapDtoToPatientProfile,
   mapGenderToBackend,
   mapGenderToDomain,
   mapProfileToBackendUpdateDto,
+  mapProfileToEmployeeUpdateDto,
   mapProfileToPatientUpdateDto,
   mapProfileToPersonUpdateDto,
   mapProfileToSlideUpdateDto,
@@ -401,6 +406,102 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
         nextOfKinName: 'Phạm Văn E - Hà Nội',
         nextOfKinPhone: '0911223344',
       });
+    });
+  });
+
+  describe('Doctor employee profile & branch mapping (/profile/employee & /branches)', () => {
+    it('maps EmployeeProfileResponse DTO to EmployeeProfile with numeric or null branch_id', () => {
+      expect(
+        mapDtoToEmployeeProfile({
+          person_id: 3,
+          branch_id: 2,
+          branch_name: 'Cơ sở 2 - Cầu Giấy',
+        }),
+      ).toEqual<EmployeeProfile>({
+        personId: '3',
+        branchId: 2,
+        branchName: 'Cơ sở 2 - Cầu Giấy',
+      });
+
+      expect(
+        mapDtoToEmployeeProfile({
+          person_id: '4',
+          branch_id: null,
+        }),
+      ).toEqual<EmployeeProfile>({
+        personId: '4',
+        branchId: null,
+        branchName: null,
+      });
+    });
+
+    it('maps UpdateProfilePayload to PUT /api/v1/profile/employee only when valid branchId is present', () => {
+      expect(
+        mapProfileToEmployeeUpdateDto({ branchId: 2 }, 3),
+      ).toEqual({
+        person_id: 3,
+        branch_id: 2,
+      });
+
+      expect(
+        mapProfileToEmployeeUpdateDto({ fullName: 'BS. Minh', branchId: null }, 3),
+      ).toBeNull();
+
+      expect(
+        mapProfileToEmployeeUpdateDto({ fullName: 'BS. Minh' }, 3),
+      ).toBeNull();
+    });
+
+    it('maps paginated /api/v1/branches response into BranchSummary[]', () => {
+      const branches = mapBranchListResponse({
+        items: [
+          {
+            branch_id: 1,
+            branch_name: 'Cơ sở 1 - Hai Bà Trưng',
+            address: '100 Lê Duẩn, Hà Nội',
+            phone_number: '02438881111',
+            is_active: true,
+          },
+          {
+            branch_id: '2',
+            branch_name: 'Cơ sở 2 - Cầu Giấy',
+            address: null,
+            phone_number: null,
+            is_active: false,
+          },
+        ],
+      });
+
+      expect(branches).toEqual<BranchSummary[]>([
+        {
+          branchId: 1,
+          branchName: 'Cơ sở 1 - Hai Bà Trưng',
+          address: '100 Lê Duẩn, Hà Nội',
+          phoneNumber: '02438881111',
+          isActive: true,
+        },
+        {
+          branchId: 2,
+          branchName: 'Cơ sở 2 - Cầu Giấy',
+          address: null,
+          phoneNumber: null,
+          isActive: false,
+        },
+      ]);
+    });
+
+    it('includes branchId and branchName on mapDtoToPatientProfile when provided', () => {
+      const doctorProfile = mapDtoToPatientProfile({
+        person_id: 3,
+        full_name: 'BS. Trần Minh',
+        gender: 'Nam',
+        date_of_birth: '1985-04-15',
+        branch_id: 2,
+        branch_name: 'Cơ sở 2 - Cầu Giấy',
+      });
+
+      expect(doctorProfile.branchId).toBe(2);
+      expect(doctorProfile.branchName).toBe('Cơ sở 2 - Cầu Giấy');
     });
   });
 });

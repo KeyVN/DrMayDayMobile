@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
@@ -180,15 +180,56 @@ export function DoctorPendingQueueScreen(
 
 function DoctorPendingQueueContent({
   navigation,
+  route,
 }: DoctorPendingQueueScreenProps): React.JSX.Element {
   const theme = useTheme();
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
 
-  const [statusInput, setStatusInput] = useState<StatusFilterOption>('pending');
-  const [patientIdInput, setPatientIdInput] = useState('');
+  const paramStatus = route.params?.initialStatus;
+  const paramPatientId = route.params?.initialPatientId?.trim() ?? '';
+  const paramPatientName = route.params?.initialPatientName?.trim() ?? '';
+
+  const [statusInput, setStatusInput] = useState<StatusFilterOption>(
+    paramStatus ?? 'pending',
+  );
+  const [patientIdInput, setPatientIdInput] = useState(paramPatientId);
+  const [activePatientName, setActivePatientName] = useState<string | null>(
+    paramPatientName || null,
+  );
   const [limitInput, setLimitInput] = useState<number>(5);
-  const [applied, setApplied] = useState<AppliedQueueFilters>(INITIAL_FILTERS);
+  const [applied, setApplied] = useState<AppliedQueueFilters>({
+    status: paramStatus ?? 'pending',
+    patientId: paramPatientId,
+    page: 1,
+    limit: 5,
+  });
+
+  useEffect(() => {
+    if (
+      route.params?.initialPatientId !== undefined ||
+      route.params?.initialStatus !== undefined
+    ) {
+      const nextStatus = route.params?.initialStatus ?? 'pending';
+      const nextPatientId = route.params?.initialPatientId?.trim() ?? '';
+      const nextPatientName = route.params?.initialPatientName?.trim() ?? '';
+      setStatusInput(nextStatus);
+      setPatientIdInput(nextPatientId);
+      setActivePatientName(nextPatientName || null);
+      setSelectedSummary(null);
+      setActionError(null);
+      setApplied(prev => ({
+        ...prev,
+        status: nextStatus,
+        patientId: nextPatientId,
+        page: 1,
+      }));
+    }
+  }, [
+    route.params?.initialPatientId,
+    route.params?.initialPatientName,
+    route.params?.initialStatus,
+  ]);
 
   const [selectedSummary, setSelectedSummary] =
     useState<MedicalRecordSummary | null>(null);
@@ -223,11 +264,15 @@ function DoctorPendingQueueContent({
   });
 
   const handleApplyFilters = (): void => {
+    const trimmedPatientId = patientIdInput.trim();
     setActionError(null);
     setSelectedSummary(null);
+    if (trimmedPatientId !== paramPatientId) {
+      setActivePatientName(null);
+    }
     setApplied({
       status: statusInput,
-      patientId: patientIdInput.trim(),
+      patientId: trimmedPatientId,
       page: 1,
       limit: limitInput,
     });
@@ -238,6 +283,7 @@ function DoctorPendingQueueContent({
     setSelectedSummary(null);
     setStatusInput('pending');
     setPatientIdInput('');
+    setActivePatientName(null);
     setLimitInput(5);
     setApplied(INITIAL_FILTERS);
   };
@@ -493,6 +539,68 @@ function DoctorPendingQueueContent({
           />
         </View>
       </View>
+
+      {applied.patientId ? (
+        <View
+          testID="doctor-pending-patient-filter-banner"
+          style={[
+            styles.patientFilterBanner,
+            {
+              backgroundColor: theme.colors.infoSurface,
+              borderColor: theme.colors.infoBorder,
+              borderLeftColor: theme.colors.info,
+              borderRadius: theme.radii.md,
+              padding: theme.spacing.smd,
+              marginBottom: theme.spacing.smd,
+            },
+          ]}
+        >
+          <View style={styles.patientFilterBannerContent}>
+            <AppIcon name="user" size={18} color={theme.colors.info} />
+            <Text
+              style={[
+                styles.patientFilterBannerText,
+                {
+                  color: theme.colors.text,
+                  fontSize: theme.typography.label,
+                },
+              ]}
+            >
+              {activePatientName
+                ? `Đang lọc lịch sử hồ sơ: ${activePatientName} (${applied.patientId})`
+                : `Đang lọc hồ sơ theo mã bệnh nhân: ${applied.patientId}`}
+            </Text>
+          </View>
+          <Pressable
+            testID="doctor-pending-clear-patient-filter"
+            accessibilityRole="button"
+            accessibilityLabel="Bỏ lọc bệnh nhân"
+            onPress={handleResetFilters}
+            style={({ pressed }) => [
+              styles.clearFilterButton,
+              {
+                minHeight: theme.touchTarget.min,
+                borderColor: theme.colors.infoBorder,
+                backgroundColor: pressed
+                  ? theme.colors.surfaceSubtle
+                  : theme.colors.surface,
+                borderRadius: theme.radii.sm,
+                paddingHorizontal: theme.spacing.smd,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                color: theme.colors.info,
+                fontSize: theme.typography.caption,
+                fontWeight: theme.typography.fontWeight.semibold,
+              }}
+            >
+              Bỏ lọc
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {actionError ? (
         <ErrorBanner
@@ -869,5 +977,29 @@ const styles = StyleSheet.create({
   paginationButtons: {
     flexDirection: 'row',
     alignItems: 'stretch',
+  },
+  patientFilterBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderWidth: 1,
+    borderLeftWidth: 4,
+  },
+  patientFilterBannerContent: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  patientFilterBannerText: {
+    flex: 1,
+    fontWeight: '600',
+    lineHeight: 20,
+  },
+  clearFilterButton: {
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

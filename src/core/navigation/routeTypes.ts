@@ -1,4 +1,5 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { MedicalRecordStatus } from '../../contracts/medicalRecord.contract';
 
 export type AuthStackParamList = {
   Login: undefined;
@@ -53,7 +54,13 @@ export type PatientTabsParamList = {
 export type DoctorWorkspaceStackParamList = {
   DoctorPatientsList: undefined;
   DoctorPatientCreate: undefined;
-  DoctorPendingQueue: undefined;
+  DoctorPendingQueue:
+    | {
+        initialPatientId?: string;
+        initialPatientName?: string;
+        initialStatus?: MedicalRecordStatus | 'all';
+      }
+    | undefined;
   DoctorCaseDetail: { medicalRecordId: string; patientId?: string };
 };
 
