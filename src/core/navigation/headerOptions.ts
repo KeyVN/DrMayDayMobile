@@ -2,19 +2,20 @@ import type { NativeStackNavigationOptions } from '@react-navigation/native-stac
 import type { ThemeTokens } from '../theme/tokens';
 
 /**
- * Shared Native Stack header styling for clinical screens.
+ * Shared Native Stack header styling for Warm Paper & Ink V3 clinical screens.
  */
 export function createClinicalHeaderOptions(
   theme: ThemeTokens,
 ): NativeStackNavigationOptions {
   return {
     headerStyle: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.background,
     },
     headerTintColor: theme.colors.text,
     headerTitleStyle: {
-      fontWeight: theme.typography.fontWeight.semibold,
-      fontSize: 17,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+      fontSize: 18,
       color: theme.colors.text,
     },
     headerShadowVisible: false,

@@ -26,7 +26,7 @@ export interface StateViewProps {
 }
 
 /**
- * Shared loading / empty / error state view for screens and lists.
+ * Shared V3 loading / empty / error state view for screens and lists.
  */
 export function StateView({
   status,
@@ -55,6 +55,7 @@ export function StateView({
               color: theme.colors.textMuted,
               fontSize: theme.typography.label,
               lineHeight: theme.typography.lineHeight.label,
+              fontFamily: theme.typography.fontFamily.regular,
               marginTop: theme.spacing.md,
             },
           ]}
@@ -91,6 +92,7 @@ export function StateView({
           styles.emptyBadge,
           {
             backgroundColor: theme.colors.primarySoft,
+            borderRadius: theme.radii.hero,
             marginBottom: theme.spacing.md,
           },
         ]}
@@ -106,7 +108,8 @@ export function StateView({
           styles.emptyTitle,
           {
             color: theme.colors.text,
-            fontWeight: theme.typography.fontWeight.semibold,
+            fontFamily: theme.typography.fontFamily.bold,
+            fontWeight: theme.typography.fontWeight.bold,
           },
         ]}
       >
@@ -121,6 +124,7 @@ export function StateView({
               color: theme.colors.textMuted,
               fontSize: theme.typography.label,
               lineHeight: theme.typography.lineHeight.label,
+              fontFamily: theme.typography.fontFamily.regular,
               marginTop: theme.spacing.sm,
             },
           ]}
@@ -138,15 +142,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 72,
+    height: 72,
     alignItems: 'center',
     justifyContent: 'center',
   },
   emptyTitle: {
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 20,
+    lineHeight: 26,
     textAlign: 'center',
   },
   emptyDescription: {

@@ -477,10 +477,122 @@ describe('Core UI Primitives & Theme', () => {
       expect(options.headerShadowVisible).toBe(false);
       expect(options.headerTintColor).toBe(defaultThemeTokens.colors.text);
       expect(options.headerStyle).toEqual({
-        backgroundColor: defaultThemeTokens.colors.surface,
+        backgroundColor: defaultThemeTokens.colors.background,
       });
       expect(options.contentStyle).toEqual({
         backgroundColor: defaultThemeTokens.colors.background,
+      });
+    });
+
+    it('exposes Warm Paper & Ink V3 palette, BeVietnamPro fonts, and radii', () => {
+      expect(defaultThemeTokens.colors.background).toBe('#FDFCFA');
+      expect(defaultThemeTokens.colors.surfaceSubtle).toBe('#F3F0EA');
+      expect(defaultThemeTokens.colors.border).toBe('#E6E2DA');
+      expect(defaultThemeTokens.colors.text).toBe('#16211F');
+      expect(defaultThemeTokens.colors.primary).toBe('#1F7D86');
+      expect(defaultThemeTokens.colors.primaryDark).toBe('#17666E');
+      expect(defaultThemeTokens.colors.danger).toBe('#C8402F');
+      expect(defaultThemeTokens.colors.hisBg).toBe('#FFF7D9');
+      expect(defaultThemeTokens.colors.patientSourceBg).toBe('#EEF4FB');
+      expect(defaultThemeTokens.colors.systemSourceBg).toBe('#EDF8F0');
+      expect(defaultThemeTokens.radii.card).toBe(19);
+      expect(defaultThemeTokens.radii.hero).toBe(24);
+      expect(defaultThemeTokens.radii.pill).toBe(999);
+      expect(defaultThemeTokens.typography.fontFamily).toEqual({
+        regular: 'BeVietnamPro-Regular',
+        medium: 'BeVietnamPro-Medium',
+        semibold: 'BeVietnamPro-SemiBold',
+        bold: 'BeVietnamPro-Bold',
+        extrabold: 'BeVietnamPro-ExtraBold',
+      });
+    });
+
+    it('renders all V3 AppIcon glyphs without error', async () => {
+      const v3Icons = [
+        'home',
+        'users',
+        'clock',
+        'plus',
+        'search',
+        'edit',
+        'check',
+        'chevron-left',
+        'more-vertical',
+        'shield-alert',
+        'pen-tool',
+        'layers',
+        'menu',
+      ] as const;
+
+      const tree = await renderWithTheme(
+        <>
+          {v3Icons.map(name => (
+            <AppIcon key={name} testID={`icon-${name}`} name={name} />
+          ))}
+        </>,
+      );
+
+      for (const name of v3Icons) {
+        expect(
+          tree.root.findAllByProps({ testID: `icon-${name}` }).length,
+        ).toBeGreaterThan(0);
+      }
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('supports surface and dark variants in LargeButton', async () => {
+      const tree = await renderWithTheme(
+        <>
+          <LargeButton
+            testID="btn-surface"
+            label="Dữ liệu đã khai"
+            variant="surface"
+            onPress={jest.fn()}
+          />
+          <LargeButton
+            testID="btn-dark"
+            label="Tiếp tục"
+            variant="dark"
+            onPress={jest.fn()}
+          />
+        </>,
+      );
+
+      const surfaceStyle = getFlattenedStyle(getButtonNode(tree, 'btn-surface'));
+      const darkStyle = getFlattenedStyle(getButtonNode(tree, 'btn-dark'));
+
+      expect(surfaceStyle.backgroundColor).toBe(defaultThemeTokens.colors.surface);
+      expect(surfaceStyle.borderColor).toBe(defaultThemeTokens.colors.border);
+      expect(surfaceStyle.minHeight).toBeGreaterThanOrEqual(52);
+      expect(darkStyle.backgroundColor).toBe(defaultThemeTokens.colors.secondary);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('supports optional unitLabel and prefillBadge in FormField', async () => {
+      const tree = await renderWithTheme(
+        <FormField
+          testID="input-onset"
+          label="Thời gian từ khởi phát"
+          unitLabel="tuần"
+          prefillBadge="BN nhập"
+          value="8"
+        />,
+      );
+
+      const textValues = tree.root
+        .findAllByType(Text)
+        .map(node => node.props.children);
+      expect(textValues).toContain('tuần');
+      expect(textValues).toContain('BN nhập');
+
+      await act(async () => {
+        tree.unmount();
       });
     });
   });

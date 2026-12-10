@@ -1,7 +1,7 @@
 import React, { createContext, useContext } from 'react';
 import { defaultThemeTokens, type ThemeTokens } from './tokens';
 
-export type { ThemeTokens };
+export { defaultThemeTokens, type ThemeTokens };
 
 const ThemeContext = createContext<ThemeTokens>(defaultThemeTokens);
 

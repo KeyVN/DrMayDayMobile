@@ -20,7 +20,7 @@ export interface ErrorBannerProps {
 }
 
 /**
- * High-contrast clinical error banner with left status stripe and >= 48dp Retry action.
+ * High-contrast V3 clinical error banner with left status stripe and >= 48dp Retry action.
  */
 export function ErrorBanner({
   message,
@@ -46,7 +46,7 @@ export function ErrorBanner({
           backgroundColor: theme.colors.dangerSurface,
           borderColor: theme.colors.dangerBorder,
           borderLeftColor: theme.colors.danger,
-          borderRadius: theme.radii.md,
+          borderRadius: theme.radii.button,
           padding: theme.spacing.md,
         },
         style,
@@ -61,6 +61,7 @@ export function ErrorBanner({
               color: theme.colors.danger,
               fontSize: theme.typography.label,
               lineHeight: theme.typography.lineHeight.label,
+              fontFamily: theme.typography.fontFamily.semibold,
               fontWeight: theme.typography.fontWeight.semibold,
             },
           ]}
@@ -71,9 +72,10 @@ export function ErrorBanner({
 
       <Text
         style={{
-          color: theme.colors.textSecondary,
+          color: theme.colors.dangerText,
           fontSize: theme.typography.body,
           lineHeight: theme.typography.lineHeight.body,
+          fontFamily: theme.typography.fontFamily.regular,
         }}
       >
         {message}
@@ -103,6 +105,7 @@ export function ErrorBanner({
               color: theme.colors.danger,
               fontSize: theme.typography.label,
               lineHeight: theme.typography.lineHeight.label,
+              fontFamily: theme.typography.fontFamily.semibold,
               fontWeight: theme.typography.fontWeight.semibold,
             }}
           >

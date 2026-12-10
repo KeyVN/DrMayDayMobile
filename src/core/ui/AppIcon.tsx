@@ -13,13 +13,26 @@ export type AppIconName =
   | 'wifi-off'
   | 'check-circle'
   | 'chevron-right'
+  | 'chevron-left'
   | 'eye'
   | 'eye-off'
   | 'camera'
   | 'image'
   | 'calendar'
   | 'filter'
-  | 'inbox';
+  | 'inbox'
+  | 'home'
+  | 'users'
+  | 'clock'
+  | 'plus'
+  | 'search'
+  | 'edit'
+  | 'check'
+  | 'more-vertical'
+  | 'shield-alert'
+  | 'pen-tool'
+  | 'layers'
+  | 'menu';
 
 export interface AppIconProps {
   name: AppIconName;
@@ -106,6 +119,8 @@ function renderIconPaths(name: AppIconName): React.ReactNode {
       );
     case 'chevron-right':
       return <Polyline points="9 18 15 12 9 6" />;
+    case 'chevron-left':
+      return <Polyline points="15 18 9 12 15 6" />;
     case 'eye':
       return (
         <>
@@ -153,6 +168,93 @@ function renderIconPaths(name: AppIconName): React.ReactNode {
         <>
           <Polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
           <Path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+        </>
+      );
+    case 'home':
+      return (
+        <>
+          <Path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <Polyline points="9 22 9 12 15 12 15 22" />
+        </>
+      );
+    case 'users':
+      return (
+        <>
+          <Path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <Circle cx="9" cy="7" r="4" />
+          <Path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <Path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </>
+      );
+    case 'clock':
+      return (
+        <>
+          <Circle cx="12" cy="12" r="10" />
+          <Polyline points="12 6 12 12 16 14" />
+        </>
+      );
+    case 'plus':
+      return (
+        <>
+          <Line x1="12" y1="5" x2="12" y2="19" />
+          <Line x1="5" y1="12" x2="19" y2="12" />
+        </>
+      );
+    case 'search':
+      return (
+        <>
+          <Circle cx="11" cy="11" r="8" />
+          <Line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </>
+      );
+    case 'edit':
+      return (
+        <>
+          <Path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+          <Path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+        </>
+      );
+    case 'check':
+      return <Polyline points="20 6 9 17 4 12" />;
+    case 'more-vertical':
+      return (
+        <>
+          <Circle cx="12" cy="12" r="1" />
+          <Circle cx="12" cy="5" r="1" />
+          <Circle cx="12" cy="19" r="1" />
+        </>
+      );
+    case 'shield-alert':
+      return (
+        <>
+          <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <Line x1="12" y1="8" x2="12" y2="12" />
+          <Line x1="12" y1="16" x2="12.01" y2="16" />
+        </>
+      );
+    case 'pen-tool':
+      return (
+        <>
+          <Path d="M12 19l7-7 3 3-7 7-3-3z" />
+          <Path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+          <Path d="M2 2l7.586 7.586" />
+          <Circle cx="11" cy="11" r="2" />
+        </>
+      );
+    case 'layers':
+      return (
+        <>
+          <Path d="M12 2L2 7l10 5 10-5-10-5z" />
+          <Polyline points="2 17 12 22 22 17" />
+          <Polyline points="2 12 12 17 22 12" />
+        </>
+      );
+    case 'menu':
+      return (
+        <>
+          <Line x1="3" y1="12" x2="21" y2="12" />
+          <Line x1="3" y1="6" x2="21" y2="6" />
+          <Line x1="3" y1="18" x2="21" y2="18" />
         </>
       );
   }

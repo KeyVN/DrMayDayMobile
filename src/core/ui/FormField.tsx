@@ -18,12 +18,14 @@ export interface FormFieldProps extends TextInputProps {
   helperText?: string;
   errorMessage?: string | null;
   rightAccessory?: React.ReactNode;
+  unitLabel?: string;
+  prefillBadge?: string;
   containerStyle?: StyleProp<ViewStyle>;
 }
 
 /**
- * Accessible form input field with label, focus ring, placeholder distinction,
- * optional right accessory, and clear error feedback.
+ * Accessible Warm Paper & Ink V3 form input field with label, optional prefill badge,
+ * optional unit suffix, focus ring, placeholder distinction, and error feedback.
  */
 export function FormField({
   label,
@@ -31,6 +33,8 @@ export function FormField({
   helperText,
   errorMessage,
   rightAccessory,
+  unitLabel,
+  prefillBadge,
   containerStyle,
   style,
   editable = true,
@@ -45,6 +49,7 @@ export function FormField({
   const [isFocused, setIsFocused] = useState(false);
   const hasError = Boolean(errorMessage);
   const displayLabel = required ? `${label} *` : label;
+  const hasWrapperAccessory = Boolean(rightAccessory || unitLabel);
 
   const borderColor = hasError
     ? theme.colors.danger
@@ -77,19 +82,20 @@ export function FormField({
       accessibilityHint={accessibilityHint ?? helperText}
       placeholderTextColor={theme.colors.textPlaceholder}
       style={[
-        rightAccessory ? styles.inputWithAccessory : styles.input,
+        hasWrapperAccessory ? styles.inputWithAccessory : styles.input,
         {
-          minHeight: theme.touchTarget.min,
+          minHeight: theme.touchTarget.button,
           color: editable ? theme.colors.text : theme.colors.disabledText,
           fontSize: theme.typography.body,
+          fontFamily: theme.typography.fontFamily.regular,
           paddingVertical: theme.spacing.smd,
-          ...(rightAccessory
+          ...(hasWrapperAccessory
             ? { paddingLeft: theme.spacing.md, paddingRight: theme.spacing.sm }
             : {
                 borderWidth,
                 borderColor,
                 backgroundColor,
-                borderRadius: theme.radii.md,
+                borderRadius: theme.radii.input,
                 paddingHorizontal: theme.spacing.md,
               }),
         },
@@ -100,34 +106,74 @@ export function FormField({
 
   return (
     <View style={[styles.container, containerStyle]}>
-      <Text
-        style={{
-          color: theme.colors.text,
-          fontSize: theme.typography.label,
-          lineHeight: theme.typography.lineHeight.label,
-          fontWeight: theme.typography.fontWeight.medium,
-          marginBottom: theme.spacing.sm,
-        }}
-      >
-        {displayLabel}
-      </Text>
+      <View style={[styles.labelRow, { marginBottom: theme.spacing.sm }]}>
+        <Text
+          style={{
+            color: theme.colors.text,
+            fontSize: theme.typography.label,
+            lineHeight: theme.typography.lineHeight.label,
+            fontFamily: theme.typography.fontFamily.semibold,
+            fontWeight: theme.typography.fontWeight.semibold,
+          }}
+        >
+          {displayLabel}
+        </Text>
+        {prefillBadge ? (
+          <View
+            style={[
+              styles.prefillBadge,
+              {
+                backgroundColor: theme.colors.primarySoft,
+                borderRadius: theme.radii.xs + theme.radii.xs,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.prefillText,
+                {
+                  color: theme.colors.primary,
+                  fontFamily: theme.typography.fontFamily.bold,
+                  fontWeight: theme.typography.fontWeight.bold,
+                },
+              ]}
+            >
+              {prefillBadge}
+            </Text>
+          </View>
+        ) : null}
+      </View>
 
-      {rightAccessory ? (
+      {hasWrapperAccessory ? (
         <View
           style={[
             styles.inputWrapper,
             {
-              minHeight: theme.touchTarget.min,
+              minHeight: theme.touchTarget.button,
               borderWidth,
               borderColor,
               backgroundColor,
-              borderRadius: theme.radii.md,
-              paddingRight: theme.spacing.sm,
+              borderRadius: theme.radii.input,
+              paddingRight: theme.spacing.smd,
             },
           ]}
         >
           {textInputElement}
-          <View style={styles.accessory}>{rightAccessory}</View>
+          {unitLabel ? (
+            <Text
+              style={{
+                color: theme.colors.textMuted,
+                fontSize: theme.typography.small,
+                fontFamily: theme.typography.fontFamily.medium,
+                marginLeft: theme.spacing.xs,
+              }}
+            >
+              {unitLabel}
+            </Text>
+          ) : null}
+          {rightAccessory ? (
+            <View style={styles.accessory}>{rightAccessory}</View>
+          ) : null}
         </View>
       ) : (
         textInputElement
@@ -141,6 +187,7 @@ export function FormField({
             color: theme.colors.danger,
             fontSize: theme.typography.caption,
             lineHeight: theme.typography.lineHeight.caption,
+            fontFamily: theme.typography.fontFamily.regular,
             marginTop: theme.spacing.xs,
           }}
         >
@@ -153,6 +200,7 @@ export function FormField({
             color: theme.colors.textMuted,
             fontSize: theme.typography.caption,
             lineHeight: theme.typography.lineHeight.caption,
+            fontFamily: theme.typography.fontFamily.regular,
             marginTop: theme.spacing.xs,
           }}
         >
@@ -167,6 +215,20 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
   },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
+  prefillBadge: {
+    alignSelf: 'center',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    marginLeft: 6,
+  },
+  prefillText: {
+    fontSize: 11,
+  },
   input: {},
   inputWrapper: {
     flexDirection: 'row',
@@ -178,5 +240,6 @@ const styles = StyleSheet.create({
   accessory: {
     justifyContent: 'center',
     alignItems: 'center',
+    marginLeft: 4,
   },
 });
