@@ -13,7 +13,40 @@ import {
   queryClient,
   useNetworkStatus,
 } from '../../../src/core/storage/QueryPersistProvider';
-import { getToken } from '../../../src/core/storage/keychainTokenStore';
+import {
+  getRefreshToken,
+  getToken,
+} from '../../../src/core/storage/keychainTokenStore';
+
+jest.mock('react-native-keychain', () => {
+  const store = new Map<string, { username: string; password: string }>();
+  return {
+    ACCESSIBLE: {
+      AFTER_FIRST_UNLOCK: 'AccessibleAfterFirstUnlock',
+      WHEN_UNLOCKED: 'AccessibleWhenUnlocked',
+    },
+    setGenericPassword: jest.fn(
+      async (
+        username: string,
+        password: string,
+        options?: { service?: string },
+      ) => {
+        store.set(options?.service ?? 'default', { username, password });
+        return { service: options?.service ?? 'default', storage: 'mock' };
+      },
+    ),
+    getGenericPassword: jest.fn(async (options?: { service?: string }) => {
+      return store.get(options?.service ?? 'default') ?? false;
+    }),
+    resetGenericPassword: jest.fn(async (options?: { service?: string }) => {
+      store.delete(options?.service ?? 'default');
+      return true;
+    }),
+    __resetMockKeychain: () => {
+      store.clear();
+    },
+  };
+});
 import {
   getMedicalMmkv,
   medicalCachePersister,
@@ -148,5 +181,55 @@ describe('sessionStore & QueryPersistProvider (ADR-0003 & ADR-0004)', () => {
     await act(async () => {
       tree!.unmount();
     });
+  });
+
+  it('persists, hydrates, updates, and clears both access and refresh tokens', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'access-v1',
+      refreshToken: 'refresh-v1',
+      role: 'PATIENT',
+      user: {
+        id: 'patient-2',
+        role: 'PATIENT',
+        fullName: 'Le Thi B',
+        email: 'patient@drmayday.vn',
+      },
+    });
+
+    expect(getSessionState().token).toBe('access-v1');
+    expect(getSessionState().refreshToken).toBe('refresh-v1');
+    expect(await getToken()).toBe('access-v1');
+    expect(await getRefreshToken()).toBe('refresh-v1');
+
+    useSessionStore.setState({
+      token: null,
+      refreshToken: null,
+      role: null,
+      user: null,
+      isHydrated: false,
+    });
+
+    await useSessionStore.getState().hydrateSession();
+    expect(getSessionState().token).toBe('access-v1');
+    expect(getSessionState().refreshToken).toBe('refresh-v1');
+    expect(getSessionState().user?.email).toBe('patient@drmayday.vn');
+
+    await useSessionStore.getState().updateTokens({
+      token: 'access-v2',
+      refreshToken: 'refresh-v2',
+    });
+
+    expect(getSessionState().token).toBe('access-v2');
+    expect(getSessionState().refreshToken).toBe('refresh-v2');
+    expect(getSessionState().role).toBe('PATIENT');
+    expect(getSessionState().user?.id).toBe('patient-2');
+    expect(await getToken()).toBe('access-v2');
+    expect(await getRefreshToken()).toBe('refresh-v2');
+
+    await clearSessionAndSensitiveCache('Refresh expired');
+    expect(getSessionState().token).toBeNull();
+    expect(getSessionState().refreshToken).toBeNull();
+    expect(await getToken()).toBeNull();
+    expect(await getRefreshToken()).toBeNull();
   });
 });

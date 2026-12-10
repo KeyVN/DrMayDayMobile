@@ -4,6 +4,7 @@ import type {
   ChangePasswordRequestDto,
   ForgotPasswordRequestDto,
   LoginRequestDto,
+  RefreshTokenRequestDto,
   ResetPasswordRequestDto,
   SignupRequestDto,
 } from '../../../contracts/auth.contract';
@@ -15,13 +16,17 @@ import {
   mapChangePasswordToBackendPayload,
   mapForgotPasswordToBackendPayload,
   mapLoginRequestToBackendPayload,
+  mapLogoutToBackendPayload,
+  mapRefreshTokenToBackendPayload,
   mapResetPasswordToBackendPayload,
+  mapSignupRequestToBackendPayload,
 } from './authMapper';
 import {
   mockChangePassword,
   mockForgotPassword,
   mockLogin,
   mockLogout,
+  mockRefreshSession,
   mockResetPassword,
   mockSignup,
 } from './authMock';
@@ -47,19 +52,44 @@ export const authRepository = {
     if (USE_MOCK.signup) {
       return mockSignup(dto);
     }
+    const payload = mapSignupRequestToBackendPayload(dto);
     const response = await apiClient.post<SlideApiEnvelope<unknown>>(
       '/api/v1/auth/signup',
-      dto,
+      payload,
+    );
+    return mapAuthResponseToSession(response.data);
+  },
+
+  async refreshSession(
+    input?: RefreshTokenRequestDto | string,
+  ): Promise<AuthSessionPayload> {
+    const rawRefreshToken =
+      typeof input === 'string'
+        ? input
+        : input?.refresh_token ?? getSessionState().refreshToken ?? '';
+    if (USE_MOCK.auth) {
+      return mockRefreshSession(rawRefreshToken);
+    }
+    const payload = mapRefreshTokenToBackendPayload(rawRefreshToken);
+    const response = await apiClient.post<SlideApiEnvelope<unknown>>(
+      '/api/v1/auth/refresh',
+      payload,
+      { _skipAuthRefresh: true } as Record<string, unknown>,
     );
     return mapAuthResponseToSession(response.data);
   },
 
   async logout(): Promise<void> {
+    const refreshToken = getSessionState().refreshToken;
     if (USE_MOCK.auth) {
-      await mockLogout();
+      await mockLogout(refreshToken);
       return;
     }
-    await apiClient.post<SlideApiEnvelope<null>>('/api/v1/auth/logout');
+    const payload = mapLogoutToBackendPayload(refreshToken);
+    await apiClient.post<SlideApiEnvelope<null>>(
+      '/api/v1/auth/logout',
+      payload,
+    );
   },
 
   async forgotPassword(

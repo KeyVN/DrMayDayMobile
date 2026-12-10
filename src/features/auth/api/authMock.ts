@@ -46,9 +46,38 @@ const INITIAL_MOCK_ACCOUNTS: MockAccount[] = [
 let mockAccounts: MockAccount[] = INITIAL_MOCK_ACCOUNTS.map(account => ({
   ...account,
 }));
+let mockRefreshTokens = new Map<string, string>();
+let mockTokenCounter = 0;
 
 export function resetAuthMockState(): void {
   mockAccounts = INITIAL_MOCK_ACCOUNTS.map(account => ({ ...account }));
+  mockRefreshTokens.clear();
+  mockTokenCounter = 0;
+}
+
+function issueMockSession(
+  account: MockAccount,
+  code: number,
+): AuthSessionPayload {
+  mockTokenCounter += 1;
+  const stamp = `${Date.now()}-${mockTokenCounter}`;
+  const refreshToken = `mock-refresh-${account.id}-${stamp}`;
+  mockRefreshTokens.set(refreshToken, account.id);
+
+  return mapAuthResponseToSession({
+    code,
+    data: {
+      token: `mock-jwt-${account.id}-${stamp}`,
+      refresh_token: refreshToken,
+      role: account.rawRole,
+      user: {
+        id: account.id,
+        full_name: account.fullName,
+        phone: account.phone,
+        email: account.email,
+      },
+    },
+  });
 }
 
 function createMockApiError(
@@ -99,19 +128,7 @@ export async function mockLogin(
     );
   }
 
-  return mapAuthResponseToSession({
-    code: 1000,
-    data: {
-      token: `mock-jwt-${account.id}-${Date.now()}`,
-      role: account.rawRole,
-      user: {
-        id: account.id,
-        full_name: account.fullName,
-        phone: account.phone,
-        email: account.email,
-      },
-    },
-  });
+  return issueMockSession(account, 1000);
 }
 
 export async function mockSignup(
@@ -155,22 +172,35 @@ export async function mockSignup(
 
   mockAccounts.push(newAccount);
 
-  return mapAuthResponseToSession({
-    code: 1001,
-    data: {
-      token: `mock-jwt-${newAccount.id}-${Date.now()}`,
-      role: newAccount.rawRole,
-      user: {
-        id: newAccount.id,
-        full_name: newAccount.fullName,
-        phone: newAccount.phone,
-        email: newAccount.email,
-      },
-    },
-  });
+  return issueMockSession(newAccount, 1001);
 }
 
-export async function mockLogout(): Promise<void> {
+export async function mockRefreshSession(
+  refreshToken?: string | null,
+): Promise<AuthSessionPayload> {
+  const trimmed = refreshToken?.trim();
+  const accountId = trimmed ? mockRefreshTokens.get(trimmed) : undefined;
+  const account = accountId
+    ? mockAccounts.find(item => item.id === accountId)
+    : undefined;
+
+  if (!trimmed || !account) {
+    throw createMockApiError(
+      '3003',
+      'Refresh token không hợp lệ hoặc đã hết hạn.',
+      401,
+    );
+  }
+
+  mockRefreshTokens.delete(trimmed);
+  return issueMockSession(account, 1000);
+}
+
+export async function mockLogout(refreshToken?: string | null): Promise<void> {
+  const trimmed = refreshToken?.trim();
+  if (trimmed) {
+    mockRefreshTokens.delete(trimmed);
+  }
   return undefined;
 }
 

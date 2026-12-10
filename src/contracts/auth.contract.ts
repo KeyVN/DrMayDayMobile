@@ -79,6 +79,14 @@ export interface ChangePasswordRequestDto {
   confirm_password?: string;
 }
 
+export interface RefreshTokenRequestDto {
+  refresh_token: string;
+}
+
+export interface LogoutRequestDto {
+  refresh_token?: string;
+}
+
 export interface AuthUserSummary {
   id: string;
   role: UserRole;
@@ -90,6 +98,7 @@ export interface AuthUserSummary {
 export interface AuthSessionPayload {
   token: string;
   refresh_token?: string;
+  refreshToken?: string | null;
   role: UserRole;
   user: AuthUserSummary;
 }

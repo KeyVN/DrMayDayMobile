@@ -4,7 +4,10 @@ import {
   type ChangePasswordRequestDto,
   type ForgotPasswordRequestDto,
   type LoginRequestDto,
+  type LogoutRequestDto,
+  type RefreshTokenRequestDto,
   type ResetPasswordRequestDto,
+  type SignupRequestDto,
   type UserRole,
 } from '../../../contracts/auth.contract';
 
@@ -33,6 +36,12 @@ export interface BackendChangePasswordPayload {
   confirm_password: string;
 }
 
+export interface BackendRefreshTokenPayload {
+  refresh_token: string;
+}
+
+export type BackendLogoutPayload = LogoutRequestDto;
+
 interface RawUserRecord {
   id?: string | number;
   user_id?: string | number;
@@ -40,7 +49,7 @@ interface RawUserRecord {
   fullName?: string;
   phone?: string;
   phone_number?: string;
-  email?: string;
+  email?: string | null;
   role?: string;
   role_name?: string;
   role_id?: string | number;
@@ -50,6 +59,7 @@ interface RawAuthData {
   token?: string;
   access_token?: string;
   refresh_token?: string;
+  refreshToken?: string;
   role?: string;
   role_id?: string | number;
   user?: RawUserRecord;
@@ -174,6 +184,43 @@ export function mapLoginRequestToBackendPayload(
   return payload;
 }
 
+export function mapSignupRequestToBackendPayload(
+  dto: SignupRequestDto,
+): SignupRequestDto {
+  const cleanEmail = dto.email?.trim();
+  const payload: SignupRequestDto = {
+    full_name: dto.full_name.trim(),
+    phone: dto.phone.trim(),
+    password: dto.password,
+    ...(dto.confirm_password !== undefined
+      ? { confirm_password: dto.confirm_password }
+      : {}),
+    ...(dto.role ? { role: dto.role } : {}),
+  };
+
+  if (cleanEmail) {
+    payload.email = cleanEmail;
+  }
+
+  return payload;
+}
+
+export function mapRefreshTokenToBackendPayload(
+  input: RefreshTokenRequestDto | string,
+): BackendRefreshTokenPayload {
+  const token = typeof input === 'string' ? input : input.refresh_token;
+  return {
+    refresh_token: token.trim(),
+  };
+}
+
+export function mapLogoutToBackendPayload(
+  refreshToken?: string | null,
+): BackendLogoutPayload | undefined {
+  const trimmed = refreshToken?.trim();
+  return trimmed ? { refresh_token: trimmed } : undefined;
+}
+
 export function mapForgotPasswordToBackendPayload(
   dto: ForgotPasswordRequestDto,
 ): BackendForgotPasswordPayload {
@@ -278,6 +325,11 @@ export function mapAuthResponseToSession(raw: unknown): AuthSessionPayload {
   const userId =
     rawId !== undefined && rawId !== null ? String(rawId) : 'unknown';
 
+  const rawEmail =
+    typeof rawUser.email === 'string' && rawUser.email.trim().length > 0
+      ? rawUser.email.trim()
+      : undefined;
+
   const session: AuthSessionPayload = {
     token,
     role,
@@ -286,13 +338,16 @@ export function mapAuthResponseToSession(raw: unknown): AuthSessionPayload {
       role,
       fullName: rawUser.full_name ?? rawUser.fullName,
       phone: rawUser.phone ?? rawUser.phone_number,
-      email: rawUser.email,
+      email: rawEmail,
     },
   };
 
-  if (data.refresh_token) {
-    session.refresh_token = data.refresh_token;
+  const refreshToken = data.refresh_token ?? data.refreshToken;
+  if (typeof refreshToken === 'string' && refreshToken.trim().length > 0) {
+    session.refresh_token = refreshToken.trim();
   }
 
   return session;
 }
+
+export const mapAuthSessionResponse = mapAuthResponseToSession;
