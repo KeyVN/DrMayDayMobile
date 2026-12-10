@@ -237,4 +237,56 @@ describe('DoctorPatientSearchScreen', () => {
     });
     queryClient.clear();
   });
+
+  it('supports V3 quick filter chips and resets empty state via Xóa bộ lọc', async () => {
+    const { element, queryClient } = renderSearchScreen();
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(element);
+    });
+    await flushPromises();
+
+    // Filter quick chip: Tái khám
+    await act(async () => {
+      findPressableByTestId(tree, 'doctor-patient-quick-follow_up').props.onPress();
+    });
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-patient-item-pat-001' }).length,
+    ).toBeGreaterThan(0);
+
+    // Search non-existent keyword -> triggers #empty state with Xóa bộ lọc
+    await act(async () => {
+      findInputByTestId(tree, 'doctor-patient-search-keyword').props.onChangeText(
+        'khongtontai999',
+      );
+    });
+    await act(async () => {
+      findPressableByTestId(tree, 'doctor-patient-search-submit').props.onPress();
+    });
+    await flushPromises();
+
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-patient-empty-box' }).length,
+    ).toBeGreaterThan(0);
+
+    // Tap Xóa bộ lọc
+    await act(async () => {
+      findPressableByTestId(
+        tree,
+        'doctor-patient-empty-clear-filters',
+      ).props.onPress();
+    });
+    await flushPromises();
+
+    expect(
+      tree.root.findByProps({ testID: 'doctor-patient-pagination-summary' })
+        .props.children,
+    ).toContain('Tổng: 12 bệnh nhân');
+
+    await act(async () => {
+      tree.unmount();
+    });
+    queryClient.clear();
+  });
 });
