@@ -24,7 +24,7 @@ export interface ScreenContainerProps {
 }
 
 /**
- * Shared screen wrapper providing SafeArea, keyboard avoidance,
+ * Shared Warm Paper screen wrapper providing SafeArea, keyboard avoidance,
  * consistent 4px-grid padding, and optional read-only OfflineBanner.
  */
 export function ScreenContainer({

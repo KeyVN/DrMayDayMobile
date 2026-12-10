@@ -1,12 +1,11 @@
 import type { ViewStyle } from 'react-native';
 
 /**
- * Clinical Dermatology Design System tokens.
- * Optimized for calm readability, 4px spacing grid, nested radii,
- * neutral elevation, and >= 48dp / 52dp touch targets (ADR-0003).
+ * Warm Paper & Ink V3 Design System tokens for DrMayDay Mobile.
+ * Shared across Doctor & Patient roles with >= 48dp / 52dp touch targets (ADR-0003).
  */
 
-export type FontWeightToken = '400' | '500' | '600';
+export type FontWeightToken = '400' | '500' | '600' | '700' | '800';
 
 export interface ThemeTokens {
   colors: {
@@ -14,6 +13,7 @@ export interface ThemeTokens {
     onPrimary: string;
     primarySoft: string;
     primaryBorder: string;
+    primaryDark: string;
     secondary: string;
     onSecondary: string;
     background: string;
@@ -29,10 +29,12 @@ export interface ThemeTokens {
     onDanger: string;
     dangerSurface: string;
     dangerBorder: string;
+    dangerText: string;
     warning: string;
     onWarning: string;
     warningSurface: string;
     warningBorder: string;
+    warningText: string;
     success: string;
     onSuccess: string;
     successSurface: string;
@@ -41,6 +43,17 @@ export interface ThemeTokens {
     onInfo: string;
     infoSurface: string;
     infoBorder: string;
+    infoTealText: string;
+    infoTealBorder: string;
+    hisBg: string;
+    hisText: string;
+    patientSourceBg: string;
+    patientSourceText: string;
+    systemSourceBg: string;
+    systemSourceText: string;
+    scrim: string;
+    grabber: string;
+    chevron: string;
     disabledBackground: string;
     disabledText: string;
     inputBackground: string;
@@ -65,6 +78,7 @@ export interface ThemeTokens {
     xxl: number;
   };
   typography: {
+    small: number;
     caption: number;
     label: number;
     body: number;
@@ -72,6 +86,7 @@ export interface ThemeTokens {
     title: number;
     heading: number;
     lineHeight: {
+      small: number;
       caption: number;
       label: number;
       body: number;
@@ -83,6 +98,15 @@ export interface ThemeTokens {
       regular: FontWeightToken;
       medium: FontWeightToken;
       semibold: FontWeightToken;
+      bold: FontWeightToken;
+      extrabold: FontWeightToken;
+    };
+    fontFamily: {
+      regular: string;
+      medium: string;
+      semibold: string;
+      bold: string;
+      extrabold: string;
     };
   };
   radii: {
@@ -91,6 +115,11 @@ export interface ThemeTokens {
     md: number;
     lg: number;
     xl: number;
+    card: number;
+    metric: number;
+    hero: number;
+    input: number;
+    button: number;
     pill: number;
   };
   touchTarget: {
@@ -101,6 +130,7 @@ export interface ThemeTokens {
     none: ViewStyle;
     sm: ViewStyle;
     md: ViewStyle;
+    cta: ViewStyle;
   };
   icon: {
     sm: number;
@@ -112,48 +142,62 @@ export interface ThemeTokens {
 
 export const defaultThemeTokens: ThemeTokens = {
   colors: {
-    primary: '#0D6E6E',
+    primary: '#1F7D86',
     onPrimary: '#FFFFFF',
-    primarySoft: '#EBF5F5',
-    primaryBorder: '#B8DFDF',
-    secondary: '#334155',
+    primarySoft: '#EAF4F4',
+    primaryBorder: '#CCE3E4',
+    primaryDark: '#17666E',
+    secondary: '#16211F',
     onSecondary: '#FFFFFF',
-    background: '#F5F7F9',
+    background: '#FDFCFA',
     surface: '#FFFFFF',
-    surfaceSubtle: '#EEF2F6',
-    text: '#0F172A',
-    textSecondary: '#334155',
-    textMuted: '#526071',
-    textPlaceholder: '#8795A6',
-    border: '#DCE3EC',
-    borderSubtle: '#E9EEF4',
-    danger: '#C62828',
+    surfaceSubtle: '#F3F0EA',
+    text: '#16211F',
+    textSecondary: '#2A3734',
+    textMuted: '#6C7673',
+    textPlaceholder: '#8D9693',
+    border: '#E6E2DA',
+    borderSubtle: '#EFECE6',
+    danger: '#C8402F',
     onDanger: '#FFFFFF',
-    dangerSurface: '#FEF2F2',
-    dangerBorder: '#F5C2C7',
-    warning: '#9A4D09',
+    dangerSurface: '#FDF2F0',
+    dangerBorder: '#F0D2CC',
+    dangerText: '#7B2B22',
+    warning: '#A66A00',
     onWarning: '#FFFFFF',
-    warningSurface: '#FFFBEB',
-    warningBorder: '#F6D79A',
-    success: '#166534',
+    warningSurface: '#FFF5DF',
+    warningBorder: '#F1DCA8',
+    warningText: '#755014',
+    success: '#2E7D63',
     onSuccess: '#FFFFFF',
-    successSurface: '#F0FDF4',
-    successBorder: '#B7E4C7',
-    info: '#1D4ED8',
+    successSurface: '#EAF6F1',
+    successBorder: '#C7E6DA',
+    info: '#416C9B',
     onInfo: '#FFFFFF',
-    infoSurface: '#EFF6FF',
-    infoBorder: '#BFDBFE',
-    disabledBackground: '#E8EDF2',
-    disabledText: '#64748B',
+    infoSurface: '#EEF4FB',
+    infoBorder: '#CBDDF2',
+    infoTealText: '#285D61',
+    infoTealBorder: '#CFE3E4',
+    hisBg: '#FFF7D9',
+    hisText: '#7A6415',
+    patientSourceBg: '#EEF4FB',
+    patientSourceText: '#315B88',
+    systemSourceBg: '#EDF8F0',
+    systemSourceText: '#2F6C52',
+    scrim: 'rgba(22, 33, 31, 0.4)',
+    grabber: '#D2CEC6',
+    chevron: '#98A09D',
+    disabledBackground: '#EFECE6',
+    disabledText: '#8D9693',
     inputBackground: '#FFFFFF',
-    severity0: '#15803D',
-    severity0Surface: '#DCFCE7',
-    severity1: '#0D6E6E',
-    severity1Surface: '#CCFBF1',
-    severity2: '#B45309',
-    severity2Surface: '#FEF3C7',
-    severity3: '#C62828',
-    severity3Surface: '#FEE2E2',
+    severity0: '#2E7D63',
+    severity0Surface: '#EAF6F1',
+    severity1: '#1F7D86',
+    severity1Surface: '#EAF4F4',
+    severity2: '#A66A00',
+    severity2Surface: '#FFF5DF',
+    severity3: '#C8402F',
+    severity3Surface: '#FDF2F0',
   },
   spacing: {
     xxs: 2,
@@ -167,6 +211,7 @@ export const defaultThemeTokens: ThemeTokens = {
     xxl: 48,
   },
   typography: {
+    small: 12,
     caption: 13,
     label: 15,
     body: 16,
@@ -174,6 +219,7 @@ export const defaultThemeTokens: ThemeTokens = {
     title: 20,
     heading: 24,
     lineHeight: {
+      small: 17,
       caption: 18,
       label: 20,
       body: 24,
@@ -185,14 +231,28 @@ export const defaultThemeTokens: ThemeTokens = {
       regular: '400',
       medium: '500',
       semibold: '600',
+      bold: '700',
+      extrabold: '800',
+    },
+    fontFamily: {
+      regular: 'BeVietnamPro-Regular',
+      medium: 'BeVietnamPro-Medium',
+      semibold: 'BeVietnamPro-SemiBold',
+      bold: 'BeVietnamPro-Bold',
+      extrabold: 'BeVietnamPro-ExtraBold',
     },
   },
   radii: {
     xs: 4,
-    sm: 8,
-    md: 12,
-    lg: 16,
+    sm: 10,
+    md: 15,
+    lg: 17,
     xl: 20,
+    card: 19,
+    metric: 17,
+    hero: 24,
+    input: 13,
+    button: 15,
     pill: 999,
   },
   touchTarget: {
@@ -202,18 +262,25 @@ export const defaultThemeTokens: ThemeTokens = {
   shadows: {
     none: {},
     sm: {
-      shadowColor: '#0F172A',
+      shadowColor: '#16211F',
       shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.05,
-      shadowRadius: 3,
+      shadowOpacity: 0.06,
+      shadowRadius: 4,
       elevation: 1,
     },
     md: {
-      shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.08,
-      shadowRadius: 10,
-      elevation: 3,
+      shadowColor: '#16211F',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.1,
+      shadowRadius: 16,
+      elevation: 4,
+    },
+    cta: {
+      shadowColor: '#1F7D86',
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.22,
+      shadowRadius: 22,
+      elevation: 5,
     },
   },
   icon: {
