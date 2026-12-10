@@ -3,8 +3,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  ScreenContainer,
+  SectionHeader,
+  StateView,
+  StatusBadge,
+  WarmCard,
+} from '../../../core/ui';
 import { usePatientLabRequestsCache } from '../hooks/usePatientRecordCache';
 import { formatMedicalRecordDate } from '../utils/medicalRecordStatus';
 
@@ -71,23 +76,24 @@ export function PatientLabResultScreen({
         />
       ) : (
         <View style={{ gap: theme.spacing.md }}>
+          <SectionHeader
+            title="Phiếu xét nghiệm"
+            rightAccessory={
+              <StatusBadge
+                label={`${orderedRequests.length} phiếu`}
+                tone="teal"
+              />
+            }
+          />
           {orderedRequests.map(request => (
-            <View
+            <WarmCard
               key={request.id}
               testID={`lab-request-card-${request.id}`}
-              style={[
-                styles.requestCard,
-                theme.shadows.sm,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor:
-                    labRequestId === request.id
-                      ? theme.colors.primary
-                      : theme.colors.borderSubtle,
-                  borderRadius: theme.radii.md,
-                  padding: theme.spacing.md,
-                },
-              ]}
+              style={
+                labRequestId === request.id
+                  ? [styles.highlightedCard, { borderColor: theme.colors.primary }]
+                  : undefined
+              }
             >
               <Text
                 style={[
@@ -96,7 +102,8 @@ export function PatientLabResultScreen({
                     color: theme.colors.text,
                     fontSize: theme.typography.label,
                     lineHeight: theme.typography.lineHeight.label,
-                    fontWeight: theme.typography.fontWeight.semibold,
+                    fontFamily: theme.typography.fontFamily.bold,
+                    fontWeight: theme.typography.fontWeight.bold,
                   },
                 ]}
               >
@@ -109,6 +116,7 @@ export function PatientLabResultScreen({
                     color: theme.colors.textMuted,
                     fontSize: theme.typography.caption,
                     lineHeight: theme.typography.lineHeight.caption,
+                    fontFamily: theme.typography.fontFamily.regular,
                     marginTop: theme.spacing.xs,
                   },
                 ]}
@@ -121,6 +129,7 @@ export function PatientLabResultScreen({
                     color: theme.colors.textSecondary,
                     fontSize: theme.typography.caption,
                     lineHeight: theme.typography.lineHeight.caption,
+                    fontFamily: theme.typography.fontFamily.medium,
                     marginTop: theme.spacing.xs,
                   }}
                 >
@@ -128,24 +137,21 @@ export function PatientLabResultScreen({
                 </Text>
               ) : null}
 
-              <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.smd }}>
+              <View
+                style={{ gap: theme.spacing.sm, marginTop: theme.spacing.smd }}
+              >
                 {request.items.map(item => {
                   const hasResult = hasLabItemResult(item.result_id);
                   return (
-                    <View
+                    <WarmCard
                       key={item.id}
+                      variant="subtle"
                       testID={`lab-item-${item.id}`}
-                      style={[
-                        styles.itemRow,
-                        {
-                          backgroundColor: theme.colors.surfaceSubtle,
-                          borderColor: theme.colors.borderSubtle,
-                          borderRadius: theme.radii.sm,
-                          padding: theme.spacing.smd,
-                        },
-                      ]}
+                      style={styles.itemCard}
                     >
-                      <View style={[styles.itemHeader, { gap: theme.spacing.sm }]}>
+                      <View
+                        style={[styles.itemHeader, { gap: theme.spacing.sm }]}
+                      >
                         <Text
                           style={[
                             styles.testName,
@@ -153,43 +159,20 @@ export function PatientLabResultScreen({
                               color: theme.colors.text,
                               fontSize: theme.typography.body,
                               lineHeight: theme.typography.lineHeight.body,
-                              fontWeight: theme.typography.fontWeight.semibold,
+                              fontFamily: theme.typography.fontFamily.bold,
+                              fontWeight: theme.typography.fontWeight.bold,
                             },
                           ]}
                         >
                           {item.test_name}
                         </Text>
-                        <View
+                        <StatusBadge
                           testID={`lab-item-status-${item.id}`}
-                          style={[
-                            styles.statusBadge,
-                            {
-                              backgroundColor: hasResult
-                                ? theme.colors.successSurface
-                                : theme.colors.warningSurface,
-                              borderColor: hasResult
-                                ? theme.colors.successBorder
-                                : theme.colors.warningBorder,
-                              borderRadius: theme.radii.pill,
-                              paddingHorizontal: theme.spacing.sm,
-                              paddingVertical: theme.spacing.xxs,
-                            },
-                          ]}
-                        >
-                          <Text
-                            numberOfLines={1}
-                            style={{
-                              color: hasResult
-                                ? theme.colors.success
-                                : theme.colors.warning,
-                              fontSize: theme.typography.caption,
-                              lineHeight: theme.typography.lineHeight.caption,
-                              fontWeight: theme.typography.fontWeight.semibold,
-                            }}
-                          >
-                            {hasResult ? 'Đã có kết quả' : 'Đang chờ kết quả'}
-                          </Text>
-                        </View>
+                          tone={hasResult ? 'ok' : 'wait'}
+                          label={
+                            hasResult ? 'Đã có kết quả' : 'Đang chờ kết quả'
+                          }
+                        />
                       </View>
 
                       {item.description ? (
@@ -198,6 +181,7 @@ export function PatientLabResultScreen({
                             color: theme.colors.textMuted,
                             fontSize: theme.typography.caption,
                             lineHeight: theme.typography.lineHeight.caption,
+                            fontFamily: theme.typography.fontFamily.regular,
                             marginTop: theme.spacing.xs,
                           }}
                         >
@@ -212,10 +196,11 @@ export function PatientLabResultScreen({
                             style={[
                               styles.tabularNums,
                               {
-                                color: theme.colors.text,
+                                color: theme.colors.primary,
                                 fontSize: theme.typography.label,
                                 lineHeight: theme.typography.lineHeight.label,
-                                fontWeight: theme.typography.fontWeight.semibold,
+                                fontFamily: theme.typography.fontFamily.bold,
+                                fontWeight: theme.typography.fontWeight.bold,
                               },
                             ]}
                           >
@@ -228,6 +213,7 @@ export function PatientLabResultScreen({
                                 color: theme.colors.textMuted,
                                 fontSize: theme.typography.caption,
                                 lineHeight: theme.typography.lineHeight.caption,
+                                fontFamily: theme.typography.fontFamily.regular,
                                 marginTop: theme.spacing.xs,
                               }}
                             >
@@ -236,11 +222,11 @@ export function PatientLabResultScreen({
                           ) : null}
                         </View>
                       ) : null}
-                    </View>
+                    </WarmCard>
                   );
                 })}
               </View>
-            </View>
+            </WarmCard>
           ))}
         </View>
       )}
@@ -249,11 +235,12 @@ export function PatientLabResultScreen({
 }
 
 const styles = StyleSheet.create({
-  requestCard: {
-    borderWidth: 1,
+  highlightedCard: {
+    borderWidth: 1.5,
   },
-  itemRow: {
-    borderWidth: 1,
+  itemCard: {
+    borderRadius: 15,
+    padding: 13,
   },
   itemHeader: {
     flexDirection: 'row',
@@ -262,10 +249,6 @@ const styles = StyleSheet.create({
   },
   testName: {
     flex: 1,
-  },
-  statusBadge: {
-    borderWidth: 1,
-    flexShrink: 0,
   },
   tabularNums: {
     fontVariant: ['tabular-nums'],

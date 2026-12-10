@@ -3,8 +3,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  AlertBox,
+  ScreenContainer,
+  SectionHeader,
+  StateView,
+  StatusBadge,
+  WarmCard,
+} from '../../../core/ui';
 import { usePatientPrescriptionsCache } from '../hooks/usePatientRecordCache';
 import { formatMedicalRecordDate } from '../utils/medicalRecordStatus';
 
@@ -59,20 +65,19 @@ export function PatientPrescriptionScreen({
         />
       ) : (
         <View style={{ gap: theme.spacing.md }}>
+          <SectionHeader
+            title="Đơn thuốc điện tử"
+            rightAccessory={
+              <StatusBadge
+                label={`${prescriptions.length} đơn`}
+                tone="teal"
+              />
+            }
+          />
           {prescriptions.map(prescription => (
-            <View
+            <WarmCard
               key={prescription.id}
               testID={`prescription-card-${prescription.id}`}
-              style={[
-                styles.card,
-                theme.shadows.sm,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.borderSubtle,
-                  borderRadius: theme.radii.md,
-                  padding: theme.spacing.md,
-                },
-              ]}
             >
               <Text
                 style={[
@@ -81,7 +86,8 @@ export function PatientPrescriptionScreen({
                     color: theme.colors.text,
                     fontSize: theme.typography.label,
                     lineHeight: theme.typography.lineHeight.label,
-                    fontWeight: theme.typography.fontWeight.semibold,
+                    fontFamily: theme.typography.fontFamily.bold,
+                    fontWeight: theme.typography.fontWeight.bold,
                   },
                 ]}
               >
@@ -94,6 +100,7 @@ export function PatientPrescriptionScreen({
                     color: theme.colors.textMuted,
                     fontSize: theme.typography.caption,
                     lineHeight: theme.typography.lineHeight.caption,
+                    fontFamily: theme.typography.fontFamily.regular,
                     marginTop: theme.spacing.xs,
                   },
                 ]}
@@ -102,86 +109,81 @@ export function PatientPrescriptionScreen({
               </Text>
 
               {prescription.note ? (
-                <View
+                <AlertBox
                   testID={`prescription-note-${prescription.id}`}
-                  style={[
-                    styles.noteBox,
-                    {
-                      backgroundColor: theme.colors.warningSurface,
-                      borderColor: theme.colors.warningBorder,
-                      borderRadius: theme.radii.sm,
-                      padding: theme.spacing.sm,
-                      marginTop: theme.spacing.sm,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: theme.colors.warning,
-                      fontSize: theme.typography.caption,
-                      lineHeight: theme.typography.lineHeight.caption,
-                      fontWeight: theme.typography.fontWeight.semibold,
-                    }}
-                  >
-                    {`Lời dặn chung: ${prescription.note}`}
-                  </Text>
-                </View>
+                  tone="warn"
+                  message={`Lời dặn chung: ${prescription.note}`}
+                  style={{ marginTop: theme.spacing.sm }}
+                />
               ) : null}
 
-              <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.smd }}>
+              <View
+                style={{ gap: theme.spacing.sm, marginTop: theme.spacing.smd }}
+              >
                 {prescription.items.map((item, idx) => (
                   <View
                     key={item.id}
                     testID={`prescription-item-${item.id}`}
                     style={[
-                      styles.itemBox,
+                      styles.drugRow,
+                      styles.drugRowPad,
                       {
                         backgroundColor: theme.colors.surfaceSubtle,
-                        borderColor: theme.colors.borderSubtle,
-                        borderRadius: theme.radii.sm,
-                        padding: theme.spacing.smd,
+                        borderColor: theme.colors.border,
+                        borderRadius: theme.radii.md,
                       },
                     ]}
                   >
-                    <Text
-                      style={{
-                        color: theme.colors.primary,
-                        fontSize: theme.typography.body,
-                        lineHeight: theme.typography.lineHeight.body,
-                        fontWeight: theme.typography.fontWeight.semibold,
-                      }}
-                    >
-                      {`${idx + 1}. ${item.medicine_name}`}
-                    </Text>
-                    <Text
+                    <View
                       style={[
-                        styles.tabularNums,
-                        {
-                          color: theme.colors.text,
-                          fontSize: theme.typography.caption,
-                          lineHeight: theme.typography.lineHeight.caption,
-                          marginTop: theme.spacing.xs,
-                        },
+                        styles.drugDot,
+                        { backgroundColor: theme.colors.primary },
                       ]}
-                    >
-                      {`Liều dùng: ${item.dosage} • Tần suất: ${item.frequency} • Thời gian: ${item.duration}`}
-                    </Text>
-                    {item.instruction ? (
+                    />
+                    <View style={styles.drugBody}>
                       <Text
                         style={{
-                          color: theme.colors.textMuted,
-                          fontSize: theme.typography.caption,
-                          lineHeight: theme.typography.lineHeight.caption,
-                          marginTop: theme.spacing.xs,
+                          color: theme.colors.primary,
+                          fontSize: theme.typography.body,
+                          lineHeight: theme.typography.lineHeight.body,
+                          fontFamily: theme.typography.fontFamily.bold,
+                          fontWeight: theme.typography.fontWeight.bold,
                         }}
                       >
-                        {`Hướng dẫn: ${item.instruction}`}
+                        {`${idx + 1}. ${item.medicine_name}`}
                       </Text>
-                    ) : null}
+                      <Text
+                        style={[
+                          styles.tabularNums,
+                          {
+                            color: theme.colors.text,
+                            fontSize: theme.typography.caption,
+                            lineHeight: theme.typography.lineHeight.caption,
+                            fontFamily: theme.typography.fontFamily.medium,
+                            marginTop: theme.spacing.xs,
+                          },
+                        ]}
+                      >
+                        {`Liều dùng: ${item.dosage} • Tần suất: ${item.frequency} • Thời gian: ${item.duration}`}
+                      </Text>
+                      {item.instruction ? (
+                        <Text
+                          style={{
+                            color: theme.colors.textMuted,
+                            fontSize: theme.typography.caption,
+                            lineHeight: theme.typography.lineHeight.caption,
+                            fontFamily: theme.typography.fontFamily.regular,
+                            marginTop: theme.spacing.xs,
+                          }}
+                        >
+                          {`Hướng dẫn: ${item.instruction}`}
+                        </Text>
+                      ) : null}
+                    </View>
                   </View>
                 ))}
               </View>
-            </View>
+            </WarmCard>
           ))}
         </View>
       )}
@@ -190,14 +192,23 @@ export function PatientPrescriptionScreen({
 }
 
 const styles = StyleSheet.create({
-  card: {
+  drugRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
     borderWidth: 1,
   },
-  noteBox: {
-    borderWidth: 1,
+  drugRowPad: {
+    padding: 13,
   },
-  itemBox: {
-    borderWidth: 1,
+  drugDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginTop: 6,
+  },
+  drugBody: {
+    flex: 1,
   },
   tabularNums: {
     fontVariant: ['tabular-nums'],

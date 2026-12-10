@@ -7,10 +7,16 @@ import { isMockEnabled } from '../../../core/config/mockConfig';
 import type { LesionStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { ErrorBanner } from '../../../core/ui/ErrorBanner';
-import { LargeButton } from '../../../core/ui/LargeButton';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  AlertBox,
+  ErrorBanner,
+  LargeButton,
+  ScreenContainer,
+  SectionHeader,
+  StateView,
+  StatusBadge,
+  WarmCard,
+} from '../../../core/ui';
 import { getMockMedicalRecordStatus } from '../api/lesionMock';
 import {
   deleteLesionEpisode,
@@ -126,43 +132,23 @@ export function LesionEpisodeListScreen({
       testID="lesion-episode-list-screen"
       edges={['left', 'right']}
     >
-      <View
-        style={[
-          styles.recordPill,
-          {
-            backgroundColor: theme.colors.surfaceSubtle,
-            borderColor: theme.colors.borderSubtle,
-            borderRadius: theme.radii.sm,
-            paddingHorizontal: theme.spacing.smd,
-            paddingVertical: theme.spacing.xs,
-            marginBottom: theme.spacing.md,
-          },
-        ]}
-      >
-        <Text
-          style={[
-            styles.subtitle,
-            {
-              color: theme.colors.textSecondary,
-              fontSize: theme.typography.caption,
-            },
-          ]}
-        >
-          {`Hồ sơ: ${medicalRecordId}`}
-        </Text>
+      <View style={[styles.topMetaRow, { marginBottom: theme.spacing.md }]}>
+        <StatusBadge tone="teal" label={`Hồ sơ: ${medicalRecordId}`} />
       </View>
 
       {hasNoActiveRecord ? (
-        <ErrorBanner
+        <AlertBox
           testID="lesion-no-active-record-banner"
+          tone="danger"
           message="Bạn chưa có hồ sơ bệnh án đang hoạt động (9994). Vui lòng tạo hồ sơ trước khi ghi nhận tổn thương."
           style={{ marginBottom: theme.spacing.md }}
         />
       ) : null}
 
       {isCompletedLocked ? (
-        <ErrorBanner
+        <AlertBox
           testID="lesion-completed-lock-banner"
+          tone="warn"
           message="Hồ sơ bệnh án đã hoàn tất (1010). Chế độ chỉ đọc — không thể tạo mới hoặc chỉnh sửa đợt bùng phát."
           style={{ marginBottom: theme.spacing.md }}
         />
@@ -183,6 +169,14 @@ export function LesionEpisodeListScreen({
           style={{ marginBottom: theme.spacing.md }}
         />
       ) : null}
+
+      <SectionHeader
+        title="Các đợt bùng phát"
+        rightAccessory={
+          <StatusBadge label={`${episodes.length} đợt`} tone="neutral" />
+        }
+        style={{ marginBottom: theme.spacing.sm }}
+      />
 
       {episodesQuery.isLoading ? (
         <StateView
@@ -210,18 +204,13 @@ export function LesionEpisodeListScreen({
         />
       ) : (
         episodes.map(episode => (
-          <View
+          <WarmCard
             key={episode.id}
             testID={`lesion-episode-card-${episode.id}`}
             style={[
               styles.card,
-              theme.shadows.sm,
               {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.borderSubtle,
                 borderLeftColor: theme.colors.primary,
-                borderRadius: theme.radii.md,
-                padding: theme.spacing.md,
                 marginBottom: theme.spacing.md,
               },
             ]}
@@ -235,7 +224,11 @@ export function LesionEpisodeListScreen({
               <Text
                 style={[
                   styles.cardTitle,
-                  { color: theme.colors.text, fontSize: theme.typography.title },
+                  {
+                    color: theme.colors.text,
+                    fontSize: theme.typography.label,
+                    fontFamily: theme.typography.fontFamily.bold,
+                  },
                 ]}
               >
                 {episode.name}
@@ -246,6 +239,7 @@ export function LesionEpisodeListScreen({
                   {
                     color: theme.colors.textMuted,
                     fontSize: theme.typography.caption,
+                    fontFamily: theme.typography.fontFamily.regular,
                   },
                 ]}
               >
@@ -261,7 +255,7 @@ export function LesionEpisodeListScreen({
                         styles.tagChip,
                         {
                           backgroundColor: theme.colors.surfaceSubtle,
-                          borderColor: theme.colors.borderSubtle,
+                          borderColor: theme.colors.border,
                           borderRadius: theme.radii.pill,
                         },
                       ]}
@@ -270,8 +264,9 @@ export function LesionEpisodeListScreen({
                         style={[
                           styles.tagText,
                           {
-                            color: theme.colors.text,
-                            fontSize: theme.typography.caption,
+                            color: theme.colors.textSecondary,
+                            fontSize: theme.typography.small,
+                            fontFamily: theme.typography.fontFamily.medium,
                           },
                         ]}
                       >
@@ -289,6 +284,7 @@ export function LesionEpisodeListScreen({
                     {
                       color: theme.colors.text,
                       fontSize: theme.typography.caption,
+                      fontFamily: theme.typography.fontFamily.medium,
                     },
                   ]}
                 >
@@ -310,16 +306,25 @@ export function LesionEpisodeListScreen({
                 accessibilityRole="button"
                 accessibilityLabel={`Xem vị trí ${episode.name}`}
                 onPress={() => handleOpenLocations(episode.id)}
-                style={[
+                style={({ pressed }) => [
                   styles.smallBtn,
                   {
-                    borderColor: theme.colors.primary,
+                    minHeight: theme.touchTarget.min,
+                    borderColor: theme.colors.primaryBorder,
+                    backgroundColor: theme.colors.primarySoft,
                     borderRadius: theme.radii.sm,
+                    opacity: pressed ? 0.85 : 1,
                   },
                 ]}
               >
                 <Text
-                  style={[styles.smallBtnText, { color: theme.colors.primary }]}
+                  style={[
+                    styles.smallBtnText,
+                    {
+                      color: theme.colors.primary,
+                      fontFamily: theme.typography.fontFamily.bold,
+                    },
+                  ]}
                 >
                   Vị trí & Ảnh
                 </Text>
@@ -332,16 +337,25 @@ export function LesionEpisodeListScreen({
                     accessibilityRole="button"
                     accessibilityLabel={`Sửa ${episode.name}`}
                     onPress={() => handleEditEpisode(episode.id)}
-                    style={[
+                    style={({ pressed }) => [
                       styles.smallBtn,
                       {
+                        minHeight: theme.touchTarget.min,
                         borderColor: theme.colors.border,
+                        backgroundColor: theme.colors.surface,
                         borderRadius: theme.radii.sm,
+                        opacity: pressed ? 0.85 : 1,
                       },
                     ]}
                   >
                     <Text
-                      style={[styles.smallBtnText, { color: theme.colors.text }]}
+                      style={[
+                        styles.smallBtnText,
+                        {
+                          color: theme.colors.text,
+                          fontFamily: theme.typography.fontFamily.bold,
+                        },
+                      ]}
                     >
                       Sửa
                     </Text>
@@ -351,18 +365,24 @@ export function LesionEpisodeListScreen({
                     accessibilityRole="button"
                     accessibilityLabel={`Xóa ${episode.name}`}
                     onPress={() => deleteMutation.mutate(episode.id)}
-                    style={[
+                    style={({ pressed }) => [
                       styles.smallBtn,
                       {
-                        borderColor: theme.colors.danger,
+                        minHeight: theme.touchTarget.min,
+                        borderColor: theme.colors.dangerBorder,
+                        backgroundColor: theme.colors.dangerSurface,
                         borderRadius: theme.radii.sm,
+                        opacity: pressed ? 0.85 : 1,
                       },
                     ]}
                   >
                     <Text
                       style={[
                         styles.smallBtnText,
-                        { color: theme.colors.danger },
+                        {
+                          color: theme.colors.danger,
+                          fontFamily: theme.typography.fontFamily.bold,
+                        },
                       ]}
                     >
                       Xóa
@@ -371,7 +391,7 @@ export function LesionEpisodeListScreen({
                 </>
               ) : null}
             </View>
-          </View>
+          </WarmCard>
         ))
       )}
     </ScreenContainer>
@@ -379,15 +399,11 @@ export function LesionEpisodeListScreen({
 }
 
 const styles = StyleSheet.create({
-  recordPill: {
-    alignSelf: 'flex-start',
-    borderWidth: 1,
-  },
-  subtitle: {
-    fontWeight: '500',
+  topMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   card: {
-    borderWidth: 1,
     borderLeftWidth: 3,
   },
   cardTitle: {
@@ -413,11 +429,13 @@ const styles = StyleSheet.create({
   cardActions: {
     flexDirection: 'row',
     marginTop: 8,
+    flexWrap: 'wrap',
   },
   smallBtn: {
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   smallBtnText: {
     fontSize: 13,

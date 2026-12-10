@@ -2,7 +2,6 @@ import React from 'react';
 import {
   ActivityIndicator,
   Image,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import type { AiPredictResult } from '../../../contracts/lesion.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
+import { LargeButton, StatusBadge, WarmCard } from '../../../core/ui';
 import type { AiPredictStatus } from '../hooks/useAiPredict';
 
 export interface AiPredictResultPanelProps {
@@ -48,18 +48,12 @@ export function AiPredictResultPanel({
 
   if (status === 'idle') {
     return (
-      <View
+      <WarmCard
         testID={testID}
+        variant="subtle"
         style={[
-          styles.card,
-          theme.shadows.sm,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.borderSubtle,
-            borderLeftColor: theme.colors.border,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.md,
-          },
+          styles.leftAccent,
+          { borderLeftColor: theme.colors.border },
           style,
         ]}
       >
@@ -69,35 +63,29 @@ export function AiPredictResultPanel({
             {
               color: theme.colors.textMuted,
               fontSize: theme.typography.caption,
+              fontFamily: theme.typography.fontFamily.regular,
             },
           ]}
         >
           Chưa chạy phân tích AI. Bạn có thể bấm gợi ý AI hoặc tự nhập số nốt
           sẩn và chỉ số AUAS cục bộ.
         </Text>
-      </View>
+      </WarmCard>
     );
   }
 
   if (status === 'predicting') {
     return (
-      <View
+      <WarmCard
         testID={testID}
-        accessibilityLiveRegion="polite"
+        variant="summary"
         style={[
-          styles.card,
-          theme.shadows.sm,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.primaryBorder,
-            borderLeftColor: theme.colors.primary,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.md,
-          },
+          styles.leftAccent,
+          { borderLeftColor: theme.colors.primary },
           style,
         ]}
       >
-        <View style={styles.loadingRow}>
+        <View style={styles.loadingRow} accessibilityLiveRegion="polite">
           <ActivityIndicator
             testID={`${testID}-spinner`}
             size="small"
@@ -109,6 +97,7 @@ export function AiPredictResultPanel({
               {
                 color: theme.colors.text,
                 fontSize: theme.typography.body,
+                fontFamily: theme.typography.fontFamily.bold,
                 marginLeft: theme.spacing.sm,
               },
             ]}
@@ -120,8 +109,9 @@ export function AiPredictResultPanel({
           style={[
             styles.subtitle,
             {
-              color: theme.colors.textMuted,
+              color: theme.colors.infoTealText,
               fontSize: theme.typography.caption,
+              fontFamily: theme.typography.fontFamily.regular,
               marginTop: theme.spacing.xs,
             },
           ]}
@@ -129,7 +119,7 @@ export function AiPredictResultPanel({
           Quá trình này tối đa 5 giây. Bạn vẫn có thể tự nhập hoặc lưu ảnh bất
           kỳ lúc nào.
         </Text>
-      </View>
+      </WarmCard>
     );
   }
 
@@ -149,14 +139,13 @@ export function AiPredictResultPanel({
         testID={testID}
         accessibilityRole="alert"
         style={[
-          styles.card,
-          theme.shadows.sm,
+          styles.alertCard,
+          styles.alertCardPad,
           {
-            backgroundColor: theme.colors.surface,
+            backgroundColor: theme.colors.warningSurface,
             borderColor: theme.colors.warningBorder,
             borderLeftColor: theme.colors.warning,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.md,
+            borderRadius: theme.radii.card,
           },
           style,
         ]}
@@ -165,8 +154,9 @@ export function AiPredictResultPanel({
           style={[
             styles.title,
             {
-              color: theme.colors.warning,
+              color: theme.colors.warningText,
               fontSize: theme.typography.label,
+              fontFamily: theme.typography.fontFamily.bold,
               marginBottom: theme.spacing.xs,
             },
           ]}
@@ -177,61 +167,40 @@ export function AiPredictResultPanel({
           style={[
             styles.subtitle,
             {
-              color: theme.colors.textSecondary,
-              fontSize: theme.typography.body,
+              color: theme.colors.warningText,
+              fontSize: theme.typography.caption,
+              fontFamily: theme.typography.fontFamily.regular,
             },
           ]}
         >
           {fallbackMessage ?? defaultMessage}
         </Text>
         {onRetry ? (
-          <Pressable
+          <LargeButton
             testID={`${testID}-retry`}
+            label="Thử lại AI"
+            variant="surface"
+            size="compact"
             onPress={onRetry}
-            accessibilityRole="button"
             accessibilityLabel="Thử phân tích AI lại"
-            style={({ pressed }) => [
-              styles.retryButton,
-              {
-                minHeight: theme.touchTarget.min,
-                backgroundColor: theme.colors.warningSurface,
-                borderColor: theme.colors.warningBorder,
-                borderRadius: theme.radii.sm,
-                marginTop: theme.spacing.sm,
-                paddingHorizontal: theme.spacing.md,
-                opacity: pressed ? 0.85 : 1,
-              },
+            style={[
+              styles.retryBtn,
+              { marginTop: theme.spacing.sm },
             ]}
-          >
-            <Text
-              style={[
-                styles.retryText,
-                {
-                  color: theme.colors.warning,
-                  fontSize: theme.typography.label,
-                },
-              ]}
-            >
-              Thử lại AI
-            </Text>
-          </Pressable>
+          />
         ) : null}
       </View>
     );
   }
 
   return (
-    <View
+    <WarmCard
       testID={testID}
       style={[
-        styles.card,
-        theme.shadows.sm,
+        styles.leftAccent,
         {
-          backgroundColor: theme.colors.surface,
           borderColor: theme.colors.successBorder,
           borderLeftColor: theme.colors.success,
-          borderRadius: theme.radii.md,
-          padding: theme.spacing.md,
         },
         style,
       ]}
@@ -243,26 +212,18 @@ export function AiPredictResultPanel({
             {
               color: theme.colors.success,
               fontSize: theme.typography.label,
+              fontFamily: theme.typography.fontFamily.bold,
             },
           ]}
         >
           Gợi ý từ AI Predict
         </Text>
         {isManualOverride ? (
-          <Text
+          <StatusBadge
             testID={`${testID}-manual-badge`}
-            style={[
-              styles.badge,
-              {
-                color: theme.colors.primary,
-                backgroundColor: theme.colors.primarySoft,
-                borderRadius: theme.radii.pill,
-                fontSize: theme.typography.caption,
-              },
-            ]}
-          >
-            Đã chỉnh sửa thủ công
-          </Text>
+            tone="teal"
+            label="Đã chỉnh sửa thủ công"
+          />
         ) : null}
       </View>
 
@@ -275,10 +236,11 @@ export function AiPredictResultPanel({
         <View
           style={[
             styles.metricItem,
+            styles.metricItemPad,
             {
               backgroundColor: theme.colors.surfaceSubtle,
-              borderRadius: theme.radii.sm,
-              padding: theme.spacing.sm,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.metric,
             },
           ]}
         >
@@ -287,7 +249,8 @@ export function AiPredictResultPanel({
               styles.metricLabel,
               {
                 color: theme.colors.textMuted,
-                fontSize: theme.typography.caption,
+                fontSize: theme.typography.small,
+                fontFamily: theme.typography.fontFamily.regular,
               },
             ]}
           >
@@ -301,6 +264,7 @@ export function AiPredictResultPanel({
               {
                 color: theme.colors.text,
                 fontSize: theme.typography.title,
+                fontFamily: theme.typography.fontFamily.extrabold,
               },
             ]}
           >
@@ -311,10 +275,11 @@ export function AiPredictResultPanel({
         <View
           style={[
             styles.metricItem,
+            styles.metricItemPad,
             {
               backgroundColor: theme.colors.surfaceSubtle,
-              borderRadius: theme.radii.sm,
-              padding: theme.spacing.sm,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radii.metric,
             },
           ]}
         >
@@ -323,7 +288,8 @@ export function AiPredictResultPanel({
               styles.metricLabel,
               {
                 color: theme.colors.textMuted,
-                fontSize: theme.typography.caption,
+                fontSize: theme.typography.small,
+                fontFamily: theme.typography.fontFamily.regular,
               },
             ]}
           >
@@ -337,6 +303,7 @@ export function AiPredictResultPanel({
               {
                 color: theme.colors.text,
                 fontSize: theme.typography.title,
+                fontFamily: theme.typography.fontFamily.extrabold,
               },
             ]}
           >
@@ -353,6 +320,7 @@ export function AiPredictResultPanel({
               {
                 color: theme.colors.textMuted,
                 fontSize: theme.typography.caption,
+                fontFamily: theme.typography.fontFamily.medium,
                 marginBottom: theme.spacing.xs,
               },
             ]}
@@ -368,20 +336,29 @@ export function AiPredictResultPanel({
               styles.annotatedImage,
               {
                 borderColor: theme.colors.border,
-                borderRadius: theme.radii.sm,
+                borderRadius: theme.radii.md,
               },
             ]}
           />
         </View>
       ) : null}
-    </View>
+    </WarmCard>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  leftAccent: {
+    borderLeftWidth: 4,
+  },
+  alertCard: {
     borderWidth: 1,
     borderLeftWidth: 4,
+  },
+  alertCardPad: {
+    padding: 15,
+  },
+  retryBtn: {
+    alignSelf: 'flex-start',
   },
   headerRow: {
     flexDirection: 'row',
@@ -395,17 +372,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    fontWeight: '600',
+    fontWeight: '700',
     flexShrink: 1,
   },
   title: {
     fontWeight: '700',
-  },
-  badge: {
-    fontWeight: '600',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    overflow: 'hidden',
   },
   subtitle: {
     lineHeight: 20,
@@ -416,13 +387,17 @@ const styles = StyleSheet.create({
   },
   metricItem: {
     flex: 1,
+    borderWidth: 1,
+  },
+  metricItemPad: {
+    padding: 13,
   },
   metricLabel: {
     fontWeight: '500',
   },
   metricValue: {
-    fontWeight: '700',
-    marginTop: 2,
+    fontWeight: '800',
+    marginTop: 4,
   },
   tabularNums: {
     fontVariant: ['tabular-nums'],
@@ -431,13 +406,5 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 180,
     borderWidth: 1,
-  },
-  retryButton: {
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-  },
-  retryText: {
-    fontWeight: '700',
   },
 });

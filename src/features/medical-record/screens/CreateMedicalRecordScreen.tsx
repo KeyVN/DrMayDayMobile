@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { RecordAnswerInput } from '../../../contracts/medicalRecord.contract';
 import type { DynamicFormAnswerValue } from '../../../contracts/template.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { ErrorBanner } from '../../../core/ui/ErrorBanner';
-import { ScreenContainer } from '../../../core/ui/ScreenContainer';
-import { StateView } from '../../../core/ui/StateView';
+import {
+  ErrorBanner,
+  ScreenContainer,
+  SegmentedControl,
+  StateView,
+  type SegmentedOption,
+} from '../../../core/ui';
 import { DynamicFormWizard } from '../../dynamic-form/components/DynamicFormWizard';
 import { TemplatePickerView } from '../../dynamic-form/components/TemplatePickerView';
 import { useTemplateCache } from '../../dynamic-form/hooks/useTemplateCache';
@@ -25,12 +28,17 @@ export type CreateMedicalRecordScreenProps = NativeStackScreenProps<
 
 type SubmissionStatus = 'pending' | 'draft';
 
-const SUBMISSION_MODES: ReadonlyArray<{
-  value: SubmissionStatus;
-  label: string;
-}> = [
-  { value: 'pending', label: 'Nộp chính thức' },
-  { value: 'draft', label: 'Lưu bản nháp' },
+const SUBMISSION_MODES: ReadonlyArray<SegmentedOption<SubmissionStatus>> = [
+  {
+    value: 'pending',
+    label: 'Nộp chính thức',
+    testID: 'create-record-mode-pending',
+  },
+  {
+    value: 'draft',
+    label: 'Lưu bản nháp',
+    testID: 'create-record-mode-draft',
+  },
 ];
 
 function mapAnswersToPayload(
@@ -133,56 +141,13 @@ export function CreateMedicalRecordScreen({
       isOffline={isOffline}
       showOfflineBanner={false}
     >
-      <View
-        style={[
-          styles.modeTray,
-          {
-            backgroundColor: theme.colors.surfaceSubtle,
-            borderColor: theme.colors.borderSubtle,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.xs,
-            gap: theme.spacing.xs,
-            marginBottom: theme.spacing.sm,
-          },
-        ]}
-      >
-        {SUBMISSION_MODES.map(mode => {
-          const isSelected = submitStatus === mode.value;
-          return (
-            <Pressable
-              key={mode.value}
-              testID={`create-record-mode-${mode.value}`}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: isSelected }}
-              onPress={() => setSubmitStatus(mode.value)}
-              style={[
-                styles.modeSegment,
-                isSelected ? theme.shadows.sm : styles.modeSegmentInactive,
-                isSelected ? { backgroundColor: theme.colors.surface } : null,
-                {
-                  borderRadius: theme.radii.sm,
-                  paddingHorizontal: theme.spacing.sm,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  color: isSelected
-                    ? theme.colors.primary
-                    : theme.colors.textMuted,
-                  fontSize: theme.typography.caption,
-                  lineHeight: theme.typography.lineHeight.caption,
-                  fontWeight: isSelected
-                    ? theme.typography.fontWeight.semibold
-                    : theme.typography.fontWeight.medium,
-                }}
-              >
-                {mode.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <SegmentedControl
+        variant="tabs"
+        options={SUBMISSION_MODES}
+        value={submitStatus}
+        onChange={setSubmitStatus}
+        style={{ marginBottom: theme.spacing.sm }}
+      />
 
       <ErrorBanner
         testID="create-record-error-banner"
@@ -219,19 +184,3 @@ export function CreateMedicalRecordScreen({
     </ScreenContainer>
   );
 }
-
-const styles = StyleSheet.create({
-  modeTray: {
-    flexDirection: 'row',
-    borderWidth: 1,
-  },
-  modeSegment: {
-    flex: 1,
-    minHeight: 38,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modeSegmentInactive: {
-    backgroundColor: 'transparent',
-  },
-});

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -9,6 +8,17 @@ import {
 } from 'react-native';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { useTheme } from '../../../core/theme/ThemeProvider';
+import {
+  FilterChip,
+  SegmentedControl,
+  WarmCard,
+  type SegmentedOption,
+} from '../../../core/ui';
+
+const BODY_MAP_SIDE_OPTIONS: ReadonlyArray<SegmentedOption<BodyMapSide>> = [
+  { value: 'front', label: 'Mặt trước', testID: 'bodymap-side-front' },
+  { value: 'back', label: 'Mặt sau', testID: 'bodymap-side-back' },
+];
 
 export type BodyMapSide = 'front' | 'back';
 
@@ -130,96 +140,16 @@ export function BodyMapSvg({
 
   return (
     <View testID={testID} style={[styles.container, style]}>
-      <View
-        style={[
-          styles.sideSegmentedTray,
-          {
-            backgroundColor: theme.colors.surfaceSubtle,
-            borderColor: theme.colors.borderSubtle,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.xs,
-            gap: theme.spacing.xs,
-          },
-        ]}
-      >
-        <Pressable
-          testID="bodymap-side-front"
-          accessibilityRole="button"
-          accessibilityLabel="Xem mặt trước cơ thể"
-          accessibilityState={{ selected: side === 'front' }}
-          onPress={() => setSide('front')}
-          style={[
-            styles.sideSegmentButton,
-            side === 'front' ? theme.shadows.sm : theme.shadows.none,
-            { borderRadius: theme.radii.sm },
-            side === 'front'
-              ? { backgroundColor: theme.colors.surface }
-              : styles.transparentBg,
-          ]}
-        >
-          <Text
-            style={[
-              side === 'front'
-                ? styles.sideSegmentTextActive
-                : styles.sideSegmentText,
-              {
-                color:
-                  side === 'front'
-                    ? theme.colors.primary
-                    : theme.colors.textMuted,
-                fontSize: theme.typography.label,
-              },
-            ]}
-          >
-            Mặt trước
-          </Text>
-        </Pressable>
+      <SegmentedControl
+        variant="tabs"
+        options={BODY_MAP_SIDE_OPTIONS}
+        value={side}
+        onChange={setSide}
+        disabled={disabled}
+        style={{ marginBottom: theme.spacing.smd }}
+      />
 
-        <Pressable
-          testID="bodymap-side-back"
-          accessibilityRole="button"
-          accessibilityLabel="Xem mặt sau cơ thể"
-          accessibilityState={{ selected: side === 'back' }}
-          onPress={() => setSide('back')}
-          style={[
-            styles.sideSegmentButton,
-            side === 'back' ? theme.shadows.sm : theme.shadows.none,
-            { borderRadius: theme.radii.sm },
-            side === 'back'
-              ? { backgroundColor: theme.colors.surface }
-              : styles.transparentBg,
-          ]}
-        >
-          <Text
-            style={[
-              side === 'back'
-                ? styles.sideSegmentTextActive
-                : styles.sideSegmentText,
-              {
-                color:
-                  side === 'back'
-                    ? theme.colors.primary
-                    : theme.colors.textMuted,
-                fontSize: theme.typography.label,
-              },
-            ]}
-          >
-            Mặt sau
-          </Text>
-        </Pressable>
-      </View>
-
-      <View
-        style={[
-          styles.svgWrapper,
-          theme.shadows.sm,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.borderSubtle,
-            borderRadius: theme.radii.lg,
-          },
-        ]}
-      >
+      <WarmCard style={styles.svgWrapper}>
         <View
           style={[
             styles.orientationRow,
@@ -433,7 +363,7 @@ export function BodyMapSvg({
             </G>
           </G>
         </Svg>
-      </View>
+      </WarmCard>
 
       <Text
         testID="bodymap-selected-summary"
@@ -444,6 +374,7 @@ export function BodyMapSvg({
               ? theme.colors.primary
               : theme.colors.textSecondary,
             fontSize: theme.typography.label,
+            fontFamily: theme.typography.fontFamily.bold,
             marginTop: theme.spacing.sm,
           },
         ]}
@@ -466,6 +397,7 @@ export function BodyMapSvg({
                       ? theme.colors.primary
                       : theme.colors.textMuted,
                     fontSize: theme.typography.caption,
+                    fontFamily: theme.typography.fontFamily.semibold,
                     marginBottom: theme.spacing.xs,
                   },
                 ]}
@@ -477,43 +409,16 @@ export function BodyMapSvg({
                   const part = BODY_PARTS.find(p => p.id === partId)!;
                   const isSelected = selectedBodyPart === part.id;
                   return (
-                    <Pressable
+                    <FilterChip
                       key={part.id}
                       testID={`bodymap-chip-${part.id}`}
-                      accessibilityRole="button"
+                      label={part.label}
                       accessibilityLabel={`Chọn nhanh ${part.label}`}
-                      accessibilityState={{ selected: isSelected, disabled }}
+                      selected={isSelected}
                       disabled={disabled}
+                      tone="teal"
                       onPress={() => handleSelect(part)}
-                      style={[
-                        styles.chip,
-                        {
-                          minHeight: theme.touchTarget.min,
-                          borderRadius: theme.radii.pill,
-                          borderColor: isSelected
-                            ? theme.colors.primary
-                            : theme.colors.border,
-                          backgroundColor: isSelected
-                            ? theme.colors.primary
-                            : theme.colors.surface,
-                          paddingHorizontal: theme.spacing.md,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          {
-                            color: isSelected
-                              ? theme.colors.onPrimary
-                              : theme.colors.text,
-                            fontSize: theme.typography.caption,
-                          },
-                        ]}
-                      >
-                        {part.label}
-                      </Text>
-                    </Pressable>
+                    />
                   );
                 })}
               </View>
