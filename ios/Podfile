@@ -37,6 +37,13 @@ target 'DrMayDayMobile' do
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |build_config|
         build_config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+        if target.name == 'react-native-image-picker'
+          ldflags = build_config.build_settings['OTHER_LDFLAGS']
+          ldflags = ldflags.nil? ? ['$(inherited)'] : (ldflags.is_a?(String) ? ldflags.split(' ') : ldflags.dup)
+          ldflags.unshift('$(inherited)') unless ldflags.include?('$(inherited)')
+          ldflags += ['-framework', 'MobileCoreServices', '-framework', 'UniformTypeIdentifiers']
+          build_config.build_settings['OTHER_LDFLAGS'] = ldflags
+        end
       end
     end
   end
