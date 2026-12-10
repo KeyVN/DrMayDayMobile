@@ -1,5 +1,10 @@
 import { onlineManager } from '@tanstack/react-query';
-import { ApiError } from '../../../src/core/api/apiClient';
+import {
+  formatMedicineTreatmentGroup,
+  MEDICINE_TREATMENT_GROUP_LABELS,
+} from '../../../src/contracts/clinical.contract';
+import { ApiError, apiClient } from '../../../src/core/api/apiClient';
+import * as mockConfig from '../../../src/core/config/mockConfig';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import {
   resetClinicalMockStore,
@@ -9,6 +14,7 @@ import {
   createLabRequest,
   createPrescription,
   getLabRequests,
+  getMedicines,
   getPrescriptions,
   updateLabResult,
 } from '../../../src/features/clinical/api/clinicalRepository';
@@ -154,5 +160,78 @@ describe('clinicalRepository', () => {
         { assignedDoctorId: 'doc-1' },
       ),
     ).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('fetches medicines in mock mode with and without treatment_group filter', async () => {
+    const allMedicines = await getMedicines();
+    expect(allMedicines).toHaveLength(8);
+    expect(allMedicines[0]).toMatchObject({
+      medicine_id: 'MED-FEXO180',
+      medicine_name: 'Fexofenadine 180mg',
+      active_ingredient: 'Fexofenadine HCl',
+      treatment_group: 'Khang histamine H1 TH2',
+    });
+
+    const biologics = await getMedicines('Sinh hoc/dich');
+    expect(biologics).toHaveLength(1);
+    expect(biologics[0].medicine_id).toBe('MED-OMAL150');
+  });
+
+  it('fetches medicines in live mode via /api/v1/medicines', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValue({
+      data: {
+        code: '1000',
+        data: [
+          {
+            medicine_id: 42,
+            medicine_name: 'Omalizumab 150mg',
+            active_ingredient: 'Omalizumab',
+            treatment_group: 'Sinh hoc/dich',
+          },
+        ],
+      },
+    } as never);
+
+    const allResult = await getMedicines();
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/medicines', {
+      params: undefined,
+    });
+    expect(allResult).toEqual([
+      {
+        medicine_id: '42',
+        medicine_name: 'Omalizumab 150mg',
+        active_ingredient: 'Omalizumab',
+        treatment_group: 'Sinh hoc/dich',
+      },
+    ]);
+
+    await getMedicines('Sinh hoc/dich');
+    expect(getSpy).toHaveBeenLastCalledWith('/api/v1/medicines', {
+      params: { treatment_group: 'Sinh hoc/dich' },
+    });
+  });
+
+  it('formats all 5 backend treatment groups to accented Vietnamese and handles unknown/null values', () => {
+    expect(Object.keys(MEDICINE_TREATMENT_GROUP_LABELS)).toHaveLength(5);
+    expect(formatMedicineTreatmentGroup('Khang histamine H1 TH2')).toBe(
+      'Kháng histamine H1 TH2',
+    );
+    expect(formatMedicineTreatmentGroup('Sinh hoc/dich')).toBe(
+      'Sinh học/đích',
+    );
+    expect(formatMedicineTreatmentGroup('Uc che mien dich')).toBe(
+      'Ức chế miễn dịch',
+    );
+    expect(formatMedicineTreatmentGroup('Corticosteroid toan than')).toBe(
+      'Corticosteroid toàn thân',
+    );
+    expect(formatMedicineTreatmentGroup('Khac')).toBe('Khác');
+    expect(formatMedicineTreatmentGroup('  Nhom tuy chinh  ')).toBe(
+      'Nhom tuy chinh',
+    );
+    expect(formatMedicineTreatmentGroup(null)).toBeNull();
+    expect(formatMedicineTreatmentGroup(undefined)).toBeNull();
+    expect(formatMedicineTreatmentGroup('   ')).toBeNull();
   });
 });

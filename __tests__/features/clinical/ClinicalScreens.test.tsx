@@ -364,6 +364,142 @@ describe('Clinical screens (EPIC-11)', () => {
         expect(screen.getByTestId('prescription-submit-error')).toBeTruthy();
       });
     });
+
+    it('filters and selects a medicine catalog suggestion with accented Vietnamese treatment group label', async () => {
+      await render(
+        wrapWithProviders(
+          <PrescriptionScreen navigation={mockNavigation} route={makeRoute()} />,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('• Cetirizine 10mg')).toBeTruthy();
+      });
+
+      const medicineInput = screen.getByTestId('rx-item-medicine-name-0');
+      await fireEvent(medicineInput, 'focus');
+
+      await waitFor(() => {
+        expect(screen.getByTestId('rx-medicine-suggestions-0')).toBeTruthy();
+      });
+
+      expect(screen.getByText('Gợi ý từ danh mục thuốc')).toBeTruthy();
+      expect(screen.getAllByText('Kháng histamine H1 TH2').length).toBeGreaterThanOrEqual(1);
+
+      await fireEvent.changeText(medicineInput, 'omal');
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('rx-medicine-suggestion-0-MED-OMAL150'),
+        ).toBeTruthy();
+      });
+      expect(screen.getByText('Sinh học/đích')).toBeTruthy();
+
+      await fireEvent.press(
+        screen.getByTestId('rx-medicine-suggestion-0-MED-OMAL150'),
+      );
+
+      expect(screen.getByTestId('rx-item-medicine-name-0').props.value).toBe(
+        'Omalizumab 150mg',
+      );
+      expect(screen.queryByTestId('rx-medicine-suggestions-0')).toBeNull();
+    });
+
+    it('supports manual medicine entry outside catalog and submits cleanly when catalog API fails', async () => {
+      await render(
+        wrapWithProviders(
+          <PrescriptionScreen navigation={mockNavigation} route={makeRoute()} />,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('• Cetirizine 10mg')).toBeTruthy();
+      });
+
+      const medicineInput = screen.getByTestId('rx-item-medicine-name-0');
+      await fireEvent(medicineInput, 'focus');
+      await fireEvent.changeText(medicineInput, 'Thuoc ngoai danh muc ABC');
+
+      await waitFor(() => {
+        expect(screen.getByTestId('rx-medicine-manual-fallback-0')).toBeTruthy();
+      });
+      expect(
+        screen.getByText('Không có trong danh mục — sẽ kê theo tên nhập tay.'),
+      ).toBeTruthy();
+
+      await fireEvent.press(screen.getByTestId('rx-medicine-suggestions-close-0'));
+      expect(screen.queryByTestId('rx-medicine-suggestions-0')).toBeNull();
+
+      queryClient.clear();
+      jest
+        .spyOn(clinicalRepository, 'getMedicines')
+        .mockRejectedValue(new ApiError('Catalog unavailable', { status: 500 }));
+      const createSpy = jest.spyOn(clinicalRepository, 'createPrescription');
+
+      await render(
+        wrapWithProviders(
+          <PrescriptionScreen navigation={mockNavigation} route={makeRoute()} />,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            'Không tải được danh mục thuốc — bạn có thể nhập tay tự do.',
+          ),
+        ).toBeTruthy();
+      });
+
+      expect(
+        screen.getByTestId('prescription-submit').props.accessibilityState
+          .disabled,
+      ).toBe(false);
+
+      await fireEvent.changeText(
+        screen.getByTestId('rx-item-medicine-name-0'),
+        'Montelukast 10mg',
+      );
+      expect(screen.queryByTestId('rx-medicine-suggestions-0')).toBeNull();
+
+      await fireEvent.changeText(
+        screen.getByTestId('rx-item-dosage-0'),
+        '1 viên',
+      );
+      await fireEvent.changeText(
+        screen.getByTestId('rx-item-frequency-0'),
+        '1 lần/ngày',
+      );
+      await fireEvent.changeText(
+        screen.getByTestId('rx-item-duration-0'),
+        '14 ngày',
+      );
+      await fireEvent.press(screen.getByTestId('prescription-submit'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('prescription-success-banner')).toBeTruthy();
+      });
+
+      expect(createSpy).toHaveBeenCalledWith(
+        {
+          medical_record_id: 'mr-001',
+          note: null,
+          items: [
+            {
+              medicine_name: 'Montelukast 10mg',
+              dosage: '1 viên',
+              frequency: '1 lần/ngày',
+              duration: '14 ngày',
+              instruction: null,
+            },
+          ],
+        },
+        { assignedDoctorId: 'doc-1' },
+      );
+      expect(screen.getByText('• Montelukast 10mg')).toBeTruthy();
+    });
   });
 
   describe('ClinicalNavigator', () => {

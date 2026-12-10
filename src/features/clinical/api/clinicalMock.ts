@@ -3,6 +3,7 @@ import type {
   LabRequestItemResult,
   LabRequestRecord,
   LabResultUpdatePayload,
+  MedicineCatalogItem,
   PrescriptionCreatePayload,
   PrescriptionRecord,
 } from '../../../contracts/clinical.contract';
@@ -60,6 +61,57 @@ const INITIAL_ASSIGNED_DOCTORS: Record<string, string> = {
   'mr-001': 'doc-1',
   'mr-002': 'doc-2',
 };
+
+export const INITIAL_MEDICINES: MedicineCatalogItem[] = [
+  {
+    medicine_id: 'MED-FEXO180',
+    medicine_name: 'Fexofenadine 180mg',
+    active_ingredient: 'Fexofenadine HCl',
+    treatment_group: 'Khang histamine H1 TH2',
+  },
+  {
+    medicine_id: 'MED-CETI10',
+    medicine_name: 'Cetirizine 10mg',
+    active_ingredient: 'Cetirizine dihydrochloride',
+    treatment_group: 'Khang histamine H1 TH2',
+  },
+  {
+    medicine_id: 'MED-DESL5',
+    medicine_name: 'Desloratadine 5mg',
+    active_ingredient: 'Desloratadine',
+    treatment_group: 'Khang histamine H1 TH2',
+  },
+  {
+    medicine_id: 'MED-BILA20',
+    medicine_name: 'Bilastine 20mg',
+    active_ingredient: 'Bilastine',
+    treatment_group: 'Khang histamine H1 TH2',
+  },
+  {
+    medicine_id: 'MED-LORA10',
+    medicine_name: 'Loratadine 10mg',
+    active_ingredient: 'Loratadine',
+    treatment_group: 'Khang histamine H1 TH2',
+  },
+  {
+    medicine_id: 'MED-OMAL150',
+    medicine_name: 'Omalizumab 150mg',
+    active_ingredient: 'Omalizumab',
+    treatment_group: 'Sinh hoc/dich',
+  },
+  {
+    medicine_id: 'MED-CYCL100',
+    medicine_name: 'Cyclosporine 100mg',
+    active_ingredient: 'Cyclosporine',
+    treatment_group: 'Uc che mien dich',
+  },
+  {
+    medicine_id: 'MED-PRED5',
+    medicine_name: 'Prednisolone 5mg',
+    active_ingredient: 'Prednisolone',
+    treatment_group: 'Corticosteroid toan than',
+  },
+];
 
 let labRequestStore: LabRequestRecord[] = cloneLabRequests(INITIAL_LAB_REQUESTS);
 let prescriptionStore: PrescriptionRecord[] = clonePrescriptions(
@@ -215,4 +267,17 @@ export function createPrescriptionMock(
 
   prescriptionStore = [created, ...prescriptionStore];
   return clonePrescriptions([created])[0];
+}
+
+export function getMedicinesMock(
+  treatmentGroup?: string,
+): MedicineCatalogItem[] {
+  const normalizedGroup = treatmentGroup?.trim();
+  const matched = normalizedGroup
+    ? INITIAL_MEDICINES.filter(
+        item => item.treatment_group === normalizedGroup,
+      )
+    : INITIAL_MEDICINES;
+
+  return matched.map(item => ({ ...item }));
 }

@@ -78,3 +78,31 @@ export interface PrescriptionRecord {
   created_at: string;
   items: PrescriptionItem[];
 }
+
+export interface MedicineCatalogItem {
+  medicine_id: string;
+  medicine_name: string;
+  active_ingredient?: string | null;
+  treatment_group?: string | null;
+}
+
+export const MEDICINE_TREATMENT_GROUP_LABELS: Record<string, string> = {
+  'Khang histamine H1 TH2': 'Kháng histamine H1 TH2',
+  'Sinh hoc/dich': 'Sinh học/đích',
+  'Uc che mien dich': 'Ức chế miễn dịch',
+  'Corticosteroid toan than': 'Corticosteroid toàn thân',
+  Khac: 'Khác',
+};
+
+/**
+ * Map backend unaccented treatment group values to accented Vietnamese labels.
+ */
+export function formatMedicineTreatmentGroup(
+  group?: string | null,
+): string | null {
+  const trimmed = group?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  return MEDICINE_TREATMENT_GROUP_LABELS[trimmed] ?? trimmed;
+}

@@ -6,9 +6,11 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import type {
-  PrescriptionItemInput,
-  PrescriptionRecord,
+import {
+  formatMedicineTreatmentGroup,
+  type MedicineCatalogItem,
+  type PrescriptionItemInput,
+  type PrescriptionRecord,
 } from '../../../contracts/clinical.contract';
 import type { ClinicalFlowParamList } from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
@@ -22,6 +24,7 @@ import { StateView } from '../../../core/ui/StateView';
 import {
   clinicalQueryKeys,
   createPrescription,
+  getMedicines,
   getPrescriptions,
 } from '../api/clinicalRepository';
 import {
@@ -41,6 +44,8 @@ interface DraftPrescriptionItem extends PrescriptionItemInput {
   key: string;
 }
 
+const MAX_MEDICINE_SUGGESTIONS = 5;
+
 function createEmptyMedicine(index: number): DraftPrescriptionItem {
   return {
     key: `rx-draft-${Date.now()}-${index}`,
@@ -50,6 +55,24 @@ function createEmptyMedicine(index: number): DraftPrescriptionItem {
     duration: '',
     instruction: '',
   };
+}
+
+function filterMedicineSuggestions(
+  catalog: MedicineCatalogItem[],
+  query: string,
+): MedicineCatalogItem[] {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) {
+    return catalog.slice(0, MAX_MEDICINE_SUGGESTIONS);
+  }
+  return catalog
+    .filter(med => {
+      const nameMatch = med.medicine_name.toLowerCase().includes(normalized);
+      const ingredientMatch =
+        med.active_ingredient?.toLowerCase().includes(normalized) ?? false;
+      return nameMatch || ingredientMatch;
+    })
+    .slice(0, MAX_MEDICINE_SUGGESTIONS);
 }
 
 export function PrescriptionScreen({
@@ -78,11 +101,27 @@ export function PrescriptionScreen({
   >({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [activeMedicineRowIndex, setActiveMedicineRowIndex] = useState<
+    number | null
+  >(null);
 
   const prescriptionsQuery = useQuery({
     queryKey: clinicalQueryKeys.prescriptions(medicalRecordId),
     queryFn: () => getPrescriptions(medicalRecordId),
   });
+
+  const medicinesQuery = useQuery({
+    queryKey: clinicalQueryKeys.medicines(),
+    queryFn: () => getMedicines(),
+    staleTime: 5 * 60 * 1000,
+    enabled: isAuthorized,
+  });
+
+  const hasCatalogCache = medicinesQuery.data !== undefined;
+  const isCatalogUnavailable =
+    isAuthorized &&
+    !hasCatalogCache &&
+    (isOffline || medicinesQuery.isError);
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -107,6 +146,7 @@ export function PrescriptionScreen({
       );
       setItems([createEmptyMedicine(1)]);
       setNote('');
+      setActiveMedicineRowIndex(null);
       setFormError(null);
       setItemErrors({});
       setSubmitError(null);
@@ -126,8 +166,17 @@ export function PrescriptionScreen({
 
   const handleRemoveItem = (index: number) => {
     setItems(prev => prev.filter((_, idx) => idx !== index));
+    setActiveMedicineRowIndex(null);
     setItemErrors({});
     setFormError(null);
+  };
+
+  const handleSelectMedicineSuggestion = (
+    index: number,
+    medicine: MedicineCatalogItem,
+  ) => {
+    handleUpdateItem(index, 'medicine_name', medicine.medicine_name);
+    setActiveMedicineRowIndex(null);
   };
 
   const handleUpdateItem = (
@@ -274,123 +323,309 @@ export function PrescriptionScreen({
           Tạo đơn thuốc mới
         </Text>
 
-        {items.map((item, index) => (
-          <View
-            key={item.key}
-            testID={`prescription-item-row-${index}`}
-            style={[
-              styles.itemRow,
-              index > 0 && [
-                styles.itemRowDivider,
-                {
-                  borderTopColor: theme.colors.borderSubtle,
-                  paddingTop: theme.spacing.smd,
-                },
-              ],
-              { marginBottom: theme.spacing.smd },
-            ]}
-          >
-            <View style={styles.itemHeader}>
-              <Text
-                style={[
-                  styles.itemTitle,
-                  { color: theme.colors.text, fontSize: theme.typography.label },
-                ]}
-              >
-                Thuốc #{index + 1}
-              </Text>
-              <Pressable
-                testID={`prescription-remove-item-${index}`}
-                accessibilityRole="button"
-                accessibilityLabel={`Xóa thuốc ${index + 1}`}
-                disabled={!isAuthorized}
-                onPress={() => handleRemoveItem(index)}
-                style={styles.removeButton}
-              >
-                <Text style={[styles.boldText, { color: theme.colors.danger }]}>
-                  Xóa
-                </Text>
-              </Pressable>
-            </View>
+        {items.map((item, index) => {
+          const showSuggestions =
+            isAuthorized &&
+            activeMedicineRowIndex === index &&
+            hasCatalogCache &&
+            !isCatalogUnavailable;
+          const suggestions = showSuggestions
+            ? filterMedicineSuggestions(
+                medicinesQuery.data ?? [],
+                item.medicine_name,
+              )
+            : [];
 
-            <FormField
-              label="Tên thuốc"
-              required
-              testID={`rx-item-medicine-name-${index}`}
-              placeholder="Ví dụ: Fexofenadine 180mg"
-              value={item.medicine_name}
-              editable={isAuthorized}
-              errorMessage={itemErrors[index]?.medicine_name}
-              onChangeText={text =>
-                handleUpdateItem(index, 'medicine_name', text)
-              }
-              containerStyle={{ marginBottom: theme.spacing.sm }}
-            />
-
+          return (
             <View
+              key={item.key}
+              testID={`prescription-item-row-${index}`}
               style={[
-                styles.gridRow,
-                { gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
+                styles.itemRow,
+                index > 0 && [
+                  styles.itemRowDivider,
+                  {
+                    borderTopColor: theme.colors.borderSubtle,
+                    paddingTop: theme.spacing.smd,
+                  },
+                ],
+                { marginBottom: theme.spacing.smd },
               ]}
             >
-              <View style={styles.gridCol}>
-                <FormField
-                  label="Liều dùng"
-                  required
-                  testID={`rx-item-dosage-${index}`}
-                  placeholder="VD: 1 viên"
-                  value={item.dosage}
-                  editable={isAuthorized}
-                  errorMessage={itemErrors[index]?.dosage}
-                  onChangeText={text => handleUpdateItem(index, 'dosage', text)}
-                />
+              <View style={styles.itemHeader}>
+                <Text
+                  style={[
+                    styles.itemTitle,
+                    { color: theme.colors.text, fontSize: theme.typography.label },
+                  ]}
+                >
+                  Thuốc #{index + 1}
+                </Text>
+                <Pressable
+                  testID={`prescription-remove-item-${index}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Xóa thuốc ${index + 1}`}
+                  disabled={!isAuthorized}
+                  onPress={() => handleRemoveItem(index)}
+                  style={styles.removeButton}
+                >
+                  <Text style={[styles.boldText, { color: theme.colors.danger }]}>
+                    Xóa
+                  </Text>
+                </Pressable>
               </View>
-              <View style={styles.gridCol}>
-                <FormField
-                  label="Tần suất"
-                  required
-                  testID={`rx-item-frequency-${index}`}
-                  placeholder="VD: 1 lần/ngày"
-                  value={item.frequency}
-                  editable={isAuthorized}
-                  errorMessage={itemErrors[index]?.frequency}
-                  onChangeText={text =>
-                    handleUpdateItem(index, 'frequency', text)
-                  }
-                />
-              </View>
-            </View>
 
-            <View style={[styles.gridRow, { gap: theme.spacing.sm }]}>
-              <View style={styles.gridCol}>
-                <FormField
-                  label="Số ngày"
-                  required
-                  testID={`rx-item-duration-${index}`}
-                  placeholder="VD: 14 ngày"
-                  value={item.duration}
-                  editable={isAuthorized}
-                  errorMessage={itemErrors[index]?.duration}
-                  onChangeText={text =>
-                    handleUpdateItem(index, 'duration', text)
+              <FormField
+                label="Tên thuốc"
+                required
+                testID={`rx-item-medicine-name-${index}`}
+                placeholder="Ví dụ: Fexofenadine 180mg"
+                value={item.medicine_name}
+                editable={isAuthorized}
+                errorMessage={itemErrors[index]?.medicine_name}
+                helperText={
+                  isCatalogUnavailable
+                    ? 'Không tải được danh mục thuốc — bạn có thể nhập tay tự do.'
+                    : undefined
+                }
+                onFocus={() => {
+                  if (isAuthorized) {
+                    setActiveMedicineRowIndex(index);
                   }
-                />
+                }}
+                onChangeText={text => {
+                  handleUpdateItem(index, 'medicine_name', text);
+                  if (isAuthorized) {
+                    setActiveMedicineRowIndex(index);
+                  }
+                }}
+                containerStyle={{
+                  marginBottom: showSuggestions
+                    ? theme.spacing.xs
+                    : theme.spacing.sm,
+                }}
+              />
+
+              {showSuggestions ? (
+                <View
+                  testID={`rx-medicine-suggestions-${index}`}
+                  style={[
+                    styles.suggestionBox,
+                    theme.shadows.sm,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.primaryBorder,
+                      borderRadius: theme.radii.md,
+                      marginBottom: theme.spacing.sm,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.suggestionHeader,
+                      {
+                        backgroundColor: theme.colors.surfaceSubtle,
+                        borderBottomColor: theme.colors.borderSubtle,
+                        paddingHorizontal: theme.spacing.smd,
+                        paddingVertical: theme.spacing.xs,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: theme.colors.textSecondary,
+                        fontSize: theme.typography.caption,
+                        fontWeight: theme.typography.fontWeight.semibold,
+                      }}
+                    >
+                      Gợi ý từ danh mục thuốc
+                    </Text>
+                    <Pressable
+                      testID={`rx-medicine-suggestions-close-${index}`}
+                      accessibilityRole="button"
+                      accessibilityLabel="Đóng gợi ý từ danh mục thuốc"
+                      onPress={() => setActiveMedicineRowIndex(null)}
+                      style={styles.suggestionCloseButton}
+                    >
+                      <Text
+                        style={{
+                          color: theme.colors.primary,
+                          fontSize: theme.typography.caption,
+                          fontWeight: theme.typography.fontWeight.semibold,
+                        }}
+                      >
+                        Đóng
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  {suggestions.length > 0 ? (
+                    suggestions.map((med, medIndex) => {
+                      const groupLabel = formatMedicineTreatmentGroup(
+                        med.treatment_group,
+                      );
+
+                      return (
+                        <Pressable
+                          key={med.medicine_id}
+                          testID={`rx-medicine-suggestion-${index}-${med.medicine_id}`}
+                          accessibilityRole="button"
+                          onPress={() =>
+                            handleSelectMedicineSuggestion(index, med)
+                          }
+                          style={[
+                            styles.suggestionItem,
+                            medIndex > 0 && [
+                              styles.suggestionItemDivider,
+                              { borderTopColor: theme.colors.borderSubtle },
+                            ],
+                            {
+                              minHeight: theme.touchTarget.min,
+                              paddingHorizontal: theme.spacing.smd,
+                              paddingVertical: theme.spacing.sm,
+                            },
+                          ]}
+                        >
+                          <View style={styles.suggestionItemTopRow}>
+                            <Text
+                              style={[
+                                styles.suggestionMedicineName,
+                                {
+                                  color: theme.colors.text,
+                                  fontSize: theme.typography.body,
+                                  fontWeight:
+                                    theme.typography.fontWeight.semibold,
+                                },
+                              ]}
+                            >
+                              {med.medicine_name}
+                            </Text>
+                            {groupLabel ? (
+                              <View
+                                style={[
+                                  styles.treatmentGroupPill,
+                                  {
+                                    backgroundColor: theme.colors.primarySoft,
+                                    borderRadius: theme.radii.pill,
+                                    paddingHorizontal: theme.spacing.sm,
+                                    paddingVertical: theme.spacing.xxs,
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={{
+                                    color: theme.colors.primary,
+                                    fontSize: theme.typography.caption,
+                                    fontWeight:
+                                      theme.typography.fontWeight.medium,
+                                  }}
+                                >
+                                  {groupLabel}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          {med.active_ingredient ? (
+                            <Text
+                              style={{
+                                color: theme.colors.textMuted,
+                                fontSize: theme.typography.caption,
+                                marginTop: theme.spacing.xxs,
+                              }}
+                            >
+                              {med.active_ingredient}
+                            </Text>
+                          ) : null}
+                        </Pressable>
+                      );
+                    })
+                  ) : (
+                    <Text
+                      testID={`rx-medicine-manual-fallback-${index}`}
+                      style={{
+                        color: theme.colors.textMuted,
+                        fontSize: theme.typography.caption,
+                        paddingHorizontal: theme.spacing.smd,
+                        paddingVertical: theme.spacing.sm,
+                      }}
+                    >
+                      Không có trong danh mục — sẽ kê theo tên nhập tay.
+                    </Text>
+                  )}
+                </View>
+              ) : null}
+
+              <View
+                style={[
+                  styles.gridRow,
+                  { gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
+                ]}
+              >
+                <View style={styles.gridCol}>
+                  <FormField
+                    label="Liều dùng"
+                    required
+                    testID={`rx-item-dosage-${index}`}
+                    placeholder="VD: 1 viên"
+                    value={item.dosage}
+                    editable={isAuthorized}
+                    errorMessage={itemErrors[index]?.dosage}
+                    onFocus={() => setActiveMedicineRowIndex(null)}
+                    onChangeText={text =>
+                      handleUpdateItem(index, 'dosage', text)
+                    }
+                  />
+                </View>
+                <View style={styles.gridCol}>
+                  <FormField
+                    label="Tần suất"
+                    required
+                    testID={`rx-item-frequency-${index}`}
+                    placeholder="VD: 1 lần/ngày"
+                    value={item.frequency}
+                    editable={isAuthorized}
+                    errorMessage={itemErrors[index]?.frequency}
+                    onFocus={() => setActiveMedicineRowIndex(null)}
+                    onChangeText={text =>
+                      handleUpdateItem(index, 'frequency', text)
+                    }
+                  />
+                </View>
               </View>
-              <View style={styles.gridCol}>
-                <FormField
-                  label="Cách dùng"
-                  testID={`rx-item-instruction-${index}`}
-                  placeholder="VD: Sau ăn sáng"
-                  value={item.instruction ?? ''}
-                  editable={isAuthorized}
-                  onChangeText={text =>
-                    handleUpdateItem(index, 'instruction', text)
-                  }
-                />
+
+              <View style={[styles.gridRow, { gap: theme.spacing.sm }]}>
+                <View style={styles.gridCol}>
+                  <FormField
+                    label="Số ngày"
+                    required
+                    testID={`rx-item-duration-${index}`}
+                    placeholder="VD: 14 ngày"
+                    value={item.duration}
+                    editable={isAuthorized}
+                    errorMessage={itemErrors[index]?.duration}
+                    onFocus={() => setActiveMedicineRowIndex(null)}
+                    onChangeText={text =>
+                      handleUpdateItem(index, 'duration', text)
+                    }
+                  />
+                </View>
+                <View style={styles.gridCol}>
+                  <FormField
+                    label="Cách dùng"
+                    testID={`rx-item-instruction-${index}`}
+                    placeholder="VD: Sau ăn sáng"
+                    value={item.instruction ?? ''}
+                    editable={isAuthorized}
+                    onFocus={() => setActiveMedicineRowIndex(null)}
+                    onChangeText={text =>
+                      handleUpdateItem(index, 'instruction', text)
+                    }
+                  />
+                </View>
               </View>
             </View>
-          </View>
-        ))}
+          );
+        })}
 
         <LargeButton
           label="+ Thêm thuốc"
@@ -408,6 +643,7 @@ export function PrescriptionScreen({
           placeholder="Lời dặn bác sĩ cho đơn thuốc..."
           value={note}
           editable={isAuthorized}
+          onFocus={() => setActiveMedicineRowIndex(null)}
           onChangeText={setNote}
           multiline
           containerStyle={{ marginBottom: theme.spacing.md }}
@@ -561,6 +797,39 @@ const styles = StyleSheet.create({
     minHeight: 36,
     justifyContent: 'center',
     paddingHorizontal: 8,
+  },
+  suggestionBox: {
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  suggestionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+  },
+  suggestionCloseButton: {
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  suggestionItem: {
+    justifyContent: 'center',
+  },
+  suggestionItemDivider: {
+    borderTopWidth: 1,
+  },
+  suggestionMedicineName: {
+    flexShrink: 1,
+  },
+  suggestionItemTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  treatmentGroupPill: {
+    alignSelf: 'flex-start',
   },
   recordCard: {
     borderWidth: 1,

@@ -5,6 +5,7 @@ import type {
   LabRequestItemResult,
   LabRequestRecord,
   LabResultUpdatePayload,
+  MedicineCatalogItem,
   PrescriptionCreatePayload,
   PrescriptionRecord,
 } from '../../../contracts/clinical.contract';
@@ -22,6 +23,7 @@ import {
   createLabRequestMock,
   createPrescriptionMock,
   getLabRequestsMock,
+  getMedicinesMock,
   getPrescriptionsMock,
   updateLabResultMock,
 } from './clinicalMock';
@@ -31,6 +33,8 @@ export const clinicalQueryKeys = {
     ['clinical', 'lab-requests', medicalRecordId] as const,
   prescriptions: (medicalRecordId: string) =>
     ['clinical', 'prescriptions', medicalRecordId] as const,
+  medicines: (treatmentGroup?: string) =>
+    ['clinical', 'medicines', treatmentGroup ?? 'all'] as const,
 };
 
 const idSchema = z.union([z.string(), z.number()]).transform(String);
@@ -74,6 +78,13 @@ const prescriptionRecordSchema = z.object({
   note: optionalNullableString,
   created_at: z.string(),
   items: z.array(prescriptionItemSchema),
+});
+
+const medicineCatalogItemSchema = z.object({
+  medicine_id: idSchema,
+  medicine_name: z.string(),
+  active_ingredient: optionalNullableString,
+  treatment_group: optionalNullableString,
 });
 
 export interface ClinicalMutationOptions {
@@ -248,4 +259,28 @@ export async function createPrescription(
     parsedPayload.data,
   );
   return prescriptionRecordSchema.parse(response.data.data);
+}
+
+/**
+ * Fetch medicine catalog suggestions for prescription entry.
+ */
+export async function getMedicines(
+  treatmentGroup?: string,
+): Promise<MedicineCatalogItem[]> {
+  if (isMockEnabled('clinical')) {
+    return z
+      .array(medicineCatalogItemSchema)
+      .parse(getMedicinesMock(treatmentGroup));
+  }
+
+  const normalizedGroup = treatmentGroup?.trim();
+  const response = await apiClient.get<SlideApiEnvelope<MedicineCatalogItem[]>>(
+    '/api/v1/medicines',
+    {
+      params: normalizedGroup
+        ? { treatment_group: normalizedGroup }
+        : undefined,
+    },
+  );
+  return z.array(medicineCatalogItemSchema).parse(response.data.data);
 }
