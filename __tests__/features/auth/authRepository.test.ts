@@ -1,9 +1,42 @@
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
 import { ApiError, apiClient } from '../../../src/core/api/apiClient';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
-import { getToken } from '../../../src/core/storage/keychainTokenStore';
+import {
+  getRefreshToken,
+  getToken,
+} from '../../../src/core/storage/keychainTokenStore';
 import { getMedicalMmkv } from '../../../src/core/storage/mmkvStorage';
 import { authRepository } from '../../../src/features/auth/api/authRepository';
+
+jest.mock('react-native-keychain', () => {
+  const store = new Map<string, { username: string; password: string }>();
+  return {
+    ACCESSIBLE: {
+      AFTER_FIRST_UNLOCK: 'AccessibleAfterFirstUnlock',
+      WHEN_UNLOCKED: 'AccessibleWhenUnlocked',
+    },
+    setGenericPassword: jest.fn(
+      async (
+        username: string,
+        password: string,
+        options?: { service?: string },
+      ) => {
+        store.set(options?.service ?? 'default', { username, password });
+        return { service: options?.service ?? 'default', storage: 'mock' };
+      },
+    ),
+    getGenericPassword: jest.fn(async (options?: { service?: string }) => {
+      return store.get(options?.service ?? 'default') ?? false;
+    }),
+    resetGenericPassword: jest.fn(async (options?: { service?: string }) => {
+      store.delete(options?.service ?? 'default');
+      return true;
+    }),
+    __resetMockKeychain: () => {
+      store.clear();
+    },
+  };
+});
 
 function createMockAxiosAdapter(
   handler: (config: InternalAxiosRequestConfig) => Promise<{
@@ -272,5 +305,120 @@ describe('authRepository & JWT security integration', () => {
     expect(useSessionStore.getState().sessionExpiredMessage).toBeNull();
     expect(await getToken()).toBe('active-jwt-token');
     expect(getMedicalMmkv().getString('cached-medical-record-1')).toBeTruthy();
+  });
+
+  it('supports email login, persists refresh_token, refreshes session, and revokes refresh_token on logout', async () => {
+    let capturedLoginBody: unknown;
+    let capturedRefreshBody: unknown;
+    let capturedLogoutBody: unknown;
+
+    apiClient.defaults.adapter = createMockAxiosAdapter(async config => {
+      const parsedBody =
+        typeof config.data === 'string' ? JSON.parse(config.data) : config.data;
+
+      if (config.url === '/api/v1/auth/login') {
+        capturedLoginBody = parsedBody;
+        return {
+          status: 200,
+          data: {
+            code: 1000,
+            data: {
+              access_token: 'email-access-jwt',
+              refresh_token: 'email-refresh-jwt',
+              user: {
+                user_id: 8,
+                full_name: 'Trần Email',
+                phone_number: '0912345679',
+                email: 'tran@drmayday.vn',
+                role_id: 4,
+              },
+            },
+          },
+        };
+      }
+
+      if (config.url === '/api/v1/auth/refresh') {
+        capturedRefreshBody = parsedBody;
+        return {
+          status: 200,
+          data: {
+            code: 1000,
+            data: {
+              access_token: 'rotated-access-jwt',
+              refresh_token: 'rotated-refresh-jwt',
+              user: {
+                user_id: 8,
+                full_name: 'Trần Email',
+                phone_number: '0912345679',
+                email: 'tran@drmayday.vn',
+                role_id: 4,
+              },
+            },
+          },
+        };
+      }
+
+      if (config.url === '/api/v1/auth/logout') {
+        capturedLogoutBody = parsedBody;
+        return {
+          status: 200,
+          data: { code: 1000, message: 'Đăng xuất thành công', data: null },
+        };
+      }
+
+      throw new Error(`Unexpected URL: ${config.url}`);
+    });
+
+    const loginSession = await authRepository.login({
+      email: ' tran@drmayday.vn ',
+      password: 'Password@123',
+    });
+
+    expect(capturedLoginBody).toEqual({
+      email: 'tran@drmayday.vn',
+      password: 'Password@123',
+    });
+    expect(loginSession.refresh_token).toBe('email-refresh-jwt');
+    expect(loginSession.user.email).toBe('tran@drmayday.vn');
+
+    await useSessionStore.getState().setSession({
+      token: loginSession.token,
+      refreshToken: loginSession.refresh_token,
+      role: loginSession.role,
+      user: loginSession.user,
+    });
+    expect(await getToken()).toBe('email-access-jwt');
+    expect(await getRefreshToken()).toBe('email-refresh-jwt');
+
+    const refreshed = await authRepository.refreshSession();
+    expect(capturedRefreshBody).toEqual({
+      refresh_token: 'email-refresh-jwt',
+    });
+    expect(refreshed.token).toBe('rotated-access-jwt');
+    expect(refreshed.refresh_token).toBe('rotated-refresh-jwt');
+
+    await useSessionStore.getState().updateTokens({
+      token: refreshed.token,
+      refreshToken: refreshed.refresh_token,
+    });
+
+    await authRepository.logout();
+    expect(capturedLogoutBody).toEqual({
+      refresh_token: 'rotated-refresh-jwt',
+    });
+  });
+
+  it('issues and rotates refresh_token in mock signup mode with email', async () => {
+    const session = await authRepository.signup({
+      full_name: 'Lê Mock Email',
+      phone: '0933445566',
+      email: 'mockemail@drmayday.vn',
+      password: 'Password@123',
+      confirm_password: 'Password@123',
+      role: 'PATIENT',
+    });
+
+    expect(session.refresh_token).toBeTruthy();
+    expect(session.user.email).toBe('mockemail@drmayday.vn');
   });
 });

@@ -30,8 +30,10 @@ export function useLoginMutation() {
     {
       mutationFn: async dto => {
         const session = await authRepository.login(dto);
+        const refreshToken = session.refresh_token ?? session.refreshToken;
         await setSession({
           token: session.token,
+          ...(refreshToken ? { refreshToken } : {}),
           role: session.role,
           user: session.user,
         });
@@ -49,8 +51,10 @@ export function useSignupMutation() {
     {
       mutationFn: async dto => {
         const session = await authRepository.signup(dto);
+        const refreshToken = session.refresh_token ?? session.refreshToken;
         await setSession({
           token: session.token,
+          ...(refreshToken ? { refreshToken } : {}),
           role: session.role,
           user: session.user,
         });

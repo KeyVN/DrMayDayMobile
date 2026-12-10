@@ -3,7 +3,10 @@ import {
   mapBackendChangePasswordToSlideDto,
   mapChangePasswordToBackendPayload,
   mapLoginRequestToBackendPayload,
+  mapLogoutToBackendPayload,
+  mapRefreshTokenToBackendPayload,
   mapResetPasswordToBackendPayload,
+  mapSignupRequestToBackendPayload,
   normalizeAuthRole,
 } from '../../../src/features/auth/api/authMapper';
 
@@ -240,6 +243,88 @@ describe('authMapper', () => {
           phone: '0901122334',
           email: undefined,
         },
+      });
+    });
+
+    it('maps refresh_token and trimmed user.email from backend LoginResponse', () => {
+      const session = mapAuthResponseToSession({
+        code: 1000,
+        data: {
+          access_token: 'backend-access-jwt',
+          refresh_token: 'backend-refresh-jwt',
+          user: {
+            user_id: 21,
+            full_name: 'Phạm Minh D',
+            phone_number: '0909888777',
+            email: '  minhd@drmayday.vn  ',
+            role_id: 4,
+            role_name: 'BENH_NHAN',
+          },
+        },
+      });
+
+      expect(session).toEqual({
+        token: 'backend-access-jwt',
+        refresh_token: 'backend-refresh-jwt',
+        role: 'PATIENT',
+        user: {
+          id: '21',
+          role: 'PATIENT',
+          fullName: 'Phạm Minh D',
+          phone: '0909888777',
+          email: 'minhd@drmayday.vn',
+        },
+      });
+    });
+
+    it('maps refresh, logout, and signup email payloads cleanly', () => {
+      expect(mapRefreshTokenToBackendPayload('  ref-123  ')).toEqual({
+        refresh_token: 'ref-123',
+      });
+      expect(
+        mapRefreshTokenToBackendPayload({ refresh_token: 'ref-456' }),
+      ).toEqual({
+        refresh_token: 'ref-456',
+      });
+      expect(mapLogoutToBackendPayload('  ref-789  ')).toEqual({
+        refresh_token: 'ref-789',
+      });
+      expect(mapLogoutToBackendPayload('   ')).toBeUndefined();
+      expect(mapLogoutToBackendPayload(null)).toBeUndefined();
+
+      expect(
+        mapSignupRequestToBackendPayload({
+          full_name: '  Nguyễn Thị E  ',
+          phone: ' 0912345678 ',
+          email: '   ',
+          password: 'Password@123',
+          confirm_password: 'Password@123',
+          role: 'PATIENT',
+        }),
+      ).toEqual({
+        full_name: 'Nguyễn Thị E',
+        phone: '0912345678',
+        password: 'Password@123',
+        confirm_password: 'Password@123',
+        role: 'PATIENT',
+      });
+
+      expect(
+        mapSignupRequestToBackendPayload({
+          full_name: 'Nguyễn Thị E',
+          phone: '0912345678',
+          email: '  e@drmayday.vn  ',
+          password: 'Password@123',
+          confirm_password: 'Password@123',
+          role: 'PATIENT',
+        }),
+      ).toEqual({
+        full_name: 'Nguyễn Thị E',
+        phone: '0912345678',
+        email: 'e@drmayday.vn',
+        password: 'Password@123',
+        confirm_password: 'Password@123',
+        role: 'PATIENT',
       });
     });
   });
