@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import Svg, { Path } from 'react-native-svg';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
@@ -68,34 +67,25 @@ export function LoginScreen({
   const bannerMessage = submitError ?? sessionExpiredMessage;
 
   return (
-    <ScreenContainer testID="auth-login-screen" edges={LOGIN_SCREEN_EDGES}>
+    <ScreenContainer
+      testID="auth-login-screen"
+      edges={LOGIN_SCREEN_EDGES}
+      contentStyle={styles.screenContent}
+    >
       <View style={styles.header}>
-        <View style={styles.brandBadge}>
-          <Svg
-            width={28}
-            height={28}
-            viewBox="0 0 24 24"
-            fill="none"
-            accessible={false}
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Path
-              d="M12 2.5L4.5 5.75V11.5C4.5 16.35 7.7 20.65 12 21.75C16.3 20.65 19.5 16.35 19.5 11.5V5.75L12 2.5Z"
-              stroke={theme.colors.primary}
-              strokeWidth={1.75}
-              strokeLinejoin="round"
-            />
-            <Path
-              d="M12 8.25V14.75M8.75 11.5H15.25"
-              stroke={theme.colors.primary}
-              strokeWidth={2}
-              strokeLinecap="round"
-            />
-          </Svg>
+        <View
+          testID="login-brand-logo"
+          accessibilityLabel="Dr Mày Đay"
+          style={styles.brandBadge}
+        >
+          <Text style={styles.brandLogoText}>MĐ</Text>
         </View>
-        <Text style={styles.heading}>DrMayDay</Text>
+        <Text testID="login-brand-title" style={styles.heading}>
+          Dr Mày Đay
+        </Text>
         <Text style={styles.subtitle}>
-          Đăng nhập để quản lý hồ sơ bệnh án và theo dõi điều trị
+          Ứng dụng hỗ trợ quản lý bệnh án và theo dõi điều trị mày đay dành cho
+          bác sĩ và bệnh nhân.
         </Text>
       </View>
 
@@ -105,7 +95,7 @@ export function LoginScreen({
         style={styles.bannerGap}
       />
 
-      <View style={styles.formCard}>
+      <View style={styles.formSection}>
         <Controller
           control={control}
           name="identifier"
@@ -182,6 +172,14 @@ export function LoginScreen({
         </Pressable>
       </View>
 
+      <View testID="login-hospital-note" style={styles.noteBox}>
+        <Text style={styles.noteText}>
+          <Text style={styles.noteLead}>Lưu ý: </Text>
+          Cổng đăng nhập dùng chung cho Bác sĩ và Bệnh nhân. Tài khoản bệnh nhân
+          mới có thể đăng ký trực tiếp bên dưới.
+        </Text>
+      </View>
+
       <View style={styles.footerLinks}>
         <Pressable
           testID="login-signup-button"
@@ -201,44 +199,52 @@ export function LoginScreen({
 
 function createStyles(theme: ThemeTokens) {
   return StyleSheet.create({
+    screenContent: {
+      paddingHorizontal: 22,
+      paddingTop: 32,
+      paddingBottom: theme.spacing.lg,
+    },
     header: {
-      marginTop: theme.spacing.md,
-      marginBottom: theme.spacing.lg,
+      marginBottom: 22,
     },
     brandBadge: {
-      width: 56,
-      height: 56,
-      borderRadius: theme.radii.lg,
-      backgroundColor: theme.colors.primarySoft,
-      borderWidth: 1,
-      borderColor: theme.colors.primaryBorder,
+      width: 62,
+      height: 62,
+      borderRadius: theme.radii.xl,
+      backgroundColor: theme.colors.primary,
       alignItems: 'center',
       justifyContent: 'center',
-      marginBottom: theme.spacing.md,
+      ...theme.shadows.cta,
+    },
+    brandLogoText: {
+      color: theme.colors.onPrimary,
+      fontSize: 26,
+      lineHeight: 32,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
+      letterSpacing: -0.5,
     },
     heading: {
-      color: theme.colors.primary,
-      fontSize: theme.typography.heading,
-      lineHeight: theme.typography.lineHeight.heading,
-      fontWeight: theme.typography.fontWeight.semibold,
+      color: theme.colors.text,
+      fontSize: 30,
+      lineHeight: 36,
+      letterSpacing: -0.6,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
+      marginTop: theme.spacing.mlg,
+      marginBottom: theme.spacing.sm,
     },
     subtitle: {
       color: theme.colors.textMuted,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      marginTop: theme.spacing.xs,
+      fontSize: 14,
+      lineHeight: 22,
+      fontFamily: theme.typography.fontFamily.regular,
     },
     bannerGap: {
       marginBottom: theme.spacing.md,
     },
-    formCard: {
+    formSection: {
       width: '100%',
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.lg,
-      padding: theme.spacing.lg,
-      ...theme.shadows.sm,
     },
     fieldGap: {
       marginBottom: theme.spacing.md,
@@ -263,11 +269,32 @@ function createStyles(theme: ThemeTokens) {
       color: theme.colors.primary,
       fontSize: theme.typography.label,
       lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.semibold,
       fontWeight: theme.typography.fontWeight.semibold,
+    },
+    noteBox: {
+      marginTop: theme.spacing.sm,
+      borderWidth: 1,
+      borderStyle: 'dashed',
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surfaceSubtle,
+      borderRadius: theme.radii.md,
+      padding: theme.spacing.smd,
+    },
+    noteText: {
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.small,
+      lineHeight: 18,
+      fontFamily: theme.typography.fontFamily.regular,
+    },
+    noteLead: {
+      color: theme.colors.text,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
     },
     footerLinks: {
       alignItems: 'center',
-      marginTop: theme.spacing.lg,
+      marginTop: theme.spacing.md,
     },
     linkButton: {
       minHeight: theme.touchTarget.min,
@@ -278,10 +305,12 @@ function createStyles(theme: ThemeTokens) {
       color: theme.colors.textSecondary,
       fontSize: theme.typography.label,
       lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.regular,
     },
     signupActionText: {
       color: theme.colors.primary,
-      fontWeight: theme.typography.fontWeight.semibold,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
     },
   });
 }

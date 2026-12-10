@@ -486,4 +486,52 @@ describe('ProfileScreen', () => {
     });
     queryClient.clear();
   });
+
+  it('renders V3 summary WarmCard with Ink AvatarBadge, role StatusBadge, and KeyValueRow', async () => {
+    useSessionStore.setState({
+      token: 'jwt-doc',
+      role: 'DOCTOR',
+      user: { id: '3', role: 'DOCTOR', fullName: 'BS. Trần Minh Khoa' },
+      isHydrated: true,
+      sessionExpiredMessage: null,
+    });
+    jest
+      .spyOn(profileRepository, 'getProfile')
+      .mockResolvedValue(sampleDoctorProfile);
+    jest
+      .spyOn(profileRepository, 'listBranches')
+      .mockResolvedValue(sampleBranches);
+
+    const navigation = { navigate: jest.fn() };
+    const { tree, queryClient } = await renderProfileScreen(navigation);
+
+    try {
+      const { StyleSheet, Text } = require('react-native');
+      expect(
+        tree.root.findAllByProps({ testID: 'profile-summary-card' }).length,
+      ).toBeGreaterThan(0);
+
+      const avatarView = tree.root
+        .findAllByProps({ testID: 'profile-avatar-badge' })
+        .find(node => Boolean(node.props.style));
+      expect(avatarView).toBeTruthy();
+      expect(StyleSheet.flatten(avatarView!.props.style).backgroundColor).toBe(
+        '#16211F',
+      );
+
+      const roleBadge = tree.root.findByProps({ testID: 'profile-role-badge' });
+      const roleTexts = roleBadge.findAllByType(Text);
+      expect(roleTexts.some(t => t.props.children === 'Bác sĩ')).toBe(true);
+
+      expect(
+        tree.root.findAllByProps({ testID: 'profile-summary-branch-row' })
+          .length,
+      ).toBeGreaterThan(0);
+    } finally {
+      await act(async () => {
+        tree.unmount();
+      });
+      queryClient.clear();
+    }
+  });
 });

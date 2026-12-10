@@ -14,12 +14,17 @@ import type { ProfileStackParamList } from '../../../core/navigation/routeTypes'
 import { useSessionStore } from '../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
+import { AlertBox } from '../../../core/ui/AlertBox';
 import { AppIcon } from '../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import { SegmentedControl } from '../../../core/ui/SegmentedControl';
 import { StateView } from '../../../core/ui/StateView';
+import { AvatarBadge, StatusBadge } from '../../../core/ui/V3Badges';
+import { KeyValueRow } from '../../../core/ui/V3DataDisplay';
+import { WarmCard } from '../../../core/ui/WarmCard';
 import { useLogoutMutation } from '../../auth/hooks/useAuthActions';
 import {
   createProfileFormSchema,
@@ -40,10 +45,14 @@ export type ProfileScreenProps = NativeStackScreenProps<
 
 const PROFILE_SCREEN_EDGES = ['left', 'right'] as const;
 
-const GENDER_OPTIONS: Array<{ value: SlideGender; label: string }> = [
-  { value: 'male', label: 'Nam' },
-  { value: 'female', label: 'Nữ' },
-  { value: 'other', label: 'Khác' },
+const GENDER_OPTIONS: Array<{
+  value: SlideGender;
+  label: string;
+  testID: string;
+}> = [
+  { value: 'male', label: 'Nam', testID: 'profile-gender-male' },
+  { value: 'female', label: 'Nữ', testID: 'profile-gender-female' },
+  { value: 'other', label: 'Khác', testID: 'profile-gender-other' },
 ];
 
 const EMPTY_FORM_VALUES: ProfileFormValues = {
@@ -129,6 +138,7 @@ export function ProfileScreen({
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
   const role = useSessionStore(state => state.role);
+  const sessionUser = useSessionStore(state => state.user);
   const isDoctor = role === 'DOCTOR';
   const logoutMutation = useLogoutMutation();
   const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null);
@@ -207,14 +217,14 @@ export function ProfileScreen({
   });
 
   const accountActions = (
-    <View style={styles.accountCard}>
+    <WarmCard style={styles.accountCard}>
       <Text style={styles.sectionTitle}>Tài khoản & Bảo mật</Text>
 
       <View style={styles.accountButtons}>
         <LargeButton
           testID="profile-notification-settings-button"
           label="Cấu hình thông báo"
-          variant="secondary"
+          variant="surface"
           size="compact"
           onPress={() => navigation.navigate('NotificationSettings')}
         />
@@ -239,7 +249,7 @@ export function ProfileScreen({
           }}
         />
       </View>
-    </View>
+    </WarmCard>
   );
 
   if (profileQuery.isLoading) {
@@ -280,28 +290,82 @@ export function ProfileScreen({
     );
   }
 
+  const summaryName =
+    profileQuery.data?.fullName?.trim() ||
+    sessionUser?.fullName?.trim() ||
+    (isDoctor ? 'Bác sĩ Dr Mày Đay' : 'Bệnh nhân Dr Mày Đay');
+
   return (
     <ScreenContainer testID="profile-home-screen" edges={PROFILE_SCREEN_EDGES}>
       <View style={styles.section}>
-        <Text style={styles.introSubtitle}>
-          {isDoctor
-            ? 'Cập nhật thông tin cá nhân và chi nhánh công tác của bác sĩ.'
-            : 'Cập nhật thông tin hành chính, địa chỉ, bảo hiểm y tế và người liên hệ khẩn cấp.'}
-        </Text>
+        <WarmCard testID="profile-summary-card" style={styles.summaryCard}>
+          <View style={styles.summaryHeader}>
+            <AvatarBadge
+              testID="profile-avatar-badge"
+              name={summaryName}
+              variant="doctor"
+              size={52}
+            />
+            <View style={styles.summaryHeaderInfo}>
+              <Text style={styles.summaryName}>{summaryName}</Text>
+              <Text style={styles.summaryMeta} numberOfLines={1}>
+                {isDoctor
+                  ? selectedBranchName ?? 'Cập nhật chi nhánh công tác'
+                  : profileQuery.data?.fullAddress ||
+                    'Quản lý thông tin hành chính & BHYT'}
+              </Text>
+            </View>
+            <StatusBadge
+              testID="profile-role-badge"
+              label={isDoctor ? 'Bác sĩ' : 'Bệnh nhân'}
+              tone={isDoctor ? 'teal' : 'info'}
+            />
+          </View>
+
+          <View style={styles.summaryDivider} />
+
+          {isDoctor ? (
+            <>
+              <KeyValueRow
+                testID="profile-summary-branch-row"
+                label="Chi nhánh công tác"
+                value={selectedBranchName ?? 'Chưa gắn chi nhánh'}
+              />
+              <KeyValueRow
+                label="Khu vực"
+                value={profileQuery.data?.cityAddress || 'Chưa cập nhật'}
+                showDivider={false}
+              />
+            </>
+          ) : (
+            <>
+              <KeyValueRow
+                testID="profile-summary-branch-row"
+                label="Năm sinh"
+                value={
+                  profileQuery.data?.yearOfBirth
+                    ? String(profileQuery.data.yearOfBirth)
+                    : 'Chưa cập nhật'
+                }
+              />
+              <KeyValueRow
+                label="Số thẻ BHYT"
+                value={
+                  profileQuery.data?.healthInsuranceNumber || 'Chưa cập nhật'
+                }
+                showDivider={false}
+              />
+            </>
+          )}
+        </WarmCard>
 
         {successMessage ? (
-          <View
+          <AlertBox
             testID="profile-save-success"
-            accessibilityRole="alert"
-            style={styles.successBanner}
-          >
-            <AppIcon
-              name="check-circle"
-              size={18}
-              color={theme.colors.success}
-            />
-            <Text style={styles.successText}>{successMessage}</Text>
-          </View>
+            tone="success"
+            message={successMessage}
+            style={styles.bannerGap}
+          />
         ) : null}
 
         <ErrorBanner
@@ -310,7 +374,7 @@ export function ProfileScreen({
           style={styles.bannerGap}
         />
 
-        <View style={styles.groupCard}>
+        <WarmCard style={styles.groupCard}>
           <Text style={styles.sectionTitle}>Thông tin cá nhân</Text>
 
           <Controller
@@ -337,37 +401,12 @@ export function ProfileScreen({
               control={control}
               name="gender"
               render={({ field: { value, onChange } }) => (
-                <View style={styles.genderSegmented}>
-                  {GENDER_OPTIONS.map((option, index) => {
-                    const selected = value === option.value;
-                    const isLast = index === GENDER_OPTIONS.length - 1;
-                    return (
-                      <Pressable
-                        key={option.value}
-                        testID={`profile-gender-${option.value}`}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        onPress={() => onChange(option.value)}
-                        style={[
-                          styles.genderSegment,
-                          !isLast && styles.genderSegmentDivider,
-                          selected && styles.genderSegmentSelected,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.genderLabel,
-                            selected
-                              ? styles.genderLabelSelected
-                              : styles.genderLabelUnselected,
-                          ]}
-                        >
-                          {option.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <SegmentedControl
+                  options={GENDER_OPTIONS}
+                  value={value}
+                  onChange={onChange}
+                  variant="grid"
+                />
               )}
             />
           </View>
@@ -425,9 +464,9 @@ export function ProfileScreen({
               />
             </>
           ) : null}
-        </View>
+        </WarmCard>
 
-        <View style={styles.groupCard}>
+        <WarmCard style={styles.groupCard}>
           <Text style={styles.sectionTitle}>
             {isDoctor ? 'Địa chỉ liên hệ' : 'Địa chỉ & Công việc'}
           </Text>
@@ -496,10 +535,10 @@ export function ProfileScreen({
               )}
             />
           ) : null}
-        </View>
+        </WarmCard>
 
         {isDoctor ? (
-          <View testID="profile-doctor-work-card" style={styles.groupCard}>
+          <WarmCard testID="profile-doctor-work-card" style={styles.groupCard}>
             <Text style={styles.sectionTitle}>Thông tin công tác</Text>
             <Text style={styles.branchSummaryText}>
               {selectedBranchName
@@ -560,9 +599,9 @@ export function ProfileScreen({
                 })}
               </View>
             )}
-          </View>
+          </WarmCard>
         ) : (
-          <View style={styles.groupCard}>
+          <WarmCard style={styles.groupCard}>
             <Text style={styles.sectionTitle}>BHYT & Liên hệ khẩn cấp</Text>
 
             <Controller
@@ -631,7 +670,7 @@ export function ProfileScreen({
                 />
               )}
             />
-          </View>
+          </WarmCard>
         )}
 
         <LargeButton
@@ -654,50 +693,50 @@ function createStyles(theme: ThemeTokens) {
     section: {
       width: '100%',
     },
-    introSubtitle: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
+    summaryCard: {
       marginBottom: theme.spacing.md,
+    },
+    summaryHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.smd,
+    },
+    summaryHeaderInfo: {
+      flex: 1,
+      minWidth: 0,
+    },
+    summaryName: {
+      color: theme.colors.text,
+      fontSize: 17,
+      lineHeight: 22,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
+    },
+    summaryMeta: {
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.caption,
+      lineHeight: 18,
+      fontFamily: theme.typography.fontFamily.regular,
+      marginTop: theme.spacing.xxs,
+    },
+    summaryDivider: {
+      height: 1,
+      backgroundColor: theme.colors.borderSubtle,
+      marginTop: theme.spacing.smd,
+      marginBottom: theme.spacing.xs,
     },
     bannerGap: {
       marginBottom: theme.spacing.md,
     },
-    successBanner: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.sm,
-      backgroundColor: theme.colors.successSurface,
-      borderWidth: 1,
-      borderLeftWidth: 4,
-      borderColor: theme.colors.successBorder,
-      borderLeftColor: theme.colors.success,
-      borderRadius: theme.radii.md,
-      paddingHorizontal: theme.spacing.md,
-      paddingVertical: theme.spacing.smd,
-      marginBottom: theme.spacing.md,
-    },
-    successText: {
-      flex: 1,
-      color: theme.colors.success,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontWeight: theme.typography.fontWeight.medium,
-    },
     groupCard: {
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.lg,
-      padding: theme.spacing.md,
       marginBottom: theme.spacing.md,
-      ...theme.shadows.sm,
     },
     sectionTitle: {
       color: theme.colors.text,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontWeight: theme.typography.fontWeight.semibold,
+      fontSize: theme.typography.label,
+      lineHeight: 20,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
       marginBottom: theme.spacing.md,
       paddingBottom: theme.spacing.sm,
       borderBottomWidth: 1,
@@ -710,54 +749,16 @@ function createStyles(theme: ThemeTokens) {
       color: theme.colors.text,
       fontSize: theme.typography.label,
       lineHeight: theme.typography.lineHeight.label,
-      fontWeight: theme.typography.fontWeight.medium,
-      marginBottom: theme.spacing.sm,
-    },
-    genderSegmented: {
-      flexDirection: 'row',
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.md,
-      backgroundColor: theme.colors.surface,
-      overflow: 'hidden',
-    },
-    genderSegment: {
-      flex: 1,
-      minHeight: theme.touchTarget.min,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: theme.spacing.sm,
-      backgroundColor: theme.colors.surface,
-    },
-    genderSegmentDivider: {
-      borderRightWidth: 1,
-      borderRightColor: theme.colors.border,
-    },
-    genderSegmentSelected: {
-      backgroundColor: theme.colors.primary,
-    },
-    genderLabel: {
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.semibold,
       fontWeight: theme.typography.fontWeight.semibold,
-    },
-    genderLabelSelected: {
-      color: theme.colors.onPrimary,
-    },
-    genderLabelUnselected: {
-      color: theme.colors.textSecondary,
+      marginBottom: theme.spacing.sm,
     },
     saveButton: {
       marginTop: theme.spacing.xs,
       marginBottom: theme.spacing.lg,
     },
     accountCard: {
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.lg,
-      padding: theme.spacing.md,
-      ...theme.shadows.sm,
+      marginBottom: theme.spacing.md,
     },
     accountButtons: {
       gap: theme.spacing.smd,
@@ -769,6 +770,7 @@ function createStyles(theme: ThemeTokens) {
       color: theme.colors.textSecondary,
       fontSize: theme.typography.label,
       lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.medium,
       fontWeight: theme.typography.fontWeight.medium,
       marginBottom: theme.spacing.smd,
     },
@@ -776,6 +778,7 @@ function createStyles(theme: ThemeTokens) {
       color: theme.colors.textMuted,
       fontSize: theme.typography.label,
       lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.regular,
     },
     branchList: {
       gap: theme.spacing.sm,
@@ -807,6 +810,7 @@ function createStyles(theme: ThemeTokens) {
       color: theme.colors.text,
       fontSize: theme.typography.label,
       lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.semibold,
       fontWeight: theme.typography.fontWeight.semibold,
     },
     branchOptionTitleSelected: {
@@ -816,6 +820,7 @@ function createStyles(theme: ThemeTokens) {
       color: theme.colors.textMuted,
       fontSize: theme.typography.caption,
       lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.regular,
       marginTop: theme.spacing.xxs,
     },
   });

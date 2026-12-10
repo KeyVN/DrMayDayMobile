@@ -188,4 +188,36 @@ describe('Core Auth UI & AuthNavigator (LoginScreen, SignupScreen)', () => {
       tree!.unmount();
     });
   });
+
+  it('renders LoginScreen with V3 Warm Paper & Ink MĐ Teal branding and hospital note', async () => {
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    const { StyleSheet, Text } = require('react-native');
+    const screenNode = tree!.root
+      .findAllByProps({ testID: 'auth-login-screen' })
+      .find(node => Boolean(node.props.style));
+    expect(screenNode).toBeTruthy();
+    expect(StyleSheet.flatten(screenNode!.props.style).backgroundColor).toBe(
+      '#FDFCFA',
+    );
+
+    const logo = tree!.root.findByProps({ testID: 'login-brand-logo' });
+    const logoText = logo.findByType(Text);
+    expect(logoText.props.children).toBe('MĐ');
+
+    const heading = tree!.root.findByProps({ testID: 'login-brand-title' });
+    expect(heading.props.children).toBe('Dr Mày Đay');
+    expect(heading.props.style.fontFamily).toBe('BeVietnamPro-ExtraBold');
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'login-hospital-note' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
 });
