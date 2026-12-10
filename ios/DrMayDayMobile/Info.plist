@@ -34,8 +34,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<key>NSCameraUsageDescription</key>
+	<string>DrMayDay cần quyền truy cập Camera để chụp ảnh tổn thương da và đính kèm vào hồ sơ bệnh án.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>DrMayDay cần quyền lưu hình ảnh vào Thư viện ảnh khi bạn tải hoặc lưu tài liệu từ ứng dụng.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>DrMayDay cần quyền truy cập Thư viện ảnh để chọn ảnh tổn thương da và tài liệu y tế tải lên hồ sơ.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

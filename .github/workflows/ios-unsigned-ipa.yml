@@ -1,0 +1,156 @@
+name: Build iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      use_frameworks:
+        description: 'CocoaPods linkage mode (static recommended for RNFirebase + Swift AppDelegate)'
+        required: true
+        default: 'static'
+        type: choice
+        options:
+          - static
+          - none
+      configuration:
+        description: 'Xcode build configuration (Release embeds main.jsbundle for standalone iPhone testing)'
+        required: true
+        default: 'Release'
+        type: choice
+        options:
+          - Release
+          - Debug
+      strip_remote_notification_bg_mode:
+        description: 'Temporarily strip UIBackgroundModes remote-notification in CI build if Sideloadly warns on free Apple ID'
+        required: true
+        default: false
+        type: boolean
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_SLOPPINESS: clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Ruby & Bundler
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+
+      - name: Install ccache
+        run: |
+          if ! command -v ccache >/dev/null 2>&1; then
+            brew install ccache
+          fi
+          mkdir -p "$CCACHE_DIR"
+          ccache --version
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ios-ccache-${{ runner.os }}-${{ inputs.use_frameworks }}-${{ hashFiles('package-lock.json', 'ios/Podfile') }}
+          restore-keys: |
+            ios-ccache-${{ runner.os }}-${{ inputs.use_frameworks }}-
+            ios-ccache-${{ runner.os }}-
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios/Pods
+            ~/Library/Caches/CocoaPods
+          key: ios-pods-${{ runner.os }}-${{ inputs.use_frameworks }}-${{ hashFiles('package-lock.json', 'ios/Podfile', 'Gemfile') }}
+          restore-keys: |
+            ios-pods-${{ runner.os }}-${{ inputs.use_frameworks }}-
+
+      - name: Install CocoaPods dependencies
+        run: |
+          if [ "${{ inputs.use_frameworks }}" != "none" ]; then
+            USE_FRAMEWORKS="${{ inputs.use_frameworks }}" bundle exec pod install --project-directory=ios
+          else
+            bundle exec pod install --project-directory=ios
+          fi
+          ccache --zero-stats || true
+
+      - name: Strip UIBackgroundModes (optional for free Apple ID)
+        if: ${{ inputs.strip_remote_notification_bg_mode }}
+        run: |
+          /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes" ios/DrMayDayMobile/Info.plist || true
+
+      - name: Write ios/.xcode.env.local with NODE_BINARY
+        run: |
+          NODE_BIN="$(command -v node)"
+          echo "export NODE_BINARY=${NODE_BIN}" > ios/.xcode.env.local
+          cat ios/.xcode.env.local
+
+      - name: Build unsigned iOS app
+        run: |
+          set -o pipefail
+          mkdir -p ios/build
+          xcodebuild \
+            -workspace ios/DrMayDayMobile.xcworkspace \
+            -scheme DrMayDayMobile \
+            -configuration "${{ inputs.configuration }}" \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build/DerivedData \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            build 2>&1 | tee ios/build/xcodebuild.log
+
+      - name: Show ccache statistics
+        if: always()
+        run: ccache --show-stats || true
+
+      - name: Verify bundle and package unsigned IPA
+        run: |
+          APP_PATH="ios/build/DerivedData/Build/Products/${{ inputs.configuration }}-iphoneos/DrMayDayMobile.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Error: Built .app not found at $APP_PATH"
+            exit 1
+          fi
+          if [ "${{ inputs.configuration }}" = "Release" ] && [ ! -f "$APP_PATH/main.jsbundle" ]; then
+            echo "Error: main.jsbundle missing inside Release .app bundle"
+            exit 1
+          fi
+          rm -rf ios/build/ipa
+          mkdir -p ios/build/ipa/Payload
+          cp -R "$APP_PATH" ios/build/ipa/Payload/
+          (cd ios/build/ipa && zip -qr DrMayDayMobile-unsigned.ipa Payload)
+          ls -lh ios/build/ipa/DrMayDayMobile-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DrMayDayMobile-${{ inputs.configuration }}-unsigned-ipa
+          path: ios/build/ipa/DrMayDayMobile-unsigned.ipa
+          retention-days: 14
+
+      - name: Upload xcodebuild log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-xcodebuild-log
+          path: ios/build/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7
