@@ -1,6 +1,6 @@
 # Checklist Tắt `USE_MOCK` & Đối Soát Hợp Đồng API Backend (`EPIC-12b4b`)
 
-Tài liệu này hướng dẫn nhóm **Backend (`DrMayDayBackend`)** và **Mobile (`DrMayDayMobile`)** kiểm tra schema, hoàn thiện endpoint còn thiếu và thực hiện **Live-API Contract Smoke Test** khi chuyển từng cờ `USE_MOCK[module]` trong [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts) từ `true` sang `false` theo **ADR-0002**.
+Tài liệu này phản ánh trạng thái kết nối thực tế giữa **Backend (`DrMayDayBackend`)** và **Mobile (`DrMayDayMobile`)** sau khi hoàn tất **Wave 1–3 Gap Remediation** theo **ADR-0002**, cùng kịch bản **Live-API Contract Smoke Test** cho **12/13 module đang nối API thật** và điều kiện mở khóa `aiPredict`.
 
 ---
 
@@ -8,9 +8,11 @@ Tài liệu này hướng dẫn nhóm **Backend (`DrMayDayBackend`)** và **Mobi
 
 ### 1.1. Tham số mạng mặc định tại `src/core/config/mockConfig.ts`
 
-| Hằng số | Giá trị mặc định (Dev) | Ghi chú |
+| Hằng số | Giá trị hiện tại | Ghi chú |
 | --- | --- | --- |
-| `API_BASE_URL` | `http://10.0.2.2:8080` (Android) / `http://localhost:8080` (iOS) | API chính của `DrMayDayBackend` (release bắt buộc HTTPS/TLS). |
+| `PRODUCTION_API_BASE_URL` | `https://drmaydaybackend-production.up.railway.app` | Endpoint Railway HTTPS dùng cho build/runtime mặc định. |
+| `LOCAL_API_BASE_URL` | `http://10.0.2.2:8080` (Android) / `http://localhost:8080` (iOS) | Dùng khi trỏ về Backend chạy Docker/local. |
+| `API_BASE_URL` | `PRODUCTION_API_BASE_URL` | Hằng số mà `apiClient` đang sử dụng mặc định. |
 | `AI_PREDICT_BASE_URL` | `http://10.0.2.2:8000` (Android) / `http://localhost:8000` (iOS) | Dịch vụ AI Predict độc lập, không đi qua JWT interceptor của `apiClient`. |
 | `API_TIMEOUT_MS` | `15000` (15 giây) | Timeout cho mọi request qua `apiClient`. |
 | `AI_PREDICT_TIMEOUT_MS` | `5000` (5 giây) | Hard timeout cho `AiPredictClient` (ADR-0006); quá 5s sẽ fallback nhập tay. |
@@ -18,12 +20,13 @@ Tài liệu này hướng dẫn nhóm **Backend (`DrMayDayBackend`)** và **Mobi
 ### 1.2. Chuẩn mã phản hồi & Chuẩn hóa Role (ADR-0002 / ADR-0005)
 
 - **Mã thành công**: Mobile coi cả `1000` (OK) và `1001` (Created successfully trong bảng đặc tả ảnh Slide APIs) là thành công tại [`src/core/api/interceptors.ts`](../src/core/api/interceptors.ts).
+- **Silent Refresh Token (Single-Flight)**: Khi gặp HTTP `401` hoặc mã hết hạn `3003`/`9998` (trừ `/auth/login`, `/auth/signup`, `/auth/refresh`, `/auth/logout`) và đang có `refreshToken` trong Keychain, `interceptors.ts` gọi `POST /api/v1/auth/refresh` một lần duy nhất (`single-flight`), cập nhật access/refresh token mới rồi retry request gốc; nếu refresh thất bại sẽ xóa Keychain + MMKV và điều hướng về Login.
 - **Bảng ánh xạ mã lỗi `DrMayDayBackend` (`2xxx/3xxx`) → `Slide APIs` (`1002..9998`)** tại [`src/core/api/errorCodes.ts`](../src/core/api/errorCodes.ts):
   - `2001` → `1002` (Thiếu tham số / HTTP 400)
   - `2003` → `1003` (Sai định dạng dữ liệu hoặc tệp)
   - `2004` → `1004` (Lỗi validation / HTTP 422)
   - `2006` → `1006` (File vượt quá 10MB / HTTP 413)
-  - `3003` → `9998` (Token hết hạn / `token_blacklist` / HTTP 401 → tự động xóa Keychain + MMKV và về Login)
+  - `3003` → `9998` (Token hết hạn / `token_blacklist` / HTTP 401 → silent refresh; nếu hết hạn refresh sẽ xóa Keychain + MMKV và về Login)
   - `3006` → `1009` (Không có quyền / sai `assigned_doctor_id` / HTTP 403)
   - `3007` → `9994` (Không tìm thấy bản ghi / chưa có hồ sơ active / HTTP 404)
   - `3102` → `1010` (Xung đột / chấm trùng ngày UAS7 / hồ sơ đã `completed` / HTTP 409)
@@ -34,112 +37,97 @@ Tài liệu này hướng dẫn nhóm **Backend (`DrMayDayBackend`)** và **Mobi
 
 ---
 
-## 2. Bảng đối chiếu đầy đủ 13 cờ `USE_MOCK`
+## 2. Bảng đối chiếu đầy đủ 13 cờ `USE_MOCK` (`12/13` đã nối API thật)
 
-| # | Cờ trong `USE_MOCK` | Giá trị hiện tại | Module / Repository sử dụng | Trạng thái `DrMayDayBackend` | Sai lệch / Khoảng trống cần chốt (ADR-0002) |
+> Lưu ý: Trong [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts), `IS_TEST_RUNTIME` tự động trả về `false` trên ứng dụng thật (Android/iOS) và `true` khi chạy unit/integration test Jest (`JEST_WORKER_ID`).
+
+| # | Cờ trong `USE_MOCK` | Giá trị trong `mockConfig.ts` | Module / Repository sử dụng | Trạng thái `DrMayDayBackend` | Ghi chú hợp đồng & điểm mới sau Wave 1–3 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `auth` | `false` | `authRepository` (`login`, `logout`, `forgotPassword`, `resetPassword`, `changePassword`) | **Đã nối API thật** | `login` (SLIDE 1 ghi SĐT/email, SLIDE 2 chỉ nhận `phone`); `reset-password` có ở Backend, chưa có trong SLIDE 2 (mapper gửi `reset_token`, `new_password`, `confirm_password`); `change-password` map `old_password` ↔ `current_password`; Role `BAC_SI`/`DOCTOR` & `BENH_NHAN`/`PATIENT`. |
-| 2 | `signup` | `true` | `authRepository.signup` | **Chưa có Controller** | Chờ `POST /api/v1/auth/signup` trả envelope chuẩn chứa `token`, `role`/`role_id`, `user`. |
-| 3 | `profile` | `false` | `profileRepository` (`getProfile`, `updateProfile`) | **Đã nối API thật** (2 endpoint) | SLIDE 2 dùng 1 endpoint `/api/v1/profile`; Backend thật tách 2 endpoint `/api/v1/profile/person` và `/api/v1/profile/patient`. `profileMapper.ts` đang map 2 chiều (`career` ↔ `occupation` enum không dấu, `hamlet/commune/city_address` ↔ `address_line/ward_commune/province_city`, `year_of_birth` ↔ `date_of_birth`, `gender: male/female` ↔ `Nam/Nu`, `next_of_kin_*` ↔ `emergency_contact_*`, `health_insurance_validate` ↔ `health_insurance_valid_until`). |
-| 4 | `notificationSettings` | `true` | `notificationSettingsStore` (MMKV local) | **Chưa có API** | `user_notification_settings` có bảng ở SLIDE 1 nhưng chưa có API ở SLIDE 10. Khi Backend bổ sung `GET/PUT /api/v1/notification-settings`, cần tạo repository gọi `apiClient` thay vì chỉ lưu MMKV. |
-| 5 | `media` | `true` | `mediaRepository` (`img01`, `img03`, `img05`) | **Chưa triển khai** | Chờ `POST /api/v1/image-attachments/upload` (`multipart/form-data` field `file`, trả `data.id` hoặc `data.attachment_id` + `file_url`), `GET` & `DELETE /api/v1/image-attachments/:id`. |
-| 6 | `template` | `true` | `templateRepository` (`tmpl02`, `tmpl03`, `sec01`, `ques01`, `ansimg01/03/04`) | **Chưa triển khai** | Backend cần trả đúng cây 4 tầng `Template → Section → Question → Option` hoặc các endpoint con; giữ nguyên kiểu chuỗi `"0"|"1"`, `"true"|"false"` hoặc JSON chuẩn (Zod đã hỗ trợ coerce). |
-| 7 | `medicalRecord` | `true` | `patientRecordRepository` (`medrec01–03`, `medrec05/06/08/10/13`) & `doctorCaseDetailRepository` | **Mới có bảng cứng** | `DrMayDayBackend` hiện mới có `MedicalRecord` bảng cứng, chưa hỗ trợ `classify-questions`, `classify`, `answers[]` động và `PUT /api/v1/medical-records/:id/answers`. Lưu ý: `doctorCaseDetailRepository` dùng mock nếu `USE_MOCK.doctor` **hoặc** `USE_MOCK.medicalRecord` đang `true`. |
-| 8 | `uas7` | `true` | `uas7Repository` (`uas701`, `uas702`, `uas704`) | **Chưa triển khai** | Chờ 3 endpoint `/api/v1/uas7/eligibility`, `/api/v1/uas7/scores`, `/api/v1/uas7/history`; đảm bảo chặn trùng ngày local `YYYY-MM-DD` trả mã `1010` (hoặc `3102` / HTTP `409`). |
-| 9 | `lesion` | `true` | `lesionRepository` (`lesion01–04/06`, `loc01/03–05`, `lphoto01–04`) | **Chưa triển khai** | **Lưu ý sai lệch SLIDE 9**: tài liệu `lphoto02` ghi nhầm endpoint của `loc03` (`/api/v1/lesion-locations/episode/:episode_id`); Mobile gọi `GET /api/v1/lesion-photos/location/:location_id`. Trường `context_tags` gửi dạng chuỗi JSON mảng (ví dụ `'["sau_an"]'`). |
-| 10 | `aiPredict` | `true` | `aiPredictClient` (`POST /predict`) | **Dịch vụ AI riêng** | Chạy ở `AI_PREDICT_BASE_URL`, nhận `multipart/form-data` field `image`, trả `{ hives_count, local_auas, annotated_url }`. Timeout cứng 5000ms. |
-| 11 | `doctor` | `true` | `doctorPatientRepository` (`docpat01/02`), `doctorPendingRepository` (`medrec04/06/07`), `doctorCaseDetailRepository` (`medrec05/08/10/11/13`) | **Chưa triển khai** | Chờ `/api/v1/doctor/patients`, `/api/v1/medical-records` (lọc `status`, `patient_id`, `assigned_doctor_id`), `/claim`, `/close`. Bắt buộc kiểm tra quyền `assigned_doctor_id` và trả `1009` nếu sai bác sĩ, `1010` nếu ca đã `completed`/`cancelled`. |
-| 12 | `clinical` | `true` | `clinicalRepository` & `patientRecordRepository` (`lab01`, `lab02`, `rx01` + 2 contract nội bộ) | **Chưa triển khai** | **2 endpoint bổ sung ngoài SLIDE 7**: (1) `PUT /api/v1/lab-requests/items/:lab_request_item_id/result` để Bác sĩ nhập kết quả XN; (2) `GET /api/v1/prescriptions/medical-record/:id` để Bệnh nhân/Bác sĩ xem đơn thuốc đã kê. |
-| 13 | `notifications` | `true` | `notificationRepository` (`token01`, `notif01`, `notif02`, `notif04`) | **Chưa triển khai** | Chờ `POST /api/v1/device-tokens` (`fcm_token`, `device_type`), `GET /api/v1/notifications`, `PUT /api/v1/notifications/:id/read`, `DELETE /api/v1/notifications/:id`. Cần kèm `type` (`appointment | lab_result | general`) & `reference_id` để `deepLinkRouter` hoạt động. |
+| 1 | `auth` | `false` | `authRepository` (`login`, `refreshSession`, `logout`, `forgotPassword`, `resetPassword`, `changePassword`) | **Đã nối API thật** | Hỗ trợ đăng nhập & khôi phục MK bằng SĐT **hoặc Email**; `POST /api/v1/auth/refresh` xoay vòng `refresh_token` (`single-flight`); `POST /api/v1/auth/logout` gửi `refresh_token` thu hồi phiên; `reset-password` map `otp` ↔ `reset_token`; `change-password` map `old_password` ↔ `current_password`. |
+| 2 | `signup` | `IS_TEST_RUNTIME` (`false` runtime) | `authRepository.signup` | **Đã nối API thật** | `POST /api/v1/auth/signup` tạo tài khoản Bệnh nhân trong 1 transaction, hỗ trợ `email` tùy chọn và trả về `token` + `refresh_token` + `role` + `user_info`. |
+| 3 | `profile` | `false` | `profileRepository` (`getProfile`, `updateProfile`, `listBranches`) | **Đã nối API thật** | Bệnh nhân gọi `/api/v1/profile/person` + `/api/v1/profile/patient`. **Bác sĩ** gọi `/api/v1/profile/person` + `/api/v1/profile/employee` (`GET/PUT`) + `/api/v1/branches` để xem/đổi cơ sở công tác. `profileMapper.ts` map 2 chiều (`gender: male/female` ↔ `Nam/Nu`, `occupation` enum không dấu, địa chỉ 3 cấp, BHYT). |
+| 4 | `notificationSettings` | `IS_TEST_RUNTIME` (`false` runtime) | `notificationSettingsRepository` + `notificationSettingsStore` | **Đã nối API thật** | Đồng bộ **2 chiều** qua `GET/PUT /api/v1/notification-settings` (bảng `user_notification_settings`) và lưu cache cục bộ MMKV. |
+| 5 | `media` | `IS_TEST_RUNTIME` (`false` runtime) | `mediaRepository` (`img01`, `img03`, `img05`) | **Đã nối API thật** | `POST /api/v1/image-attachments/upload`, `GET/DELETE /api/v1/image-attachments/:id`. Backend hỗ trợ chuyển đổi `APP_STORAGE_PROVIDER=local` hoặc `cloudinary`. |
+| 6 | `template` | `IS_TEST_RUNTIME` (`false` runtime) | `templateRepository` (`tmpl02`, `tmpl03`, `sec01`, `ques01`, `ansimg01/03/04`) | **Đã nối API thật** | Trả cây 4 tầng `Template → Section → Question → Option`; Backend đã có thêm `GET /api/v1/templates/all` và 9 API Form Builder CRUD (Slide 11) cho Admin/Bác sĩ. |
+| 7 | `medicalRecord` | `IS_TEST_RUNTIME` (`false` runtime) | `patientRecordRepository` (`medrec01–03`, `medrec05/06/08/10/13`) & `doctorCaseDetailRepository` | **Đã nối API thật** | Đầy đủ `classify-questions`, `classify`, `answers[]` động, `PUT /api/v1/medical-records/:id/answers`, đọc cache MMKV Read-only khi offline. |
+| 8 | `uas7` | `IS_TEST_RUNTIME` (`false` runtime) | `uas7Repository` (`uas701`, `uas702`, `uas704`) | **Đã nối API thật** | Hỗ trợ `/api/v1/uas7/eligibility`, `/api/v1/uas7/scores`, `/api/v1/uas7/history` (và `/api/v1/uas7-scores*`); chặn trùng ngày trả `1010`; có `Uas7ReminderScheduler` nhắc lúc `20:00` hằng ngày. |
+| 9 | `lesion` | `IS_TEST_RUNTIME` (`false` runtime) | `lesionRepository` (`lesion01–04/06`, `loc01/03–05`, `lphoto01–04`) | **Đã nối API thật** | Backend mở đúng route `GET /api/v1/lesion-photos/location/:location_id` (tránh nhầm route của `loc03`) và trả kèm `attachment.file_url`. |
+| 10 | `aiPredict` | `true` | `aiPredictClient` (`POST /predict`) | **Dịch vụ AI riêng (Chưa deploy)** | Chạy ở `AI_PREDICT_BASE_URL`, nhận `multipart/form-data` field `image`, trả `{ hives_count, local_auas, annotated_url }`. Hard timeout `5000ms` và fallback nhập tay. |
+| 11 | `doctor` | `IS_TEST_RUNTIME` (`false` runtime) | `doctorPatientRepository`, `doctorPendingRepository`, `doctorCaseDetailRepository` | **Đã nối API thật** | Đầy đủ `/api/v1/doctor/patients`, `/api/v1/medical-records` (lọc `status`, `patient_id`, `assigned_doctor_id`), `/claim`, `/close`. Màn `DoctorPatientSearchScreen` bấm vào bệnh nhân sẽ mở `DoctorPendingQueue` lọc theo `initialPatientId` để xem lịch sử hồ sơ. |
+| 12 | `clinical` | `IS_TEST_RUNTIME` (`false` runtime) | `clinicalRepository` & `patientRecordRepository` (`lab01`, `lab02`, `rx01` + 2 contract nội bộ) | **Đã nối API thật** | Đầy đủ `PUT /api/v1/lab-requests/items/:id/result` và `GET /api/v1/prescriptions/medical-record/:id`; khi kê đơn `POST /api/v1/prescriptions` Backend tự phát `PrescriptionCreatedEvent` gửi thông báo (`rx:<medicalRecordId>`). |
+| 13 | `notifications` | `IS_TEST_RUNTIME` (`false` runtime) | `notificationRepository` (`token01`, `notif01`, `notif02`, `notif04`) + `usePushNotificationListener` | **Đã nối API thật** | Đầy đủ `POST /api/v1/device-tokens`, `GET/POST /api/v1/notifications`, `PUT /api/v1/notifications/:id/read`, `DELETE /api/v1/notifications/:id`. Mobile hiển thị `ForegroundNotificationBanner` khi app đang mở (`onForegroundMessage`) và hỗ trợ deep-link `lab_result` / `appointment` / `rx:<id>` / `uas7:<date>`. |
 
 ---
 
-## 3. Danh sách Endpoint & Sai lệch Schema cần Backend chốt theo ADR-0002
+## 3. Trạng thái Đối soát Endpoint & Hạ tầng còn cần cấu hình
 
-1. **`signup` (`POST /api/v1/auth/signup`)**:
-   - Mobile gửi `SignupRequestDto`: `{ phone, email?, password, confirm_password?, full_name, role? }`.
-   - Backend cần trả envelope `1000`/`1001` kèm `token`, `role` (hoặc `role_id`), và `user` (`id`, `full_name`, `phone`, `email`).
-2. **`reset-password` (`POST /api/v1/auth/reset-password`)**:
-   - Đã có trên `DrMayDayBackend` nhưng chưa có trong SLIDE 2. Mobile map `otp` → `reset_token` và gửi `{ phone?, email?, reset_token, new_password, confirm_password }`.
-3. **`change-password` (`PUT /api/v1/auth/change-password`)**:
-   - SLIDE 2 dùng `old_password`, `DrMayDayBackend` dùng `current_password`. Mobile đã map sang `current_password` + `new_password` + `confirm_password`.
-4. **Đồng bộ Role (`BAC_SI`/`DOCTOR`, `BENH_NHAN`/`PATIENT`)**:
-   - Backend có thể trả `role: "BAC_SI"` / `"DOCTOR"` / `role_id: 2` (cho Bác sĩ) hoặc `"BENH_NHAN"` / `"PATIENT"` / `role_id: 4` (cho Bệnh nhân). Cần tránh trả role lạ ở luồng Mobile.
-5. **`profile` (`/api/v1/profile/person` & `/api/v1/profile/patient`)**:
-   - Nếu Backend hợp nhất về 1 endpoint `/api/v1/profile` theo SLIDE 2 trong tương lai, cần cập nhật `profileRepository.ts` và `profileMapper.ts` trước khi đổi schema. Hiện tại `gender` phía Backend chỉ chấp nhận `"Nam"` hoặc `"Nu"` (không dấu) và `occupation` theo enum cố định (`Cong nhan`, `Nong dan`, `Hoc sinh - Sinh vien`, `Can bo cong chuc`, `Khac`).
-6. **`user_notification_settings`**:
-   - Chưa có API ở SLIDE 10. Cần thống nhất contract `GET/PUT /api/v1/notification-settings` với các trường boolean: `appointment_reminder_enabled`, `lab_result_enabled`, `uas7_reminder_enabled`, `sound_enabled`.
-7. **`GET` Đơn thuốc & `POST/PUT` Kết quả Xét nghiệm (SLIDE 7)**:
-   - SLIDE 7 chỉ có `rx01` (`POST /api/v1/prescriptions`), `lab01` (`POST /api/v1/lab-requests`), `lab02` (`GET /api/v1/lab-requests/medical-record/:id`).
-   - Backend cần triển khai thêm:
-     - `GET /api/v1/prescriptions/medical-record/:medical_record_id` (trả mảng `PrescriptionRecord[]` với `items[]`).
-     - `PUT /api/v1/lab-requests/items/:lab_request_item_id/result` (nhận `{ result_value, result_note }`, trả `LabRequestItemResult`).
-8. **`lphoto02` (SLIDE 9)**:
-   - Backend phải mở đúng route `GET /api/v1/lesion-photos/location/:location_id` (không dùng nhầm route của `loc03` là `/api/v1/lesion-locations/episode/:episode_id`) và trả kèm object `attachment.file_url`.
+### 3.1. Các sai lệch Schema đã đồng bộ xong (Wave 1–3)
+- **`auth` (`signup`, `refresh`, `login` email, `reset-password`, `change-password`)**: Backend đã triển khai đủ `POST /api/v1/auth/signup`, `POST /api/v1/auth/refresh` (rotation), hỗ trợ `login_identifier` (SĐT/email/username), `forgot-password` / `reset-password` bằng SĐT hoặc Email.
+- **`profile` (`/api/v1/profile/person`, `/patient`, `/employee`)**: Mobile đã hỗ trợ đầy đủ luồng Bác sĩ qua `GET/PUT /api/v1/profile/employee` và `GET /api/v1/branches`; Patient giữ tương thích `gender: "Nam" | "Nu"` và `occupation` enum không dấu.
+- **`notification-settings` (`GET/PUT /api/v1/notification-settings`) & `POST /api/v1/notifications`**: Backend đã mở API đồng bộ 2 chiều với bảng `user_notification_settings` và `POST /api/v1/notifications` tạo + đẩy thông báo.
+- **`clinical` & `lesion`**: Đã đủ `PUT /api/v1/lab-requests/items/:id/result`, `GET /api/v1/prescriptions/medical-record/:id`, `GET /api/v1/lesion-photos/location/:location_id`.
+- **Form Builder & Topology**: Backend đã mở 9 API Form Builder CRUD (`/api/v1/templates*`) và 5 API Department CRUD (`/api/v1/branches/{branch_id}/departments`, `/api/v1/departments/{department_id}`).
+
+### 3.2. Các điểm còn phụ thuộc hạ tầng / dịch vụ ngoài
+1. **`aiPredict` (`USE_MOCK.aiPredict = true`)**:
+   - Chỉ chuyển sang `false` khi dịch vụ Python AI Predict được deploy và khai báo URL thực tế tại `AI_PREDICT_BASE_URL`.
+2. **FCM Push Notification thật (Backend + Mobile)**:
+   - Backend cần đặt `FCM_ENABLED=true` và cung cấp `FIREBASE_CREDENTIALS_JSON`.
+   - Mobile cần có `android/app/google-services.json` (Android) / `GoogleService-Info.plist` (iOS) để `firebaseMessagingAdapter` nhận token/message thật (khi thiếu file config, adapter tự fallback an toàn sang `noopMessagingAdapter`).
+3. **Cloudinary & Email OTP**:
+   - Production Railway cần đặt `APP_STORAGE_PROVIDER=cloudinary` + `CLOUDINARY_*` để tránh mất file ảnh khi container restart; Email OTP cần cấu hình `spring.mail.*`.
 
 ---
 
-## 4. Thứ tự tắt `USE_MOCK` khuyến nghị & Kịch bản Live-API Contract Smoke Test
+## 4. Kịch bản Live-API Contract Smoke Test (`12/13` Module thật + `aiPredict`)
 
-Khuyến nghị tắt cờ theo thứ tự phụ thuộc dưới đây; sau mỗi lần đổi 1 cờ trong `src/core/config/mockConfig.ts` từ `true` → `false`, thực hiện đúng kịch bản smoke test tương ứng trước khi chuyển sang module tiếp theo.
+### 4.1. Cụm nền tảng (`auth: false`, `signup: IS_TEST_RUNTIME`, `profile: false`)
 
-### 4.1. Cụm nền tảng (`auth`, `signup`, `profile`)
+- **Xác thực, Email & Silent Refresh**:
+  1. Đăng nhập bằng tài khoản `PATIENT` (`0912345678` / `Patient@123`) hoặc `DOCTOR` (`0987654321` / `Doctor@123`) bằng SĐT **hoặc Email** → điều hướng đúng `PatientTabs` / `DoctorRootStack`.
+  2. Thử hết hạn `access_token` (giả lập `401`/`3003`) trong khi `refresh_token` còn hạn → `interceptors.ts` gọi `POST /api/v1/auth/refresh` **1 lần** (`single-flight`) và tự retry thành công request gốc; khi `refresh_token` hết hạn/bị thu hồi → xóa Keychain + MMKV và về Login.
+  3. Bấm Đăng xuất → gọi `POST /api/v1/auth/logout` kèm `refresh_token` để thu hồi token phía Backend.
+  4. Mở Đăng ký → `POST /api/v1/auth/signup` tạo tài khoản mới và vào thẳng `PatientTabs`; trùng SĐT trả `1010`/`1004`.
+- **Hồ sơ Bệnh nhân & Hồ sơ Bác sĩ**:
+  1. Bệnh nhân cập nhật thông tin trên `ProfileScreen` → `PUT /api/v1/profile/person` & `/profile/patient` trả `200`, dữ liệu giữ nguyên sau khi tải lại.
+  2. Bác sĩ mở tab Hồ sơ → `GET /api/v1/profile/employee` & `GET /api/v1/branches` hiển thị đúng cơ sở công tác hiện tại, cho phép chọn cơ sở mới và lưu qua `PUT /api/v1/profile/employee`.
 
-- **Cờ `auth: false` (đã bật mặc định)**:
-  1. Mở app, đăng nhập bằng tài khoản `PATIENT` và `DOCTOR` mẫu từ `DrMayDayBackend/api-requests.http` → kiểm tra điều hướng đúng `PatientTabs` vs `DoctorRootStack`.
-  2. Gọi `PUT /api/v1/profile/person` qua màn Hồ sơ → tải lại app xác nhận dữ liệu giữ nguyên.
-  3. Gọi `PUT /api/v1/auth/change-password` → đăng xuất và đăng nhập lại bằng mật khẩu mới.
-  4. Dùng token đã thu hồi / hết hạn (hoặc ép server trả `401` / `3003`) → xác nhận app tự xóa Keychain + MMKV và điều hướng về Login.
-- **Cờ `signup: false`**:
-  1. Mở màn Đăng ký, nhập SĐT mới + họ tên + mật khẩu → `POST /api/v1/auth/signup` trả `1000`/`1001` kèm `token`, vào thẳng `PatientTabs`.
-  2. Đăng ký trùng SĐT → xác nhận hiển thị lỗi chuẩn (`1010`/`1004`).
-- **Cờ `profile: false` (đã bật mặc định)**:
-  1. Cập nhật đầy đủ các trường SLIDE 2 (`fullName`, `gender`, `yearOfBirth`, địa chỉ 3 cấp, `career`, `healthInsuranceNumber`, `nextOfKinName`, `nextOfKinPhone`) → kiểm tra cả `/profile/person` và `/profile/patient` đều trả `200`, UI hiển thị đúng sau khi pull-to-refresh.
+### 4.2. Cụm Media & Dynamic Form (`media`, `template`, `medicalRecord`)
 
-### 4.2. Cụm Media & Dynamic Form (`media` → `template` → `medicalRecord`)
-
-- **Cờ `media: false`**:
-  1. Chọn 3–5 ảnh từ thư viện/camera → `POST /api/v1/image-attachments/upload` (`img01`) trả `id` + `file_url` hợp lệ; thử ảnh > 10MB bị chặn tại client (`1006`).
+- **Cờ `media` (`IS_TEST_RUNTIME`)**:
+  1. Chọn ảnh từ thư viện/camera → `POST /api/v1/image-attachments/upload` (`img01`) trả `id` + `file_url` hợp lệ (local hoặc Cloudinary URL); ảnh > 10MB bị chặn tại client (`1006`).
   2. Gọi `GET /api/v1/image-attachments/:id` (`img03`) và `DELETE /api/v1/image-attachments/:id` (`img05`) trả `200`.
-- **Cờ `template: false`**:
-  1. Mở danh sách mẫu phiếu (`tmpl02`) và chi tiết (`tmpl03`) → render Wizard `< 500ms`, kiểm tra section `filled_by === 'doctor'` bị ẩn ở màn Bệnh nhân.
-  2. Chọn option có `trigger_image_upload === '1'` → upload ảnh (`img01`) → `POST /api/v1/answer-images` (`ansimg01`) thành công; bấm gỡ ảnh gọi `DELETE /api/v1/answer-images/:id` (`ansimg04`) mà ảnh gốc vẫn còn ở `img03`.
-- **Cờ `medicalRecord: false`**:
-  1. Chạy phân loại (`medrec01` → `medrec02`) → tạo bệnh án (`medrec03`) với câu hỏi rẽ nhánh (đảm bảo câu hỏi bị ẩn đã được strip).
-  2. Mở Lịch sử (`medrec13`), chi tiết (`medrec05/08`), sửa câu trả lời (`medrec10`) khi trạng thái khác `completed`.
-  3. Tắt mạng trên thiết bị → mở lại Lịch sử & Chi tiết bệnh án vừa tải để xác nhận đọc được từ cache MMKV Read-only.
+- **Cờ `template` (`IS_TEST_RUNTIME`)**:
+  1. Mở danh sách mẫu phiếu (`tmpl02`) và chi tiết (`tmpl03`) → render Wizard `< 500ms`, section `filled_by === 'doctor'` ẩn ở màn Bệnh nhân.
+  2. Option có `trigger_image_upload === '1'` → upload ảnh (`img01`) → `POST /api/v1/answer-images` (`ansimg01`) & `DELETE /api/v1/answer-images/:id` (`ansimg04`).
+- **Cờ `medicalRecord` (`IS_TEST_RUNTIME`)**:
+  1. Phân loại (`medrec01` → `medrec02`) → tạo bệnh án (`medrec03`) với rẽ nhánh và strip câu hỏi ẩn.
+  2. Mở Lịch sử (`medrec13`), chi tiết (`medrec05/08`), sửa câu trả lời (`medrec10`), kiểm tra đọc offline từ MMKV Read-only.
 
 ### 4.3. Cụm Theo dõi Bệnh nhân (`uas7`, `lesion`, `aiPredict`)
 
-- **Cờ `uas7: false`**:
-  1. Gọi `uas701` (`/api/v1/uas7/eligibility`) → nhận `eligible: true` + `medical_record_id`.
-  2. Chấm điểm `HSS7` + `ISS7` + `note` (`uas702`) → `uas704` trả lịch sử và biểu đồ cập nhật ngay.
-  3. Chấm lại lần 2 trong cùng ngày → bị chặn với mã `1010`.
-- **Cờ `aiPredict: false`** (cần dịch vụ AI chạy tại `AI_PREDICT_BASE_URL`):
-  1. Chọn ảnh tổn thương → `POST /predict` trả `{ hives_count, local_auas, annotated_url }` trong `< 5s`.
-  2. Tắt server AI hoặc giả lập delay > 5s → xác nhận client timeout đúng 5s, hiện thông báo fallback và vẫn cho phép nhập tay số sẩn phù.
-- **Cờ `lesion: false`**:
-  1. Tạo `Lesion Episode` (`lesion02`) → chọn vị trí trên Body Map tạo `Lesion Location` (`loc01`) → upload ảnh + lưu `Lesion Photo` mốc `start` (`lphoto01`).
-  2. Mở màn chi tiết vị trí (`lphoto02` → `/api/v1/lesion-photos/location/:location_id`) → xác nhận hiển thị ảnh từ `attachment.file_url` và các chỉ số `itch_score`/`pain_score`/`burn_score`/`hives_count`.
+- **Cờ `uas7` (`IS_TEST_RUNTIME`)**:
+  1. Kiểm tra `GET /api/v1/uas7/eligibility` → chấm `HSS7` + `ISS7` + `note` (`POST /api/v1/uas7/scores`) → kiểm tra lịch sử/biểu đồ (`GET /api/v1/uas7/history`) và chặn chấm trùng ngày (`1010`).
+- **Cờ `aiPredict` (`true` — bật `false` khi đã deploy AI service)**:
+  1. Chọn ảnh tổn thương → `POST /predict` trả `{ hives_count, local_auas, annotated_url }` trong `< 5s`; khi lỗi/timeout > 5s fallback nhập tay bình thường.
+- **Cờ `lesion` (`IS_TEST_RUNTIME`)**:
+  1. Tạo `Lesion Episode` (`lesion02`) → chọn Body Map tạo `Lesion Location` (`loc01`) → upload ảnh & lưu `Lesion Photo` (`lphoto01`) → xem qua `GET /api/v1/lesion-photos/location/:location_id` (`lphoto02`).
 
 ### 4.4. Cụm Bác sĩ & Cận lâm sàng (`doctor`, `clinical`)
 
-> **Lưu ý**: Để kiểm thử API thật ở màn chi tiết ca khám Bác sĩ (`doctorCaseDetailRepository.ts`), cần tắt **đồng thời** `doctor: false` và `medicalRecord: false`.
-
-- **Cờ `doctor: false`**:
-  1. Tìm kiếm bệnh nhân theo từ khóa, giới tính và năm sinh (`docpat01`), tạo mới bệnh nhân (`docpat02`).
-  2. Lọc danh sách `pending` (`medrec04`), tiếp nhận ca (`medrec07`) → trạng thái chuyển `in_progress`; thử tiếp nhận lại ca đã có bác sĩ khác nhận → trả `1010`.
-  3. Sửa section `doctor`/`patdoc` (`medrec10`), nhập `instructions` và chốt `completed` (`medrec11`) → thử sửa lại sau `completed` bị chặn `1010`; thử chốt ca của bác sĩ khác bị chặn `1009`.
-- **Cờ `clinical: false`**:
-  1. Tạo phiếu xét nghiệm nhiều hạng mục (`lab01`), kiểm tra hiển thị ở `lab02`.
-  2. Nhập kết quả xét nghiệm (`PUT /api/v1/lab-requests/items/:id/result`) → kiểm tra Bệnh nhân thấy ngay `result_value` & `result_note` ở `lab02`.
-  3. Kê đơn thuốc (`rx01`) với nhiều thuốc trong `items[]` → kiểm tra Bệnh nhân xem được qua `GET /api/v1/prescriptions/medical-record/:id`.
+- **Cờ `doctor` (`IS_TEST_RUNTIME`)**:
+  1. Tìm kiếm bệnh nhân (`docpat01`), tạo mới bệnh nhân (`docpat02`), **bấm vào 1 bệnh nhân trong danh sách** → điều hướng sang `DoctorPendingQueue` đã lọc theo `initialPatientId` (tab `Tất cả`) để xem toàn bộ lịch sử hồ sơ của bệnh nhân đó.
+  2. Lọc danh sách `pending` (`medrec04`), tiếp nhận ca (`medrec07` → `in_progress`), sửa section `doctor`/`patdoc` (`medrec10`), chốt ca (`medrec11` → `completed`); kiểm tra chặn `1009` / `1010`.
+- **Cờ `clinical` (`IS_TEST_RUNTIME`)**:
+  1. Tạo phiếu xét nghiệm (`lab01`), nhập kết quả (`PUT /api/v1/lab-requests/items/:id/result`) → Bệnh nhân thấy kết quả và nhận thông báo `lab_result`.
+  2. Kê đơn thuốc (`rx01`) → Bệnh nhân xem qua `GET /api/v1/prescriptions/medical-record/:id` và nhận thông báo `rx:<medicalRecordId>` tự động từ Backend.
 
 ### 4.5. Cụm Thông báo & Cài đặt (`notifications`, `notificationSettings`)
 
-- **Cờ `notifications: false`**:
-  1. Đăng nhập thành công (khi đã có `google-services.json` / `GoogleService-Info.plist`) → `POST /api/v1/device-tokens` (`token01`) gửi đúng `fcm_token` và `device_type`.
+- **Cờ `notifications` (`IS_TEST_RUNTIME`)**:
+  1. Đăng nhập thành công → `POST /api/v1/device-tokens` (`token01`) đăng ký `fcm_token`.
   2. Mở Inbox (`notif01`), đánh dấu đã đọc (`notif02`), xóa thông báo (`notif04`).
-  3. Gửi push payload chứa `type` (`appointment` / `lab_result`) và `reference_id` → nhấn vào thông báo mở đúng màn UAS7 / Kết quả XN theo `deepLinkRouter`.
-- **Cờ `notificationSettings: false`** _(sau khi Backend bổ sung API `user_notification_settings`)_:
-  1. Bật/tắt 4 công tắc trong Cài đặt thông báo → kiểm tra `PUT` lưu lên server và đồng bộ lại qua `GET` khi đăng nhập trên thiết bị khác.
+  3. Khi app đang mở (foreground) nhận FCM push → `ForegroundNotificationBanner` tự trượt xuống, làm mới Inbox và bấm vào banner điều hướng chuẩn qua `deepLinkRouter` (`appointment`, `lab_result`, `rx:<id>`, `uas7:<date>`).
+- **Cờ `notificationSettings` (`IS_TEST_RUNTIME`)**:
+  1. Mở màn Cài đặt thông báo → gọi `GET /api/v1/notification-settings` đồng bộ trạng thái từ server xuống UI & MMKV.
+  2. Bật/tắt 4 công tắc hoặc `Khôi phục mặc định` → gọi `PUT /api/v1/notification-settings` (chặn khi offline, rollback khi API lỗi) và đồng bộ 2 chiều khi đăng nhập trên thiết bị khác.
