@@ -169,7 +169,7 @@ describe('DoctorCaseDetailScreen (EPIC-10b2)', () => {
   });
 
   it('navigates to ClinicalFlow (LabRequest & Prescription) with medicalRecordId and assignedDoctorId', async () => {
-    const { element, rootNavigate, queryClient } = renderCaseDetailScreen(
+    const { element, navigation, rootNavigate, queryClient } = renderCaseDetailScreen(
       'mr-active-001',
       'pat-001',
     );
@@ -205,6 +205,23 @@ describe('DoctorCaseDetailScreen (EPIC-10b2)', () => {
         assignedDoctorId: 'doc-001',
       },
     });
+
+    const v3HubButton = findPressableByTestId(
+      tree,
+      'doctor-case-open-v3-hub-button',
+    );
+    await act(async () => {
+      v3HubButton.props.onPress();
+    });
+
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      'DoctorClinicalRecordHub',
+      expect.objectContaining({
+        medicalRecordId: 'mr-active-001',
+        patientId: 'pat-001',
+        assignedDoctorId: 'doc-001',
+      }),
+    );
 
     await act(async () => {
       tree.unmount();
