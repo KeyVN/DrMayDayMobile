@@ -9,8 +9,10 @@ import {
   firebaseMessagingAdapter,
   hasFirebaseNativeConfig,
   parseRemoteMessageToDeepLinkTarget,
+  parseRemoteMessageToForegroundMessage,
 } from '../../../src/features/notifications/adapters/firebaseMessagingAdapter';
 import {
+  emitNoopForegroundMessage,
   emitNoopNotificationOpened,
   emitNoopTokenRefresh,
   resetNoopMessagingAdapter,
@@ -76,6 +78,33 @@ describe('firebaseMessagingAdapter (EPIC-12b1)', () => {
         { type: 'appointment', referenceId: 'appt-22' },
       ]);
       unsubOpened();
+
+      const foregroundMessages: Array<{
+        title: string;
+        body: string;
+        type: string;
+        referenceId?: string | null;
+      }> = [];
+      const unsubForeground = firebaseMessagingAdapter.onForegroundMessage(
+        message => {
+          foregroundMessages.push(message);
+        },
+      );
+      emitNoopForegroundMessage({
+        title: 'Kết quả xét nghiệm',
+        body: 'Đã có kết quả mới',
+        type: 'lab_result',
+        referenceId: 'patient_lab:mr-99',
+      });
+      expect(foregroundMessages).toEqual([
+        {
+          title: 'Kết quả xét nghiệm',
+          body: 'Đã có kết quả mới',
+          type: 'lab_result',
+          referenceId: 'patient_lab:mr-99',
+        },
+      ]);
+      unsubForeground();
 
       expect(getMessaging).not.toHaveBeenCalled();
     });
@@ -194,6 +223,83 @@ describe('firebaseMessagingAdapter (EPIC-12b1)', () => {
           data: { type: 'general' },
         }),
       ).toEqual({
+        type: 'general',
+        referenceId: null,
+      });
+    });
+
+    it('subscribes to native onMessage for foreground notifications and parses title/body/type/referenceId', () => {
+      const received: Array<{
+        title: string;
+        body: string;
+        type: string;
+        referenceId?: string | null;
+      }> = [];
+      const unsubscribe = firebaseMessagingAdapter.onForegroundMessage(msg => {
+        received.push(msg);
+      });
+
+      firebaseMessagingMock.__emitMockMessage({
+        notification: {
+          title: 'Lịch tái khám',
+          body: 'Bạn có lịch khám ngày mai lúc 08:30.',
+        },
+        data: {
+          type: 'appointment',
+          reference_id: 'mr-123',
+        },
+      });
+
+      firebaseMessagingMock.__emitMockMessage({
+        data: {
+          title: 'Nhắc chấm điểm UAS7',
+          body: 'Hãy cập nhật điểm hôm nay.',
+          referenceId: 'uas7:today',
+        },
+      });
+
+      // Empty/malformed payload with no title, body, or valid data is ignored
+      firebaseMessagingMock.__emitMockMessage({});
+
+      expect(received).toEqual([
+        {
+          title: 'Lịch tái khám',
+          body: 'Bạn có lịch khám ngày mai lúc 08:30.',
+          type: 'appointment',
+          referenceId: 'mr-123',
+        },
+        {
+          title: 'Nhắc chấm điểm UAS7',
+          body: 'Hãy cập nhật điểm hôm nay.',
+          type: 'general',
+          referenceId: 'uas7:today',
+        },
+      ]);
+
+      unsubscribe();
+      firebaseMessagingMock.__emitMockMessage({
+        notification: { title: 'After unsub', body: 'Should not arrive' },
+        data: { type: 'general' },
+      });
+      expect(received).toHaveLength(2);
+    });
+
+    it('parseRemoteMessageToForegroundMessage handles partial/invalid payloads safely', () => {
+      expect(parseRemoteMessageToForegroundMessage(null)).toBeNull();
+      expect(parseRemoteMessageToForegroundMessage({})).toBeNull();
+      expect(
+        parseRemoteMessageToForegroundMessage({
+          notification: { title: '   ', body: '' },
+        }),
+      ).toBeNull();
+      expect(
+        parseRemoteMessageToForegroundMessage({
+          notification: { title: 'Thông báo mới', body: 'Nội dung chi tiết' },
+          data: { type: 'unknown_type', reference_id: '  ' },
+        }),
+      ).toEqual({
+        title: 'Thông báo mới',
+        body: 'Nội dung chi tiết',
         type: 'general',
         referenceId: null,
       });

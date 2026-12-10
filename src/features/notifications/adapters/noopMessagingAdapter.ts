@@ -1,5 +1,6 @@
 import type {
   DeepLinkTarget,
+  ForegroundPushMessage,
   PushMessagingAdapter,
 } from '../../../contracts/notification.contract';
 
@@ -7,6 +8,9 @@ const DEFAULT_MOCK_TOKEN = 'mock-fcm-token-noop';
 
 const tokenRefreshListeners = new Set<(token: string) => void>();
 const notificationOpenedListeners = new Set<(target: DeepLinkTarget) => void>();
+const foregroundMessageListeners = new Set<
+  (message: ForegroundPushMessage) => void
+>();
 
 let mockPermissionGranted = true;
 let mockToken: string | null = DEFAULT_MOCK_TOKEN;
@@ -36,6 +40,15 @@ export const noopMessagingAdapter: PushMessagingAdapter = {
     notificationOpenedListeners.add(listener);
     return () => {
       notificationOpenedListeners.delete(listener);
+    };
+  },
+
+  onForegroundMessage(
+    listener: (message: ForegroundPushMessage) => void,
+  ): () => void {
+    foregroundMessageListeners.add(listener);
+    return () => {
+      foregroundMessageListeners.delete(listener);
     };
   },
 
@@ -70,10 +83,17 @@ export function emitNoopNotificationOpened(target: DeepLinkTarget): void {
   notificationOpenedListeners.forEach(listener => listener(target));
 }
 
+export function emitNoopForegroundMessage(
+  message: ForegroundPushMessage,
+): void {
+  foregroundMessageListeners.forEach(listener => listener(message));
+}
+
 export function resetNoopMessagingAdapter(): void {
   mockPermissionGranted = true;
   mockToken = DEFAULT_MOCK_TOKEN;
   mockInitialNotification = null;
   tokenRefreshListeners.clear();
   notificationOpenedListeners.clear();
+  foregroundMessageListeners.clear();
 }

@@ -22,6 +22,13 @@ export interface DeepLinkTarget {
   referenceId?: string | null;
 }
 
+export interface ForegroundPushMessage {
+  title: string;
+  body: string;
+  type: NotificationType;
+  referenceId?: string | null;
+}
+
 /**
  * Adapter seam for push notifications (No-op/Mock in Waves 0-3, FCM in Wave 4).
  */
@@ -30,5 +37,8 @@ export interface PushMessagingAdapter {
   getToken(): Promise<string | null>;
   onTokenRefresh(listener: (token: string) => void): () => void;
   onNotificationOpened(listener: (target: DeepLinkTarget) => void): () => void;
+  onForegroundMessage(
+    listener: (message: ForegroundPushMessage) => void,
+  ): () => void;
   getInitialNotification(): Promise<DeepLinkTarget | null>;
 }

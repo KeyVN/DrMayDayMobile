@@ -2,6 +2,7 @@ import React from 'react';
 import { render, waitFor } from '@testing-library/react-native';
 import { messagingAdapter } from '../../../src/features/notifications/adapters/messagingAdapter';
 import {
+  emitNoopForegroundMessage,
   emitNoopNotificationOpened,
   emitNoopTokenRefresh,
   noopMessagingAdapter,
@@ -47,6 +48,29 @@ describe('noopMessagingAdapter & usePushNotificationListener', () => {
       referenceId: 'medrec-9',
     });
     await expect(messagingAdapter.getInitialNotification()).resolves.toBeNull();
+
+    const foregroundListener = jest.fn();
+    const unsubForeground =
+      messagingAdapter.onForegroundMessage(foregroundListener);
+    emitNoopForegroundMessage({
+      title: 'Thông báo mới',
+      body: 'Kết quả xét nghiệm đã sẵn sàng',
+      type: 'lab_result',
+      referenceId: 'mr-45',
+    });
+    expect(foregroundListener).toHaveBeenCalledWith({
+      title: 'Thông báo mới',
+      body: 'Kết quả xét nghiệm đã sẵn sàng',
+      type: 'lab_result',
+      referenceId: 'mr-45',
+    });
+    unsubForeground();
+    emitNoopForegroundMessage({
+      title: 'Bỏ qua',
+      body: 'Đã hủy đăng ký',
+      type: 'general',
+    });
+    expect(foregroundListener).toHaveBeenCalledTimes(1);
   });
 
   it('usePushNotificationListener routes initial and opened notifications via deepLinkRouter', async () => {

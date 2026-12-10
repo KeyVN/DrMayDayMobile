@@ -5,7 +5,13 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import App from '../App';
+import { queryClient } from '../src/core/storage/QueryPersistProvider';
 import { useSessionStore } from '../src/core/session/sessionStore';
+import {
+  emitNoopForegroundMessage,
+  resetNoopMessagingAdapter,
+} from '../src/features/notifications/adapters/noopMessagingAdapter';
+import { deepLinkRouter } from '../src/features/notifications/services/deepLinkRouter';
 
 jest.mock('react-native-safe-area-context', () => {
   const actual = jest.requireActual('react-native-safe-area-context');
@@ -44,4 +50,59 @@ test('renders App with RootNavigator shell cleanly and hydrates session on mount
     tree!.unmount();
   });
   hydrateSpy.mockRestore();
+});
+
+test('shows ForegroundNotificationBanner on foreground FCM message and routes on tap', async () => {
+  resetNoopMessagingAdapter();
+  const invalidateSpy = jest
+    .spyOn(queryClient, 'invalidateQueries')
+    .mockResolvedValue(undefined);
+  const openSpy = jest.spyOn(deepLinkRouter, 'open').mockReturnValue({
+    ok: false,
+    reason: 'UNAUTHENTICATED',
+    message: 'unauthenticated',
+  });
+
+  let tree: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = ReactTestRenderer.create(<App />);
+  });
+
+  expect(
+    tree!.root.findAllByProps({ testID: 'foreground-notification-banner' }),
+  ).toHaveLength(0);
+
+  await act(async () => {
+    emitNoopForegroundMessage({
+      title: 'Thông báo từ bác sĩ',
+      body: 'Hồ sơ của bạn đã có đơn thuốc mới.',
+      type: 'general',
+      referenceId: 'rx:mr-88',
+    });
+  });
+
+  expect(
+    tree!.root.findAllByProps({ testID: 'foreground-notification-banner' }).length,
+  ).toBeGreaterThan(0);
+
+  const pressable = tree!.root.findAllByProps({
+    testID: 'foreground-notification-banner-press',
+  })[0];
+  await act(async () => {
+    pressable.props.onPress();
+  });
+
+  expect(openSpy).toHaveBeenCalledWith({
+    type: 'general',
+    referenceId: 'rx:mr-88',
+  });
+  expect(
+    tree!.root.findAllByProps({ testID: 'foreground-notification-banner' }),
+  ).toHaveLength(0);
+
+  await act(async () => {
+    tree!.unmount();
+  });
+  invalidateSpy.mockRestore();
+  openSpy.mockRestore();
 });
