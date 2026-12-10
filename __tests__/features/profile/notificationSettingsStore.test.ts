@@ -73,4 +73,40 @@ describe('notificationSettingsStore (MMKV persistence)', () => {
       DEFAULT_NOTIFICATION_SETTINGS,
     );
   });
+
+  it('hydrates from server settings and persists sanitized values to MMKV', () => {
+    const hydrated = useNotificationSettingsStore
+      .getState()
+      .hydrateFromServer({
+        appointmentReminderEnabled: false,
+        labResultEnabled: true,
+        uas7ReminderEnabled: false,
+        soundEnabled: false,
+      });
+
+    expect(hydrated).toEqual({
+      appointmentReminderEnabled: false,
+      labResultEnabled: true,
+      uas7ReminderEnabled: false,
+      soundEnabled: false,
+    });
+    expect(useNotificationSettingsStore.getState().settings).toEqual(hydrated);
+    expect(readPersistedNotificationSettings()).toEqual(hydrated);
+  });
+
+  it('restores exact settings snapshot via replaceSettings for optimistic rollback', () => {
+    useNotificationSettingsStore.getState().replaceSettings({
+      appointmentReminderEnabled: false,
+      labResultEnabled: false,
+      uas7ReminderEnabled: true,
+      soundEnabled: true,
+    });
+
+    expect(readPersistedNotificationSettings()).toEqual({
+      appointmentReminderEnabled: false,
+      labResultEnabled: false,
+      uas7ReminderEnabled: true,
+      soundEnabled: true,
+    });
+  });
 });

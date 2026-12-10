@@ -69,6 +69,10 @@ export interface NotificationSettingsStoreState {
     value: NotificationSettings[K],
   ) => void;
   setSettings: (partial: Partial<NotificationSettings>) => void;
+  hydrateFromServer: (
+    serverSettings: Partial<NotificationSettings>,
+  ) => NotificationSettings;
+  replaceSettings: (next: NotificationSettings) => void;
   hydrateFromStorage: () => void;
   resetToDefaults: () => void;
 }
@@ -91,6 +95,17 @@ export const useNotificationSettingsStore =
       });
       savePersistedNotificationSettings(next);
       set({ settings: next });
+    },
+    hydrateFromServer: serverSettings => {
+      const next = sanitizeSettings(serverSettings);
+      savePersistedNotificationSettings(next);
+      set({ settings: next });
+      return next;
+    },
+    replaceSettings: next => {
+      const sanitized = sanitizeSettings(next);
+      savePersistedNotificationSettings(sanitized);
+      set({ settings: sanitized });
     },
     hydrateFromStorage: () => {
       set({ settings: readPersistedNotificationSettings() });

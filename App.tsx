@@ -11,10 +11,12 @@ import { QueryPersistProvider } from './src/core/storage/QueryPersistProvider';
 import { navigationRef } from './src/core/navigation/navigationRef';
 import { RootNavigator } from './src/core/navigation/RootNavigator';
 import { useSessionStore } from './src/core/session/sessionStore';
+import { ForegroundNotificationBanner } from './src/features/notifications/components/ForegroundNotificationBanner';
 import { usePushNotificationListener } from './src/features/notifications/hooks/usePushNotificationListener';
 
 function App(): React.JSX.Element {
-  usePushNotificationListener();
+  const { foregroundMessage, dismissForegroundMessage } =
+    usePushNotificationListener();
 
   useEffect(() => {
     void useSessionStore.getState().hydrateSession();
@@ -28,6 +30,10 @@ function App(): React.JSX.Element {
           <NavigationContainer ref={navigationRef}>
             <RootNavigator />
           </NavigationContainer>
+          <ForegroundNotificationBanner
+            message={foregroundMessage}
+            onDismiss={dismissForegroundMessage}
+          />
         </QueryPersistProvider>
       </ThemeProvider>
     </SafeAreaProvider>

@@ -4,18 +4,24 @@ import {
   getInitialNotification,
   getMessaging,
   getToken,
+  onMessage,
   onNotificationOpenedApp,
   onTokenRefresh,
   requestPermission,
 } from '@react-native-firebase/messaging';
 import type {
   DeepLinkTarget,
+  ForegroundPushMessage,
   NotificationType,
   PushMessagingAdapter,
 } from '../../../contracts/notification.contract';
 import { noopMessagingAdapter } from './noopMessagingAdapter';
 
 export interface FirebaseRemoteMessageLike {
+  notification?: {
+    title?: unknown;
+    body?: unknown;
+  };
   data?: Record<string, unknown>;
 }
 
@@ -72,6 +78,41 @@ export function parseRemoteMessageToDeepLinkTarget(
   }
 
   return null;
+}
+
+function readTrimmedString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
+ * Extracts foreground display fields (`title`, `body`, `type`, `referenceId`)
+ * from an FCM `RemoteMessage`. Returns `null` when both title and body are empty.
+ */
+export function parseRemoteMessageToForegroundMessage(
+  remoteMessage: FirebaseRemoteMessageLike | null | undefined,
+): ForegroundPushMessage | null {
+  if (!remoteMessage || typeof remoteMessage !== 'object') {
+    return null;
+  }
+
+  const title =
+    readTrimmedString(remoteMessage.notification?.title) ||
+    readTrimmedString(remoteMessage.data?.title);
+  const body =
+    readTrimmedString(remoteMessage.notification?.body) ||
+    readTrimmedString(remoteMessage.data?.body);
+
+  if (title.length === 0 && body.length === 0) {
+    return null;
+  }
+
+  const target = parseRemoteMessageToDeepLinkTarget(remoteMessage);
+  return {
+    title,
+    body,
+    type: target?.type ?? 'general',
+    referenceId: target?.referenceId ?? null,
+  };
 }
 
 /**
@@ -134,6 +175,25 @@ export const firebaseMessagingAdapter: PushMessagingAdapter = {
       });
     } catch {
       return noopMessagingAdapter.onNotificationOpened(listener);
+    }
+  },
+
+  onForegroundMessage(
+    listener: (message: ForegroundPushMessage) => void,
+  ): () => void {
+    if (!hasFirebaseNativeConfig()) {
+      return noopMessagingAdapter.onForegroundMessage(listener);
+    }
+
+    try {
+      return onMessage(getMessaging(), remoteMessage => {
+        const parsed = parseRemoteMessageToForegroundMessage(remoteMessage);
+        if (parsed) {
+          listener(parsed);
+        }
+      });
+    } catch {
+      return noopMessagingAdapter.onForegroundMessage(listener);
     }
   },
 
