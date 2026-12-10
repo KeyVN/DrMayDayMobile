@@ -9,6 +9,7 @@ import {
   getUas7History,
   isDuplicateUas7Error,
   submitUas7DailyScore,
+  updateUas7DailyScore,
   UAS7_DUPLICATE_ERROR_MESSAGE,
 } from '../../../src/features/uas7/api/uas7Repository';
 import { formatLocalScoreDate } from '../../../src/features/uas7/utils/uas7Calculator';
@@ -277,6 +278,109 @@ describe('uas7Repository', () => {
     ).rejects.toMatchObject({
       code: '1010',
       message: UAS7_DUPLICATE_ERROR_MESSAGE,
+    });
+  });
+
+  it('updates daily score in mock mode and throws 9994 when ID does not exist', async () => {
+    const today = formatLocalScoreDate(new Date());
+    const created = await submitUas7DailyScore(
+      {
+        medical_record_id: 'mr-active-001',
+        score_date: today,
+        hss7: 1,
+        iss7: 2,
+        note: 'Ghi chú ban đầu',
+      },
+      { useMock: true },
+    );
+
+    const updated = await updateUas7DailyScore(
+      created.id,
+      { hss7: 3, iss7: 1 },
+      { useMock: true },
+    );
+
+    expect(updated.id).toBe(created.id);
+    expect(updated.medical_record_id).toBe('mr-active-001');
+    expect(updated.score_date).toBe(today);
+    expect(updated.hss7).toBe(3);
+    expect(updated.iss7).toBe(1);
+    expect(updated.daily_total).toBe(4);
+    expect(updated.created_at).toBeTruthy();
+
+    const history = await getUas7History(
+      { medical_record_id: 'mr-active-001' },
+      { useMock: true },
+    );
+    const todayItem = history.find(item => item.id === created.id);
+    expect(todayItem).toMatchObject({
+      hss7: 3,
+      iss7: 1,
+      daily_total: 4,
+      note: 'Ghi chú ban đầu',
+    });
+
+    await expect(
+      updateUas7DailyScore(
+        'uas7-not-found',
+        { hss7: 2, iss7: 2 },
+        { useMock: true },
+      ),
+    ).rejects.toMatchObject({
+      code: '9994',
+      status: 404,
+    });
+  });
+
+  it('calls PUT /api/v1/uas7-scores/:id with only { hss_score, iss_score } and coerces Uas7DailyScoreResponse', async () => {
+    const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          uas7_score_id: 101,
+          cycle_id: 12,
+          chronic_record_id: 55,
+          patient_id: 8,
+          score_date: '2026-05-15',
+          cycle_day_number: 3,
+          hss_score: '3',
+          iss_score: '1',
+          daily_uas_score: '4',
+          medication_adherence_status: null,
+          daily_status: 'HOP_LE',
+          updated_at: '2026-05-15T10:30:00Z',
+        },
+      },
+    });
+
+    const result = await updateUas7DailyScore(
+      '101',
+      { hss7: 3, iss7: 1 },
+      { useMock: false },
+    );
+
+    expect(putSpy).toHaveBeenCalledWith('/api/v1/uas7-scores/101', {
+      hss_score: 3,
+      iss_score: 1,
+    });
+    expect(result).toEqual({
+      id: '101',
+      medical_record_id: '55',
+      score_date: '2026-05-15',
+      hss7: 3,
+      iss7: 1,
+      daily_total: 4,
+      created_at: '2026-05-15T10:30:00Z',
+    });
+  });
+
+  it('blocks updateUas7DailyScore when offline (ADR-0004 read-only mode)', async () => {
+    onlineManager.setOnline(false);
+
+    await expect(
+      updateUas7DailyScore('101', { hss7: 2, iss7: 1 }, { useMock: true }),
+    ).rejects.toMatchObject({
+      code: 'NETWORK_ERROR',
     });
   });
 });

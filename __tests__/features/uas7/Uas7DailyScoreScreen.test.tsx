@@ -8,6 +8,8 @@ import {
   resetMockUas7State,
   setMockUas7Eligibility,
 } from '../../../src/features/uas7/api/uas7Mock';
+import { submitUas7DailyScore } from '../../../src/features/uas7/api/uas7Repository';
+import { formatLocalScoreDate } from '../../../src/features/uas7/utils/uas7Calculator';
 import { Uas7DailyScoreScreen } from '../../../src/features/uas7/screens/Uas7DailyScoreScreen';
 
 const initialMetrics = {
@@ -161,6 +163,171 @@ describe('Uas7DailyScoreScreen', () => {
       accessibilityRole: 'button',
     });
     expect(submitBtnAfter.props.disabled).toBe(true);
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
+  it('edits today score, updates daily total, and exits edit mode with update success banner', async () => {
+    const today = formatLocalScoreDate(new Date());
+    await submitUas7DailyScore(
+      {
+        medical_record_id: 'mr-active-001',
+        score_date: today,
+        hss7: 1,
+        iss7: 1,
+        note: 'Ghi chú giữ nguyên',
+      },
+      { useMock: true },
+    );
+
+    const { tree, client } = await renderScreen();
+
+    expect(collectText(tree)).toContain('2/6');
+    const editBtn = tree.root.findByProps({
+      testID: 'uas7-edit-today-button',
+      accessibilityRole: 'button',
+    });
+    expect(editBtn.props.disabled).toBe(false);
+
+    await act(async () => {
+      editBtn.props.onPress();
+    });
+
+    expect(
+      tree.root.findAllByProps({ testID: 'uas7-edit-mode-banner' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'uas7-duplicate-banner' }).length,
+    ).toBe(0);
+
+    const noteInputInEdit = tree.root.findByProps({ testID: 'uas7-note-input' });
+    expect(noteInputInEdit.props.editable).toBe(false);
+
+    const hss3 = tree.root.findByProps({
+      testID: 'uas7-hss7-option-3',
+      accessibilityRole: 'button',
+    });
+    const iss2 = tree.root.findByProps({
+      testID: 'uas7-iss7-option-2',
+      accessibilityRole: 'button',
+    });
+
+    await act(async () => {
+      hss3.props.onPress();
+      iss2.props.onPress();
+    });
+
+    expect(collectText(tree)).toContain('5/6');
+
+    const saveEditBtn = tree.root.findByProps({
+      testID: 'uas7-submit-button',
+      accessibilityRole: 'button',
+    });
+    await act(async () => {
+      saveEditBtn.props.onPress();
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(
+      tree.root.findAllByProps({ testID: 'uas7-edit-mode-banner' }).length,
+    ).toBe(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'uas7-duplicate-banner' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'uas7-submit-success' }).length,
+    ).toBeGreaterThan(0);
+    expect(collectText(tree)).toContain(
+      'Đã cập nhật điểm UAS7 hôm nay thành công.',
+    );
+    expect(collectText(tree)).toContain('5/6');
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
+  it('restores original scores when pressing cancel edit button', async () => {
+    const today = formatLocalScoreDate(new Date());
+    await submitUas7DailyScore(
+      {
+        medical_record_id: 'mr-active-001',
+        score_date: today,
+        hss7: 1,
+        iss7: 2,
+        note: 'Ghi chú ban đầu',
+      },
+      { useMock: true },
+    );
+
+    const { tree, client } = await renderScreen();
+    expect(collectText(tree)).toContain('3/6');
+
+    const editBtn = tree.root.findByProps({
+      testID: 'uas7-edit-today-button',
+      accessibilityRole: 'button',
+    });
+    await act(async () => {
+      editBtn.props.onPress();
+    });
+
+    const hss3 = tree.root.findByProps({
+      testID: 'uas7-hss7-option-3',
+      accessibilityRole: 'button',
+    });
+    await act(async () => {
+      hss3.props.onPress();
+    });
+    expect(collectText(tree)).toContain('5/6');
+
+    const cancelBtn = tree.root.findByProps({
+      testID: 'uas7-cancel-edit-button',
+      accessibilityRole: 'button',
+    });
+    await act(async () => {
+      cancelBtn.props.onPress();
+    });
+
+    expect(collectText(tree)).toContain('3/6');
+    expect(
+      tree.root.findAllByProps({ testID: 'uas7-edit-mode-banner' }).length,
+    ).toBe(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'uas7-duplicate-banner' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
+  it('disables uas7-edit-today-button when offline', async () => {
+    const today = formatLocalScoreDate(new Date());
+    await submitUas7DailyScore(
+      {
+        medical_record_id: 'mr-active-001',
+        score_date: today,
+        hss7: 2,
+        iss7: 1,
+      },
+      { useMock: true },
+    );
+
+    onlineManager.setOnline(false);
+
+    const { tree, client } = await renderScreen();
+
+    const editBtn = tree.root.findByProps({
+      testID: 'uas7-edit-today-button',
+      accessibilityRole: 'button',
+    });
+    expect(editBtn.props.disabled).toBe(true);
 
     await act(async () => {
       tree.unmount();

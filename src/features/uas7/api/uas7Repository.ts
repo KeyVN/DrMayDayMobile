@@ -5,6 +5,7 @@ import type {
   Uas7HistoryParams,
   Uas7ScoreLevel,
   Uas7SubmitPayload,
+  Uas7UpdateDailyScorePayload,
 } from '../../../contracts/uas7.contract';
 import { apiClient, ApiError } from '../../../core/api/apiClient';
 import {
@@ -25,6 +26,7 @@ import {
   mockCheckUas7Eligibility,
   mockGetUas7History,
   mockSubmitUas7DailyScore,
+  mockUpdateUas7DailyScore,
 } from './uas7Mock';
 
 export const UAS7_DUPLICATE_ERROR_MESSAGE =
@@ -32,6 +34,9 @@ export const UAS7_DUPLICATE_ERROR_MESSAGE =
 
 export const UAS7_OFFLINE_ERROR_MESSAGE =
   'Đang ngoại tuyến — Không thể gửi điểm UAS7 mới khi mất kết nối mạng.';
+
+export const UAS7_UPDATE_OFFLINE_ERROR_MESSAGE =
+  'Đang ngoại tuyến — Không thể cập nhật điểm UAS7 khi mất kết nối mạng.';
 
 export const UAS7_QUERY_KEYS = {
   all: ['uas7'] as const,
@@ -79,6 +84,36 @@ const uas7HistoryEntrySchema: z.ZodType<Uas7HistoryEntry> = z
       parsed.daily_total !== undefined
         ? parsed.daily_total
         : calculateDailyTotal(parsed.hss7, parsed.iss7),
+  }));
+
+const uas7DailyScoreUpdateResponseSchema: z.ZodType<Uas7HistoryEntry> = z
+  .object({
+    uas7_score_id: z.union([z.string().min(1), z.number()]).transform(String),
+    chronic_record_id: z
+      .union([z.string(), z.number()])
+      .transform(String)
+      .nullable()
+      .optional(),
+    score_date: z.string(),
+    hss_score: uas7ScoreLevelSchema,
+    iss_score: uas7ScoreLevelSchema,
+    daily_uas_score: zodOptionalStringNumber,
+    updated_at: z.string().nullable().optional(),
+  })
+  .transform(parsed => ({
+    id: parsed.uas7_score_id,
+    ...(parsed.chronic_record_id != null &&
+    parsed.chronic_record_id.trim().length > 0
+      ? { medical_record_id: parsed.chronic_record_id }
+      : {}),
+    score_date: parsed.score_date,
+    hss7: parsed.hss_score,
+    iss7: parsed.iss_score,
+    daily_total:
+      parsed.daily_uas_score !== undefined
+        ? parsed.daily_uas_score
+        : calculateDailyTotal(parsed.hss_score, parsed.iss_score),
+    ...(parsed.updated_at ? { created_at: parsed.updated_at } : {}),
   }));
 
 function unwrapEnvelopeData(raw: unknown): unknown {
@@ -255,6 +290,61 @@ export async function submitUas7DailyScore(
     }
     throw error;
   }
+}
+
+/**
+ * Update an existing daily UAS7 score (`HSS7`, `ISS7`) for the same day.
+ * Enforces ADR-0004 read-only offline guard and sends only `{ hss_score, iss_score }`.
+ */
+export async function updateUas7DailyScore(
+  scoreId: string,
+  payload: Uas7UpdateDailyScorePayload,
+  options?: Uas7RepositoryOptions,
+): Promise<Uas7HistoryEntry> {
+  if (isOfflineReadOnlyMode()) {
+    throw new ApiError(UAS7_UPDATE_OFFLINE_ERROR_MESSAGE, {
+      code: 'NETWORK_ERROR',
+      normalized: {
+        code: 'NETWORK_ERROR',
+        message: UAS7_UPDATE_OFFLINE_ERROR_MESSAGE,
+        isAuthExpired: false,
+        retryable: true,
+      },
+    });
+  }
+
+  const trimmedScoreId = scoreId.trim();
+  if (!trimmedScoreId) {
+    throw new ApiError('Thiếu mã bản ghi điểm UAS7 cần cập nhật.', {
+      code: '1002',
+    });
+  }
+
+  if (!isValidScoreLevel(payload.hss7) || !isValidScoreLevel(payload.iss7)) {
+    throw new ApiError('Điểm HSS7 và ISS7 phải nằm trong khoảng từ 0 đến 3.', {
+      code: '1004',
+    });
+  }
+
+  const useMock = options?.useMock ?? isMockEnabled('uas7');
+  const rawResponse = useMock
+    ? await mockUpdateUas7DailyScore(trimmedScoreId, {
+        hss7: payload.hss7,
+        iss7: payload.iss7,
+      })
+    : (
+        await apiClient.put(
+          `/api/v1/uas7-scores/${encodeURIComponent(trimmedScoreId)}`,
+          {
+            hss_score: payload.hss7,
+            iss_score: payload.iss7,
+          },
+        )
+      ).data;
+
+  return uas7DailyScoreUpdateResponseSchema.parse(
+    unwrapEnvelopeData(rawResponse),
+  );
 }
 
 /**

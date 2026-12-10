@@ -31,6 +31,14 @@ export interface Uas7SubmitPayload {
 }
 
 /**
+ * Payload for updating an existing daily UAS7 score (`PUT /api/v1/uas7-scores/{scoreId}`).
+ */
+export interface Uas7UpdateDailyScorePayload {
+  hss7: Uas7ScoreLevel;
+  iss7: Uas7ScoreLevel;
+}
+
+/**
  * Single daily UAS7 entry returned by `uas704`.
  */
 export interface Uas7HistoryEntry {

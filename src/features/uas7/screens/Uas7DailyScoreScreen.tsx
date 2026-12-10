@@ -1,8 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { Uas7ScoreLevel } from '../../../contracts/uas7.contract';
+import type {
+  Uas7HistoryEntry,
+  Uas7ScoreLevel,
+} from '../../../contracts/uas7.contract';
 import type { Uas7StackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
@@ -16,6 +19,7 @@ import {
   getUas7History,
   isDuplicateUas7Error,
   submitUas7DailyScore,
+  updateUas7DailyScore,
   UAS7_DUPLICATE_ERROR_MESSAGE,
   UAS7_QUERY_KEYS,
 } from '../api/uas7Repository';
@@ -223,7 +227,12 @@ export function Uas7DailyScoreScreen({
   const [iss7, setIss7] = useState<Uas7ScoreLevel>(0);
   const [note, setNote] = useState('');
   const [duplicateLocked, setDuplicateLocked] = useState(false);
-  const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [lastSubmittedTodayEntry, setLastSubmittedTodayEntry] =
+    useState<Uas7HistoryEntry | null>(null);
+  const [isEditingToday, setIsEditingToday] = useState(false);
+  const [successMode, setSuccessMode] = useState<'create' | 'update' | null>(
+    null,
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const eligibilityQuery = useQuery({
@@ -252,11 +261,27 @@ export function Uas7DailyScoreScreen({
     enabled: Boolean(activeMedicalRecordId),
   });
 
+  const todayEntry = useMemo(
+    () =>
+      historyQuery.data?.find(entry => entry.score_date === todayLocal) ??
+      lastSubmittedTodayEntry,
+    [historyQuery.data, lastSubmittedTodayEntry, todayLocal],
+  );
+
+  useEffect(() => {
+    if (todayEntry && !isEditingToday) {
+      setHss7(todayEntry.hss7);
+      setIss7(todayEntry.iss7);
+      setNote(todayEntry.note ?? '');
+    }
+  }, [todayEntry, isEditingToday]);
+
   const alreadySubmittedToday = useMemo(
     () =>
       duplicateLocked ||
+      Boolean(todayEntry) ||
       hasSubmittedForDate(historyQuery.data ?? [], todayLocal),
-    [duplicateLocked, historyQuery.data, todayLocal],
+    [duplicateLocked, historyQuery.data, todayEntry, todayLocal],
   );
 
   const submitMutation = useMutation({
@@ -274,14 +299,15 @@ export function Uas7DailyScoreScreen({
           existingEntries: historyQuery.data,
         },
       ),
-    onSuccess: async () => {
+    onSuccess: async created => {
       setErrorMessage(null);
-      setSubmitSuccess(true);
+      setSuccessMode('create');
       setDuplicateLocked(true);
+      setLastSubmittedTodayEntry(created);
       await queryClient.invalidateQueries({ queryKey: UAS7_QUERY_KEYS.all });
     },
     onError: error => {
-      setSubmitSuccess(false);
+      setSuccessMode(null);
       if (isDuplicateUas7Error(error)) {
         setDuplicateLocked(true);
         setErrorMessage(UAS7_DUPLICATE_ERROR_MESSAGE);
@@ -291,6 +317,33 @@ export function Uas7DailyScoreScreen({
         error instanceof Error
           ? error.message
           : 'Không thể gửi điểm UAS7. Vui lòng thử lại.',
+      );
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: () =>
+      updateUas7DailyScore(
+        todayEntry?.id ?? '',
+        { hss7, iss7 },
+        { useMock },
+      ),
+    onSuccess: async updated => {
+      setIsEditingToday(false);
+      setErrorMessage(null);
+      setSuccessMode('update');
+      setLastSubmittedTodayEntry(prev => ({
+        ...updated,
+        note: todayEntry?.note ?? prev?.note ?? null,
+      }));
+      await queryClient.invalidateQueries({ queryKey: UAS7_QUERY_KEYS.all });
+    },
+    onError: error => {
+      setSuccessMode(null);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Không thể cập nhật điểm UAS7. Vui lòng thử lại.',
       );
     },
   });
@@ -409,8 +462,14 @@ export function Uas7DailyScoreScreen({
   }
 
   const dailyTotal = calculateDailyTotal(hss7, iss7);
-  const isFormLocked =
-    isOffline || alreadySubmittedToday || submitMutation.isPending;
+  const isScoreSelectorDisabled = isEditingToday
+    ? isOffline || updateMutation.isPending
+    : isOffline || alreadySubmittedToday || submitMutation.isPending;
+  const isNoteEditable =
+    !isOffline &&
+    !alreadySubmittedToday &&
+    !isEditingToday &&
+    !submitMutation.isPending;
 
   return (
     <ScreenContainer testID="uas7-daily-score-screen" edges={['left', 'right']}>
@@ -469,7 +528,7 @@ export function Uas7DailyScoreScreen({
         </View>
       </View>
 
-      {submitSuccess ? (
+      {successMode ? (
         <View
           testID="uas7-submit-success"
           style={[
@@ -492,12 +551,40 @@ export function Uas7DailyScoreScreen({
               },
             ]}
           >
-            Đã lưu điểm UAS7 hôm nay thành công.
+            {successMode === 'update'
+              ? 'Đã cập nhật điểm UAS7 hôm nay thành công.'
+              : 'Đã lưu điểm UAS7 hôm nay thành công.'}
           </Text>
         </View>
       ) : null}
 
-      {alreadySubmittedToday ? (
+      {isEditingToday ? (
+        <View
+          testID="uas7-edit-mode-banner"
+          style={[
+            styles.noticeBanner,
+            {
+              backgroundColor: theme.colors.primarySoft,
+              borderColor: theme.colors.primaryBorder,
+              borderRadius: theme.radii.md,
+              padding: theme.spacing.md,
+              marginBottom: theme.spacing.md,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.noticeText,
+              {
+                color: theme.colors.primary,
+                fontSize: theme.typography.label,
+              },
+            ]}
+          >
+            {`Đang chỉnh sửa điểm UAS7 ngày ${todayLocal}`}
+          </Text>
+        </View>
+      ) : alreadySubmittedToday ? (
         <View
           testID="uas7-duplicate-banner"
           style={[
@@ -525,7 +612,7 @@ export function Uas7DailyScoreScreen({
         </View>
       ) : null}
 
-      {errorMessage && !alreadySubmittedToday ? (
+      {errorMessage && (!alreadySubmittedToday || isEditingToday) ? (
         <ErrorBanner
           testID="uas7-submit-error"
           message={errorMessage}
@@ -539,7 +626,7 @@ export function Uas7DailyScoreScreen({
         options={HSS7_OPTIONS}
         selected={hss7}
         onSelect={setHss7}
-        disabled={isFormLocked}
+        disabled={isScoreSelectorDisabled}
         testIdPrefix="uas7-hss7-option"
       />
 
@@ -549,7 +636,7 @@ export function Uas7DailyScoreScreen({
         options={ISS7_OPTIONS}
         selected={iss7}
         onSelect={setIss7}
-        disabled={isFormLocked}
+        disabled={isScoreSelectorDisabled}
         testIdPrefix="uas7-iss7-option"
       />
 
@@ -559,7 +646,12 @@ export function Uas7DailyScoreScreen({
         placeholder="Ví dụ: ngứa nhiều vào buổi tối, đã uống thuốc..."
         value={note}
         onChangeText={setNote}
-        editable={!isFormLocked}
+        editable={isNoteEditable}
+        helperText={
+          isEditingToday
+            ? 'Ghi chú giữ nguyên khi chỉnh sửa điểm trong ngày.'
+            : undefined
+        }
         multiline
         containerStyle={{ marginBottom: theme.spacing.lg }}
       />
@@ -584,18 +676,74 @@ export function Uas7DailyScoreScreen({
       <LargeButton
         testID="uas7-submit-button"
         label={
-          alreadySubmittedToday
+          isEditingToday
+            ? 'Lưu thay đổi điểm hôm nay'
+            : alreadySubmittedToday
             ? 'Đã chấm điểm hôm nay'
             : 'Gửi điểm UAS7 hôm nay'
         }
         onPress={() => {
           setErrorMessage(null);
+          if (isEditingToday) {
+            updateMutation.mutate();
+            return;
+          }
           submitMutation.mutate();
         }}
-        loading={submitMutation.isPending}
-        disabled={isFormLocked}
+        loading={
+          isEditingToday ? updateMutation.isPending : submitMutation.isPending
+        }
+        disabled={
+          isEditingToday
+            ? isOffline || updateMutation.isPending || !todayEntry?.id
+            : isOffline || alreadySubmittedToday || submitMutation.isPending
+        }
         style={{ marginBottom: theme.spacing.md }}
       />
+
+      {alreadySubmittedToday && !isEditingToday ? (
+        <LargeButton
+          testID="uas7-edit-today-button"
+          label="Chỉnh sửa điểm hôm nay"
+          variant="outline"
+          disabled={
+            isOffline ||
+            !todayEntry?.id ||
+            submitMutation.isPending ||
+            updateMutation.isPending
+          }
+          onPress={() => {
+            if (todayEntry) {
+              setHss7(todayEntry.hss7);
+              setIss7(todayEntry.iss7);
+              setNote(todayEntry.note ?? '');
+            }
+            setErrorMessage(null);
+            setSuccessMode(null);
+            setIsEditingToday(true);
+          }}
+          style={{ marginBottom: theme.spacing.md }}
+        />
+      ) : null}
+
+      {isEditingToday ? (
+        <LargeButton
+          testID="uas7-cancel-edit-button"
+          label="Hủy chỉnh sửa"
+          variant="outline"
+          disabled={updateMutation.isPending}
+          onPress={() => {
+            if (todayEntry) {
+              setHss7(todayEntry.hss7);
+              setIss7(todayEntry.iss7);
+              setNote(todayEntry.note ?? '');
+            }
+            setIsEditingToday(false);
+            setErrorMessage(null);
+          }}
+          style={{ marginBottom: theme.spacing.md }}
+        />
+      ) : null}
 
       <LargeButton
         testID="uas7-go-history-button"

@@ -2,6 +2,7 @@ import type { SlideApiEnvelope } from '../../../contracts/api.contract';
 import type {
   Uas7HistoryParams,
   Uas7SubmitPayload,
+  Uas7UpdateDailyScorePayload,
 } from '../../../contracts/uas7.contract';
 import { ApiError } from '../../../core/api/apiClient';
 import {
@@ -30,6 +31,21 @@ export interface RawUas7HistoryEntry {
   daily_total: string | number;
   note?: string | null;
   created_at?: string;
+}
+
+export interface RawUas7DailyScoreResponse {
+  uas7_score_id: string | number | null;
+  cycle_id?: string | number | null;
+  chronic_record_id?: string | number | null;
+  patient_id?: string | number | null;
+  score_date: string | number | null;
+  cycle_day_number?: string | number | null;
+  hss_score: string | number | null;
+  iss_score: string | number | null;
+  daily_uas_score?: string | number | null;
+  medication_adherence_status?: string | number | null;
+  daily_status?: string | number | null;
+  updated_at?: string | number | null;
 }
 
 function createInitialMockHistory(): RawUas7HistoryEntry[] {
@@ -147,6 +163,49 @@ export async function mockSubmitUas7DailyScore(
     code: '1001',
     message: 'Created successfully',
     data: { ...created },
+  };
+}
+
+export async function mockUpdateUas7DailyScore(
+  scoreId: string,
+  payload: Uas7UpdateDailyScorePayload,
+): Promise<SlideApiEnvelope<RawUas7DailyScoreResponse>> {
+  const index = mockHistoryState.findIndex(
+    entry => String(entry.id) === scoreId,
+  );
+  if (index === -1) {
+    throw new ApiError('Không tìm thấy bản ghi điểm UAS7.', {
+      code: '9994',
+      status: 404,
+    });
+  }
+
+  const existing = mockHistoryState[index];
+  const dailyTotal = payload.hss7 + payload.iss7;
+  const updatedEntry: RawUas7HistoryEntry = {
+    ...existing,
+    hss7: String(payload.hss7),
+    iss7: String(payload.iss7),
+    daily_total: String(dailyTotal),
+  };
+
+  mockHistoryState = mockHistoryState.map((item, idx) =>
+    idx === index ? updatedEntry : item,
+  );
+
+  return {
+    code: '1000',
+    message: 'OK',
+    data: {
+      uas7_score_id: updatedEntry.id,
+      chronic_record_id: updatedEntry.medical_record_id ?? null,
+      score_date: updatedEntry.score_date,
+      hss_score: String(payload.hss7),
+      iss_score: String(payload.iss7),
+      daily_uas_score: String(dailyTotal),
+      daily_status: 'HOP_LE',
+      updated_at: new Date().toISOString(),
+    },
   };
 }
 
