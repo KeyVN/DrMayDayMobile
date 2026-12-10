@@ -23,6 +23,7 @@ export const USE_MOCK = {
   lesion: IS_TEST_RUNTIME,
   aiPredict: true,
   doctor: IS_TEST_RUNTIME,
+  doctorClinical: IS_TEST_RUNTIME,
   clinical: IS_TEST_RUNTIME,
   notifications: IS_TEST_RUNTIME,
 } as const;
