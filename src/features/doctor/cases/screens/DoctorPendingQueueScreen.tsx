@@ -18,13 +18,19 @@ import {
   queryClient as sharedQueryClient,
   useNetworkStatus,
 } from '../../../../core/storage/QueryPersistProvider';
-import { useTheme, type ThemeTokens } from '../../../../core/theme/ThemeProvider';
+import { useTheme } from '../../../../core/theme/ThemeProvider';
 import { AppIcon } from '../../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../../core/ui/ErrorBanner';
 import { FormField } from '../../../../core/ui/FormField';
 import { LargeButton } from '../../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../../core/ui/ScreenContainer';
 import { StateView } from '../../../../core/ui/StateView';
+import {
+  AvatarBadge,
+  StatusBadge,
+  WarmCard,
+  type StatusBadgeTone,
+} from '../../../../core/ui/V3Primitives';
 import {
   claimDoctorMedicalRecord,
   getDoctorMedicalRecordSummary,
@@ -48,59 +54,16 @@ const STATUS_OPTIONS: Array<{ value: StatusFilterOption; label: string }> = [
 
 const LIMIT_OPTIONS = [5, 10] as const;
 
-const STATUS_LABELS: Record<MedicalRecordStatus, string> = {
-  draft: 'Nháp',
-  pending: 'Chờ tiếp nhận',
-  in_progress: 'Đang khám',
-  completed: 'Hoàn tất',
-  cancelled: 'Đã hủy',
+const STATUS_BADGES: Record<
+  MedicalRecordStatus,
+  { label: string; tone: StatusBadgeTone }
+> = {
+  draft: { label: 'Nháp', tone: 'neutral' },
+  pending: { label: 'Chờ tiếp nhận', tone: 'wait' },
+  in_progress: { label: 'Đang khám', tone: 'teal' },
+  completed: { label: 'Hoàn tất', tone: 'ok' },
+  cancelled: { label: 'Đã hủy', tone: 'red' },
 };
-
-interface StatusBadgePalette {
-  backgroundColor: string;
-  borderColor: string;
-  textColor: string;
-  stripeColor: string;
-}
-
-function getStatusBadgePalette(
-  status: MedicalRecordStatus,
-  theme: ThemeTokens,
-): StatusBadgePalette {
-  const palettes: Record<MedicalRecordStatus, StatusBadgePalette> = {
-    draft: {
-      backgroundColor: theme.colors.surfaceSubtle,
-      borderColor: theme.colors.border,
-      textColor: theme.colors.textMuted,
-      stripeColor: theme.colors.border,
-    },
-    pending: {
-      backgroundColor: theme.colors.warningSurface,
-      borderColor: theme.colors.warningBorder,
-      textColor: theme.colors.warning,
-      stripeColor: theme.colors.warning,
-    },
-    in_progress: {
-      backgroundColor: theme.colors.primarySoft,
-      borderColor: theme.colors.primaryBorder,
-      textColor: theme.colors.primary,
-      stripeColor: theme.colors.primary,
-    },
-    completed: {
-      backgroundColor: theme.colors.successSurface,
-      borderColor: theme.colors.successBorder,
-      textColor: theme.colors.success,
-      stripeColor: theme.colors.success,
-    },
-    cancelled: {
-      backgroundColor: theme.colors.dangerSurface,
-      borderColor: theme.colors.dangerBorder,
-      textColor: theme.colors.danger,
-      stripeColor: theme.colors.danger,
-    },
-  };
-  return palettes[status];
-}
 
 function formatFriendlyDateTime(isoString?: string | null): string {
   if (!isoString) {
@@ -348,6 +311,35 @@ function DoctorPendingQueueContent({
       edges={['left', 'right']}
       testID="doctor-pending-queue-screen"
     >
+      {/* V3 Header */}
+      <View style={[styles.headerRow, { marginBottom: theme.spacing.smd }]}>
+        <Text
+          style={[
+            styles.headerTitle,
+            {
+              color: theme.colors.text,
+              fontSize: theme.typography.title,
+              fontFamily: theme.typography.fontFamily.extrabold,
+              fontWeight: theme.typography.fontWeight.extrabold,
+            },
+          ]}
+        >
+          Hàng đợi khám
+        </Text>
+        <Text
+          style={[
+            styles.headerSubtitle,
+            {
+              color: theme.colors.textMuted,
+              fontSize: theme.typography.caption,
+            },
+          ]}
+        >
+          Tiếp nhận hồ sơ & kiểm tra tóm tắt trước khám
+        </Text>
+      </View>
+
+      {/* Quick Navigation Actions */}
       <View
         style={[
           styles.quickNavRow,
@@ -356,7 +348,7 @@ function DoctorPendingQueueContent({
       >
         <LargeButton
           label="Tìm bệnh nhân"
-          variant="outline"
+          variant="surface"
           size="compact"
           onPress={() => navigation.navigate('DoctorPatientsList')}
           testID="doctor-pending-go-patients-button"
@@ -364,7 +356,7 @@ function DoctorPendingQueueContent({
         />
         <LargeButton
           label="+ Tạo bệnh nhân"
-          variant="outline"
+          variant="surface"
           size="compact"
           disabled={isOffline}
           onPress={() => navigation.navigate('DoctorPatientCreate')}
@@ -373,19 +365,8 @@ function DoctorPendingQueueContent({
         />
       </View>
 
-      <View
-        style={[
-          styles.filterCard,
-          theme.shadows.sm,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.borderSubtle,
-            borderRadius: theme.radii.md,
-            padding: theme.spacing.smd,
-            marginBottom: theme.spacing.smd,
-          },
-        ]}
-      >
+      {/* V3 Filter Card */}
+      <WarmCard style={{ marginBottom: theme.spacing.smd }}>
         <FormField
           label="Lọc theo mã hoặc tên bệnh nhân"
           value={patientIdInput}
@@ -393,7 +374,7 @@ function DoctorPendingQueueContent({
           placeholder="VD: pat-001 hoặc Nguyễn Văn An"
           rightAccessory={
             <AppIcon
-              name="filter"
+              name="search"
               size={theme.icon.sm}
               color={theme.colors.textMuted}
             />
@@ -434,11 +415,11 @@ function DoctorPendingQueueContent({
                   {
                     borderRadius: theme.radii.pill,
                     borderColor: selected
-                      ? theme.colors.primary
+                      ? theme.colors.secondary
                       : theme.colors.border,
                     backgroundColor: selected
-                      ? theme.colors.primary
-                      : theme.colors.background,
+                      ? theme.colors.secondary
+                      : theme.colors.surface,
                     paddingHorizontal: theme.spacing.smd,
                     paddingVertical: theme.spacing.xs,
                   },
@@ -449,9 +430,12 @@ function DoctorPendingQueueContent({
                     styles.chipText,
                     {
                       color: selected
-                        ? theme.colors.onPrimary
+                        ? theme.colors.onSecondary
                         : theme.colors.text,
                       fontSize: theme.typography.caption,
+                      fontWeight: selected
+                        ? theme.typography.fontWeight.bold
+                        : theme.typography.fontWeight.medium,
                     },
                   ]}
                 >
@@ -493,11 +477,11 @@ function DoctorPendingQueueContent({
                   {
                     borderRadius: theme.radii.pill,
                     borderColor: selected
-                      ? theme.colors.primary
+                      ? theme.colors.secondary
                       : theme.colors.border,
                     backgroundColor: selected
-                      ? theme.colors.primary
-                      : theme.colors.background,
+                      ? theme.colors.secondary
+                      : theme.colors.surface,
                     paddingHorizontal: theme.spacing.smd,
                     paddingVertical: theme.spacing.xs,
                   },
@@ -508,9 +492,12 @@ function DoctorPendingQueueContent({
                     styles.chipText,
                     {
                       color: selected
-                        ? theme.colors.onPrimary
+                        ? theme.colors.onSecondary
                         : theme.colors.text,
                       fontSize: theme.typography.caption,
+                      fontWeight: selected
+                        ? theme.typography.fontWeight.bold
+                        : theme.typography.fontWeight.medium,
                     },
                   ]}
                 >
@@ -531,14 +518,14 @@ function DoctorPendingQueueContent({
           />
           <LargeButton
             label="Đặt lại"
-            variant="outline"
+            variant="surface"
             size="compact"
             onPress={handleResetFilters}
             testID="doctor-pending-filter-reset"
             style={styles.flexButton}
           />
         </View>
-      </View>
+      </WarmCard>
 
       {applied.patientId ? (
         <View
@@ -650,86 +637,64 @@ function DoctorPendingQueueContent({
             const isSummaryVisible = selectedSummary?.id === item.id;
             const summaryData = isSummaryVisible ? selectedSummary : null;
             const isPending = item.status === 'pending';
-            const badgePalette = getStatusBadgePalette(item.status, theme);
+            const badgeMeta = STATUS_BADGES[item.status];
+            const patientName =
+              item.patient_name ?? `Bệnh nhân ${item.patient_id}`;
 
             return (
-              <View
+              <WarmCard
                 key={item.id}
                 testID={`doctor-pending-item-${item.id}`}
-                style={[
-                  styles.recordCard,
-                  theme.shadows.sm,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.borderSubtle,
-                    borderLeftColor: badgePalette.stripeColor,
-                    borderRadius: theme.radii.md,
-                    padding: theme.spacing.md,
-                  },
-                ]}
               >
-                <View style={styles.recordHeader}>
-                  <Text
-                    style={[
-                      styles.patientName,
-                      {
-                        color: theme.colors.text,
-                        fontSize: theme.typography.body,
-                      },
-                    ]}
-                  >
-                    {item.patient_name ?? `Bệnh nhân ${item.patient_id}`}
-                  </Text>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      {
-                        backgroundColor: badgePalette.backgroundColor,
-                        borderColor: badgePalette.borderColor,
-                        borderRadius: theme.radii.sm,
-                        paddingHorizontal: theme.spacing.sm,
-                        paddingVertical: theme.spacing.xs,
-                      },
-                    ]}
-                  >
+                <View style={[styles.recordTopRow, { gap: theme.spacing.smd }]}>
+                  <AvatarBadge
+                    variant="patient"
+                    name={patientName}
+                    size={44}
+                  />
+                  <View style={styles.recordBody}>
+                    <View style={styles.recordHeader}>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.patientName,
+                          {
+                            color: theme.colors.text,
+                            fontSize: theme.typography.body,
+                            fontFamily: theme.typography.fontFamily.extrabold,
+                            fontWeight: theme.typography.fontWeight.extrabold,
+                          },
+                        ]}
+                      >
+                        {patientName}
+                      </Text>
+                      <StatusBadge
+                        label={badgeMeta.label}
+                        tone={badgeMeta.tone}
+                      />
+                    </View>
                     <Text
                       style={[
-                        styles.statusBadgeText,
+                        styles.metaText,
+                        styles.tightTop,
                         {
-                          color: badgePalette.textColor,
+                          color: theme.colors.textMuted,
                           fontSize: theme.typography.caption,
                         },
                       ]}
                     >
-                      {STATUS_LABELS[item.status]}
+                      Mã hồ sơ: {item.id} • Mã BN: {item.patient_id}
                     </Text>
                   </View>
-                  <AppIcon
-                    name="chevron-right"
-                    size={theme.icon.sm}
-                    color={theme.colors.textMuted}
-                  />
                 </View>
 
                 <Text
                   style={[
                     styles.metaText,
                     {
-                      color: theme.colors.textMuted,
-                      fontSize: theme.typography.caption,
-                      marginTop: theme.spacing.xs,
-                    },
-                  ]}
-                >
-                  Mã hồ sơ: {item.id} • Mã BN: {item.patient_id}
-                </Text>
-                <Text
-                  style={[
-                    styles.metaText,
-                    {
                       color: theme.colors.text,
                       fontSize: theme.typography.label,
-                      marginTop: theme.spacing.xs,
+                      marginTop: theme.spacing.sm,
                     },
                   ]}
                 >
@@ -738,10 +703,10 @@ function DoctorPendingQueueContent({
                 <Text
                   style={[
                     styles.metaText,
+                    styles.tightTop,
                     {
                       color: theme.colors.textMuted,
                       fontSize: theme.typography.caption,
-                      marginTop: theme.spacing.xs,
                     },
                   ]}
                 >
@@ -749,18 +714,10 @@ function DoctorPendingQueueContent({
                 </Text>
 
                 {summaryData ? (
-                  <View
+                  <WarmCard
+                    variant="summary"
                     testID={`doctor-pending-summary-card-${item.id}`}
-                    style={[
-                      styles.summaryBox,
-                      {
-                        backgroundColor: theme.colors.surfaceSubtle,
-                        borderColor: theme.colors.borderSubtle,
-                        borderRadius: theme.radii.sm,
-                        padding: theme.spacing.sm,
-                        marginTop: theme.spacing.sm,
-                      },
-                    ]}
+                    style={{ marginTop: theme.spacing.sm }}
                   >
                     <Text
                       style={[
@@ -799,7 +756,7 @@ function DoctorPendingQueueContent({
                       Chỉ dẫn:{' '}
                       {summaryData.instructions ?? 'Chưa có chỉ dẫn y tế'}
                     </Text>
-                  </View>
+                  </WarmCard>
                 ) : null}
 
                 <View
@@ -810,7 +767,7 @@ function DoctorPendingQueueContent({
                 >
                   <LargeButton
                     label="Xem tóm tắt"
-                    variant="outline"
+                    variant="surface"
                     size="compact"
                     loading={loadingSummaryId === item.id}
                     onPress={() => {
@@ -842,7 +799,7 @@ function DoctorPendingQueueContent({
                     />
                   )}
                 </View>
-              </View>
+              </WarmCard>
             );
           })}
         </View>
@@ -866,7 +823,7 @@ function DoctorPendingQueueContent({
         <View style={[styles.paginationButtons, { gap: theme.spacing.sm }]}>
           <LargeButton
             label="Trang trước"
-            variant="outline"
+            variant="surface"
             size="compact"
             disabled={currentPage <= 1 || queueQuery.isFetching}
             onPress={() =>
@@ -880,7 +837,7 @@ function DoctorPendingQueueContent({
           />
           <LargeButton
             label="Trang sau"
-            variant="outline"
+            variant="surface"
             size="compact"
             disabled={currentPage >= totalPages || queueQuery.isFetching}
             onPress={() =>
@@ -899,12 +856,18 @@ function DoctorPendingQueueContent({
 }
 
 const styles = StyleSheet.create({
+  headerRow: {
+    gap: 2,
+  },
+  headerTitle: {
+    lineHeight: 26,
+  },
+  headerSubtitle: {
+    lineHeight: 18,
+  },
   quickNavRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
-  },
-  filterCard: {
-    borderWidth: 1,
   },
   sectionLabel: {
     fontWeight: '600',
@@ -919,13 +882,13 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   chip: {
-    minHeight: 36,
+    minHeight: 40,
     borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   chipText: {
-    fontWeight: '600',
+    lineHeight: 18,
   },
   filterActions: {
     flexDirection: 'row',
@@ -934,9 +897,13 @@ const styles = StyleSheet.create({
   flexButton: {
     flex: 1,
   },
-  recordCard: {
-    borderWidth: 1,
-    borderLeftWidth: 3,
+  recordTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  recordBody: {
+    flex: 1,
+    minWidth: 0,
   },
   recordHeader: {
     flexDirection: 'row',
@@ -945,20 +912,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   patientName: {
-    fontWeight: '700',
     flex: 1,
-  },
-  statusBadge: {
-    borderWidth: 1,
-  },
-  statusBadgeText: {
-    fontWeight: '700',
   },
   metaText: {
     lineHeight: 20,
   },
-  summaryBox: {
-    borderWidth: 1,
+  tightTop: {
+    marginTop: 2,
   },
   summaryTitle: {
     fontWeight: '700',
