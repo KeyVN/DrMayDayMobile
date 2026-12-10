@@ -8,7 +8,6 @@ import {
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
   BottomSheetModal,
-  DatePickerField,
   ErrorBanner,
   FilterChip,
   FormField,
@@ -24,9 +23,7 @@ const STOP_PURPOSE_LABELS: Record<StopMedicationPurpose, string> = {
 export interface DoctorStopMedicationSheetProps {
   visible: boolean;
   onClose: () => void;
-  onSubmit: (
-    instruction: StopMedicationInstructionInput,
-  ) => Promise<void> | void;
+  onSubmit: (instruction: StopMedicationInstructionInput) => Promise<void> | void;
   isSubmitting?: boolean;
   errorMessage?: string | null;
   disabled?: boolean;
@@ -49,8 +46,9 @@ export function DoctorStopMedicationSheet({
   const [drugName, setDrugName] = useState('');
   const [stopDate, setStopDate] = useState('');
   const [stopDays, setStopDays] = useState('');
-  const [purpose, setPurpose] =
-    useState<StopMedicationPurpose>('Test kich thich');
+  const [purpose, setPurpose] = useState<StopMedicationPurpose>(
+    'Test kich thich',
+  );
   const [otherPurpose, setOtherPurpose] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -99,7 +97,8 @@ export function DoctorStopMedicationSheet({
       ngung_tu_ngay: trimmedDate || null,
       thoi_gian_ngung_ngay: parsedDays,
       muc_dich: purpose,
-      muc_dich_khac_ghi_ro: purpose === 'Khac' ? otherPurpose.trim() : null,
+      muc_dich_khac_ghi_ro:
+        purpose === 'Khac' ? otherPurpose.trim() : null,
     });
 
     setDrugName('');
@@ -131,6 +130,7 @@ export function DoctorStopMedicationSheet({
         testID="stop-med-name-input"
         label="Thuốc cần ngừng"
         required
+        placeholder="VD: Cetirizine, Prednisolone..."
         value={drugName}
         editable={!disabled && !isSubmitting}
         onChangeText={text => {
@@ -142,35 +142,38 @@ export function DoctorStopMedicationSheet({
         containerStyle={{ marginBottom: theme.spacing.sm }}
       />
 
-      <DatePickerField
-        testID="stop-med-date-input"
-        label="Ngừng từ ngày"
-        clearable
-        value={stopDate}
-        editable={!disabled && !isSubmitting}
-        onChange={text => {
-          setStopDate(text);
-          if (validationError) {
-            setValidationError(null);
-          }
-        }}
-        containerStyle={{ marginBottom: theme.spacing.sm }}
-      />
-
-      <FormField
-        testID="stop-med-days-input"
-        label="Thời gian ngừng"
-        unitLabel="ngày"
-        keyboardType="numeric"
-        value={stopDays}
-        editable={!disabled && !isSubmitting}
-        onChangeText={text => {
-          setStopDays(text);
-          if (validationError) {
-            setValidationError(null);
-          }
-        }}
-      />
+      <View style={[styles.row, { gap: theme.spacing.sm }]}>
+        <FormField
+          testID="stop-med-date-input"
+          label="Ngừng từ ngày"
+          placeholder="YYYY-MM-DD"
+          value={stopDate}
+          editable={!disabled && !isSubmitting}
+          onChangeText={text => {
+            setStopDate(text);
+            if (validationError) {
+              setValidationError(null);
+            }
+          }}
+          containerStyle={styles.halfCol}
+        />
+        <FormField
+          testID="stop-med-days-input"
+          label="Thời gian ngừng"
+          unitLabel="ngày"
+          keyboardType="numeric"
+          placeholder="VD: 3"
+          value={stopDays}
+          editable={!disabled && !isSubmitting}
+          onChangeText={text => {
+            setStopDays(text);
+            if (validationError) {
+              setValidationError(null);
+            }
+          }}
+          containerStyle={styles.halfCol}
+        />
+      </View>
 
       <Text
         style={[
@@ -248,5 +251,12 @@ const styles = StyleSheet.create({
   chipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  halfCol: {
+    flex: 1,
   },
 });

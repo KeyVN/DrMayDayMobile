@@ -95,9 +95,7 @@ const ORGAN_ABNORMAL_OPTIONS: ReadonlyArray<SegmentedOption<'no' | 'yes'>> = [
 
 function buildVsUsualOptions(
   prefix: 'resp' | 'cardio' | 'gi',
-): ReadonlyArray<
-  SegmentedOption<'Bình thường' | 'Nặng hơn' | 'Mới xuất hiện'>
-> {
+): ReadonlyArray<SegmentedOption<'Bình thường' | 'Nặng hơn' | 'Mới xuất hiện'>> {
   return [
     {
       value: 'Bình thường',
@@ -238,9 +236,7 @@ function formatVitalSummary(entry: VitalSignsEntry): string {
     entry.diastolic_blood_pressure != null
   ) {
     parts.push(
-      `HA ${entry.systolic_blood_pressure ?? '—'}/${
-        entry.diastolic_blood_pressure ?? '—'
-      } mmHg`,
+      `HA ${entry.systolic_blood_pressure ?? '—'}/${entry.diastolic_blood_pressure ?? '—'} mmHg`,
     );
   }
   if (entry.respiratory_rate != null) {
@@ -492,7 +488,13 @@ export function DoctorPhysicalExamScreen({
   } => {
     const hr = parseOptionalNumber(heartRate, 20, 250, 'Mạch', true);
     const temp = parseOptionalNumber(temperature, 30, 45, 'Nhiệt độ', false);
-    const sbp = parseOptionalNumber(systolicBp, 40, 300, 'HA tâm thu', true);
+    const sbp = parseOptionalNumber(
+      systolicBp,
+      40,
+      300,
+      'HA tâm thu',
+      true,
+    );
     const dbp = parseOptionalNumber(
       diastolicBp,
       20,
@@ -500,7 +502,13 @@ export function DoctorPhysicalExamScreen({
       'HA tâm trương',
       true,
     );
-    const rr = parseOptionalNumber(respiratoryRate, 5, 80, 'Nhịp thở', true);
+    const rr = parseOptionalNumber(
+      respiratoryRate,
+      5,
+      80,
+      'Nhịp thở',
+      true,
+    );
     const sp = parseOptionalNumber(spo2, 50, 100, 'SpO2', true);
 
     let dbpRangeError = dbp.error;
@@ -636,9 +644,7 @@ export function DoctorPhysicalExamScreen({
     onError: error => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      setDraftState(
-        clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
-      );
+      setDraftState(clinicalDraftStore.markDraftSyncError(medicalRecordId, msg));
     },
   });
 
@@ -672,9 +678,7 @@ export function DoctorPhysicalExamScreen({
     onError: error => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      setDraftState(
-        clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
-      );
+      setDraftState(clinicalDraftStore.markDraftSyncError(medicalRecordId, msg));
     },
   });
 
@@ -981,9 +985,7 @@ export function DoctorPhysicalExamScreen({
             testID="exam-vitals-abnormal-alert"
             tone="red"
             title="Cảnh báo chỉ số sinh tồn bất thường"
-            message={`${liveWarnings.join(
-              ' · ',
-            )}. Theo dõi sát nguy cơ phản vệ / suy hô hấp.`}
+            message={`${liveWarnings.join(' · ')}. Theo dõi sát nguy cơ phản vệ / suy hô hấp.`}
             style={{ marginBottom: theme.spacing.smd }}
           />
         ) : null}
@@ -999,6 +1001,7 @@ export function DoctorPhysicalExamScreen({
             label="Mạch"
             unitLabel="l/p"
             keyboardType="numeric"
+            placeholder="78"
             value={heartRate}
             onChangeText={text => {
               setHeartRate(text);
@@ -1015,6 +1018,7 @@ export function DoctorPhysicalExamScreen({
             label="Nhiệt độ"
             unitLabel="°C"
             keyboardType="decimal-pad"
+            placeholder="36.8"
             value={temperature}
             onChangeText={text => {
               setTemperature(text);
@@ -1039,6 +1043,7 @@ export function DoctorPhysicalExamScreen({
             label="HA tâm thu"
             unitLabel="mmHg"
             keyboardType="numeric"
+            placeholder="118"
             value={systolicBp}
             onChangeText={text => {
               setSystolicBp(text);
@@ -1055,6 +1060,7 @@ export function DoctorPhysicalExamScreen({
             label="HA tâm trương"
             unitLabel="mmHg"
             keyboardType="numeric"
+            placeholder="76"
             value={diastolicBp}
             onChangeText={text => {
               setDiastolicBp(text);
@@ -1117,6 +1123,7 @@ export function DoctorPhysicalExamScreen({
                 label="Nhịp thở"
                 unitLabel="l/p"
                 keyboardType="numeric"
+                placeholder="18"
                 value={respiratoryRate}
                 onChangeText={text => {
                   setRespiratoryRate(text);
@@ -1133,6 +1140,7 @@ export function DoctorPhysicalExamScreen({
                 label="SpO2"
                 unitLabel="%"
                 keyboardType="numeric"
+                placeholder="98"
                 value={spo2}
                 onChangeText={text => {
                   setSpo2(text);
@@ -1207,10 +1215,7 @@ export function DoctorPhysicalExamScreen({
             {vitalHistory.map((item, idx) => (
               <KeyValueRow
                 key={item.vital_sign_id}
-                label={
-                  formatSavedTime(item.measured_at) ??
-                  `Lần #${vitalHistory.length - idx}`
-                }
+                label={formatSavedTime(item.measured_at) ?? `Lần #${vitalHistory.length - idx}`}
                 value={formatVitalSummary(item)}
                 showDivider={idx < vitalHistory.length - 1}
               />
@@ -1244,6 +1249,7 @@ export function DoctorPhysicalExamScreen({
             <FormField
               testID="exam-man-skin-input"
               label="Da hiện tại"
+              placeholder="VD: Sẩn phù rải rác cẳng tay, Dermographism dương tính."
               value={skinDescription}
               onChangeText={setSkinDescription}
               multiline
@@ -1277,6 +1283,7 @@ export function DoctorPhysicalExamScreen({
             <FormField
               testID="exam-man-organ-details-input"
               label="Ghi rõ"
+              placeholder="VD: Không ghi nhận khó thở, tụt huyết áp"
               value={otherOrganDetails}
               onChangeText={setOtherOrganDetails}
               editable={!isEditBlocked && otherOrganAbnormalities !== 'no'}
@@ -1288,6 +1295,7 @@ export function DoctorPhysicalExamScreen({
             <FormField
               testID="exam-cap-skin-input"
               label="Triệu chứng da niêm mạc"
+              placeholder="VD: Mảng sẩn phù lan tỏa thân mình, phù môi nhẹ"
               value={capSkinSymptoms}
               onChangeText={setCapSkinSymptoms}
               multiline
@@ -1300,6 +1308,7 @@ export function DoctorPhysicalExamScreen({
             <FormField
               testID="exam-cap-resp-input"
               label="Triệu chứng hô hấp"
+              placeholder="VD: Khò khè, khó thở, khàn tiếng"
               value={capRespSymptoms}
               onChangeText={setCapRespSymptoms}
               editable={!isEditBlocked}
@@ -1329,6 +1338,7 @@ export function DoctorPhysicalExamScreen({
             <FormField
               testID="exam-cap-cardio-input"
               label="Triệu chứng tim mạch / tuần hoàn"
+              placeholder="VD: Hồi hộp, chóng mặt, nhịp nhanh"
               value={capCardioSymptoms}
               onChangeText={setCapCardioSymptoms}
               editable={!isEditBlocked}
@@ -1358,6 +1368,7 @@ export function DoctorPhysicalExamScreen({
             <FormField
               testID="exam-cap-gi-input"
               label="Triệu chứng tiêu hóa"
+              placeholder="VD: Đau bụng, buồn nôn, tiêu chảy"
               value={capGiSymptoms}
               onChangeText={setCapGiSymptoms}
               editable={!isEditBlocked}

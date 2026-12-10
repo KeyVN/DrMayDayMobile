@@ -10,7 +10,6 @@ import type { DoctorWorkspaceStackParamList } from '../../../../core/navigation/
 import { useNetworkStatus } from '../../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../../core/theme/ThemeProvider';
 import { AlertBox } from '../../../../core/ui/AlertBox';
-import { DatePickerField } from '../../../../core/ui/DatePickerField';
 import { ErrorBanner } from '../../../../core/ui/ErrorBanner';
 import { FormField } from '../../../../core/ui/FormField';
 import { LargeButton } from '../../../../core/ui/LargeButton';
@@ -170,7 +169,10 @@ export function DoctorPatientCreateScreen({
       edges={['left', 'right']}
       testID="doctor-patient-create-screen"
     >
-      <WarmCard variant="summary" style={{ marginBottom: theme.spacing.md }}>
+      <WarmCard
+        variant="summary"
+        style={{ marginBottom: theme.spacing.md }}
+      >
         <Text
           style={[
             styles.introTitle,
@@ -256,6 +258,7 @@ export function DoctorPatientCreateScreen({
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
+              placeholder="VD: 0912345678"
               keyboardType="phone-pad"
               errorMessage={errors.phone?.message}
               testID="create-patient-phone"
@@ -345,6 +348,7 @@ export function DoctorPatientCreateScreen({
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
+              placeholder="VD: 1990"
               keyboardType="numeric"
               errorMessage={errors.year_of_birth?.message}
               testID="create-patient-year-of-birth"
@@ -385,6 +389,7 @@ export function DoctorPatientCreateScreen({
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
+                  placeholder="VD: Giáo viên"
                   testID="create-patient-career"
                 />
               )}
@@ -400,6 +405,7 @@ export function DoctorPatientCreateScreen({
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
+                  placeholder="VD: Kinh"
                   testID="create-patient-ethnic"
                 />
               )}
@@ -416,6 +422,7 @@ export function DoctorPatientCreateScreen({
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
+              placeholder="VD: 12 Lý Thường Kiệt"
               testID="create-patient-hamlet"
               containerStyle={{ marginBottom: theme.spacing.smd }}
             />
@@ -438,6 +445,7 @@ export function DoctorPatientCreateScreen({
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
+                  placeholder="VD: Hàng Bài"
                   testID="create-patient-commune"
                 />
               )}
@@ -453,6 +461,7 @@ export function DoctorPatientCreateScreen({
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
+                  placeholder="VD: Hà Nội"
                   testID="create-patient-city"
                 />
               )}
@@ -469,6 +478,7 @@ export function DoctorPatientCreateScreen({
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
+              placeholder="VD: Bệnh viện Da liễu"
               testID="create-patient-work-place"
             />
           )}
@@ -500,6 +510,7 @@ export function DoctorPatientCreateScreen({
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
+              placeholder="VD: DN4012345678901"
               testID="create-patient-bhyt-number"
               containerStyle={{ marginBottom: theme.spacing.smd }}
             />
@@ -510,12 +521,12 @@ export function DoctorPatientCreateScreen({
           control={control}
           name="health_insurance_validate"
           render={({ field: { onChange, onBlur, value } }) => (
-            <DatePickerField
+            <FormField
               label="Hạn sử dụng BHYT"
-              clearable
               value={value}
-              onChange={onChange}
+              onChangeText={onChange}
               onBlur={onBlur}
+              placeholder="YYYY-MM-DD (VD: 2027-12-31)"
               errorMessage={errors.health_insurance_validate?.message}
               testID="create-patient-bhyt-validate"
               containerStyle={{ marginBottom: theme.spacing.smd }}
@@ -532,6 +543,7 @@ export function DoctorPatientCreateScreen({
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
+              placeholder="VD: Nguyễn Thị Lan"
               testID="create-patient-kin-name"
               containerStyle={{ marginBottom: theme.spacing.smd }}
             />
@@ -547,6 +559,7 @@ export function DoctorPatientCreateScreen({
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
+              placeholder="VD: 0909888701"
               keyboardType="phone-pad"
               errorMessage={errors.next_of_kin_phone?.message}
               testID="create-patient-kin-phone"

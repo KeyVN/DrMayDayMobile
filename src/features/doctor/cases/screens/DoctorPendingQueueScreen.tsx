@@ -264,9 +264,7 @@ function DoctorPendingQueueContent({
     }
   };
 
-  const handleClaimRecord = async (
-    item: MedicalRecordSummary,
-  ): Promise<void> => {
+  const handleClaimRecord = async (item: MedicalRecordSummary): Promise<void> => {
     if (isOffline) {
       setActionError({
         title: 'Đang ngoại tuyến',
@@ -373,7 +371,7 @@ function DoctorPendingQueueContent({
           label="Lọc theo mã hoặc tên bệnh nhân"
           value={patientIdInput}
           onChangeText={setPatientIdInput}
-          placeholder="Nhập mã BN hoặc họ tên"
+          placeholder="VD: pat-001 hoặc Nguyễn Văn An"
           rightAccessory={
             <AppIcon
               name="search"
@@ -644,9 +642,16 @@ function DoctorPendingQueueContent({
               item.patient_name ?? `Bệnh nhân ${item.patient_id}`;
 
             return (
-              <WarmCard key={item.id} testID={`doctor-pending-item-${item.id}`}>
+              <WarmCard
+                key={item.id}
+                testID={`doctor-pending-item-${item.id}`}
+              >
                 <View style={[styles.recordTopRow, { gap: theme.spacing.smd }]}>
-                  <AvatarBadge variant="patient" name={patientName} size={44} />
+                  <AvatarBadge
+                    variant="patient"
+                    name={patientName}
+                    size={44}
+                  />
                   <View style={styles.recordBody}>
                     <View style={styles.recordHeader}>
                       <Text

@@ -20,6 +20,8 @@ export interface SessionUser {
   email?: string;
 }
 
+export type SessionNoticeType = 'success' | 'error';
+
 export interface SessionState {
   token: string | null;
   refreshToken: string | null;
@@ -27,6 +29,7 @@ export interface SessionState {
   user: SessionUser | null;
   isHydrated: boolean;
   sessionExpiredMessage: string | null;
+  sessionNoticeType: SessionNoticeType;
   hydrateSession: () => Promise<void>;
   setSession: (payload: {
     token: string;
@@ -40,7 +43,10 @@ export interface SessionState {
     role?: UserRole;
     user?: SessionUser;
   }) => Promise<void>;
-  clearSessionAndSensitiveCache: (reason?: string) => Promise<void>;
+  clearSessionAndSensitiveCache: (
+    reason?: string,
+    noticeType?: SessionNoticeType,
+  ) => Promise<void>;
 }
 
 const SESSION_META_KEY = 'drmayday-session-meta';
@@ -90,6 +96,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   user: null,
   isHydrated: true,
   sessionExpiredMessage: null,
+  sessionNoticeType: 'error',
   hydrateSession: async () => {
     const token = await getToken();
     const refreshToken = await getRefreshToken();
@@ -180,7 +187,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       sessionExpiredMessage: null,
     });
   },
-  clearSessionAndSensitiveCache: async reason => {
+  clearSessionAndSensitiveCache: async (reason, noticeType = 'error') => {
     await clearToken();
     await clearRefreshToken();
     clearMedicalCache();
@@ -192,7 +199,13 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       user: null,
       isHydrated: true,
       sessionExpiredMessage: reason ?? null,
+      sessionNoticeType: noticeType,
     });
+    await Promise.all([clearToken(), clearRefreshToken()]);
+
+    await queryClient.cancelQueries();
+    clearMedicalCache();
+    queryClient.clear();
   },
 }));
 
@@ -211,6 +224,9 @@ export async function updateSessionTokens(payload: {
 
 export async function clearSessionAndSensitiveCache(
   reason?: string,
+  noticeType?: SessionNoticeType,
 ): Promise<void> {
-  await useSessionStore.getState().clearSessionAndSensitiveCache(reason);
+  await useSessionStore
+    .getState()
+    .clearSessionAndSensitiveCache(reason, noticeType);
 }

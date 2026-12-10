@@ -931,6 +931,7 @@ export function DoctorCinduTestScreen({
                 label="Số ngày ngừng kháng Histamine"
                 unitLabel="ngày"
                 keyboardType="numeric"
+                placeholder="Ví dụ: 3"
                 editable={!isEditBlocked}
                 value={antiDays}
                 onChangeText={text => {
@@ -976,6 +977,7 @@ export function DoctorCinduTestScreen({
                 label="Số ngày ngừng Corticosteroid"
                 unitLabel="ngày"
                 keyboardType="numeric"
+                placeholder="Ví dụ: 7"
                 editable={!isEditBlocked}
                 value={corticoDays}
                 onChangeText={text => {

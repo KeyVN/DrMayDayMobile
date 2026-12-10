@@ -30,10 +30,7 @@ export interface LesionLocationScreenProps
   > {
   episodeId?: string;
   readOnly?: boolean;
-  onNavigatePhoto?: (params: {
-    locationId: string;
-    episodeId?: string;
-  }) => void;
+  onNavigatePhoto?: (params: { locationId: string; episodeId?: string }) => void;
 }
 
 export function LesionLocationScreen({
@@ -83,10 +80,7 @@ export function LesionLocationScreen({
         onNavigatePhoto({ locationId: created.id, episodeId });
         return;
       }
-      navigation?.navigate('LesionPhoto', {
-        locationId: created.id,
-        episodeId,
-      });
+      navigation?.navigate('LesionPhoto', { locationId: created.id, episodeId });
     },
     onError: error => {
       setFormError(
@@ -136,6 +130,7 @@ export function LesionLocationScreen({
           <FormField
             testID="lesion-location-description-input"
             label="Mô tả vị trí"
+            placeholder="Ví dụ: Mặt trong cẳng tay trái"
             value={description}
             onChangeText={setDescription}
             containerStyle={{ marginBottom: theme.spacing.md }}
@@ -216,9 +211,7 @@ export function LesionLocationScreen({
               <Pressable
                 testID={`lesion-location-open-photo-${loc.id}`}
                 accessibilityRole="button"
-                accessibilityLabel={`Xem ảnh tiến triển ${getBodyPartLabel(
-                  loc.body_part,
-                )}`}
+                accessibilityLabel={`Xem ảnh tiến triển ${getBodyPartLabel(loc.body_part)}`}
                 onPress={() => handleOpenPhoto(loc.id)}
                 style={({ pressed }) => [
                   styles.smallBtn,
@@ -248,9 +241,7 @@ export function LesionLocationScreen({
                 <Pressable
                   testID={`lesion-location-delete-${loc.id}`}
                   accessibilityRole="button"
-                  accessibilityLabel={`Xóa vị trí ${getBodyPartLabel(
-                    loc.body_part,
-                  )}`}
+                  accessibilityLabel={`Xóa vị trí ${getBodyPartLabel(loc.body_part)}`}
                   onPress={() => deleteMutation.mutate(loc.id)}
                   style={({ pressed }) => [
                     styles.smallBtn,

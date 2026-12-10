@@ -8,30 +8,12 @@ import type {
 } from '../../../contracts/template.contract';
 import { ApiError } from '../../../core/api/apiClient';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { DatePickerField } from '../../../core/ui/DatePickerField';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
 import { templateRepository } from '../api/templateRepository';
 import { parseCheckboxValues } from '../engine/answerReducer';
 import { getTriggeredImageOptions } from '../engine/formValidator';
-
-const EXAMPLE_HINT_PATTERN = /^(?:ví\s*dụ|vd)(?:[\s:.\-–—]|$)/i;
-
-/**
- * Strips backend-supplied example hints ("Ví dụ: ...", "VD: ...") so forms
- * only show concise field labels and truly necessary guidance.
- */
-export function sanitizeExampleHint(text?: string | null): string | undefined {
-  if (typeof text !== 'string') {
-    return undefined;
-  }
-  const trimmed = text.trim();
-  if (!trimmed || EXAMPLE_HINT_PATTERN.test(trimmed)) {
-    return undefined;
-  }
-  return trimmed;
-}
 
 export interface QuestionItemProps {
   question: TemplateQuestion;
@@ -187,12 +169,13 @@ function QuestionItemComponent({
     ? `${question.question_text}\u00A0*`
     : question.question_text;
 
-  const isTextOrNumber =
-    question.question_type === 'text' || question.question_type === 'number';
-  const isDate = question.question_type === 'date';
+  const isTextLike =
+    question.question_type === 'text' ||
+    question.question_type === 'number' ||
+    question.question_type === 'date';
 
-  const cleanPlaceholder = sanitizeExampleHint(question.placeholder);
-  const cleanHelpText = sanitizeExampleHint(question.help_text);
+  const isNumericOrDate =
+    question.question_type === 'number' || question.question_type === 'date';
 
   return (
     <View
@@ -209,22 +192,7 @@ function QuestionItemComponent({
         },
       ]}
     >
-      {isDate ? (
-        <DatePickerField
-          testID={`question-input-${question.id}`}
-          label={displayLabel}
-          accessibilityLabel={question.question_text}
-          editable={!readOnly}
-          clearable={!question.is_required}
-          value={answer?.answer_text ?? answer?.answer_value ?? ''}
-          placeholder={
-            readOnly ? 'Chưa khai báo' : cleanPlaceholder ?? 'Chọn ngày'
-          }
-          helperText={readOnly ? undefined : cleanHelpText}
-          errorMessage={errorMessage}
-          onChange={val => onTextChange(question.id, val)}
-        />
-      ) : isTextOrNumber ? (
+      {isTextLike ? (
         <FormField
           testID={`question-input-${question.id}`}
           label={displayLabel}
@@ -232,15 +200,18 @@ function QuestionItemComponent({
           required={false}
           editable={!readOnly}
           value={answer?.answer_text ?? answer?.answer_value ?? ''}
-          placeholder={readOnly ? 'Chưa khai báo' : cleanPlaceholder}
-          helperText={readOnly ? undefined : cleanHelpText}
+          placeholder={
+            readOnly
+              ? 'Chưa khai báo'
+              : question.placeholder ??
+                (question.question_type === 'date' ? 'YYYY-MM-DD' : undefined)
+          }
+          helperText={readOnly ? undefined : question.help_text ?? undefined}
           errorMessage={errorMessage}
           keyboardType={
             question.question_type === 'number' ? 'numeric' : 'default'
           }
-          style={
-            question.question_type === 'number' ? styles.tabularNums : undefined
-          }
+          style={isNumericOrDate ? styles.tabularNums : undefined}
           onChangeText={text => onTextChange(question.id, text)}
         />
       ) : (
@@ -258,7 +229,7 @@ function QuestionItemComponent({
             {displayLabel}
           </Text>
 
-          {cleanHelpText && !readOnly ? (
+          {question.help_text && !readOnly ? (
             <Text
               testID={`question-help-${question.id}`}
               style={{
@@ -269,14 +240,12 @@ function QuestionItemComponent({
                 marginBottom: theme.spacing.sm,
               }}
             >
-              {cleanHelpText}
+              {question.help_text}
             </Text>
           ) : null}
 
           {question.question_type === 'radio' ? (
-            <View
-              style={{ gap: theme.spacing.xs, marginTop: theme.spacing.xs }}
-            >
+            <View style={{ gap: theme.spacing.xs, marginTop: theme.spacing.xs }}>
               {sortedOptions.map(opt => {
                 const selected = answer?.answer_value === opt.option_value;
                 return (
@@ -357,9 +326,7 @@ function QuestionItemComponent({
           ) : null}
 
           {question.question_type === 'checkbox' ? (
-            <View
-              style={{ gap: theme.spacing.xs, marginTop: theme.spacing.xs }}
-            >
+            <View style={{ gap: theme.spacing.xs, marginTop: theme.spacing.xs }}>
               {sortedOptions.map(opt => {
                 const checked = selectedCheckboxValues.includes(
                   opt.option_value,
@@ -409,12 +376,7 @@ function QuestionItemComponent({
                       ]}
                     >
                       {checked ? (
-                        <Svg
-                          width={12}
-                          height={12}
-                          viewBox="0 0 24 24"
-                          fill="none"
-                        >
+                        <Svg width={12} height={12} viewBox="0 0 24 24" fill="none">
                           <Polyline
                             points="20 6 9 17 4 12"
                             stroke={theme.colors.onPrimary}
@@ -514,9 +476,7 @@ function QuestionItemComponent({
           />
 
           {attachments.length > 0 ? (
-            <View
-              style={{ marginTop: theme.spacing.sm, gap: theme.spacing.xs }}
-            >
+            <View style={{ marginTop: theme.spacing.sm, gap: theme.spacing.xs }}>
               {attachments.map(att => (
                 <View
                   key={att.id}

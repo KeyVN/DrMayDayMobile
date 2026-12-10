@@ -1,14 +1,6 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-} from 'react-native';
+import { Modal, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { defaultThemeTokens } from '../../../src/core/theme/tokens';
@@ -147,9 +139,7 @@ describe('V3 Warm Paper & Ink Primitives', () => {
       });
       expect(onPress).toHaveBeenCalledTimes(1);
 
-      const heroStyle = getFlattenedStyle(
-        findStyledByTestId(tree, 'card-hero'),
-      );
+      const heroStyle = getFlattenedStyle(findStyledByTestId(tree, 'card-hero'));
       expect(heroStyle.backgroundColor).toBe(
         defaultThemeTokens.colors.secondary,
       );
@@ -202,7 +192,8 @@ describe('V3 Warm Paper & Ink Primitives', () => {
           .backgroundColor,
       ).toBe(defaultThemeTokens.colors.dangerSurface);
       expect(
-        getFlattenedStyle(findStyledByTestId(tree, 'badge-ok')).backgroundColor,
+        getFlattenedStyle(findStyledByTestId(tree, 'badge-ok'))
+          .backgroundColor,
       ).toBe(defaultThemeTokens.colors.successSurface);
       expect(
         getFlattenedStyle(findStyledByTestId(tree, 'badge-info'))
@@ -226,7 +217,11 @@ describe('V3 Warm Paper & Ink Primitives', () => {
       const tree = await renderWithTheme(
         <>
           <SourceBadge testID="src-his" source="his" />
-          <SourceBadge testID="src-patient" source="patient" icon="user" />
+          <SourceBadge
+            testID="src-patient"
+            source="patient"
+            icon="user"
+          />
           <SourceBadge testID="src-system" source="system" label="Tự động" />
         </>,
       );
@@ -260,7 +255,11 @@ describe('V3 Warm Paper & Ink Primitives', () => {
       const onPress = jest.fn();
       const tree = await renderWithTheme(
         <>
-          <FilterChip testID="chip-unselected" label="Nóng" onPress={onPress} />
+          <FilterChip
+            testID="chip-unselected"
+            label="Nóng"
+            onPress={onPress}
+          />
           <FilterChip
             testID="chip-ink"
             label="Hôm nay"
@@ -284,9 +283,9 @@ describe('V3 Warm Paper & Ink Primitives', () => {
       );
 
       const unselected = findPressableByTestId(tree, 'chip-unselected');
-      expect(
-        getFlattenedStyle(unselected, true).minHeight,
-      ).toBeGreaterThanOrEqual(48);
+      expect(getFlattenedStyle(unselected, true).minHeight).toBeGreaterThanOrEqual(
+        48,
+      );
       expect(unselected.props.accessibilityState.selected).toBe(false);
 
       const inkChip = findPressableByTestId(tree, 'chip-ink');
@@ -360,9 +359,9 @@ describe('V3 Warm Paper & Ink Primitives', () => {
       const whealBtn = findPressableByTestId(tree, 'opt-wheal', 'radio');
       const angioBtn = findPressableByTestId(tree, 'opt-angio', 'radio');
       const bothBtn = findPressableByTestId(tree, 'opt-both', 'radio');
-      expect(
-        getFlattenedStyle(whealBtn, true).minHeight,
-      ).toBeGreaterThanOrEqual(52);
+      expect(getFlattenedStyle(whealBtn, true).minHeight).toBeGreaterThanOrEqual(
+        52,
+      );
       expect(bothBtn.props.accessibilityState.checked).toBe(true);
       expect(getFlattenedStyle(bothBtn).backgroundColor).toBe(
         defaultThemeTokens.colors.primarySoft,
@@ -443,89 +442,6 @@ describe('V3 Warm Paper & Ink Primitives', () => {
       await act(async () => {
         openTree.unmount();
       });
-    });
-
-    it('does not attach Keyboard listeners when BottomSheetModal is closed', async () => {
-      const addListenerSpy = jest.spyOn(Keyboard, 'addListener');
-      const closedTree = await renderWithTheme(
-        <BottomSheetModal
-          testID="closed-sheet"
-          visible={false}
-          onClose={jest.fn()}
-          title="Đang đóng"
-        >
-          <Text>Hidden</Text>
-        </BottomSheetModal>,
-      );
-
-      expect(addListenerSpy).not.toHaveBeenCalled();
-
-      await act(async () => {
-        closedTree.unmount();
-      });
-    });
-
-    it('wraps BottomSheetModal in KeyboardAvoidingView and adjusts maxHeight on keyboard show/hide', async () => {
-      const listeners = new Map<string, (event: unknown) => void>();
-      const removeSpy = jest.fn();
-      const addListenerSpy = jest
-        .spyOn(Keyboard, 'addListener')
-        .mockImplementation((eventName, listener) => {
-          listeners.set(String(eventName), listener as (e: unknown) => void);
-          return { remove: removeSpy } as unknown as ReturnType<
-            typeof Keyboard.addListener
-          >;
-        });
-
-      const tree = await renderWithTheme(
-        <BottomSheetModal
-          testID="kb-sheet"
-          visible
-          onClose={jest.fn()}
-          title="Nhập thuốc"
-        >
-          <Text>Body</Text>
-        </BottomSheetModal>,
-      );
-
-      expect(tree.root.findAllByType(KeyboardAvoidingView).length).toBe(1);
-      const scroll = tree.root.findByType(ScrollView);
-      if (Platform.OS === 'ios') {
-        expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true);
-      }
-
-      const showEvent =
-        Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-      const hideEvent =
-        Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-
-      const beforeHeight = getFlattenedStyle(
-        findStyledByTestId(tree, 'kb-sheet-sheet'),
-      ).maxHeight;
-
-      await act(async () => {
-        listeners.get(showEvent)?.({ endCoordinates: { height: 320 } });
-      });
-
-      const whileOpenHeight = getFlattenedStyle(
-        findStyledByTestId(tree, 'kb-sheet-sheet'),
-      ).maxHeight;
-      expect(typeof beforeHeight).toBe('number');
-      expect(typeof whileOpenHeight).toBe('number');
-      expect(Number(whileOpenHeight)).toBeLessThan(Number(beforeHeight));
-
-      await act(async () => {
-        listeners.get(hideEvent)?.({});
-      });
-      const restoredHeight = getFlattenedStyle(
-        findStyledByTestId(tree, 'kb-sheet-sheet'),
-      ).maxHeight;
-      expect(restoredHeight).toBe(beforeHeight);
-
-      await act(async () => {
-        tree.unmount();
-      });
-      expect(removeSpy).toHaveBeenCalledTimes(addListenerSpy.mock.calls.length);
     });
   });
 
@@ -615,11 +531,7 @@ describe('V3 Warm Paper & Ink Primitives', () => {
           <ProgressBar testID="prog-bar" progress={140} />
           <ProgressBar testID="prog-neg" progress={-10} color="#16211F" />
           <ProgressBar testID="prog-nan" progress={Number.NaN} />
-          <AvatarBadge
-            testID="avatar-doc"
-            name="Nguyễn Minh An"
-            variant="doctor"
-          />
+          <AvatarBadge testID="avatar-doc" name="Nguyễn Minh An" variant="doctor" />
           <AvatarBadge testID="avatar-one" name="An" variant="patient" />
           <AvatarBadge testID="avatar-empty" name="   " variant="patient" />
           <AvatarBadge
@@ -646,9 +558,9 @@ describe('V3 Warm Paper & Ink Primitives', () => {
       );
 
       const actionBtn = findPressableByTestId(tree, 'sec-header-action');
-      expect(
-        getFlattenedStyle(actionBtn, true).minHeight,
-      ).toBeGreaterThanOrEqual(48);
+      expect(getFlattenedStyle(actionBtn, true).minHeight).toBeGreaterThanOrEqual(
+        48,
+      );
       await act(async () => {
         actionBtn.props.onPress();
       });
@@ -681,8 +593,7 @@ describe('V3 Warm Paper & Ink Primitives', () => {
         findStyledByTestId(tree, 'avatar-one').findByType(Text).props.children,
       ).toBe('AN');
       expect(
-        findStyledByTestId(tree, 'avatar-empty').findByType(Text).props
-          .children,
+        findStyledByTestId(tree, 'avatar-empty').findByType(Text).props.children,
       ).toBe('?');
 
       const ptAvatar = findStyledByTestId(tree, 'avatar-pt');
@@ -697,13 +608,11 @@ describe('V3 Warm Paper & Ink Primitives', () => {
         getFlattenedStyle(findStyledByTestId(tree, 'toast-ok')).backgroundColor,
       ).toBe(defaultThemeTokens.colors.success);
       expect(
-        getFlattenedStyle(findStyledByTestId(tree, 'toast-err'))
-          .backgroundColor,
+        getFlattenedStyle(findStyledByTestId(tree, 'toast-err')).backgroundColor,
       ).toBe(defaultThemeTokens.colors.danger);
       expect(
         tree.root.findAll(
-          node =>
-            typeof node.type === 'string' && node.props.testID === 'toast-off',
+          node => typeof node.type === 'string' && node.props.testID === 'toast-off',
         ).length,
       ).toBe(0);
 

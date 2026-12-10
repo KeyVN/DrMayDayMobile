@@ -179,7 +179,8 @@ export function attachApiInterceptors(client: AxiosInstance): AxiosInstance {
                 status: 401,
                 data: {
                   code: '9998',
-                  message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+                  message:
+                    'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
                 },
               },
             }),

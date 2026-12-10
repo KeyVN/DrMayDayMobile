@@ -16,7 +16,6 @@ import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import { AlertBox } from '../../../core/ui/AlertBox';
 import { AppIcon } from '../../../core/ui/AppIcon';
-import { DatePickerField } from '../../../core/ui/DatePickerField';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
@@ -424,6 +423,7 @@ export function ProfileScreen({
                 value={value}
                 onChangeText={onChange}
                 onBlur={onBlur}
+                placeholder="Ví dụ: 1996"
                 errorMessage={errors.yearOfBirth?.message}
                 containerStyle={!isDoctor ? styles.fieldGap : undefined}
               />
@@ -458,6 +458,7 @@ export function ProfileScreen({
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
+                    placeholder="Ví dụ: Kinh"
                   />
                 )}
               />
@@ -614,6 +615,7 @@ export function ProfileScreen({
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
+                  placeholder="Ví dụ: GD4010123456789"
                   containerStyle={styles.fieldGap}
                 />
               )}
@@ -623,13 +625,13 @@ export function ProfileScreen({
               control={control}
               name="healthInsuranceValidate"
               render={({ field: { value, onChange, onBlur } }) => (
-                <DatePickerField
+                <FormField
                   testID="profile-input-healthInsuranceValidate"
                   label="Hạn sử dụng thẻ BHYT"
-                  clearable
                   value={value}
-                  onChange={onChange}
+                  onChangeText={onChange}
                   onBlur={onBlur}
+                  placeholder="YYYY-MM-DD"
                   errorMessage={errors.healthInsuranceValidate?.message}
                   containerStyle={styles.fieldGap}
                 />
@@ -663,6 +665,7 @@ export function ProfileScreen({
                   value={value}
                   onChangeText={onChange}
                   onBlur={onBlur}
+                  placeholder="Ví dụ: 0912345678"
                   errorMessage={errors.nextOfKinPhone?.message}
                 />
               )}

@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import type {
   LabRequestItemInput,
   LabRequestRecord,
@@ -315,10 +319,7 @@ export function LabRequestScreen({
               <Text
                 style={[
                   styles.itemTitle,
-                  {
-                    color: theme.colors.text,
-                    fontSize: theme.typography.label,
-                  },
+                  { color: theme.colors.text, fontSize: theme.typography.label },
                 ]}
               >
                 Hạng mục #{index + 1}
@@ -341,6 +342,7 @@ export function LabRequestScreen({
               label="Tên xét nghiệm"
               required
               testID={`lab-item-test-name-${index}`}
+              placeholder="Ví dụ: Định lượng IgE toàn phần"
               value={item.test_name}
               editable={isAuthorized}
               errorMessage={itemErrors[index]?.test_name}
@@ -351,6 +353,7 @@ export function LabRequestScreen({
             <FormField
               label="Mô tả / Ghi chú hạng mục"
               testID={`lab-item-description-${index}`}
+              placeholder="Ví dụ: Lấy máu tĩnh mạch buổi sáng"
               value={item.description ?? ''}
               editable={isAuthorized}
               onChangeText={text =>
@@ -404,10 +407,7 @@ export function LabRequestScreen({
       </Text>
 
       {labRequestsQuery.isLoading ? (
-        <StateView
-          status="loading"
-          loadingMessage="Đang tải phiếu xét nghiệm..."
-        />
+        <StateView status="loading" loadingMessage="Đang tải phiếu xét nghiệm..." />
       ) : labRequestsQuery.isError ? (
         <StateView
           status="error"

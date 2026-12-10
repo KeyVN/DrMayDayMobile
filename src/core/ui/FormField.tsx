@@ -1,4 +1,4 @@
-import React, { useContext, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -11,7 +11,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { KeyboardScrollContext } from './useKeyboardAvoidance';
 
 export interface FormFieldProps extends TextInputProps {
   label: string;
@@ -48,8 +47,6 @@ export function FormField({
 }: FormFieldProps): React.JSX.Element {
   const theme = useTheme();
   const [isFocused, setIsFocused] = useState(false);
-  const inputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
-  const keyboardScroll = useContext(KeyboardScrollContext);
   const hasError = Boolean(errorMessage);
   const displayLabel = required ? `${label} *` : label;
   const hasWrapperAccessory = Boolean(rightAccessory || unitLabel);
@@ -66,20 +63,17 @@ export function FormField({
 
   const handleFocus = (event: FocusEvent) => {
     setIsFocused(true);
-    keyboardScroll.registerFocusedNode(inputRef.current);
     onFocus?.(event);
   };
 
   const handleBlur = (event: BlurEvent) => {
     setIsFocused(false);
-    keyboardScroll.unregisterFocusedNode(inputRef.current);
     onBlur?.(event);
   };
 
   const textInputElement = (
     <TextInput
       {...inputProps}
-      ref={inputRef}
       testID={testID}
       editable={editable}
       onFocus={handleFocus}

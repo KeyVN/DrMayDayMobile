@@ -1,5 +1,4 @@
 import React from 'react';
-import { Text } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import {
   QueryClient,
@@ -73,8 +72,7 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID &&
-      typeof node.props?.onPress === 'function',
+      node.props?.testID === testID && typeof node.props?.onPress === 'function',
   );
 }
 
@@ -87,18 +85,6 @@ function findInputByTestId(
       node.props?.testID === testID &&
       typeof node.props?.onChangeText === 'function',
   );
-}
-
-function collectText(node: ReactTestRenderer.ReactTestInstance): string {
-  return node
-    .findAllByType(Text)
-    .map(textNode => {
-      const children = textNode.props.children;
-      return Array.isArray(children)
-        ? children.join('')
-        : String(children ?? '');
-    })
-    .join(' ');
 }
 
 describe('DoctorPatientSearchScreen', () => {
@@ -126,8 +112,7 @@ describe('DoctorPatientSearchScreen', () => {
     expect(summaryNode.props.children).toContain('Tổng: 12 bệnh nhân');
     expect(summaryNode.props.children).toContain('Trang 1/3');
     expect(
-      tree.root.findAllByProps({ testID: 'doctor-patient-item-pat-001' })
-        .length,
+      tree.root.findAllByProps({ testID: 'doctor-patient-item-pat-001' }).length,
     ).toBeGreaterThan(0);
 
     const nextButton = findPressableByTestId(tree, 'doctor-patient-next-page');
@@ -141,8 +126,7 @@ describe('DoctorPatientSearchScreen', () => {
     });
     expect(page2Summary.props.children).toContain('Trang 2/3');
     expect(
-      tree.root.findAllByProps({ testID: 'doctor-patient-item-pat-006' })
-        .length,
+      tree.root.findAllByProps({ testID: 'doctor-patient-item-pat-006' }).length,
     ).toBeGreaterThan(0);
 
     await act(async () => {
@@ -190,8 +174,7 @@ describe('DoctorPatientSearchScreen', () => {
       tree.root.findAllByProps({ testID: 'doctor-patient-year-error' }).length,
     ).toBeGreaterThan(0);
     expect(
-      findPressableByTestId(tree, 'doctor-patient-search-submit').props
-        .disabled,
+      findPressableByTestId(tree, 'doctor-patient-search-submit').props.disabled,
     ).toBe(true);
 
     await act(async () => {
@@ -215,10 +198,7 @@ describe('DoctorPatientSearchScreen', () => {
       tree.root.findAllByProps({ testID: 'offline-banner' }).length,
     ).toBeGreaterThan(0);
 
-    const createButton = findPressableByTestId(
-      tree,
-      'doctor-patient-go-create',
-    );
+    const createButton = findPressableByTestId(tree, 'doctor-patient-go-create');
     expect(createButton.props.disabled).toBe(true);
 
     await act(async () => {
@@ -269,28 +249,20 @@ describe('DoctorPatientSearchScreen', () => {
 
     // Filter quick chip: Tái khám
     await act(async () => {
-      findPressableByTestId(
-        tree,
-        'doctor-patient-quick-follow_up',
-      ).props.onPress();
+      findPressableByTestId(tree, 'doctor-patient-quick-follow_up').props.onPress();
     });
     expect(
-      tree.root.findAllByProps({ testID: 'doctor-patient-item-pat-001' })
-        .length,
+      tree.root.findAllByProps({ testID: 'doctor-patient-item-pat-001' }).length,
     ).toBeGreaterThan(0);
 
     // Search non-existent keyword -> triggers #empty state with Xóa bộ lọc
     await act(async () => {
-      findInputByTestId(
-        tree,
-        'doctor-patient-search-keyword',
-      ).props.onChangeText('khongtontai999');
+      findInputByTestId(tree, 'doctor-patient-search-keyword').props.onChangeText(
+        'khongtontai999',
+      );
     });
     await act(async () => {
-      findPressableByTestId(
-        tree,
-        'doctor-patient-search-submit',
-      ).props.onPress();
+      findPressableByTestId(tree, 'doctor-patient-search-submit').props.onPress();
     });
     await flushPromises();
 
@@ -311,39 +283,6 @@ describe('DoctorPatientSearchScreen', () => {
       tree.root.findByProps({ testID: 'doctor-patient-pagination-summary' })
         .props.children,
     ).toContain('Tổng: 12 bệnh nhân');
-
-    await act(async () => {
-      tree.unmount();
-    });
-    queryClient.clear();
-  });
-
-  it('renders strictly 5 compact patient fields (ID, fullName, phone, gender, yearOfBirth) without BHYT, address, age, or badge', async () => {
-    const { element, queryClient } = renderSearchScreen();
-    let tree!: ReactTestRenderer.ReactTestRenderer;
-
-    await act(async () => {
-      tree = ReactTestRenderer.create(element);
-    });
-    await flushPromises();
-
-    const card = tree.root.findByProps({
-      testID: 'doctor-patient-item-pat-001',
-      accessibilityRole: 'button',
-    });
-    const cardText = collectText(card);
-
-    expect(cardText).toContain('PAT-001');
-    expect(cardText).toContain('Nguyễn Văn An');
-    expect(cardText).toContain('0901234501');
-    expect(cardText).toContain('Nam');
-    expect(cardText).toContain('1985');
-
-    expect(cardText).not.toContain('BHYT');
-    expect(cardText).not.toContain('Địa chỉ');
-    expect(cardText).not.toContain('tuổi');
-    expect(cardText).not.toContain('Khám mới');
-    expect(cardText).not.toContain('Tái khám');
 
     await act(async () => {
       tree.unmount();

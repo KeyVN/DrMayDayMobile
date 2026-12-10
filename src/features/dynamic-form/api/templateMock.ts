@@ -80,6 +80,8 @@ const STANDARD_TEMPLATE_RAW: RawTemplate = {
           allow_image: '0',
           is_required: '1',
           order: '1',
+          placeholder: 'YYYY-MM-DD',
+          help_text: 'Nhập ngày theo định dạng YYYY-MM-DD',
         },
         {
           id: 'q-itch-days',
@@ -89,6 +91,7 @@ const STANDARD_TEMPLATE_RAW: RawTemplate = {
           allow_image: '0',
           is_required: '1',
           order: '2',
+          placeholder: 'Ví dụ: 5',
           help_text: 'Nhập số nguyên dương',
         },
         {
@@ -152,6 +155,7 @@ const STANDARD_TEMPLATE_RAW: RawTemplate = {
           allow_image: '0',
           is_required: '1',
           order: '5',
+          placeholder: 'Ví dụ: Lan ra mặt, cổ và hai cánh tay',
           parent_question_id: 'q-rash-severity',
           show_if_answer: 'severe',
         },
@@ -254,11 +258,7 @@ function buildBenchmarkTemplateRaw(questionCount = 50): RawTemplate {
         id: qId,
         section_id: `bench-sec-${s}`,
         question_text: `Câu hỏi đánh giá #${created}`,
-        question_type: isBranchParent
-          ? 'radio'
-          : q % 4 === 0
-          ? 'number'
-          : 'text',
+        question_type: isBranchParent ? 'radio' : q % 4 === 0 ? 'number' : 'text',
         allow_image: '0',
         is_required: q <= 2 ? '1' : '0',
         order: String(q),

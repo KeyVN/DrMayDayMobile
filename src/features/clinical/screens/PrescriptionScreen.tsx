@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   formatMedicineTreatmentGroup,
   type MedicineCatalogItem,
@@ -115,7 +119,9 @@ export function PrescriptionScreen({
 
   const hasCatalogCache = medicinesQuery.data !== undefined;
   const isCatalogUnavailable =
-    isAuthorized && !hasCatalogCache && (isOffline || medicinesQuery.isError);
+    isAuthorized &&
+    !hasCatalogCache &&
+    (isOffline || medicinesQuery.isError);
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -350,10 +356,7 @@ export function PrescriptionScreen({
                 <Text
                   style={[
                     styles.itemTitle,
-                    {
-                      color: theme.colors.text,
-                      fontSize: theme.typography.label,
-                    },
+                    { color: theme.colors.text, fontSize: theme.typography.label },
                   ]}
                 >
                   Thuốc #{index + 1}
@@ -366,9 +369,7 @@ export function PrescriptionScreen({
                   onPress={() => handleRemoveItem(index)}
                   style={styles.removeButton}
                 >
-                  <Text
-                    style={[styles.boldText, { color: theme.colors.danger }]}
-                  >
+                  <Text style={[styles.boldText, { color: theme.colors.danger }]}>
                     Xóa
                   </Text>
                 </Pressable>
@@ -378,6 +379,7 @@ export function PrescriptionScreen({
                 label="Tên thuốc"
                 required
                 testID={`rx-item-medicine-name-${index}`}
+                placeholder="Ví dụ: Fexofenadine 180mg"
                 value={item.medicine_name}
                 editable={isAuthorized}
                 errorMessage={itemErrors[index]?.medicine_name}
@@ -564,6 +566,7 @@ export function PrescriptionScreen({
                     label="Liều dùng"
                     required
                     testID={`rx-item-dosage-${index}`}
+                    placeholder="VD: 1 viên"
                     value={item.dosage}
                     editable={isAuthorized}
                     errorMessage={itemErrors[index]?.dosage}
@@ -578,6 +581,7 @@ export function PrescriptionScreen({
                     label="Tần suất"
                     required
                     testID={`rx-item-frequency-${index}`}
+                    placeholder="VD: 1 lần/ngày"
                     value={item.frequency}
                     editable={isAuthorized}
                     errorMessage={itemErrors[index]?.frequency}
@@ -595,6 +599,7 @@ export function PrescriptionScreen({
                     label="Số ngày"
                     required
                     testID={`rx-item-duration-${index}`}
+                    placeholder="VD: 14 ngày"
                     value={item.duration}
                     editable={isAuthorized}
                     errorMessage={itemErrors[index]?.duration}
@@ -608,6 +613,7 @@ export function PrescriptionScreen({
                   <FormField
                     label="Cách dùng"
                     testID={`rx-item-instruction-${index}`}
+                    placeholder="VD: Sau ăn sáng"
                     value={item.instruction ?? ''}
                     editable={isAuthorized}
                     onFocus={() => setActiveMedicineRowIndex(null)}

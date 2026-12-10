@@ -1,25 +1,15 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import {
-  BottomSheetContext,
-  KeyboardScrollContext,
-  useAutoScrollFocusedInput,
-  useKeyboardHeight,
-  useSafeAreaInsetsSafe,
-} from './useKeyboardAvoidance';
 
 export interface BottomSheetModalProps {
   visible: boolean;
@@ -46,34 +36,10 @@ export function BottomSheetModal({
   style,
 }: BottomSheetModalProps): React.JSX.Element | null {
   const theme = useTheme();
-  const insets = useSafeAreaInsetsSafe();
-  const { height: windowHeight } = useWindowDimensions();
-  const keyboardHeight = useKeyboardHeight(visible);
-  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(
-    null,
-  );
-  const { onScroll, keyboardScrollValue } = useAutoScrollFocusedInput(
-    scrollViewRef,
-    keyboardHeight,
-  );
 
   if (!visible) {
     return null;
   }
-
-  const maxSheetHeight =
-    keyboardHeight > 0
-      ? Math.max(240, windowHeight - keyboardHeight - insets.top - 24)
-      : Math.round(windowHeight * 0.85);
-
-  const sheetDynamicStyle: ViewStyle = {
-    backgroundColor: theme.colors.background,
-    borderTopLeftRadius: theme.radii.hero,
-    borderTopRightRadius: theme.radii.hero,
-    maxHeight: maxSheetHeight,
-    marginBottom: Platform.OS === 'android' ? keyboardHeight : 0,
-    paddingBottom: keyboardHeight > 0 ? 16 : Math.max(28, insets.bottom + 12),
-  };
 
   return (
     <Modal
@@ -83,11 +49,7 @@ export function BottomSheetModal({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={0}
-      >
+      <View style={styles.overlay}>
         <Pressable
           testID={`${testID}-backdrop`}
           accessibilityRole="button"
@@ -97,7 +59,15 @@ export function BottomSheetModal({
         />
         <View
           testID={`${testID}-sheet`}
-          style={[styles.sheet, sheetDynamicStyle, style]}
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: theme.colors.background,
+              borderTopLeftRadius: theme.radii.hero,
+              borderTopRightRadius: theme.radii.hero,
+            },
+            style,
+          ]}
         >
           <View
             style={[
@@ -138,26 +108,15 @@ export function BottomSheetModal({
               {subtitle}
             </Text>
           ) : null}
-          <BottomSheetContext.Provider value={true}>
-            <KeyboardScrollContext.Provider value={keyboardScrollValue}>
-              <ScrollView
-                ref={scrollViewRef}
-                showsVerticalScrollIndicator={false}
-                automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode={
-                  Platform.OS === 'ios' ? 'interactive' : 'on-drag'
-                }
-                onScroll={onScroll}
-                scrollEventThrottle={16}
-              >
-                {children}
-              </ScrollView>
-              {footer ? <View style={styles.footer}>{footer}</View> : null}
-            </KeyboardScrollContext.Provider>
-          </BottomSheetContext.Provider>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {children}
+          </ScrollView>
+          {footer ? <View style={styles.footer}>{footer}</View> : null}
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

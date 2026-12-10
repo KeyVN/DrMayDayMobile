@@ -280,9 +280,7 @@ export function DoctorStimulationTestSheet({
       testID="stimulation-test-sheet"
       visible={visible}
       onClose={onClose}
-      title={
-        editingResult ? 'Cập nhật test kích thích' : 'Thêm test kích thích'
-      }
+      title={editingResult ? 'Cập nhật test kích thích' : 'Thêm test kích thích'}
       subtitle="Đủ 7 nhóm test kích thích CIndU; chọn test phù hợp với thể lâm sàng."
       footer={footer}
     >
@@ -404,13 +402,12 @@ export function DoctorStimulationTestSheet({
         />
       </View>
 
-      <View
-        style={[styles.rowGap, styles.fieldBlock, { gap: theme.spacing.sm }]}
-      >
+      <View style={[styles.rowGap, styles.fieldBlock, { gap: theme.spacing.sm }]}>
         <FormField
           testID="stimulation-sheet-threshold-input"
           label="Ngưỡng số"
           keyboardType="numeric"
+          placeholder="Ví dụ: 3"
           value={numericThreshold}
           onChangeText={text => {
             setNumericThreshold(text);
@@ -434,6 +431,7 @@ export function DoctorStimulationTestSheet({
       <FormField
         testID="stimulation-sheet-text-threshold-input"
         label="Ngưỡng mô tả (tùy chọn)"
+        placeholder="Ví dụ: FricTest bậc 3 / mảng phù ranh giới rõ"
         value={textThreshold}
         onChangeText={setTextThreshold}
         containerStyle={styles.fieldBlock}
@@ -448,9 +446,7 @@ export function DoctorStimulationTestSheet({
         containerStyle={styles.fieldBlock}
       />
 
-      <View
-        style={[styles.rowGap, styles.fieldBlock, { gap: theme.spacing.sm }]}
-      >
+      <View style={[styles.rowGap, styles.fieldBlock, { gap: theme.spacing.sm }]}>
         <FormField
           testID="stimulation-sheet-itch-nrs-input"
           label="NRS Ngứa"

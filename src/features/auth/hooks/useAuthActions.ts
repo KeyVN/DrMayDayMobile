@@ -105,6 +105,7 @@ export function useChangePasswordMutation() {
         const result = await authRepository.changePassword(dto);
         await clearSessionAndSensitiveCache(
           'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.',
+          'success',
         );
         return result;
       },

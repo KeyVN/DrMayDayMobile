@@ -11,14 +11,12 @@ import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import {
   AlertBox,
-  DatePickerField,
   ErrorBanner,
   FormField,
   LargeButton,
   ScreenContainer,
   StateView,
   WarmCard,
-  formatDisplayDate,
 } from '../../../core/ui';
 import {
   checkUas7Eligibility,
@@ -149,7 +147,9 @@ function ScoreSelector({
             : isSelected
             ? severity.surface
             : theme.colors.surface;
-          const cardBorder = isSelected ? severity.accent : theme.colors.border;
+          const cardBorder = isSelected
+            ? severity.accent
+            : theme.colors.border;
           const numberColor = disabled
             ? theme.colors.disabledText
             : isSelected
@@ -237,7 +237,6 @@ export function Uas7DailyScoreScreen({
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
   const todayLocal = useMemo(() => formatLocalScoreDate(new Date()), []);
-  const [selectedDate, setSelectedDate] = useState<string>(todayLocal);
 
   const [hss7, setHss7] = useState<Uas7ScoreLevel>(0);
   const [iss7, setIss7] = useState<Uas7ScoreLevel>(0);
@@ -279,11 +278,9 @@ export function Uas7DailyScoreScreen({
 
   const todayEntry = useMemo(
     () =>
-      historyQuery.data?.find(entry => entry.score_date === selectedDate) ??
-      (lastSubmittedTodayEntry?.score_date === selectedDate
-        ? lastSubmittedTodayEntry
-        : null),
-    [historyQuery.data, lastSubmittedTodayEntry, selectedDate],
+      historyQuery.data?.find(entry => entry.score_date === todayLocal) ??
+      lastSubmittedTodayEntry,
+    [historyQuery.data, lastSubmittedTodayEntry, todayLocal],
   );
 
   useEffect(() => {
@@ -298,37 +295,16 @@ export function Uas7DailyScoreScreen({
     () =>
       duplicateLocked ||
       Boolean(todayEntry) ||
-      hasSubmittedForDate(historyQuery.data ?? [], selectedDate),
-    [duplicateLocked, historyQuery.data, selectedDate, todayEntry],
+      hasSubmittedForDate(historyQuery.data ?? [], todayLocal),
+    [duplicateLocked, historyQuery.data, todayEntry, todayLocal],
   );
-
-  const handleSelectedDateChange = (nextDate: string) => {
-    setSelectedDate(nextDate);
-    setDuplicateLocked(false);
-    setSuccessMode(null);
-    setErrorMessage(null);
-    setIsEditingToday(false);
-    setLastSubmittedTodayEntry(null);
-    const existingForDate = historyQuery.data?.find(
-      entry => entry.score_date === nextDate,
-    );
-    if (existingForDate) {
-      setHss7(existingForDate.hss7);
-      setIss7(existingForDate.iss7);
-      setNote(existingForDate.note ?? '');
-    } else {
-      setHss7(0);
-      setIss7(0);
-      setNote('');
-    }
-  };
 
   const submitMutation = useMutation({
     mutationFn: () =>
       submitUas7DailyScore(
         {
           medical_record_id: activeMedicalRecordId ?? '',
-          score_date: selectedDate,
+          score_date: todayLocal,
           hss7,
           iss7,
           note: note.trim().length > 0 ? note.trim() : null,
@@ -362,7 +338,11 @@ export function Uas7DailyScoreScreen({
 
   const updateMutation = useMutation({
     mutationFn: () =>
-      updateUas7DailyScore(todayEntry?.id ?? '', { hss7, iss7 }, { useMock }),
+      updateUas7DailyScore(
+        todayEntry?.id ?? '',
+        { hss7, iss7 },
+        { useMock },
+      ),
     onSuccess: async updated => {
       setIsEditingToday(false);
       setErrorMessage(null);
@@ -508,24 +488,12 @@ export function Uas7DailyScoreScreen({
     !isEditingToday &&
     !submitMutation.isPending;
 
-  const isTodaySelected = selectedDate === todayLocal;
-  const formattedSelectedDate = formatDisplayDate(selectedDate);
-
   return (
     <ScreenContainer testID="uas7-daily-score-screen" edges={['left', 'right']}>
-      <DatePickerField
-        testID="uas7-score-date-input"
-        label="Ngày chấm điểm"
-        value={selectedDate}
-        maxDate={todayLocal}
-        disabled={
-          isEditingToday || submitMutation.isPending || updateMutation.isPending
-        }
-        onChange={handleSelectedDateChange}
-        containerStyle={{ marginBottom: theme.spacing.md }}
-      />
-
-      <WarmCard variant="summary" style={{ marginBottom: theme.spacing.md }}>
+      <WarmCard
+        variant="summary"
+        style={{ marginBottom: theme.spacing.md }}
+      >
         <View style={styles.summaryRow}>
           <View style={styles.summaryMetaCol}>
             <Text
@@ -538,7 +506,7 @@ export function Uas7DailyScoreScreen({
                 },
               ]}
             >
-              {isTodaySelected ? 'Tổng điểm hôm nay' : 'Tổng điểm ngày đã chọn'}
+              Tổng điểm hôm nay
             </Text>
             <Text
               style={[
@@ -551,7 +519,7 @@ export function Uas7DailyScoreScreen({
                 },
               ]}
             >
-              {`Ngày chấm điểm: ${formattedSelectedDate}`}
+              {`Ngày chấm điểm: ${todayLocal}`}
             </Text>
           </View>
           <Text
@@ -576,12 +544,8 @@ export function Uas7DailyScoreScreen({
           tone="success"
           message={
             successMode === 'update'
-              ? isTodaySelected
-                ? 'Đã cập nhật điểm UAS7 hôm nay thành công.'
-                : `Đã cập nhật điểm UAS7 ngày ${formattedSelectedDate} thành công.`
-              : isTodaySelected
-              ? 'Đã lưu điểm UAS7 hôm nay thành công.'
-              : `Đã lưu điểm UAS7 ngày ${formattedSelectedDate} thành công.`
+              ? 'Đã cập nhật điểm UAS7 hôm nay thành công.'
+              : 'Đã lưu điểm UAS7 hôm nay thành công.'
           }
           style={{ marginBottom: theme.spacing.md }}
         />
@@ -591,7 +555,7 @@ export function Uas7DailyScoreScreen({
         <AlertBox
           testID="uas7-edit-mode-banner"
           tone="info"
-          message={`Đang chỉnh sửa điểm UAS7 ngày ${formattedSelectedDate}`}
+          message={`Đang chỉnh sửa điểm UAS7 ngày ${todayLocal}`}
           style={{ marginBottom: theme.spacing.md }}
         />
       ) : alreadySubmittedToday ? (
@@ -634,6 +598,7 @@ export function Uas7DailyScoreScreen({
       <FormField
         testID="uas7-note-input"
         label="Ghi chú (tùy chọn)"
+        placeholder="Ví dụ: ngứa nhiều vào buổi tối, đã uống thuốc..."
         value={note}
         onChangeText={setNote}
         editable={isNoteEditable}
@@ -667,16 +632,10 @@ export function Uas7DailyScoreScreen({
         testID="uas7-submit-button"
         label={
           isEditingToday
-            ? isTodaySelected
-              ? 'Lưu thay đổi điểm hôm nay'
-              : `Lưu thay đổi điểm ngày ${formattedSelectedDate}`
+            ? 'Lưu thay đổi điểm hôm nay'
             : alreadySubmittedToday
-            ? isTodaySelected
-              ? 'Đã chấm điểm hôm nay'
-              : `Đã chấm điểm ngày ${formattedSelectedDate}`
-            : isTodaySelected
-            ? 'Gửi điểm UAS7 hôm nay'
-            : `Gửi điểm UAS7 ngày ${formattedSelectedDate}`
+            ? 'Đã chấm điểm hôm nay'
+            : 'Gửi điểm UAS7 hôm nay'
         }
         onPress={() => {
           setErrorMessage(null);
@@ -700,11 +659,7 @@ export function Uas7DailyScoreScreen({
       {alreadySubmittedToday && !isEditingToday ? (
         <LargeButton
           testID="uas7-edit-today-button"
-          label={
-            isTodaySelected
-              ? 'Chỉnh sửa điểm hôm nay'
-              : `Chỉnh sửa điểm ngày ${formattedSelectedDate}`
-          }
+          label="Chỉnh sửa điểm hôm nay"
           variant="surface"
           disabled={
             isOffline ||

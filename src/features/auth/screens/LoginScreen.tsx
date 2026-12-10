@@ -19,6 +19,7 @@ import {
   parseAuthIdentifier,
   type LoginFormValues,
 } from '../utils/authValidation';
+import { SuccessBanner } from '../../../core/ui/SuccessBanner';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -33,6 +34,7 @@ export function LoginScreen({
   const sessionExpiredMessage = useSessionStore(
     state => state.sessionExpiredMessage,
   );
+  const sessionNoticeType = useSessionStore(state => state.sessionNoticeType);
   const loginMutation = useLoginMutation();
   const { registerDeviceTokenAfterLogin } = usePostLoginDeviceToken();
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -64,7 +66,13 @@ export function LoginScreen({
     }
   };
 
-  const bannerMessage = submitError ?? sessionExpiredMessage;
+  const successMessage =
+    !submitError && sessionNoticeType === 'success'
+      ? sessionExpiredMessage
+      : null;
+  const errorMessage = successMessage
+    ? null
+    : submitError ?? sessionExpiredMessage;
 
   return (
     <ScreenContainer
@@ -89,9 +97,14 @@ export function LoginScreen({
         </Text>
       </View>
 
+      <SuccessBanner
+        testID="login-success-banner"
+        message={successMessage}
+        style={styles.bannerGap}
+      />
       <ErrorBanner
         testID="login-error-banner"
-        message={bannerMessage}
+        message={errorMessage}
         style={styles.bannerGap}
       />
 
@@ -104,7 +117,7 @@ export function LoginScreen({
               testID="login-identifier-input"
               label="Số điện thoại hoặc Email"
               required
-              placeholder="Số điện thoại hoặc email"
+              placeholder="Ví dụ: 0912345678 hoặc email@domain.vn"
               autoCapitalize="none"
               keyboardType="email-address"
               value={value}

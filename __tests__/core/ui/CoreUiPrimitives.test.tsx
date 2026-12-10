@@ -1,19 +1,6 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import {
-  Dimensions,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-} from 'react-native';
-import {
-  useAutoScrollFocusedInput,
-  type ScrollViewInstance,
-} from '../../../src/core/ui/useKeyboardAvoidance';
+import { StyleSheet, Text, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createClinicalHeaderOptions } from '../../../src/core/navigation/headerOptions';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
@@ -346,135 +333,6 @@ describe('Core UI Primitives & Theme', () => {
       });
     });
 
-    it('configures KeyboardAvoidingView offset, automaticallyAdjustKeyboardInsets, and cleans up Keyboard listeners', async () => {
-      const removeSpy = jest.fn();
-      const addListenerSpy = jest
-        .spyOn(Keyboard, 'addListener')
-        .mockImplementation((_eventName, _listener) => {
-          return { remove: removeSpy } as unknown as ReturnType<
-            typeof Keyboard.addListener
-          >;
-        });
-
-      const tree = await renderWithTheme(
-        <ScreenContainer edges={['left', 'right']} keyboardVerticalOffset={88}>
-          <FormField testID="kb-input" label="Ghi chú" value="" />
-        </ScreenContainer>,
-      );
-
-      expect(addListenerSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
-
-      const kav = tree.root.findByType(KeyboardAvoidingView);
-      const scrollView = tree.root.findByType(ScrollView);
-      if (Platform.OS === 'ios') {
-        expect(kav.props.keyboardVerticalOffset).toBe(88);
-        expect(scrollView.props.automaticallyAdjustKeyboardInsets).toBe(true);
-      }
-
-      await act(async () => {
-        tree.unmount();
-      });
-      expect(removeSpy).toHaveBeenCalledTimes(addListenerSpy.mock.calls.length);
-    });
-
-    it('scrolls obscured focused input above keyboard and falls back to currentlyFocusedInput after blur', async () => {
-      jest.useFakeTimers();
-      try {
-        jest.spyOn(Dimensions, 'get').mockReturnValue({
-          width: 390,
-          height: 800,
-          scale: 2,
-          fontScale: 1,
-        });
-        const scrollToMock = jest.fn();
-        const scrollRef: React.RefObject<ScrollViewInstance | null> = {
-          current: { scrollTo: scrollToMock } as unknown as ScrollViewInstance,
-        };
-
-        let capturedActions:
-          | ReturnType<typeof useAutoScrollFocusedInput>['keyboardScrollValue']
-          | null = null;
-
-        function Harness({ kbHeight }: { kbHeight: number }) {
-          const { keyboardScrollValue } = useAutoScrollFocusedInput(
-            scrollRef,
-            kbHeight,
-          );
-          capturedActions = keyboardScrollValue;
-          return <Text>Harness</Text>;
-        }
-
-        const tree = await renderWithTheme(<Harness kbHeight={300} />);
-        // visibleBottom = 800 - 300 - 28 = 472
-
-        const visibleNode = {
-          measureInWindow: (
-            cb: (x: number, y: number, w: number, h: number) => void,
-          ) => cb(0, 300, 350, 50),
-        };
-        await act(async () => {
-          capturedActions?.registerFocusedNode(visibleNode);
-          jest.advanceTimersByTime(70);
-        });
-        expect(scrollToMock).not.toHaveBeenCalled();
-
-        const obscuredNode = {
-          measureInWindow: (
-            cb: (x: number, y: number, w: number, h: number) => void,
-          ) => cb(0, 500, 350, 52),
-        };
-        await act(async () => {
-          capturedActions?.registerFocusedNode(obscuredNode);
-          jest.advanceTimersByTime(70);
-        });
-        // 500 + 52 - 472 = 80
-        expect(scrollToMock).toHaveBeenCalledWith({ y: 80, animated: true });
-
-        scrollToMock.mockClear();
-        const rawFocusedPinInput = {
-          measureInWindow: (
-            cb: (x: number, y: number, w: number, h: number) => void,
-          ) => cb(0, 540, 350, 48),
-        };
-        const stateObj = (
-          TextInput as unknown as {
-            State?: { currentlyFocusedInput?: () => unknown };
-          }
-        ).State;
-        const stateSpy = stateObj?.currentlyFocusedInput
-          ? jest
-              .spyOn(stateObj, 'currentlyFocusedInput')
-              .mockReturnValue(rawFocusedPinInput)
-          : null;
-
-        await act(async () => {
-          capturedActions?.unregisterFocusedNode(obscuredNode);
-        });
-        await act(async () => {
-          tree.update(
-            <SafeAreaProvider initialMetrics={initialMetrics}>
-              <ThemeProvider>
-                <Harness kbHeight={320} />
-              </ThemeProvider>
-            </SafeAreaProvider>,
-          );
-        });
-        await act(async () => {
-          jest.advanceTimersByTime(70);
-        });
-        if (stateSpy) {
-          // visibleBottom = 800 - 320 - 28 = 452; 540 + 48 - 452 = 136
-          expect(scrollToMock).toHaveBeenCalledWith({ y: 136, animated: true });
-        }
-
-        await act(async () => {
-          tree.unmount();
-        });
-      } finally {
-        jest.useRealTimers();
-      }
-    });
-
     it('renders loading, empty, and error states in StateView', async () => {
       const loadingTree = await renderWithTheme(<StateView status="loading" />);
       expect(
@@ -703,19 +561,13 @@ describe('Core UI Primitives & Theme', () => {
         </>,
       );
 
-      const surfaceStyle = getFlattenedStyle(
-        getButtonNode(tree, 'btn-surface'),
-      );
+      const surfaceStyle = getFlattenedStyle(getButtonNode(tree, 'btn-surface'));
       const darkStyle = getFlattenedStyle(getButtonNode(tree, 'btn-dark'));
 
-      expect(surfaceStyle.backgroundColor).toBe(
-        defaultThemeTokens.colors.surface,
-      );
+      expect(surfaceStyle.backgroundColor).toBe(defaultThemeTokens.colors.surface);
       expect(surfaceStyle.borderColor).toBe(defaultThemeTokens.colors.border);
       expect(surfaceStyle.minHeight).toBeGreaterThanOrEqual(52);
-      expect(darkStyle.backgroundColor).toBe(
-        defaultThemeTokens.colors.secondary,
-      );
+      expect(darkStyle.backgroundColor).toBe(defaultThemeTokens.colors.secondary);
 
       await act(async () => {
         tree.unmount();

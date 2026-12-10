@@ -56,12 +56,10 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     resetDynamicFormMocks();
     clearMediaMockStore();
     jest.clearAllMocks();
-    standardTemplate = await templateRepository.getTemplateById(
-      'tmpl-urticaria-v1',
-    );
-    benchmarkTemplate = await templateRepository.getTemplateById(
-      'tmpl-benchmark-50',
-    );
+    standardTemplate =
+      await templateRepository.getTemplateById('tmpl-urticaria-v1');
+    benchmarkTemplate =
+      await templateRepository.getTemplateById('tmpl-benchmark-50');
   });
 
   afterEach(() => {
@@ -178,7 +176,9 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(
       screen.getByTestId('question-input-q-onset-date-error'),
     ).toBeTruthy();
-    expect(screen.getByTestId('question-input-q-itch-days-error')).toBeTruthy();
+    expect(
+      screen.getByTestId('question-input-q-itch-days-error'),
+    ).toBeTruthy();
 
     await fireEvent.changeText(
       screen.getByTestId('question-input-q-onset-date'),
@@ -207,9 +207,9 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
 
     await fireEvent.press(screen.getByTestId('question-q-has-rash-option-yes'));
     expect(screen.getByTestId('question-card-q-rash-note')).toBeTruthy();
-    expect(screen.getByTestId('question-input-q-rash-note').props.value).toBe(
-      'Lan toàn thân',
-    );
+    expect(
+      screen.getByTestId('question-input-q-rash-note').props.value,
+    ).toBe('Lan toàn thân');
 
     await fireEvent.press(screen.getByTestId('question-q-has-rash-option-no'));
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
@@ -252,59 +252,6 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     ).toBe('Bước 2 / 4');
     expect(renderDurationMs).toBeLessThan(500);
     expect(switchDurationMs).toBeLessThan(500);
-    await screen.unmount();
-  });
-
-  it('strips backend "Ví dụ:" / "VD:" hints and allows selecting a date via DatePickerField calendar', async () => {
-    const customTemplate: Template = {
-      ...standardTemplate,
-      sections: [
-        {
-          ...standardTemplate.sections[0],
-          questions: [
-            {
-              ...standardTemplate.sections[0].questions[0],
-              placeholder: 'Ví dụ: 2026-01-15',
-              help_text: 'VD: chọn ngày khởi phát gần nhất',
-            },
-            {
-              ...standardTemplate.sections[0].questions[1],
-              placeholder: 'VD: 7',
-              help_text: 'Ví dụ: số ngày ngứa liên tục',
-            },
-            {
-              ...standardTemplate.sections[0].questions[2],
-              help_text: 'Ví dụ: chọn Có nếu có mảng sẩn',
-            },
-          ],
-        },
-      ],
-    };
-
-    const onSubmit = jest.fn();
-    const screen = await renderWizard({
-      template: customTemplate,
-      role: 'patient',
-      onSubmit,
-    });
-
-    expect(screen.queryByText(/Ví dụ:/i)).toBeNull();
-    expect(screen.queryByText(/VD:/i)).toBeNull();
-    expect(screen.queryByTestId('question-help-q-has-rash')).toBeNull();
-    expect(
-      screen.getByTestId('question-input-q-onset-date-display'),
-    ).toHaveTextContent('Chọn ngày');
-    expect(
-      screen.getByTestId('question-input-q-itch-days').props.placeholder,
-    ).toBeUndefined();
-
-    await fireEvent.press(screen.getByTestId('question-input-q-onset-date'));
-    await fireEvent.press(
-      screen.getByTestId('question-input-q-onset-date-today-btn'),
-    );
-    expect(
-      screen.getByTestId('question-input-q-onset-date-display'),
-    ).not.toHaveTextContent('Chọn ngày');
     await screen.unmount();
   });
 });

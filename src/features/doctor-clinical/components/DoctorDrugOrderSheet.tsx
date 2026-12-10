@@ -96,7 +96,8 @@ export function DoctorDrugOrderSheet({
               return false;
             }
             return (
-              med.treatment_group.toLowerCase() === treatmentGroup.toLowerCase()
+              med.treatment_group.toLowerCase() ===
+              treatmentGroup.toLowerCase()
             );
           });
 
@@ -119,7 +120,8 @@ export function DoctorDrugOrderSheet({
       createPrescription(
         {
           medical_record_id: medicalRecordId,
-          note: formatMedicineTreatmentGroup(treatmentGroup) ?? treatmentGroup,
+          note:
+            formatMedicineTreatmentGroup(treatmentGroup) ?? treatmentGroup,
           items: [
             {
               medicine_name: medicineName.trim(),
@@ -277,7 +279,9 @@ export function DoctorDrugOrderSheet({
         >
           {filteredSuggestions.map((med, idx) => {
             const isLast = idx === filteredSuggestions.length - 1;
-            const groupText = formatMedicineTreatmentGroup(med.treatment_group);
+            const groupText = formatMedicineTreatmentGroup(
+              med.treatment_group,
+            );
             return (
               <Pressable
                 key={med.medicine_id}
@@ -333,6 +337,7 @@ export function DoctorDrugOrderSheet({
           testID="drug-order-dosage-input"
           label="Liều"
           required
+          placeholder="VD: 10 mg / 1 viên"
           value={dosage}
           editable={!disabled && !createMutation.isPending}
           errorMessage={fieldErrors.dosage}
@@ -348,6 +353,7 @@ export function DoctorDrugOrderSheet({
           testID="drug-order-duration-input"
           label="Thời gian"
           required
+          placeholder="VD: 14 ngày"
           value={duration}
           editable={!disabled && !createMutation.isPending}
           errorMessage={fieldErrors.duration}
@@ -365,6 +371,7 @@ export function DoctorDrugOrderSheet({
         testID="drug-order-frequency-input"
         label="Tần suất dùng"
         required
+        placeholder="VD: 1 lần/ngày"
         value={frequency}
         editable={!disabled && !createMutation.isPending}
         errorMessage={fieldErrors.frequency}
@@ -380,6 +387,7 @@ export function DoctorDrugOrderSheet({
       <FormField
         testID="drug-order-instruction-input"
         label="Hướng dẫn sử dụng"
+        placeholder="VD: Uống buổi tối sau ăn..."
         value={instruction}
         editable={!disabled && !createMutation.isPending}
         onChangeText={setInstruction}
