@@ -3,11 +3,16 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import * as sessionStore from '../../../src/core/session/sessionStore';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import * as QueryPersistProvider from '../../../src/core/storage/QueryPersistProvider';
+import { authRepository } from '../../../src/features/auth/api/authRepository';
 import * as profileRepository from '../../../src/features/profile/api/profileRepository';
 import { ProfileScreen } from '../../../src/features/profile/screens/ProfileScreen';
-import type { PatientProfile } from '../../../src/contracts/profile.contract';
+import type {
+  BranchSummary,
+  PatientProfile,
+} from '../../../src/contracts/profile.contract';
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -32,6 +37,44 @@ const sampleProfile: PatientProfile = {
   nextOfKinPhone: '0912345678',
   firstVisit: false,
 };
+
+const sampleDoctorProfile: PatientProfile = {
+  id: '3',
+  fullName: 'BS. Trần Minh Khoa',
+  gender: 'male',
+  yearOfBirth: 1985,
+  career: null,
+  ethnic: null,
+  hamletAddress: 'Số 10 Phố Huế',
+  communeAddress: 'Hai Bà Trưng',
+  cityAddress: 'Hà Nội',
+  fullAddress: 'Số 10 Phố Huế, Hai Bà Trưng, Hà Nội',
+  workPlace: null,
+  healthInsuranceNumber: null,
+  healthInsuranceValidate: null,
+  nextOfKinName: null,
+  nextOfKinPhone: null,
+  firstVisit: false,
+  branchId: 1,
+  branchName: 'Cơ sở 1 - Hai Bà Trưng',
+};
+
+const sampleBranches: BranchSummary[] = [
+  {
+    branchId: 1,
+    branchName: 'Cơ sở 1 - Hai Bà Trưng',
+    address: 'Số 100 Lê Duẩn, Hà Nội',
+    phoneNumber: '02438881111',
+    isActive: true,
+  },
+  {
+    branchId: 2,
+    branchName: 'Cơ sở 2 - Cầu Giấy',
+    address: 'Số 55 Xuân Thủy, Hà Nội',
+    phoneNumber: '02438882222',
+    isActive: true,
+  },
+];
 
 function createTestQueryClient() {
   return new QueryClient({
@@ -72,9 +115,26 @@ async function renderProfileScreen(navigation: { navigate: jest.Mock }) {
 describe('ProfileScreen', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
+    useSessionStore.setState({
+      token: 'jwt-patient',
+      role: 'PATIENT',
+      user: { id: '2', role: 'PATIENT', fullName: 'Nguyễn Văn Bệnh Nhân' },
+      isHydrated: true,
+      sessionExpiredMessage: null,
+    });
     jest
       .spyOn(QueryPersistProvider, 'useNetworkStatus')
       .mockReturnValue({ isOnline: true, isOffline: false });
+  });
+
+  afterEach(() => {
+    useSessionStore.setState({
+      token: null,
+      role: null,
+      user: null,
+      isHydrated: true,
+      sessionExpiredMessage: null,
+    });
   });
 
   it('loads profile data, submits updates via updateProfile, and reflects updated values', async () => {
@@ -178,46 +238,88 @@ describe('ProfileScreen', () => {
     queryClient.clear();
   });
 
-  it('navigates to NotificationSettings, ChangePassword, and triggers Logout', async () => {
+  it('navigates to NotificationSettings, ChangePassword, and triggers real Logout API', async () => {
     jest
       .spyOn(profileRepository, 'getProfile')
       .mockResolvedValue(sampleProfile);
+    const logoutSpy = jest
+      .spyOn(authRepository, 'logout')
+      .mockResolvedValue(undefined);
     const clearSpy = jest
-      .spyOn(useSessionStore.getState(), 'clearSessionAndSensitiveCache')
+      .spyOn(sessionStore, 'clearSessionAndSensitiveCache')
       .mockResolvedValue(undefined);
 
     const navigation = { navigate: jest.fn() };
     const { tree, queryClient } = await renderProfileScreen(navigation);
 
-    await act(async () => {
-      tree.root
-        .findByProps({
-          testID: 'profile-notification-settings-button',
-          accessibilityRole: 'button',
-        })
-        .props.onPress();
-      tree.root
-        .findByProps({
-          testID: 'profile-change-password-button',
-          accessibilityRole: 'button',
-        })
-        .props.onPress();
-      tree.root
-        .findByProps({
-          testID: 'profile-logout-button',
-          accessibilityRole: 'button',
-        })
-        .props.onPress();
-    });
+    try {
+      await act(async () => {
+        tree.root
+          .findByProps({
+            testID: 'profile-notification-settings-button',
+            accessibilityRole: 'button',
+          })
+          .props.onPress();
+        tree.root
+          .findByProps({
+            testID: 'profile-change-password-button',
+            accessibilityRole: 'button',
+          })
+          .props.onPress();
+        tree.root
+          .findByProps({
+            testID: 'profile-logout-button',
+            accessibilityRole: 'button',
+          })
+          .props.onPress();
+      });
+      await flushMicrotasks();
 
-    expect(navigation.navigate).toHaveBeenCalledWith('NotificationSettings');
-    expect(navigation.navigate).toHaveBeenCalledWith('ChangePassword');
-    expect(clearSpy).toHaveBeenCalledTimes(1);
+      expect(navigation.navigate).toHaveBeenCalledWith('NotificationSettings');
+      expect(navigation.navigate).toHaveBeenCalledWith('ChangePassword');
+      expect(logoutSpy).toHaveBeenCalledTimes(1);
+      expect(clearSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => {
+        tree.unmount();
+      });
+      queryClient.clear();
+    }
+  });
 
-    await act(async () => {
-      tree.unmount();
-    });
-    queryClient.clear();
+  it('clears session and sensitive cache even when authRepository.logout fails (offline/network error)', async () => {
+    jest
+      .spyOn(profileRepository, 'getProfile')
+      .mockResolvedValue(sampleProfile);
+    const logoutSpy = jest
+      .spyOn(authRepository, 'logout')
+      .mockRejectedValue(new Error('Network offline'));
+    const clearSpy = jest
+      .spyOn(sessionStore, 'clearSessionAndSensitiveCache')
+      .mockResolvedValue(undefined);
+
+    const navigation = { navigate: jest.fn() };
+    const { tree, queryClient } = await renderProfileScreen(navigation);
+
+    try {
+      await act(async () => {
+        tree.root
+          .findByProps({
+            testID: 'profile-logout-button',
+            accessibilityRole: 'button',
+          })
+          .props.onPress();
+      });
+      await flushMicrotasks();
+
+      expect(logoutSpy).toHaveBeenCalledTimes(1);
+      expect(clearSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => {
+        tree.unmount();
+      });
+      queryClient.clear();
+    }
   });
 
   it('disables save button in offline read-only mode (ADR-0004)', async () => {
@@ -247,26 +349,137 @@ describe('ProfileScreen', () => {
     jest
       .spyOn(profileRepository, 'getProfile')
       .mockRejectedValue(new Error('Lỗi tải hồ sơ'));
+    const logoutSpy = jest
+      .spyOn(authRepository, 'logout')
+      .mockResolvedValue(undefined);
     const clearSpy = jest
-      .spyOn(useSessionStore.getState(), 'clearSessionAndSensitiveCache')
+      .spyOn(sessionStore, 'clearSessionAndSensitiveCache')
       .mockResolvedValue(undefined);
 
     const navigation = { navigate: jest.fn() };
     const { tree, queryClient } = await renderProfileScreen(navigation);
 
+    try {
+      expect(
+        tree.root.findAllByProps({ testID: 'profile-state-error' }).length,
+      ).toBeGreaterThan(0);
+
+      await act(async () => {
+        tree.root
+          .findByProps({
+            testID: 'profile-logout-button',
+            accessibilityRole: 'button',
+          })
+          .props.onPress();
+      });
+      await flushMicrotasks();
+
+      expect(logoutSpy).toHaveBeenCalledTimes(1);
+      expect(clearSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => {
+        tree.unmount();
+      });
+      queryClient.clear();
+    }
+  });
+
+  it('hides Patient-only fields and lets DOCTOR select branch and save employee profile', async () => {
+    useSessionStore.setState({
+      token: 'jwt-doc',
+      role: 'DOCTOR',
+      user: { id: '3', role: 'DOCTOR', fullName: 'BS. Trần Minh Khoa' },
+      isHydrated: true,
+      sessionExpiredMessage: null,
+    });
+    jest
+      .spyOn(profileRepository, 'getProfile')
+      .mockResolvedValue(sampleDoctorProfile);
+    jest
+      .spyOn(profileRepository, 'listBranches')
+      .mockResolvedValue(sampleBranches);
+    const updateSpy = jest
+      .spyOn(profileRepository, 'updateProfile')
+      .mockResolvedValue({
+        ...sampleDoctorProfile,
+        fullName: 'BS. Trần Minh Cập Nhật',
+        branchId: 2,
+        branchName: 'Cơ sở 2 - Cầu Giấy',
+      });
+
+    const navigation = { navigate: jest.fn() };
+    const { tree, queryClient } = await renderProfileScreen(navigation);
+
+    // Patient-only fields must be hidden for DOCTOR
     expect(
-      tree.root.findAllByProps({ testID: 'profile-state-error' }).length,
+      tree.root.findAllByProps({ testID: 'profile-input-career' }).length,
+    ).toBe(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'profile-input-ethnic' }).length,
+    ).toBe(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'profile-input-workPlace' }).length,
+    ).toBe(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'profile-input-healthInsuranceNumber' })
+        .length,
+    ).toBe(0);
+    expect(
+      tree.root.findAllByProps({
+        testID: 'profile-input-healthInsuranceValidate',
+      }).length,
+    ).toBe(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'profile-input-nextOfKinName' }).length,
+    ).toBe(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'profile-input-nextOfKinPhone' })
+        .length,
+    ).toBe(0);
+
+    // Doctor work card and branches must be visible
+    expect(
+      tree.root.findAllByProps({ testID: 'profile-doctor-work-card' }).length,
     ).toBeGreaterThan(0);
 
-    await act(async () => {
-      tree.root
-        .findByProps({
-          testID: 'profile-logout-button',
-          accessibilityRole: 'button',
-        })
-        .props.onPress();
+    const branch1 = tree.root.findByProps({
+      testID: 'profile-branch-option-1',
+      accessibilityRole: 'button',
     });
-    expect(clearSpy).toHaveBeenCalledTimes(1);
+    const branch2 = tree.root.findByProps({
+      testID: 'profile-branch-option-2',
+      accessibilityRole: 'button',
+    });
+    expect(branch1.props.accessibilityState).toEqual({ selected: true });
+    expect(branch2.props.accessibilityState).toEqual({ selected: false });
+
+    await act(async () => {
+      branch2.props.onPress();
+      tree.root
+        .findByProps({ testID: 'profile-input-fullName' })
+        .props.onChangeText('BS. Trần Minh Cập Nhật');
+    });
+
+    const saveButton = tree.root.findByProps({
+      testID: 'profile-save-button',
+      accessibilityRole: 'button',
+    });
+    await act(async () => {
+      saveButton.props.onPress();
+    });
+    await flushMicrotasks();
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fullName: 'BS. Trần Minh Cập Nhật',
+        branchId: 2,
+        branchName: 'Cơ sở 2 - Cầu Giấy',
+      }),
+      expect.objectContaining({ previousProfile: sampleDoctorProfile }),
+    );
+    expect(
+      tree.root.findAllByProps({ testID: 'profile-save-success' }).length,
+    ).toBeGreaterThan(0);
 
     await act(async () => {
       tree.unmount();

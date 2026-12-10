@@ -373,14 +373,25 @@ export function DoctorPatientSearchScreen({
                 ? String(patient.yearOfBirth)
                 : 'Chưa cập nhật';
             return (
-              <View
+              <Pressable
                 key={patient.id}
                 testID={`doctor-patient-item-${patient.id}`}
-                style={[
+                accessibilityRole="button"
+                accessibilityLabel={`Xem lịch sử hồ sơ của ${patient.fullName}`}
+                onPress={() => {
+                  navigation.navigate('DoctorPendingQueue', {
+                    initialPatientId: patient.id,
+                    initialPatientName: patient.fullName,
+                    initialStatus: 'all',
+                  });
+                }}
+                style={({ pressed }) => [
                   styles.patientCard,
                   theme.shadows.sm,
                   {
-                    backgroundColor: theme.colors.surface,
+                    backgroundColor: pressed
+                      ? theme.colors.surfaceSubtle
+                      : theme.colors.surface,
                     borderColor: theme.colors.borderSubtle,
                     borderLeftColor: theme.colors.primary,
                     borderRadius: theme.radii.md,
@@ -447,7 +458,7 @@ export function DoctorPatientSearchScreen({
                     {`Địa chỉ: ${address}`}
                   </Text>
                 ) : null}
-              </View>
+              </Pressable>
             );
           })}
 

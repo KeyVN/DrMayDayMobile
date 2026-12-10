@@ -2,6 +2,7 @@ import { apiClient, ApiError } from '../../../src/core/api/apiClient';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import {
   getProfile,
+  listBranches,
   resetProfileRepositoryCache,
   updateProfile,
 } from '../../../src/features/profile/api/profileRepository';
@@ -59,6 +60,34 @@ describe('profileRepository', () => {
         name: 'ApiError',
         code: '1003',
       });
+    });
+
+    it('supports DOCTOR mock profile and mock branch list', async () => {
+      useSessionStore.setState({
+        token: 'jwt-doc-mock',
+        role: 'DOCTOR',
+        user: { id: '3', role: 'DOCTOR', fullName: 'BS. Trần Minh Khoa' },
+        isHydrated: true,
+      });
+
+      const branches = await listBranches({ useMock: true });
+      expect(branches.length).toBeGreaterThan(0);
+
+      const doctorProfile = await getProfile({ useMock: true });
+      expect(doctorProfile.branchId).toBe(branches[0].branchId);
+      expect(doctorProfile.branchName).toBe(branches[0].branchName);
+
+      const secondBranch = branches[1] ?? branches[0];
+      const updated = await updateProfile(
+        {
+          fullName: 'BS. Cập Nhật',
+          branchId: secondBranch.branchId,
+        },
+        { useMock: true, previousProfile: doctorProfile },
+      );
+      expect(updated.fullName).toBe('BS. Cập Nhật');
+      expect(updated.branchId).toBe(secondBranch.branchId);
+      expect(updated.branchName).toBe(secondBranch.branchName);
     });
   });
 
@@ -122,34 +151,252 @@ describe('profileRepository', () => {
       expect(profile.cityAddress).toBe('Hà Nội');
     });
 
-    it('calls only GET /api/v1/profile/person when role is DOCTOR', async () => {
+    it('calls GET /profile/person, /profile/employee, and /branches when role is DOCTOR', async () => {
       useSessionStore.setState({
         token: 'jwt-doc',
         role: 'DOCTOR',
         user: { id: '3', role: 'DOCTOR', fullName: 'Bác sĩ C' },
         isHydrated: true,
       });
+      const getSpy = jest.spyOn(apiClient, 'get').mockImplementation(async url => {
+        if (url === '/api/v1/profile/person') {
+          return {
+            data: {
+              code: '1000',
+              data: {
+                person_id: 3,
+                full_name: 'Bác sĩ C',
+                date_of_birth: '1985-04-15',
+                gender: 'Nam',
+                province_city: 'Hà Nội',
+                ward_commune: 'Bạch Mai',
+                address_line: 'Số 10 phố Huế',
+              },
+            },
+          };
+        }
+        if (url === '/api/v1/profile/employee') {
+          return {
+            data: {
+              code: '1000',
+              data: {
+                person_id: 3,
+                branch_id: 2,
+              },
+            },
+          };
+        }
+        if (url === '/api/v1/branches') {
+          return {
+            data: {
+              code: '1000',
+              data: {
+                items: [
+                  {
+                    branch_id: 1,
+                    branch_name: 'Cơ sở 1 - Hai Bà Trưng',
+                    is_active: true,
+                  },
+                  {
+                    branch_id: 2,
+                    branch_name: 'Cơ sở 2 - Cầu Giấy',
+                    is_active: true,
+                  },
+                ],
+                page: 1,
+                page_size: 20,
+                total_items: 2,
+                total_pages: 1,
+              },
+            },
+          };
+        }
+        throw new Error(`Unexpected GET ${url}`);
+      });
+
+      const profile = await getProfile({ useMock: false });
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/profile/person');
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/profile/employee');
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/branches');
+      expect(profile.id).toBe('3');
+      expect(profile.fullName).toBe('Bác sĩ C');
+      expect(profile.yearOfBirth).toBe(1985);
+      expect(profile.branchId).toBe(2);
+      expect(profile.branchName).toBe('Cơ sở 2 - Cầu Giấy');
+    });
+
+    it('falls back safely to branchId = null when GET /api/v1/profile/employee returns 404/9994', async () => {
+      useSessionStore.setState({
+        token: 'jwt-doc',
+        role: 'DOCTOR',
+        user: { id: '3', role: 'DOCTOR', fullName: 'Bác sĩ mới' },
+        isHydrated: true,
+      });
+      jest.spyOn(apiClient, 'get').mockImplementation(async url => {
+        if (url === '/api/v1/profile/person') {
+          return {
+            data: {
+              code: '1000',
+              data: {
+                person_id: 3,
+                full_name: 'Bác sĩ mới',
+                date_of_birth: '1988-02-10',
+                gender: 'Nu',
+              },
+            },
+          };
+        }
+        if (url === '/api/v1/profile/employee') {
+          throw new ApiError('Chưa có hồ sơ nhân viên', {
+            code: '9994',
+            status: 404,
+          });
+        }
+        if (url === '/api/v1/branches') {
+          return {
+            data: {
+              code: '1000',
+              data: {
+                items: [
+                  {
+                    branch_id: 1,
+                    branch_name: 'Cơ sở 1 - Hai Bà Trưng',
+                    is_active: true,
+                  },
+                ],
+              },
+            },
+          };
+        }
+        throw new Error(`Unexpected GET ${url}`);
+      });
+
+      const profile = await getProfile({ useMock: false });
+      expect(profile.id).toBe('3');
+      expect(profile.branchId).toBeNull();
+      expect(profile.branchName).toBeNull();
+    });
+
+    it('calls PUT /api/v1/profile/person and /employee when role is DOCTOR with branchId', async () => {
+      useSessionStore.setState({
+        token: 'jwt-doc',
+        role: 'DOCTOR',
+        user: { id: '3', role: 'DOCTOR', fullName: 'Bác sĩ C' },
+        isHydrated: true,
+      });
+
+      const putSpy = jest
+        .spyOn(apiClient, 'put')
+        .mockImplementation(async url => {
+          if (url === '/api/v1/profile/person') {
+            return {
+              data: {
+                code: '1000',
+                data: {
+                  person_id: 3,
+                  full_name: 'BS. Trần Minh Cập Nhật',
+                  date_of_birth: '1985-04-15',
+                  gender: 'Nam',
+                  address_line: 'Số 10 phố Huế',
+                  ward_commune: 'Bạch Mai',
+                  province_city: 'Hà Nội',
+                },
+              },
+            };
+          }
+          if (url === '/api/v1/profile/employee') {
+            return {
+              data: {
+                code: '1000',
+                data: {
+                  person_id: 3,
+                  branch_id: 2,
+                },
+              },
+            };
+          }
+          throw new Error(`Unexpected PUT ${url}`);
+        });
+
+      const updated = await updateProfile(
+        {
+          fullName: 'BS. Trần Minh Cập Nhật',
+          gender: 'male',
+          yearOfBirth: 1985,
+          branchId: 2,
+          branchName: 'Cơ sở 2 - Cầu Giấy',
+        },
+        {
+          useMock: false,
+          previousProfile: {
+            id: '3',
+            fullName: 'Bác sĩ C',
+            gender: 'male',
+            yearOfBirth: 1985,
+            career: null,
+            ethnic: null,
+            hamletAddress: null,
+            communeAddress: null,
+            cityAddress: null,
+            fullAddress: null,
+            workPlace: null,
+            healthInsuranceNumber: null,
+            healthInsuranceValidate: null,
+            nextOfKinName: null,
+            nextOfKinPhone: null,
+            firstVisit: false,
+            branchId: 1,
+            branchName: 'Cơ sở 1 - Hai Bà Trưng',
+          },
+        },
+      );
+
+      expect(putSpy).toHaveBeenCalledWith('/api/v1/profile/person', {
+        full_name: 'BS. Trần Minh Cập Nhật',
+        gender: 'Nam',
+        date_of_birth: '1985-01-01',
+      });
+      expect(putSpy).toHaveBeenCalledWith('/api/v1/profile/employee', {
+        person_id: 3,
+        branch_id: 2,
+      });
+      expect(putSpy).not.toHaveBeenCalledWith(
+        '/api/v1/profile/patient',
+        expect.anything(),
+      );
+      expect(updated.branchId).toBe(2);
+      expect(updated.branchName).toBe('Cơ sở 2 - Cầu Giấy');
+    });
+
+    it('lists branches from GET /api/v1/branches in real API mode', async () => {
       const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
         data: {
           code: '1000',
           data: {
-            person_id: 3,
-            full_name: 'Bác sĩ C',
-            date_of_birth: '1985-04-15',
-            gender: 'Nam',
-            province_city: 'Hà Nội',
-            ward_commune: 'Bạch Mai',
-            address_line: 'Số 10 phố Huế',
+            items: [
+              {
+                branch_id: 1,
+                branch_name: 'Cơ sở 1 - Hai Bà Trưng',
+                address: '100 Lê Duẩn',
+                phone_number: '02438881111',
+                is_active: true,
+              },
+            ],
           },
         },
       });
 
-      const profile = await getProfile({ useMock: false });
-      expect(getSpy).toHaveBeenCalledTimes(1);
-      expect(getSpy).toHaveBeenCalledWith('/api/v1/profile/person');
-      expect(profile.id).toBe('3');
-      expect(profile.fullName).toBe('Bác sĩ C');
-      expect(profile.yearOfBirth).toBe(1985);
+      const branches = await listBranches({ useMock: false });
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/branches');
+      expect(branches).toEqual([
+        {
+          branchId: 1,
+          branchName: 'Cơ sở 1 - Hai Bà Trưng',
+          address: '100 Lê Duẩn',
+          phoneNumber: '02438881111',
+          isActive: true,
+        },
+      ]);
     });
 
     it('calls PUT /api/v1/profile/person and /patient with Backend DTOs and preserves SLIDE 2 extra fields', async () => {

@@ -49,6 +49,7 @@ async function flushPromises(): Promise<void> {
 
 function renderPendingQueueScreen(
   navigationMock: Partial<DoctorPendingQueueScreenProps['navigation']> = {},
+  routeParams: DoctorPendingQueueScreenProps['route']['params'] = undefined,
 ) {
   const queryClient = createTestQueryClient();
   const navigation = {
@@ -57,16 +58,15 @@ function renderPendingQueueScreen(
     canGoBack: jest.fn(() => true),
     ...navigationMock,
   } as unknown as DoctorPendingQueueScreenProps['navigation'];
-  const route = {
-    key: 'DoctorPendingQueue-1',
-    name: 'DoctorPendingQueue',
-    params: undefined,
-  } as DoctorPendingQueueScreenProps['route'];
-
-  return {
-    navigation,
-    queryClient,
-    element: (
+  const buildElement = (
+    params: DoctorPendingQueueScreenProps['route']['params'] = routeParams,
+  ) => {
+    const route = {
+      key: 'DoctorPendingQueue-1',
+      name: 'DoctorPendingQueue',
+      params,
+    } as DoctorPendingQueueScreenProps['route'];
+    return (
       <SafeAreaProvider initialMetrics={initialMetrics}>
         <ThemeProvider>
           <QueryClientProvider client={queryClient}>
@@ -74,7 +74,14 @@ function renderPendingQueueScreen(
           </QueryClientProvider>
         </ThemeProvider>
       </SafeAreaProvider>
-    ),
+    );
+  };
+
+  return {
+    navigation,
+    queryClient,
+    buildElement,
+    element: buildElement(routeParams),
   };
 }
 
@@ -350,6 +357,88 @@ describe('doctorPendingRepository & DoctorPendingQueueScreen (EPIC-10b1)', () =>
       'doctor-pending-claim-btn-mr-101',
     );
     expect(claimBtn.props.disabled).toBe(true);
+
+    await act(async () => {
+      tree.unmount();
+    });
+    queryClient.clear();
+  });
+
+  it('applies initialPatientId and initialStatus=all from route params, syncs updates, and supports clearing patient filter', async () => {
+    const { buildElement, element, queryClient } = renderPendingQueueScreen(
+      {},
+      {
+        initialPatientId: 'pat-001',
+        initialPatientName: 'Nguyễn Văn An',
+        initialStatus: 'all',
+      },
+    );
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(element);
+    });
+    await flushPromises();
+
+    expect(
+      findPressableByTestId(tree, 'doctor-pending-status-all').props
+        .accessibilityState,
+    ).toEqual({ selected: true });
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-pending-patient-filter-banner' })
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-pending-item-mr-101' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-pending-item-mr-201' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree.root.findByProps({ testID: 'doctor-pending-pagination-summary' })
+        .props.children,
+    ).toContain('Tổng: 2 hồ sơ');
+
+    // Re-navigating to mounted tab/screen with another patient updates filters
+    await act(async () => {
+      tree.update(
+        buildElement({
+          initialPatientId: 'pat-002',
+          initialPatientName: 'Trần Thị Bình',
+          initialStatus: 'all',
+        }),
+      );
+    });
+    await flushPromises();
+
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-pending-item-mr-102' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-pending-item-mr-301' }).length,
+    ).toBeGreaterThan(0);
+
+    // Clear patient filter resets to default pending queue
+    await act(async () => {
+      findPressableByTestId(
+        tree,
+        'doctor-pending-clear-patient-filter',
+      ).props.onPress();
+    });
+    await flushPromises();
+
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-pending-patient-filter-banner' })
+        .length,
+    ).toBe(0);
+    expect(
+      findPressableByTestId(tree, 'doctor-pending-status-pending').props
+        .accessibilityState,
+    ).toEqual({ selected: true });
+    expect(
+      tree.root.findByProps({ testID: 'doctor-pending-pagination-summary' })
+        .props.children,
+    ).toContain('Tổng: 7 hồ sơ');
 
     await act(async () => {
       tree.unmount();

@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type {
+  BranchSummary,
   PatientProfile,
   SlideGender,
   UpdateProfilePayload,
@@ -19,12 +20,15 @@ import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { StateView } from '../../../core/ui/StateView';
+import { useLogoutMutation } from '../../auth/hooks/useAuthActions';
 import {
   createProfileFormSchema,
   type ProfileFormValues,
 } from '../api/profileMapper';
 import {
+  BRANCHES_QUERY_KEY,
   getProfile,
+  listBranches,
   PROFILE_QUERY_KEY,
   updateProfile,
 } from '../api/profileRepository';
@@ -79,8 +83,27 @@ function profileToFormValues(profile: PatientProfile): ProfileFormValues {
   };
 }
 
-function formValuesToPayload(values: ProfileFormValues): UpdateProfilePayload {
+function formValuesToPayload(
+  values: ProfileFormValues,
+  options?: {
+    isDoctor?: boolean;
+    branchId?: number | null;
+    branchName?: string | null;
+  },
+): UpdateProfilePayload {
   const trimmedYob = values.yearOfBirth.trim();
+  if (options?.isDoctor) {
+    return {
+      fullName: values.fullName.trim(),
+      gender: values.gender,
+      yearOfBirth: trimmedYob.length > 0 ? Number(trimmedYob) : null,
+      hamletAddress: values.hamletAddress.trim() || null,
+      communeAddress: values.communeAddress.trim() || null,
+      cityAddress: values.cityAddress.trim() || null,
+      branchId: options.branchId ?? null,
+      branchName: options.branchName ?? null,
+    };
+  }
   return {
     fullName: values.fullName.trim(),
     gender: values.gender,
@@ -105,9 +128,10 @@ export function ProfileScreen({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
-  const clearSessionAndSensitiveCache = useSessionStore(
-    state => state.clearSessionAndSensitiveCache,
-  );
+  const role = useSessionStore(state => state.role);
+  const isDoctor = role === 'DOCTOR';
+  const logoutMutation = useLogoutMutation();
+  const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -128,11 +152,26 @@ export function ProfileScreen({
     queryFn: () => getProfile(),
   });
 
+  const branchesQuery = useQuery({
+    queryKey: BRANCHES_QUERY_KEY,
+    queryFn: () => listBranches(),
+    enabled: isDoctor,
+  });
+
   useEffect(() => {
     if (profileQuery.data) {
       reset(profileToFormValues(profileQuery.data));
+      setSelectedBranchId(profileQuery.data.branchId ?? null);
     }
   }, [profileQuery.data, reset]);
+
+  const branches: BranchSummary[] = branchesQuery.data ?? [];
+  const selectedBranchName =
+    branches.find(branch => branch.branchId === selectedBranchId)?.branchName ??
+    (selectedBranchId !== null &&
+    selectedBranchId === profileQuery.data?.branchId
+      ? profileQuery.data?.branchName ?? null
+      : null);
 
   const updateMutation = useMutation({
     mutationFn: (payload: UpdateProfilePayload) =>
@@ -143,6 +182,7 @@ export function ProfileScreen({
       queryClient.setQueryData(PROFILE_QUERY_KEY, updated);
       queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
       reset(profileToFormValues(updated));
+      setSelectedBranchId(updated.branchId ?? null);
     },
     onError: error => {
       setSuccessMessage(null);
@@ -157,7 +197,13 @@ export function ProfileScreen({
   const onSubmit = handleSubmit(values => {
     setSuccessMessage(null);
     setSubmitError(null);
-    updateMutation.mutate(formValuesToPayload(values));
+    updateMutation.mutate(
+      formValuesToPayload(values, {
+        isDoctor,
+        branchId: selectedBranchId,
+        branchName: selectedBranchName,
+      }),
+    );
   });
 
   const accountActions = (
@@ -183,11 +229,13 @@ export function ProfileScreen({
 
         <LargeButton
           testID="profile-logout-button"
-          label="Đăng xuất"
+          label={logoutMutation.isPending ? 'Đang đăng xuất...' : 'Đăng xuất'}
           variant="danger"
           size="compact"
+          loading={logoutMutation.isPending}
+          disabled={logoutMutation.isPending}
           onPress={() => {
-            clearSessionAndSensitiveCache();
+            logoutMutation.mutate();
           }}
         />
       </View>
@@ -236,8 +284,9 @@ export function ProfileScreen({
     <ScreenContainer testID="profile-home-screen" edges={PROFILE_SCREEN_EDGES}>
       <View style={styles.section}>
         <Text style={styles.introSubtitle}>
-          Cập nhật thông tin hành chính, địa chỉ, bảo hiểm y tế và người liên hệ
-          khẩn cấp.
+          {isDoctor
+            ? 'Cập nhật thông tin cá nhân và chi nhánh công tác của bác sĩ.'
+            : 'Cập nhật thông tin hành chính, địa chỉ, bảo hiểm y tế và người liên hệ khẩn cấp.'}
         </Text>
 
         {successMessage ? (
@@ -337,45 +386,51 @@ export function ProfileScreen({
                 onBlur={onBlur}
                 placeholder="Ví dụ: 1996"
                 errorMessage={errors.yearOfBirth?.message}
-                containerStyle={styles.fieldGap}
+                containerStyle={!isDoctor ? styles.fieldGap : undefined}
               />
             )}
           />
 
-          <Controller
-            control={control}
-            name="career"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-career"
-                label="Nghề nghiệp"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Nhập nghề nghiệp"
-                containerStyle={styles.fieldGap}
+          {!isDoctor ? (
+            <>
+              <Controller
+                control={control}
+                name="career"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <FormField
+                    testID="profile-input-career"
+                    label="Nghề nghiệp"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Nhập nghề nghiệp"
+                    containerStyle={styles.fieldGap}
+                  />
+                )}
               />
-            )}
-          />
 
-          <Controller
-            control={control}
-            name="ethnic"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-ethnic"
-                label="Dân tộc"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Ví dụ: Kinh"
+              <Controller
+                control={control}
+                name="ethnic"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <FormField
+                    testID="profile-input-ethnic"
+                    label="Dân tộc"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Ví dụ: Kinh"
+                  />
+                )}
               />
-            )}
-          />
+            </>
+          ) : null}
         </View>
 
         <View style={styles.groupCard}>
-          <Text style={styles.sectionTitle}>Địa chỉ & Công việc</Text>
+          <Text style={styles.sectionTitle}>
+            {isDoctor ? 'Địa chỉ liên hệ' : 'Địa chỉ & Công việc'}
+          </Text>
 
           <Controller
             control={control}
@@ -420,97 +475,164 @@ export function ProfileScreen({
                 onChangeText={onChange}
                 onBlur={onBlur}
                 placeholder="Tỉnh/Thành phố"
-                containerStyle={styles.fieldGap}
+                containerStyle={!isDoctor ? styles.fieldGap : undefined}
               />
             )}
           />
 
-          <Controller
-            control={control}
-            name="workPlace"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-workPlace"
-                label="Nơi làm việc / Học tập"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Nhập nơi làm việc"
-              />
-            )}
-          />
+          {!isDoctor ? (
+            <Controller
+              control={control}
+              name="workPlace"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormField
+                  testID="profile-input-workPlace"
+                  label="Nơi làm việc / Học tập"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Nhập nơi làm việc"
+                />
+              )}
+            />
+          ) : null}
         </View>
 
-        <View style={styles.groupCard}>
-          <Text style={styles.sectionTitle}>BHYT & Liên hệ khẩn cấp</Text>
+        {isDoctor ? (
+          <View testID="profile-doctor-work-card" style={styles.groupCard}>
+            <Text style={styles.sectionTitle}>Thông tin công tác</Text>
+            <Text style={styles.branchSummaryText}>
+              {selectedBranchName
+                ? `Chi nhánh hiện tại: ${selectedBranchName}`
+                : 'Chưa gắn chi nhánh công tác'}
+            </Text>
 
-          <Controller
-            control={control}
-            name="healthInsuranceNumber"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-healthInsuranceNumber"
-                label="Số thẻ BHYT"
-                autoCapitalize="characters"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Ví dụ: GD4010123456789"
-                containerStyle={styles.fieldGap}
-              />
+            {branchesQuery.isLoading ? (
+              <Text style={styles.branchHint}>
+                Đang tải danh sách chi nhánh...
+              </Text>
+            ) : branches.length === 0 ? (
+              <Text style={styles.branchHint}>
+                Chưa có danh sách chi nhánh khả dụng.
+              </Text>
+            ) : (
+              <View style={styles.branchList}>
+                {branches.map(branch => {
+                  const selected = selectedBranchId === branch.branchId;
+                  return (
+                    <Pressable
+                      key={branch.branchId}
+                      testID={`profile-branch-option-${branch.branchId}`}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={`Chọn chi nhánh ${branch.branchName}`}
+                      onPress={() => setSelectedBranchId(branch.branchId)}
+                      style={({ pressed }) => [
+                        styles.branchOption,
+                        selected && styles.branchOptionSelected,
+                        pressed && styles.branchOptionPressed,
+                      ]}
+                    >
+                      <View style={styles.branchOptionInfo}>
+                        <Text
+                          style={[
+                            styles.branchOptionTitle,
+                            selected && styles.branchOptionTitleSelected,
+                          ]}
+                        >
+                          {branch.branchName}
+                        </Text>
+                        {branch.address ? (
+                          <Text style={styles.branchOptionAddress}>
+                            {branch.address}
+                          </Text>
+                        ) : null}
+                      </View>
+                      {selected ? (
+                        <AppIcon
+                          name="check-circle"
+                          size={18}
+                          color={theme.colors.primary}
+                        />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
             )}
-          />
+          </View>
+        ) : (
+          <View style={styles.groupCard}>
+            <Text style={styles.sectionTitle}>BHYT & Liên hệ khẩn cấp</Text>
 
-          <Controller
-            control={control}
-            name="healthInsuranceValidate"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-healthInsuranceValidate"
-                label="Hạn sử dụng thẻ BHYT"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="YYYY-MM-DD"
-                errorMessage={errors.healthInsuranceValidate?.message}
-                containerStyle={styles.fieldGap}
-              />
-            )}
-          />
+            <Controller
+              control={control}
+              name="healthInsuranceNumber"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormField
+                  testID="profile-input-healthInsuranceNumber"
+                  label="Số thẻ BHYT"
+                  autoCapitalize="characters"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Ví dụ: GD4010123456789"
+                  containerStyle={styles.fieldGap}
+                />
+              )}
+            />
 
-          <Controller
-            control={control}
-            name="nextOfKinName"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-nextOfKinName"
-                label="Họ tên người thân"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Nhập họ tên người liên hệ khẩn cấp"
-                containerStyle={styles.fieldGap}
-              />
-            )}
-          />
+            <Controller
+              control={control}
+              name="healthInsuranceValidate"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormField
+                  testID="profile-input-healthInsuranceValidate"
+                  label="Hạn sử dụng thẻ BHYT"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="YYYY-MM-DD"
+                  errorMessage={errors.healthInsuranceValidate?.message}
+                  containerStyle={styles.fieldGap}
+                />
+              )}
+            />
 
-          <Controller
-            control={control}
-            name="nextOfKinPhone"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-nextOfKinPhone"
-                label="SĐT người thân"
-                keyboardType="phone-pad"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Ví dụ: 0912345678"
-                errorMessage={errors.nextOfKinPhone?.message}
-              />
-            )}
-          />
-        </View>
+            <Controller
+              control={control}
+              name="nextOfKinName"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormField
+                  testID="profile-input-nextOfKinName"
+                  label="Họ tên người thân"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Nhập họ tên người liên hệ khẩn cấp"
+                  containerStyle={styles.fieldGap}
+                />
+              )}
+            />
+
+            <Controller
+              control={control}
+              name="nextOfKinPhone"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormField
+                  testID="profile-input-nextOfKinPhone"
+                  label="SĐT người thân"
+                  keyboardType="phone-pad"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Ví dụ: 0912345678"
+                  errorMessage={errors.nextOfKinPhone?.message}
+                />
+              )}
+            />
+          </View>
+        )}
 
         <LargeButton
           testID="profile-save-button"
@@ -642,6 +764,59 @@ function createStyles(theme: ThemeTokens) {
     },
     errorActionsGap: {
       marginTop: theme.spacing.md,
+    },
+    branchSummaryText: {
+      color: theme.colors.textSecondary,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontWeight: theme.typography.fontWeight.medium,
+      marginBottom: theme.spacing.smd,
+    },
+    branchHint: {
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+    },
+    branchList: {
+      gap: theme.spacing.sm,
+    },
+    branchOption: {
+      minHeight: theme.touchTarget.min,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: theme.spacing.sm,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: theme.radii.md,
+      backgroundColor: theme.colors.background,
+      paddingHorizontal: theme.spacing.md,
+      paddingVertical: theme.spacing.smd,
+    },
+    branchOptionSelected: {
+      borderColor: theme.colors.primary,
+      backgroundColor: theme.colors.primarySoft,
+    },
+    branchOptionPressed: {
+      opacity: 0.88,
+    },
+    branchOptionInfo: {
+      flex: 1,
+    },
+    branchOptionTitle: {
+      color: theme.colors.text,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontWeight: theme.typography.fontWeight.semibold,
+    },
+    branchOptionTitleSelected: {
+      color: theme.colors.primary,
+    },
+    branchOptionAddress: {
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      marginTop: theme.spacing.xxs,
     },
   });
 }

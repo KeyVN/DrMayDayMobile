@@ -1,9 +1,11 @@
 import type {
+  BranchSummary,
   PatientProfile,
   SlideProfileDto,
   UpdateProfilePayload,
 } from '../../../contracts/profile.contract';
 import { ApiError } from '../../../core/api/apiClient';
+import { getSessionState } from '../../../core/session/sessionStore';
 import {
   mapDtoToPatientProfile,
   mapProfileToSlideUpdateDto,
@@ -28,13 +30,68 @@ export const DEFAULT_MOCK_PROFILE_DTO: SlideProfileDto = {
   first_visit: false,
 };
 
+export const DEFAULT_MOCK_BRANCHES: BranchSummary[] = [
+  {
+    branchId: 1,
+    branchName: 'Cơ sở 1 - Hai Bà Trưng',
+    address: 'Số 100 Lê Duẩn, Hai Bà Trưng, Hà Nội',
+    phoneNumber: '02438881111',
+    isActive: true,
+  },
+  {
+    branchId: 2,
+    branchName: 'Cơ sở 2 - Cầu Giấy',
+    address: 'Số 55 Xuân Thủy, Cầu Giấy, Hà Nội',
+    phoneNumber: '02438882222',
+    isActive: true,
+  },
+];
+
+export const DEFAULT_MOCK_DOCTOR_PROFILE_DTO: SlideProfileDto & {
+  branch_id: number | null;
+} = {
+  id: '3',
+  full_name: 'BS. Trần Minh Khoa',
+  gender: 'male',
+  year_of_birth: 1985,
+  hamlet_address: 'Số 10 Phố Huế',
+  commune_address: 'Hai Bà Trưng',
+  city_address: 'Hà Nội',
+  first_visit: false,
+  branch_id: 1,
+};
+
 let currentMockProfileDto: SlideProfileDto = { ...DEFAULT_MOCK_PROFILE_DTO };
+let currentMockDoctorProfileDto: SlideProfileDto & {
+  branch_id: number | null;
+} = { ...DEFAULT_MOCK_DOCTOR_PROFILE_DTO };
+
+function resolveMockBranchName(branchId: number | null | undefined): string | null {
+  if (branchId === null || branchId === undefined) {
+    return null;
+  }
+  return (
+    DEFAULT_MOCK_BRANCHES.find(branch => branch.branchId === branchId)
+      ?.branchName ?? null
+  );
+}
 
 export function resetMockProfile(): void {
   currentMockProfileDto = { ...DEFAULT_MOCK_PROFILE_DTO };
+  currentMockDoctorProfileDto = { ...DEFAULT_MOCK_DOCTOR_PROFILE_DTO };
+}
+
+export async function listMockBranches(): Promise<BranchSummary[]> {
+  return DEFAULT_MOCK_BRANCHES.map(branch => ({ ...branch }));
 }
 
 export async function getMockProfile(): Promise<PatientProfile> {
+  if (getSessionState().role === 'DOCTOR') {
+    return mapDtoToPatientProfile({
+      ...currentMockDoctorProfileDto,
+      branch_name: resolveMockBranchName(currentMockDoctorProfileDto.branch_id),
+    });
+  }
   return mapDtoToPatientProfile(currentMockProfileDto);
 }
 
@@ -50,6 +107,24 @@ export async function updateMockProfile(
   }
 
   const slidePatch = mapProfileToSlideUpdateDto(payload);
+  if (getSessionState().role === 'DOCTOR') {
+    const nextBranchId =
+      payload.branchId !== undefined
+        ? payload.branchId
+        : currentMockDoctorProfileDto.branch_id;
+    currentMockDoctorProfileDto = {
+      ...currentMockDoctorProfileDto,
+      ...slidePatch,
+      branch_id: nextBranchId ?? null,
+    };
+    return mapDtoToPatientProfile({
+      ...currentMockDoctorProfileDto,
+      branch_name:
+        payload.branchName ??
+        resolveMockBranchName(currentMockDoctorProfileDto.branch_id),
+    });
+  }
+
   currentMockProfileDto = {
     ...currentMockProfileDto,
     ...slidePatch,

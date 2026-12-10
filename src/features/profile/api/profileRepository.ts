@@ -1,5 +1,6 @@
 import type { SlideApiEnvelope } from '../../../contracts/api.contract';
 import type {
+  BranchSummary,
   PatientProfile,
   UpdateProfilePayload,
 } from '../../../contracts/profile.contract';
@@ -7,14 +8,25 @@ import { apiClient, ApiError } from '../../../core/api/apiClient';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { getSessionState } from '../../../core/session/sessionStore';
 import {
+  mapBranchListResponse,
+  mapDtoToEmployeeProfile,
   mapDtoToPatientProfile,
+  mapProfileToEmployeeUpdateDto,
   mapProfileToPatientUpdateDto,
   mapProfileToPersonUpdateDto,
+  type RawBranchDto,
+  type RawBranchListEnvelope,
+  type RawEmployeeProfileDto,
   type RawProfileDto,
 } from './profileMapper';
-import { getMockProfile, updateMockProfile } from './profileMock';
+import {
+  getMockProfile,
+  listMockBranches,
+  updateMockProfile,
+} from './profileMock';
 
 export const PROFILE_QUERY_KEY = ['profile', 'me'] as const;
+export const BRANCHES_QUERY_KEY = ['profile', 'branches'] as const;
 
 export interface ProfileRepositoryOptions {
   useMock?: boolean;
@@ -27,9 +39,7 @@ export function resetProfileRepositoryCache(): void {
   cachedPersonDobById.clear();
 }
 
-function unwrapProfileDto(
-  body: SlideApiEnvelope<RawProfileDto> | RawProfileDto,
-): RawProfileDto {
+function unwrapDto<T extends object>(body: SlideApiEnvelope<T> | T): T {
   if (
     body &&
     typeof body === 'object' &&
@@ -39,7 +49,7 @@ function unwrapProfileDto(
   ) {
     return body.data;
   }
-  return body as RawProfileDto;
+  return body as T;
 }
 
 function rememberPersonDob(dto: RawProfileDto): void {
@@ -53,7 +63,7 @@ function rememberPersonDob(dto: RawProfileDto): void {
   }
 }
 
-function isPatientProfileMissingError(error: unknown): boolean {
+function isSubProfileMissingError(error: unknown): boolean {
   if (error instanceof ApiError) {
     const rawCode = error.normalized?.rawCode;
     return (
@@ -65,6 +75,22 @@ function isPatientProfileMissingError(error: unknown): boolean {
     );
   }
   return false;
+}
+
+export async function listBranches(
+  options: Pick<ProfileRepositoryOptions, 'useMock'> = {},
+): Promise<BranchSummary[]> {
+  const useMock = options.useMock ?? isMockEnabled('profile');
+  if (useMock) {
+    return listMockBranches();
+  }
+
+  const res = await apiClient.get<
+    | SlideApiEnvelope<RawBranchListEnvelope | RawBranchDto[]>
+    | RawBranchListEnvelope
+    | RawBranchDto[]
+  >('/api/v1/branches');
+  return mapBranchListResponse(unwrapDto(res.data));
 }
 
 export async function getProfile(
@@ -79,20 +105,57 @@ export async function getProfile(
   const personRes = await apiClient.get<
     SlideApiEnvelope<RawProfileDto> | RawProfileDto
   >('/api/v1/profile/person');
-  const personDto = unwrapProfileDto(personRes.data);
+  const personDto = unwrapDto(personRes.data);
   rememberPersonDob(personDto);
 
-  let patientDto: RawProfileDto = {};
-  if (role !== 'DOCTOR') {
+  if (role === 'DOCTOR') {
+    let branchId: number | null = null;
     try {
-      const patientRes = await apiClient.get<
-        SlideApiEnvelope<RawProfileDto> | RawProfileDto
-      >('/api/v1/profile/patient');
-      patientDto = unwrapProfileDto(patientRes.data);
+      const employeeRes = await apiClient.get<
+        SlideApiEnvelope<RawEmployeeProfileDto> | RawEmployeeProfileDto
+      >('/api/v1/profile/employee');
+      const employeeProfile = mapDtoToEmployeeProfile(
+        unwrapDto(employeeRes.data),
+      );
+      branchId = employeeProfile.branchId;
     } catch (error) {
-      if (!isPatientProfileMissingError(error)) {
+      if (!isSubProfileMissingError(error)) {
         throw error;
       }
+    }
+
+    let branches: BranchSummary[] = [];
+    try {
+      branches = await listBranches({ useMock: false });
+    } catch {
+      branches = [];
+    }
+
+    const branchName =
+      branchId !== null
+        ? branches.find(branch => branch.branchId === branchId)?.branchName ??
+          null
+        : null;
+
+    return mapDtoToPatientProfile(
+      {
+        ...personDto,
+        branch_id: branchId,
+        branch_name: branchName,
+      },
+      options.previousProfile ?? undefined,
+    );
+  }
+
+  let patientDto: RawProfileDto = {};
+  try {
+    const patientRes = await apiClient.get<
+      SlideApiEnvelope<RawProfileDto> | RawProfileDto
+    >('/api/v1/profile/patient');
+    patientDto = unwrapDto(patientRes.data);
+  } catch (error) {
+    if (!isSubProfileMissingError(error)) {
+      throw error;
     }
   }
 
@@ -117,7 +180,7 @@ export async function updateProfile(
     const personRes = await apiClient.get<
       SlideApiEnvelope<RawProfileDto> | RawProfileDto
     >('/api/v1/profile/person');
-    const fetchedPerson = unwrapProfileDto(personRes.data);
+    const fetchedPerson = unwrapDto(personRes.data);
     rememberPersonDob(fetchedPerson);
     personId = Number(
       fetchedPerson.person_id ?? fetchedPerson.id ?? fetchedPerson.user_id ?? 0,
@@ -136,22 +199,36 @@ export async function updateProfile(
     const personUpdateRes = await apiClient.put<
       SlideApiEnvelope<RawProfileDto> | RawProfileDto
     >('/api/v1/profile/person', personBody);
-    const updatedPersonDto = unwrapProfileDto(personUpdateRes.data);
+    const updatedPersonDto = unwrapDto(personUpdateRes.data);
     rememberPersonDob(updatedPersonDto);
     mergedDto = { ...mergedDto, ...updatedPersonDto };
   }
 
-  if (role !== 'DOCTOR' && Number.isInteger(personId) && personId > 0) {
+  if (role === 'DOCTOR' && Number.isInteger(personId) && personId > 0) {
+    const employeeBody = mapProfileToEmployeeUpdateDto(payload, personId);
+    if (employeeBody !== null) {
+      const employeeUpdateRes = await apiClient.put<
+        SlideApiEnvelope<RawEmployeeProfileDto> | RawEmployeeProfileDto
+      >('/api/v1/profile/employee', employeeBody);
+      const updatedEmployee = mapDtoToEmployeeProfile(
+        unwrapDto(employeeUpdateRes.data),
+      );
+      mergedDto = {
+        ...mergedDto,
+        branch_id: updatedEmployee.branchId,
+      };
+    }
+  } else if (role !== 'DOCTOR' && Number.isInteger(personId) && personId > 0) {
     const patientBody = mapProfileToPatientUpdateDto(payload, personId);
     if (patientBody !== null) {
       try {
         const patientUpdateRes = await apiClient.put<
           SlideApiEnvelope<RawProfileDto> | RawProfileDto
         >('/api/v1/profile/patient', patientBody);
-        const updatedPatientDto = unwrapProfileDto(patientUpdateRes.data);
+        const updatedPatientDto = unwrapDto(patientUpdateRes.data);
         mergedDto = { ...mergedDto, ...updatedPatientDto };
       } catch (error) {
-        if (!isPatientProfileMissingError(error)) {
+        if (!isSubProfileMissingError(error)) {
           throw error;
         }
       }
