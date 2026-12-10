@@ -441,7 +441,7 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
       });
     });
     expect(
-      await root.findByTestId('doctor-pending-queue-screen'),
+      await root.findByTestId('doctor-home-screen'),
     ).toBeTruthy();
 
     let doctorAllowed!: ReturnType<typeof deepLinkRouter.open>;

@@ -183,7 +183,40 @@ function resolveDoctorRoute(
   type: NotificationType,
   rawReferenceId?: string | null,
 ): DeepLinkResolvedRoute {
+  const normalizedRef = rawReferenceId?.trim().toLowerCase() ?? '';
   const cleanId = stripReferencePrefix(rawReferenceId);
+
+  if (normalizedRef.startsWith('clinical_lab:') && cleanId) {
+    return {
+      rootScreen: 'DoctorRootStack',
+      params: {
+        screen: 'DoctorTabs',
+        params: {
+          screen: 'DoctorWorkspaceTab',
+          params: {
+            screen: 'DoctorLabs',
+            params: { medicalRecordId: cleanId },
+          },
+        },
+      },
+    };
+  }
+
+  if (normalizedRef.startsWith('clinical_rx:') && cleanId) {
+    return {
+      rootScreen: 'DoctorRootStack',
+      params: {
+        screen: 'DoctorTabs',
+        params: {
+          screen: 'DoctorWorkspaceTab',
+          params: {
+            screen: 'DoctorTreatment',
+            params: { medicalRecordId: cleanId },
+          },
+        },
+      },
+    };
+  }
 
   if (cleanId) {
     return {
@@ -193,7 +226,7 @@ function resolveDoctorRoute(
         params: {
           screen: 'DoctorWorkspaceTab',
           params: {
-            screen: 'DoctorCaseDetail',
+            screen: 'DoctorPreExamSummary',
             params: { medicalRecordId: cleanId },
           },
         },
@@ -201,14 +234,27 @@ function resolveDoctorRoute(
     };
   }
 
-  if (type === 'appointment' || type === 'lab_result') {
+  if (type === 'appointment') {
     return {
       rootScreen: 'DoctorRootStack',
       params: {
         screen: 'DoctorTabs',
         params: {
           screen: 'DoctorWorkspaceTab',
-          params: { screen: 'DoctorPendingQueue' },
+          params: { screen: 'DoctorSchedule' },
+        },
+      },
+    };
+  }
+
+  if (type === 'lab_result') {
+    return {
+      rootScreen: 'DoctorRootStack',
+      params: {
+        screen: 'DoctorTabs',
+        params: {
+          screen: 'DoctorWorkspaceTab',
+          params: { screen: 'DoctorHome' },
         },
       },
     };

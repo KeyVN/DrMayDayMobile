@@ -8,7 +8,8 @@ const Stack = createNativeStackNavigator<DoctorRootStackParamList>();
 
 /**
  * Root stack for authenticated Doctor role.
- * Mounts DoctorTabs and the modal ClinicalFlow (LabRequest / LabResultEntry / Prescription).
+ * Mounts V3 DoctorTabs and the modal ClinicalFlow (LabRequest / LabResultEntry /
+ * Prescription plus V3 ClinicalFlowParamList screens).
  */
 export function DoctorRootStack(): React.JSX.Element {
   return (
@@ -20,7 +21,7 @@ export function DoctorRootStack(): React.JSX.Element {
       <Stack.Screen
         name="ClinicalFlow"
         component={ClinicalNavigator}
-        options={{ presentation: 'modal' }}
+        options={{ presentation: 'modal', headerShown: false }}
       />
     </Stack.Navigator>
   );

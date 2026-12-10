@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -10,9 +11,11 @@ import {
   QueryClientProvider,
   onlineManager,
 } from '@tanstack/react-query';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../../src/core/api/apiClient';
+import { DoctorRootStack } from '../../../src/core/navigation/DoctorRootStack';
+import type { DoctorRootStackParamList } from '../../../src/core/navigation/routeTypes';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { resetClinicalMockStore } from '../../../src/features/clinical/api/clinicalMock';
@@ -522,6 +525,70 @@ describe('Clinical screens (EPIC-11)', () => {
       );
 
       expect(screen.getByTestId('clinical-role-guard-banner')).toBeTruthy();
+    });
+
+    it('mounts V3 ClinicalFlow screens from DoctorRootStack alongside legacy LabRequest and Prescription modals', async () => {
+      const doctorNavRef =
+        createNavigationContainerRef<DoctorRootStackParamList>();
+
+      await render(
+        wrapWithProviders(
+          <NavigationContainer ref={doctorNavRef}>
+            <DoctorRootStack />
+          </NavigationContainer>,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('doctor-home-screen')).toBeTruthy();
+      });
+
+      await act(async () => {
+        doctorNavRef.navigate('ClinicalFlow', {
+          screen: 'DoctorClinicalRecordHub',
+          params: {
+            medicalRecordId: 'mr-active-001',
+            assignedDoctorId: 'doc-1',
+            patientId: 'pat-001',
+          },
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('doctor-clinical-record-hub-screen'),
+        ).toBeTruthy();
+      });
+
+      await act(async () => {
+        doctorNavRef.navigate('ClinicalFlow', {
+          screen: 'DoctorWheal',
+          params: {
+            medicalRecordId: 'mr-active-001',
+            assignedDoctorId: 'doc-1',
+            patientId: 'pat-001',
+          },
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('doctor-wheal-screen')).toBeTruthy();
+      });
+
+      await act(async () => {
+        doctorNavRef.navigate('ClinicalFlow', {
+          screen: 'Prescription',
+          params: {
+            medicalRecordId: 'mr-active-001',
+            assignedDoctorId: 'doc-1',
+          },
+        });
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('prescription-submit')).toBeTruthy();
+      });
     });
   });
 });
