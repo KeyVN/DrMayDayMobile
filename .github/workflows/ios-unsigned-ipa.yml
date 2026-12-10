@@ -30,7 +30,6 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     env:
-      CCACHE_DIR: ${{ runner.temp }}/ccache
       CCACHE_MAXSIZE: 2G
       CCACHE_SLOPPINESS: clang_index_store,file_stat_matches,include_file_ctime,include_file_mtime,ivfsoverlay,pch_defines,modules,system_headers,time_macros
 
@@ -55,13 +54,15 @@ jobs:
           if ! command -v ccache >/dev/null 2>&1; then
             brew install ccache
           fi
-          mkdir -p "$CCACHE_DIR"
+          CCACHE_PATH="${{ runner.temp }}/ccache"
+          mkdir -p "$CCACHE_PATH"
+          echo "CCACHE_DIR=$CCACHE_PATH" >> "$GITHUB_ENV"
           ccache --version
 
       - name: Restore ccache
         uses: actions/cache@v4
         with:
-          path: ${{ env.CCACHE_DIR }}
+          path: ${{ runner.temp }}/ccache
           key: ios-ccache-${{ runner.os }}-${{ inputs.use_frameworks }}-${{ hashFiles('package-lock.json', 'ios/Podfile') }}
           restore-keys: |
             ios-ccache-${{ runner.os }}-${{ inputs.use_frameworks }}-
