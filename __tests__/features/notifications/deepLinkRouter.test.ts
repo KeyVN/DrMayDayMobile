@@ -243,7 +243,7 @@ describe('deepLinkRouter', () => {
     }
   });
 
-  it('routes DOCTOR targets to DoctorCaseDetail, DoctorPendingQueue, or DoctorNotificationsTab', () => {
+  it('routes DOCTOR targets to V3 DoctorPreExamSummary, DoctorLabs, DoctorTreatment, DoctorSchedule, DoctorHome, or DoctorNotificationsTab', () => {
     useSessionStore.setState({
       token: 'doc-token',
       role: 'DOCTOR',
@@ -263,12 +263,48 @@ describe('deepLinkRouter', () => {
         params: {
           screen: 'DoctorWorkspaceTab',
           params: {
-            screen: 'DoctorCaseDetail',
+            screen: 'DoctorPreExamSummary',
             params: { medicalRecordId: 'medrec-303' },
           },
         },
       },
     });
+
+    const clinicalLab = deepLinkRouter.open({
+      type: 'lab_result',
+      referenceId: 'clinical_lab:medrec-404',
+    });
+    expect(clinicalLab.ok).toBe(true);
+    if (clinicalLab.ok) {
+      expect(clinicalLab.params).toEqual({
+        screen: 'DoctorTabs',
+        params: {
+          screen: 'DoctorWorkspaceTab',
+          params: {
+            screen: 'DoctorLabs',
+            params: { medicalRecordId: 'medrec-404' },
+          },
+        },
+      });
+    }
+
+    const clinicalRx = deepLinkRouter.open({
+      type: 'general',
+      referenceId: 'clinical_rx:medrec-505',
+    });
+    expect(clinicalRx.ok).toBe(true);
+    if (clinicalRx.ok) {
+      expect(clinicalRx.params).toEqual({
+        screen: 'DoctorTabs',
+        params: {
+          screen: 'DoctorWorkspaceTab',
+          params: {
+            screen: 'DoctorTreatment',
+            params: { medicalRecordId: 'medrec-505' },
+          },
+        },
+      });
+    }
 
     const apptNoId = deepLinkRouter.open({
       type: 'appointment',
@@ -280,7 +316,22 @@ describe('deepLinkRouter', () => {
         screen: 'DoctorTabs',
         params: {
           screen: 'DoctorWorkspaceTab',
-          params: { screen: 'DoctorPendingQueue' },
+          params: { screen: 'DoctorSchedule' },
+        },
+      });
+    }
+
+    const labNoId = deepLinkRouter.open({
+      type: 'lab_result',
+      referenceId: '',
+    });
+    expect(labNoId.ok).toBe(true);
+    if (labNoId.ok) {
+      expect(labNoId.params).toEqual({
+        screen: 'DoctorTabs',
+        params: {
+          screen: 'DoctorWorkspaceTab',
+          params: { screen: 'DoctorHome' },
         },
       });
     }

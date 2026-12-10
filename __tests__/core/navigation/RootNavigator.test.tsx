@@ -8,6 +8,8 @@ import {
   navigationRef,
 } from '../../../src/core/navigation/navigationRef';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
+import { queryClient as sharedQueryClient } from '../../../src/core/storage/QueryPersistProvider';
+import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { normalizeUserRole } from '../../../src/contracts/auth.contract';
 
 const initialMetrics = {
@@ -18,15 +20,18 @@ const initialMetrics = {
 function renderRootNavigator() {
   return ReactTestRenderer.create(
     <SafeAreaProvider initialMetrics={initialMetrics}>
-      <NavigationContainer ref={navigationRef}>
-        <RootNavigator />
-      </NavigationContainer>
+      <ThemeProvider>
+        <NavigationContainer ref={navigationRef}>
+          <RootNavigator />
+        </NavigationContainer>
+      </ThemeProvider>
     </SafeAreaProvider>,
   );
 }
 
 describe('RootNavigator & Auth Contracts', () => {
   beforeEach(() => {
+    sharedQueryClient.clear();
     useSessionStore.setState({
       token: null,
       role: null,
@@ -34,6 +39,10 @@ describe('RootNavigator & Auth Contracts', () => {
       isHydrated: true,
       sessionExpiredMessage: null,
     });
+  });
+
+  afterEach(() => {
+    sharedQueryClient.clear();
   });
 
   it('shows loading indicator when session is not hydrated yet', async () => {
@@ -68,8 +77,7 @@ describe('RootNavigator & Auth Contracts', () => {
         .length,
     ).toBe(0);
     expect(
-      tree!.root.findAllByProps({ testID: 'doctor-pending-queue-screen' })
-        .length,
+      tree!.root.findAllByProps({ testID: 'doctor-home-screen' }).length,
     ).toBe(0);
 
     // Transition to PATIENT
@@ -89,8 +97,7 @@ describe('RootNavigator & Auth Contracts', () => {
       tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
     ).toBe(0);
     expect(
-      tree!.root.findAllByProps({ testID: 'doctor-pending-queue-screen' })
-        .length,
+      tree!.root.findAllByProps({ testID: 'doctor-home-screen' }).length,
     ).toBe(0);
 
     // Sign out -> back to AuthStack
@@ -102,7 +109,7 @@ describe('RootNavigator & Auth Contracts', () => {
       tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
     ).toBeGreaterThan(0);
 
-    // Transition to DOCTOR
+    // Transition to DOCTOR -> DoctorRootStack -> DoctorTabs -> DoctorHome + V3 tab bar
     await act(async () => {
       await useSessionStore.getState().setSession({
         token: 'jwt-doctor',
@@ -112,8 +119,22 @@ describe('RootNavigator & Auth Contracts', () => {
     });
 
     expect(
-      tree!.root.findAllByProps({ testID: 'doctor-pending-queue-screen' })
-        .length,
+      tree!.root.findAllByProps({ testID: 'doctor-home-screen' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'doctor-v3-tabbar' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'doctor-tab-home' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'doctor-tab-patients' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'doctor-tab-schedule' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'doctor-tab-quick-actions' }).length,
     ).toBeGreaterThan(0);
     expect(
       tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
@@ -148,8 +169,7 @@ describe('RootNavigator & Auth Contracts', () => {
         .length,
     ).toBe(0);
     expect(
-      tree!.root.findAllByProps({ testID: 'doctor-pending-queue-screen' })
-        .length,
+      tree!.root.findAllByProps({ testID: 'doctor-home-screen' }).length,
     ).toBe(0);
 
     await act(async () => {

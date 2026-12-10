@@ -48,11 +48,16 @@ import { DoctorCaseDetailScreen } from '../../src/features/doctor/cases/screens/
 import { DoctorPendingQueueScreen } from '../../src/features/doctor/cases/screens/DoctorPendingQueueScreen';
 import { DoctorPatientCreateScreen } from '../../src/features/doctor/patients/screens/DoctorPatientCreateScreen';
 import { DoctorPatientSearchScreen } from '../../src/features/doctor/patients/screens/DoctorPatientSearchScreen';
+import { resetDoctorClinicalMockStore } from '../../src/features/doctor-clinical/api/doctorClinicalMock';
 import { resetDynamicFormMocks } from '../../src/features/dynamic-form/api/templateMock';
 import { resetMockLesionState } from '../../src/features/lesion/api/lesionMock';
 import { resetMockNotificationsState } from '../../src/features/notifications/api/notificationMock';
 import { deepLinkRouter } from '../../src/features/notifications/services/deepLinkRouter';
-import { resetMockProfile } from '../../src/features/profile/api/profileMock';
+import {
+  getMockProfile,
+  listMockBranches,
+  resetMockProfile,
+} from '../../src/features/profile/api/profileMock';
 import * as profileRepository from '../../src/features/profile/api/profileRepository';
 import { resetMockUas7State } from '../../src/features/uas7/api/uas7Mock';
 
@@ -116,6 +121,7 @@ async function isolateTestEnvironment(): Promise<void> {
   resetDoctorPatientMockStore();
   resetDoctorPendingMockStore();
   resetDoctorCaseDetailMockStore();
+  resetDoctorClinicalMockStore();
   resetClinicalMockStore();
   resetDynamicFormMocks();
   resetMockUas7State();
@@ -200,13 +206,12 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
       expect(useSessionStore.getState().role).toBe('DOCTOR');
     });
 
-    // DoctorRootStack mounts DoctorPendingQueue, never PatientTabs
-    expect(
-      await root.findByTestId('doctor-pending-pagination-summary'),
-    ).toBeTruthy();
+    // DoctorRootStack mounts DoctorHome (V3 default) & V3 tabbar, never PatientTabs
+    expect(await root.findByTestId('doctor-home-screen')).toBeTruthy();
+    expect(root.getByTestId('doctor-v3-tabbar')).toBeTruthy();
     expect(root.queryByTestId('patient-record-history-screen')).toBeNull();
 
-    // Doctor deep-link allowed; Patient deep-link denied
+    // Doctor deep-link allowed (routes to DoctorPreExamSummary); Patient deep-link denied
     let doctorAllowedResult: ReturnType<typeof deepLinkRouter.open> | undefined;
     await act(async () => {
       doctorAllowedResult = deepLinkRouter.open({
@@ -218,6 +223,16 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
       ok: true,
       rootScreen: 'DoctorRootStack',
       role: 'DOCTOR',
+      params: {
+        screen: 'DoctorTabs',
+        params: {
+          screen: 'DoctorWorkspaceTab',
+          params: {
+            screen: 'DoctorPreExamSummary',
+            params: { medicalRecordId: 'mr-200' },
+          },
+        },
+      },
     });
     expect(
       deepLinkRouter.open({
@@ -261,7 +276,7 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     expect(
       await root.findByTestId('patient-record-history-screen'),
     ).toBeTruthy();
-    expect(root.queryByTestId('doctor-pending-pagination-summary')).toBeNull();
+    expect(root.queryByTestId('doctor-home-screen')).toBeNull();
 
     // Patient deep-link allowed; Doctor deep-link denied
     let patientAllowedResult: ReturnType<typeof deepLinkRouter.open> | undefined;
@@ -784,5 +799,176 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     ).toBeTruthy();
 
     await unauthorizedRxView.unmount();
+  });
+
+  it('navigates cleanly across DoctorTabs V3 (Home, Patients, Schedule, Quick Sheet -> Notifications/Profile -> Home)', async () => {
+    jest
+      .spyOn(profileRepository, 'getProfile')
+      .mockImplementation(async () => getMockProfile());
+    jest
+      .spyOn(profileRepository, 'listBranches')
+      .mockImplementation(async () => listMockBranches());
+
+    await useSessionStore.getState().setSession({
+      token: 'jwt-doctor-tabs',
+      role: 'DOCTOR',
+      user: { id: 'doc-001', role: 'DOCTOR', fullName: 'BS. Trần Minh Khoa' },
+    });
+
+    const root = await renderWithProviders(
+      <NavigationContainer ref={navigationRef}>
+        <RootNavigator />
+      </NavigationContainer>,
+      trackClient(createTestQueryClient()),
+    );
+
+    expect(await root.findByTestId('doctor-home-screen')).toBeTruthy();
+    expect(root.getByTestId('doctor-v3-tabbar')).toBeTruthy();
+
+    // Switch to Bệnh nhân tab
+    await fireEvent.press(root.getByTestId('doctor-tab-patients'));
+    expect(await root.findByTestId('doctor-patients-list-screen')).toBeTruthy();
+
+    // Switch to Lịch khám tab
+    await fireEvent.press(root.getByTestId('doctor-tab-schedule'));
+    expect(await root.findByTestId('doctor-schedule-screen')).toBeTruthy();
+
+    // Open Quick Sheet via '+' button and navigate to Notifications
+    await fireEvent.press(root.getByTestId('doctor-tab-quick-actions'));
+    expect(
+      await root.findByTestId('doctor-quick-actions-sheet'),
+    ).toBeTruthy();
+    await fireEvent.press(root.getByTestId('quick-action-notifications'));
+    expect(await root.findByTestId('notification-list-screen')).toBeTruthy();
+
+    // Open Quick Sheet again and navigate to Profile
+    await fireEvent.press(root.getByTestId('doctor-tab-quick-actions'));
+    expect(
+      await root.findByTestId('doctor-quick-actions-sheet'),
+    ).toBeTruthy();
+    await fireEvent.press(root.getByTestId('quick-action-profile'));
+    expect(await root.findByTestId('profile-home-screen')).toBeTruthy();
+
+    // Return to Trang chủ tab cleanly
+    await fireEvent.press(root.getByTestId('doctor-tab-home'));
+    expect(await root.findByTestId('doctor-home-screen')).toBeTruthy();
+
+    await root.unmount();
+  });
+
+  it('walks end-to-end through Doctor V3 clinical flow from DoctorHome -> PreExam -> DataSource -> Hub -> Wave 3 screens -> Sign -> DoctorHome', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'jwt-doctor-v3-e2e',
+      role: 'DOCTOR',
+      user: { id: 'doc-001', role: 'DOCTOR', fullName: 'BS. Trần Minh Khoa' },
+    });
+
+    const root = await renderWithProviders(
+      <NavigationContainer ref={navigationRef}>
+        <RootNavigator />
+      </NavigationContainer>,
+      trackClient(createTestQueryClient()),
+    );
+
+    expect(await root.findByTestId('doctor-home-screen')).toBeTruthy();
+
+    // 1. Open in-progress case mr-201 -> DoctorPreExamSummary
+    await fireEvent.press(await root.findByTestId('doctor-home-case-mr-201'));
+    expect(
+      await root.findByTestId('doctor-pre-exam-summary-screen'),
+    ).toBeTruthy();
+
+    // 2. Open DataSource -> ClinicalRecordHub
+    await fireEvent.press(
+      await root.findByTestId('pre-exam-open-source-button'),
+    );
+    expect(await root.findByTestId('doctor-data-source-screen')).toBeTruthy();
+
+    await fireEvent.press(
+      await root.findByTestId('data-source-open-record-button'),
+    );
+    expect(
+      await root.findByTestId('doctor-clinical-record-hub-screen'),
+    ).toBeTruthy();
+
+    // 3. Step through Wave 3 clinical screens via ClinicalStepNavBar
+    const clinicalStepSequence: Array<{
+      stepTestId: string;
+      screenTestId: string;
+    }> = [
+      {
+        stepTestId: 'clinical-step-DoctorWheal',
+        screenTestId: 'doctor-wheal-screen',
+      },
+      {
+        stepTestId: 'clinical-step-DoctorAngioedema',
+        screenTestId: 'doctor-angioedema-screen',
+      },
+      {
+        stepTestId: 'clinical-step-DoctorHistory',
+        screenTestId: 'doctor-history-screen',
+      },
+      {
+        stepTestId: 'clinical-step-DoctorPhysicalExam',
+        screenTestId: 'doctor-physical-exam-screen',
+      },
+      {
+        stepTestId: 'clinical-step-DoctorLabs',
+        screenTestId: 'doctor-labs-screen',
+      },
+      {
+        stepTestId: 'clinical-step-DoctorCinduTest',
+        screenTestId: 'doctor-cindu-test-screen',
+      },
+      {
+        stepTestId: 'clinical-step-DoctorDiagnosis',
+        screenTestId: 'doctor-diagnosis-screen',
+      },
+      {
+        stepTestId: 'clinical-step-DoctorTreatment',
+        screenTestId: 'doctor-treatment-screen',
+      },
+      {
+        stepTestId: 'clinical-step-DoctorPhotos',
+        screenTestId: 'doctor-photos-screen',
+      },
+      {
+        stepTestId: 'clinical-step-DoctorFollowUp',
+        screenTestId: 'doctor-follow-up-screen',
+      },
+    ];
+
+    for (const step of clinicalStepSequence) {
+      const stepButtons = await root.findAllByTestId(step.stepTestId);
+      await fireEvent.press(stepButtons[stepButtons.length - 1]);
+      expect(await root.findByTestId(step.screenTestId)).toBeTruthy();
+    }
+
+    // 4. Advance from FollowUp to DoctorRecordReviewSign -> sign -> Done -> DoctorHome
+    await fireEvent.press(await root.findByTestId('followup-next-button'));
+    expect(
+      await root.findByTestId('doctor-record-review-sign-screen'),
+    ).toBeTruthy();
+
+    await fireEvent.press(await root.findByTestId('summary-continue-button'));
+    await fireEvent.changeText(
+      await root.findByTestId('sign-license-input'),
+      'CCHN-000428',
+    );
+    await fireEvent.press(root.getByTestId('sign-signature-pad'));
+    await fireEvent.changeText(root.getByTestId('sign-pin-0'), '1');
+    await fireEvent.changeText(root.getByTestId('sign-pin-1'), '2');
+    await fireEvent.changeText(root.getByTestId('sign-pin-2'), '3');
+    await fireEvent.changeText(root.getByTestId('sign-pin-3'), '4');
+    await fireEvent.press(root.getByTestId('sign-submit-button'));
+
+    expect(
+      await root.findByTestId('review-sign-step-done', {}, { timeout: 3000 }),
+    ).toBeTruthy();
+
+    await fireEvent.press(root.getByTestId('done-home-button'));
+    expect(await root.findByTestId('doctor-home-screen')).toBeTruthy();
+
+    await root.unmount();
   });
 });
