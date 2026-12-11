@@ -12,6 +12,7 @@ import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
+import { SuccessBanner } from '../../../core/ui/SuccessBanner';
 import { getAuthErrorMessage, useLoginMutation } from '../hooks';
 import { usePostLoginDeviceToken } from '../hooks/usePostLoginDeviceToken';
 import {
@@ -33,6 +34,7 @@ export function LoginScreen({
   const sessionExpiredMessage = useSessionStore(
     state => state.sessionExpiredMessage,
   );
+  const sessionNoticeType = useSessionStore(state => state.sessionNoticeType);
   const loginMutation = useLoginMutation();
   const { registerDeviceTokenAfterLogin } = usePostLoginDeviceToken();
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -64,7 +66,13 @@ export function LoginScreen({
     }
   };
 
-  const bannerMessage = submitError ?? sessionExpiredMessage;
+  const successMessage =
+    !submitError && sessionNoticeType === 'success'
+      ? sessionExpiredMessage
+      : null;
+  const errorMessage = successMessage
+    ? null
+    : submitError ?? sessionExpiredMessage;
 
   return (
     <ScreenContainer
@@ -89,9 +97,15 @@ export function LoginScreen({
         </Text>
       </View>
 
+      <SuccessBanner
+        testID="login-success-banner"
+        message={successMessage}
+        style={styles.bannerGap}
+      />
+
       <ErrorBanner
         testID="login-error-banner"
-        message={bannerMessage}
+        message={errorMessage}
         style={styles.bannerGap}
       />
 

@@ -271,4 +271,23 @@ describe('sessionStore & QueryPersistProvider (ADR-0003 & ADR-0004)', () => {
     ).toBeUndefined();
     expect(getSessionState().user?.id).toBe('doc-b');
   });
+
+  it('tracks sessionNoticeType across clearSessionAndSensitiveCache and resets on setSession', async () => {
+    await clearSessionAndSensitiveCache(
+      'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.',
+      'success',
+    );
+    expect(getSessionState().sessionExpiredMessage).toBe(
+      'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.',
+    );
+    expect(getSessionState().sessionNoticeType).toBe('success');
+
+    await useSessionStore.getState().setSession({
+      token: 'jwt-relogin',
+      role: 'PATIENT',
+      user: { id: 'p-1', role: 'PATIENT', fullName: 'Patient' },
+    });
+    expect(getSessionState().sessionExpiredMessage).toBeNull();
+    expect(getSessionState().sessionNoticeType).toBe('error');
+  });
 });

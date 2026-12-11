@@ -220,4 +220,35 @@ describe('Core Auth UI & AuthNavigator (LoginScreen, SignupScreen)', () => {
       tree!.unmount();
     });
   });
+
+  it('renders login-success-banner instead of login-error-banner when sessionNoticeType is success', async () => {
+    useSessionStore.setState({
+      token: null,
+      role: null,
+      user: null,
+      isHydrated: true,
+      sessionExpiredMessage: 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.',
+      sessionNoticeType: 'success',
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    expect(
+      tree!.root
+        .findAllByProps({ testID: 'login-success-banner' })
+        .filter(node => typeof node.type === 'string').length,
+    ).toBe(1);
+    expect(
+      tree!.root
+        .findAllByProps({ testID: 'login-error-banner' })
+        .filter(node => typeof node.type === 'string').length,
+    ).toBe(0);
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
 });

@@ -159,6 +159,12 @@ jest.mock('react-native-image-picker', () => ({
   launchImageLibrary: jest.fn(async () => ({ didCancel: true, assets: [] })),
 }));
 
+jest.mock('./src/features/media/services/mediaPermissions', () => ({
+  requestCameraAccess: jest.fn(async () => true),
+  requestLibraryAccess: jest.fn(async () => true),
+  showCameraPermissionDenied: jest.fn(),
+}));
+
 jest.mock('react-native-compressor', () => ({
   Image: {
     compress: jest.fn(async uri => uri),

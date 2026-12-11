@@ -21,6 +21,7 @@ import { defaultThemeTokens } from '../../../src/core/theme/tokens';
 import { AppIcon } from '../../../src/core/ui/AppIcon';
 import { LargeButton } from '../../../src/core/ui/LargeButton';
 import { ErrorBanner } from '../../../src/core/ui/ErrorBanner';
+import { SuccessBanner } from '../../../src/core/ui/SuccessBanner';
 import { OfflineBanner } from '../../../src/core/ui/OfflineBanner';
 import { FormField } from '../../../src/core/ui/FormField';
 import { ScreenContainer } from '../../../src/core/ui/ScreenContainer';
@@ -789,6 +790,45 @@ describe('Core UI Primitives & Theme', () => {
       expect(textValues).toContain('tuần');
       expect(textValues).toContain('BN nhập');
 
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('renders SuccessBanner with clipped accent stripe and hides when empty', async () => {
+      const emptyTree = await renderWithTheme(
+        <SuccessBanner testID="test-success-banner" message={null} />,
+      );
+      expect(
+        emptyTree.root
+          .findAllByProps({ testID: 'test-success-banner' })
+          .filter(node => typeof node.type === 'string'),
+      ).toHaveLength(0);
+      await act(async () => {
+        emptyTree.unmount();
+      });
+
+      const tree = await renderWithTheme(
+        <SuccessBanner
+          testID="test-success-banner"
+          message="Đổi mật khẩu thành công. Vui lòng đăng nhập lại."
+        />,
+      );
+      const container = tree.root
+        .findAllByProps({ testID: 'test-success-banner' })
+        .find(node => typeof node.type === 'string');
+      expect(container).toBeTruthy();
+      const flattened = getFlattenedStyle(container!);
+      expect(flattened.overflow).toBe('hidden');
+      expect(flattened.borderWidth).toBe(1);
+      expect(flattened.borderLeftWidth).toBeUndefined();
+      const texts = tree.root
+        .findAllByType(Text)
+        .map(node => node.props.children);
+      expect(texts).toContain('Thành công');
+      expect(texts).toContain(
+        'Đổi mật khẩu thành công. Vui lòng đăng nhập lại.',
+      );
       await act(async () => {
         tree.unmount();
       });

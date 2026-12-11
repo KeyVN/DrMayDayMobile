@@ -30,6 +30,11 @@ import {
   type UseMediaUploadQueueReturn,
 } from '../hooks/useMediaUploadQueue';
 import type { MediaFileInput } from '../services/imageValidator';
+import {
+  requestCameraAccess,
+  requestLibraryAccess,
+  showCameraPermissionDenied,
+} from '../services/mediaPermissions';
 
 export interface MediaPickerStripProps {
   label?: string;
@@ -102,6 +107,10 @@ export function MediaPickerStrip({
       if (response.didCancel) {
         return;
       }
+      if (response.errorCode === 'permission') {
+        showCameraPermissionDenied();
+        return;
+      }
       if (response.errorCode) {
         setPickerError(
           response.errorMessage ??
@@ -120,7 +129,7 @@ export function MediaPickerStrip({
   );
 
   const handlePickFromLibrary = useCallback(async () => {
-    if (!canAddMore) {
+    if (!canAddMore || !(await requestLibraryAccess())) {
       return;
     }
     const response = await launchImageLibrary({
@@ -131,7 +140,7 @@ export function MediaPickerStrip({
   }, [activeQueue.remainingSlots, canAddMore, handlePickerResponse]);
 
   const handleCaptureFromCamera = useCallback(async () => {
-    if (!canAddMore) {
+    if (!canAddMore || !(await requestCameraAccess())) {
       return;
     }
     const response = await launchCamera({
@@ -292,8 +301,8 @@ export function MediaPickerStrip({
             const statusColor = isFailed
               ? theme.colors.danger
               : isUploaded
-                ? theme.colors.success
-                : theme.colors.primary;
+              ? theme.colors.success
+              : theme.colors.primary;
 
             return (
               <View
@@ -314,10 +323,7 @@ export function MediaPickerStrip({
               >
                 <Image
                   source={{ uri: item.uri }}
-                  style={[
-                    styles.thumbnail,
-                    { borderRadius: theme.radii.sm },
-                  ]}
+                  style={[styles.thumbnail, { borderRadius: theme.radii.sm }]}
                   resizeMode="cover"
                 />
 

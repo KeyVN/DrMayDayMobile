@@ -23,6 +23,11 @@ import {
   validateMediaFile,
   type MediaFileInput,
 } from '../../media/services/imageValidator';
+import {
+  requestCameraAccess,
+  requestLibraryAccess,
+  showCameraPermissionDenied,
+} from '../../media/services/mediaPermissions';
 import { uploadRecordAttachment } from '../api/clinicalCatalogRepository';
 import { getDoctorClinicalErrorMessage } from '../api/examRepository';
 
@@ -138,6 +143,10 @@ export function DoctorPhotoCaptureSheet({
     if (response.didCancel) {
       return;
     }
+    if (response.errorCode === 'permission') {
+      showCameraPermissionDenied();
+      return;
+    }
     if (response.errorCode) {
       reportError(
         response.errorMessage ??
@@ -153,7 +162,7 @@ export function DoctorPhotoCaptureSheet({
   };
 
   const handleCaptureCamera = async () => {
-    if (isBlocked) {
+    if (isBlocked || !(await requestCameraAccess())) {
       return;
     }
     try {
@@ -174,7 +183,7 @@ export function DoctorPhotoCaptureSheet({
   };
 
   const handlePickLibrary = async () => {
-    if (isBlocked) {
+    if (isBlocked || !(await requestLibraryAccess())) {
       return;
     }
     try {
