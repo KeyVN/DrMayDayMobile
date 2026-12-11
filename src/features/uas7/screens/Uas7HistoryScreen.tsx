@@ -99,13 +99,8 @@ export function Uas7HistoryScreen({
               <WarmCard
                 key={entry.id}
                 testID={`uas7-history-item-${entry.score_date}`}
-                style={[
-                  styles.entryCard,
-                  {
-                    borderLeftColor: scoreAccent,
-                    marginBottom: theme.spacing.sm,
-                  },
-                ]}
+                accentColor={scoreAccent}
+                style={{ marginBottom: theme.spacing.sm }}
               >
                 <View style={styles.entryHeader}>
                   <Text
@@ -161,9 +156,6 @@ export function Uas7HistoryScreen({
 }
 
 const styles = StyleSheet.create({
-  entryCard: {
-    borderLeftWidth: 3,
-  },
   entryHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

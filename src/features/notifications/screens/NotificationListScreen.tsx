@@ -21,10 +21,7 @@ import { LargeButton } from '../../../core/ui/LargeButton';
 import { OfflineBanner } from '../../../core/ui/OfflineBanner';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { StateView } from '../../../core/ui/StateView';
-import {
-  StatusBadge,
-  type StatusBadgeTone,
-} from '../../../core/ui/V3Badges';
+import { StatusBadge, type StatusBadgeTone } from '../../../core/ui/V3Badges';
 import { WarmCard } from '../../../core/ui/WarmCard';
 import {
   deleteNotification,
@@ -310,15 +307,11 @@ export function NotificationListScreen({
     ],
   );
 
-  return (
-    <ScreenContainer
-      testID="notification-list-screen"
-      scrollable={false}
-      showOfflineBanner={false}
-      edges={NOTIFICATION_SCREEN_EDGES}
-      style={styles.safeAreaBackground}
-      contentStyle={styles.screenContent}
-    >
+  const showListItems =
+    !notificationsQuery.isLoading && !notificationsQuery.isError;
+
+  const listHeader = (
+    <View style={styles.listHeader}>
       <View style={styles.topBar}>
         <Text style={styles.topBarTitle}>Thông báo</Text>
         <StatusBadge
@@ -328,7 +321,7 @@ export function NotificationListScreen({
         />
       </View>
 
-      <View style={styles.bodyContainer}>
+      <View style={styles.headerBody}>
         <OfflineBanner isOffline={isOffline} style={styles.bannerGap} />
 
         <ErrorBanner
@@ -353,89 +346,101 @@ export function NotificationListScreen({
             />
           ))}
         </ScrollView>
-
-        {notificationsQuery.isLoading ? (
-          <StateView
-            status="loading"
-            loadingMessage="Đang tải danh sách thông báo..."
-            testID="notification-state"
-          />
-        ) : notificationsQuery.isError ? (
-          <StateView
-            status="error"
-            errorMessage={
-              notificationsQuery.error instanceof Error
-                ? notificationsQuery.error.message
-                : 'Không thể tải danh sách thông báo.'
-            }
-            onRetry={() => {
-              notificationsQuery.refetch();
-            }}
-            testID="notification-state"
-          />
-        ) : filteredItems.length === 0 ? (
-          <StateView
-            status="empty"
-            emptyTitle={
-              items.length === 0
-                ? 'Chưa có thông báo nào'
-                : 'Không có thông báo phù hợp'
-            }
-            emptyDescription={
-              items.length === 0
-                ? 'Các cập nhật về lịch khám và kết quả xét nghiệm sẽ xuất hiện tại đây.'
-                : 'Thử chuyển sang bộ lọc Tất cả để xem toàn bộ thông báo.'
-            }
-            testID="notification-state"
-          />
-        ) : (
-          <FlatList
-            testID="notification-flat-list"
-            data={filteredItems}
-            keyExtractor={item => item.id}
-            renderItem={renderItem}
-            contentContainerStyle={styles.listContent}
-            refreshing={notificationsQuery.isRefetching}
-            onRefresh={() => {
-              if (!isOffline) {
-                notificationsQuery.refetch();
-              }
-            }}
-            ListFooterComponent={
-              totalPages > 1 ? (
-                <View style={styles.paginationRow}>
-                  <LargeButton
-                    testID="notification-prev-page"
-                    label="Trang trước"
-                    variant="surface"
-                    size="compact"
-                    disabled={page <= 1}
-                    onPress={() => setPage(prev => Math.max(1, prev - 1))}
-                    style={styles.pageButton}
-                  />
-                  <Text
-                    testID="notification-page-indicator"
-                    style={styles.pageIndicator}
-                  >
-                    {`Trang ${page}/${totalPages}`}
-                  </Text>
-                  <LargeButton
-                    testID="notification-next-page"
-                    label="Trang sau"
-                    variant="surface"
-                    size="compact"
-                    disabled={page >= totalPages}
-                    onPress={() =>
-                      setPage(prev => Math.min(totalPages, prev + 1))
-                    }
-                    style={styles.pageButton}
-                  />
-                </View>
-              ) : undefined
-            }
-          />
-        )}
       </View>
+    </View>
+  );
+
+  const listEmpty = notificationsQuery.isLoading ? (
+    <StateView
+      status="loading"
+      loadingMessage="Đang tải danh sách thông báo..."
+      testID="notification-state"
+    />
+  ) : notificationsQuery.isError ? (
+    <StateView
+      status="error"
+      errorMessage={
+        notificationsQuery.error instanceof Error
+          ? notificationsQuery.error.message
+          : 'Không thể tải danh sách thông báo.'
+      }
+      onRetry={() => {
+        notificationsQuery.refetch();
+      }}
+      testID="notification-state"
+    />
+  ) : (
+    <StateView
+      status="empty"
+      emptyTitle={
+        items.length === 0
+          ? 'Chưa có thông báo nào'
+          : 'Không có thông báo phù hợp'
+      }
+      emptyDescription={
+        items.length === 0
+          ? 'Các cập nhật về lịch khám và kết quả xét nghiệm sẽ xuất hiện tại đây.'
+          : 'Thử chuyển sang bộ lọc Tất cả để xem toàn bộ thông báo.'
+      }
+      testID="notification-state"
+    />
+  );
+
+  return (
+    <ScreenContainer
+      testID="notification-list-screen"
+      scrollable={false}
+      showOfflineBanner={false}
+      edges={NOTIFICATION_SCREEN_EDGES}
+      style={styles.safeAreaBackground}
+      contentStyle={styles.screenContent}
+    >
+      <FlatList
+        testID="notification-flat-list"
+        data={showListItems ? filteredItems : []}
+        keyExtractor={item => item.id}
+        renderItem={renderItem}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.listContent}
+        refreshing={notificationsQuery.isRefetching}
+        onRefresh={() => {
+          if (!isOffline) {
+            notificationsQuery.refetch();
+          }
+        }}
+        ListFooterComponent={
+          showListItems && filteredItems.length > 0 && totalPages > 1 ? (
+            <View style={styles.paginationRow}>
+              <LargeButton
+                testID="notification-prev-page"
+                label="Trang trước"
+                variant="surface"
+                size="compact"
+                disabled={page <= 1}
+                onPress={() => setPage(prev => Math.max(1, prev - 1))}
+                style={styles.pageButton}
+              />
+              <Text
+                testID="notification-page-indicator"
+                style={styles.pageIndicator}
+              >
+                {`Trang ${page}/${totalPages}`}
+              </Text>
+              <LargeButton
+                testID="notification-next-page"
+                label="Trang sau"
+                variant="surface"
+                size="compact"
+                disabled={page >= totalPages}
+                onPress={() => setPage(prev => Math.min(totalPages, prev + 1))}
+                style={styles.pageButton}
+              />
+            </View>
+          ) : undefined
+        }
+      />
     </ScreenContainer>
   );
 }
@@ -449,6 +454,9 @@ function createStyles(theme: ThemeTokens) {
       paddingHorizontal: 0,
       paddingTop: 0,
       paddingBottom: 0,
+    },
+    listHeader: {
+      marginHorizontal: -theme.spacing.md,
     },
     topBar: {
       flexDirection: 'row',
@@ -469,8 +477,7 @@ function createStyles(theme: ThemeTokens) {
       fontFamily: theme.typography.fontFamily.extrabold,
       fontWeight: theme.typography.fontWeight.extrabold,
     },
-    bodyContainer: {
-      flex: 1,
+    headerBody: {
       backgroundColor: theme.colors.background,
       paddingHorizontal: theme.spacing.md,
       paddingTop: theme.spacing.md,
@@ -487,6 +494,8 @@ function createStyles(theme: ThemeTokens) {
       paddingRight: theme.spacing.md,
     },
     listContent: {
+      flexGrow: 1,
+      paddingHorizontal: theme.spacing.md,
       paddingBottom: theme.spacing.lg,
     },
     card: {

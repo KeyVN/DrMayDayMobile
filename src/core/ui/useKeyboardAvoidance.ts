@@ -131,6 +131,7 @@ function getCurrentlyFocusedMeasurableNode(): MeasurableInputNode | null {
 export function useAutoScrollFocusedInput(
   scrollViewRef: React.RefObject<ScrollViewInstance | null>,
   keyboardHeight: number,
+  extraBottomInset = 0,
 ): {
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   keyboardScrollValue: KeyboardScrollContextValue;
@@ -166,7 +167,8 @@ export function useAutoScrollFocusedInput(
           return;
         }
         const windowHeight = Dimensions.get('window').height;
-        const visibleBottom = windowHeight - activeKeyboardHeight - 28;
+        const visibleBottom =
+          windowHeight - activeKeyboardHeight - 28 - extraBottomInset;
         if (y + height > visibleBottom) {
           const delta = y + height - visibleBottom;
           scrollViewRef.current.scrollTo({
@@ -176,7 +178,7 @@ export function useAutoScrollFocusedInput(
         }
       });
     },
-    [scrollViewRef],
+    [extraBottomInset, scrollViewRef],
   );
 
   useEffect(() => {

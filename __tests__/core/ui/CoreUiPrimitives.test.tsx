@@ -475,6 +475,56 @@ describe('Core UI Primitives & Theme', () => {
       }
     });
 
+    it('accounts for extraBottomInset (e.g. sheet footer) when auto-scrolling focused input', async () => {
+      jest.useFakeTimers();
+      try {
+        jest.spyOn(Dimensions, 'get').mockReturnValue({
+          width: 390,
+          height: 800,
+          scale: 2,
+          fontScale: 1,
+        });
+        const scrollToMock = jest.fn();
+        const scrollRef: React.RefObject<ScrollViewInstance | null> = {
+          current: { scrollTo: scrollToMock } as unknown as ScrollViewInstance,
+        };
+
+        let capturedActions:
+          | ReturnType<typeof useAutoScrollFocusedInput>['keyboardScrollValue']
+          | null = null;
+
+        function Harness() {
+          const { keyboardScrollValue } = useAutoScrollFocusedInput(
+            scrollRef,
+            300,
+            80,
+          );
+          capturedActions = keyboardScrollValue;
+          return <Text>Harness</Text>;
+        }
+
+        const tree = await renderWithTheme(<Harness />);
+        // visibleBottom = 800 - 300 - 28 - 80 = 392
+        const coveredByFooterNode = {
+          measureInWindow: (
+            cb: (x: number, y: number, w: number, h: number) => void,
+          ) => cb(0, 410, 350, 50),
+        };
+        await act(async () => {
+          capturedActions?.registerFocusedNode(coveredByFooterNode);
+          jest.advanceTimersByTime(70);
+        });
+        // 410 + 50 - 392 = 68
+        expect(scrollToMock).toHaveBeenCalledWith({ y: 68, animated: true });
+
+        await act(async () => {
+          tree.unmount();
+        });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('renders loading, empty, and error states in StateView', async () => {
       const loadingTree = await renderWithTheme(<StateView status="loading" />);
       expect(

@@ -3,6 +3,7 @@
  * Template -> Section -> Question -> Option (SLIDE 11 & ADR-0005).
  */
 
+import type { ReactNode } from 'react';
 import type { MediaAttachment } from './media.contract';
 
 export type SectionFilledBy = 'patient' | 'doctor' | 'patdoc';
@@ -82,6 +83,8 @@ export interface DynamicFormWizardProps {
   readOnly?: boolean;
   isSubmitting?: boolean;
   submitLabel?: string;
+  headerContent?: ReactNode;
+  disableInnerScroll?: boolean;
   onSubmit: (answers: DynamicFormAnswerValue[]) => void | Promise<void>;
   onDraftChange?: (answers: DynamicFormAnswerValue[]) => void;
 }

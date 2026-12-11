@@ -15,6 +15,7 @@ import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { StateView } from '../../../core/ui/StateView';
+import { WarmCard } from '../../../core/ui/WarmCard';
 import {
   clinicalQueryKeys,
   createLabRequest,
@@ -168,7 +169,7 @@ export function LabRequestScreen({
 
   return (
     <ScreenContainer
-      edges={['left', 'right']}
+      edges={['left', 'right', 'bottom']}
       testID="clinical-lab-request-screen"
       isOffline={isOffline}
     >
@@ -422,21 +423,17 @@ export function LabRequestScreen({
         />
       ) : (
         labRequestsQuery.data.map(request => (
-          <View
+          <WarmCard
             key={request.id}
             testID={`lab-request-card-${request.id}`}
-            style={[
-              styles.recordCard,
-              theme.shadows.sm,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.borderSubtle,
-                borderLeftColor: theme.colors.primary,
-                borderRadius: theme.radii.md,
-                padding: theme.spacing.md,
-                marginBottom: theme.spacing.sm,
-              },
-            ]}
+            accentColor={theme.colors.primary}
+            style={{
+              borderColor: theme.colors.borderSubtle,
+              borderRadius: theme.radii.md,
+              padding: theme.spacing.md,
+              paddingLeft: theme.spacing.md + 3,
+              marginBottom: theme.spacing.sm,
+            }}
           >
             <Text
               style={[
@@ -491,7 +488,7 @@ export function LabRequestScreen({
                 </Text>
               </View>
             ))}
-          </View>
+          </WarmCard>
         ))
       )}
     </ScreenContainer>
@@ -536,10 +533,6 @@ const styles = StyleSheet.create({
     minHeight: 36,
     justifyContent: 'center',
     paddingHorizontal: 8,
-  },
-  recordCard: {
-    borderWidth: 1,
-    borderLeftWidth: 3,
   },
   recordTitle: {
     fontWeight: '700',

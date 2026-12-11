@@ -1,11 +1,19 @@
 import React, {
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
   type ComponentRef,
 } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PrescriptionRecord } from '../../../contracts/clinical.contract';
@@ -41,6 +49,7 @@ import {
   StatusBadge,
   WarmCard,
 } from '../../../core/ui';
+import { KeyboardScrollContext } from '../../../core/ui/useKeyboardAvoidance';
 import {
   clinicalQueryKeys,
   getPrescriptions,
@@ -341,6 +350,38 @@ function navigateToWorkspaceRoute(
   } else if (params) {
     navigation.navigate('DoctorPreExamSummary', params);
   }
+}
+
+interface PinDigitInputProps extends TextInputProps {
+  inputRef: (el: ComponentRef<typeof TextInput> | null) => void;
+}
+
+function PinDigitInput({
+  inputRef,
+  onFocus,
+  onBlur,
+  ...rest
+}: PinDigitInputProps): React.JSX.Element {
+  const localRef = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const keyboardScroll = useContext(KeyboardScrollContext);
+
+  return (
+    <TextInput
+      {...rest}
+      ref={el => {
+        localRef.current = el;
+        inputRef(el);
+      }}
+      onFocus={event => {
+        keyboardScroll.registerFocusedNode(localRef.current);
+        onFocus?.(event);
+      }}
+      onBlur={event => {
+        keyboardScroll.unregisterFocusedNode(localRef.current);
+        onBlur?.(event);
+      }}
+    />
+  );
 }
 
 /**
@@ -909,9 +950,9 @@ export function DoctorRecordReviewSignScreen({
             </Text>
             <View style={styles.pinRow}>
               {[0, 1, 2, 3].map(idx => (
-                <TextInput
+                <PinDigitInput
                   key={idx}
-                  ref={el => {
+                  inputRef={el => {
                     pinRefs.current[idx] = el;
                   }}
                   testID={`sign-pin-${idx}`}

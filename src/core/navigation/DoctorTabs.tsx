@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   createBottomTabNavigator,
   type BottomTabBarProps,
@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DoctorTabsParamList } from './routeTypes';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppIcon, type AppIconName } from '../ui/AppIcon';
+import { useKeyboardHeight } from '../ui/useKeyboardAvoidance';
 import { DoctorQuickActionsSheet } from '../../features/doctor/components/DoctorQuickActionsSheet';
 import { DoctorWorkspaceNavigator } from '../../features/doctor/navigation/DoctorWorkspaceNavigator';
 import { NotificationNavigator } from '../../features/notifications/navigation/NotificationNavigator';
@@ -56,14 +57,19 @@ function DoctorV3TabBar({
   navigation,
   onOpenQuickActions,
   onRegisterNavigation,
-}: DoctorV3TabBarProps): React.JSX.Element {
+}: DoctorV3TabBarProps): React.JSX.Element | null {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const bottomInset = Math.max(insets.bottom, theme.spacing.sm);
 
   useEffect(() => {
     onRegisterNavigation(navigation);
   }, [navigation, onRegisterNavigation]);
+
+  if (Platform.OS === 'android' && keyboardHeight > 0) {
+    return null;
+  }
 
   const activeTabName = state.routes[state.index]?.name ?? 'DoctorWorkspaceTab';
   const activeWorkspaceRoute = getActiveWorkspaceRouteName(state);

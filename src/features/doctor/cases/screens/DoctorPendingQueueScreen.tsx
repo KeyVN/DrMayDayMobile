@@ -530,16 +530,17 @@ function DoctorPendingQueueContent({
       </WarmCard>
 
       {applied.patientId ? (
-        <View
+        <WarmCard
           testID="doctor-pending-patient-filter-banner"
+          accentColor={theme.colors.info}
           style={[
             styles.patientFilterBanner,
             {
               backgroundColor: theme.colors.infoSurface,
               borderColor: theme.colors.infoBorder,
-              borderLeftColor: theme.colors.info,
               borderRadius: theme.radii.md,
               padding: theme.spacing.smd,
+              paddingLeft: theme.spacing.smd + 3,
               marginBottom: theme.spacing.smd,
             },
           ]}
@@ -588,7 +589,7 @@ function DoctorPendingQueueContent({
               Bỏ lọc
             </Text>
           </Pressable>
-        </View>
+        </WarmCard>
       ) : null}
 
       {actionError ? (
@@ -938,8 +939,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    borderWidth: 1,
-    borderLeftWidth: 4,
   },
   patientFilterBannerContent: {
     flex: 1,

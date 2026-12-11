@@ -65,14 +65,8 @@ export function CreateMedicalRecordScreen({
   const [submitStatus, setSubmitStatus] = useState<SubmissionStatus>('pending');
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const {
-    template,
-    isLoading,
-    isError,
-    error,
-    isOffline,
-    refetch,
-  } = useTemplateCache(selectedTemplateId);
+  const { template, isLoading, isError, error, isOffline, refetch } =
+    useTemplateCache(selectedTemplateId);
 
   const createMutation = useMutation({
     mutationFn: (answers: DynamicFormAnswerValue[]) => {
@@ -133,14 +127,8 @@ export function CreateMedicalRecordScreen({
     );
   }
 
-  return (
-    <ScreenContainer
-      testID="patient-create-record-screen"
-      edges={['left', 'right']}
-      scrollable={false}
-      isOffline={isOffline}
-      showOfflineBanner={false}
-    >
+  const headerContent = (
+    <>
       <SegmentedControl
         variant="tabs"
         options={SUBMISSION_MODES}
@@ -154,22 +142,40 @@ export function CreateMedicalRecordScreen({
         message={submitError}
         style={{ marginBottom: theme.spacing.sm }}
       />
+    </>
+  );
 
+  const hasWizardReady = !isLoading && !isError && Boolean(template);
+
+  return (
+    <ScreenContainer
+      testID="patient-create-record-screen"
+      edges={['left', 'right']}
+      scrollable={!hasWizardReady}
+      isOffline={isOffline}
+      showOfflineBanner={false}
+    >
       {isLoading ? (
-        <StateView
-          testID="create-record-state"
-          status="loading"
-          loadingMessage="Đang tải mẫu phiếu khám..."
-        />
+        <>
+          {headerContent}
+          <StateView
+            testID="create-record-state"
+            status="loading"
+            loadingMessage="Đang tải mẫu phiếu khám..."
+          />
+        </>
       ) : isError || !template ? (
-        <StateView
-          testID="create-record-state"
-          status="error"
-          errorMessage={error?.message ?? 'Không thể tải mẫu phiếu khám.'}
-          onRetry={() => {
-            refetch().catch(() => undefined);
-          }}
-        />
+        <>
+          {headerContent}
+          <StateView
+            testID="create-record-state"
+            status="error"
+            errorMessage={error?.message ?? 'Không thể tải mẫu phiếu khám.'}
+            onRetry={() => {
+              refetch().catch(() => undefined);
+            }}
+          />
+        </>
       ) : (
         <DynamicFormWizard
           template={template}
@@ -178,6 +184,7 @@ export function CreateMedicalRecordScreen({
           submitLabel={
             submitStatus === 'draft' ? 'Lưu bản nháp' : 'Nộp bệnh án'
           }
+          headerContent={headerContent}
           onSubmit={handleSubmit}
         />
       )}

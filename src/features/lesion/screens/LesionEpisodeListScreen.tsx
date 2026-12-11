@@ -58,7 +58,9 @@ export function LesionEpisodeListScreen({
   const [lockedByServer, setLockedByServer] = useState(false);
 
   const episodesQuery = useQuery({
-    queryKey: LESION_QUERY_KEYS.episodes({ medical_record_id: medicalRecordId }),
+    queryKey: LESION_QUERY_KEYS.episodes({
+      medical_record_id: medicalRecordId,
+    }),
     queryFn: () => listLesionEpisodes({ medical_record_id: medicalRecordId }),
   });
 
@@ -91,7 +93,8 @@ export function LesionEpisodeListScreen({
     Boolean(propIsRecordCompleted) ||
     isMockCompleted ||
     lockedByServer ||
-    (episodesQuery.isError && isCompletedMedicalRecordError(episodesQuery.error));
+    (episodesQuery.isError &&
+      isCompletedMedicalRecordError(episodesQuery.error));
 
   const canMutate = !isOffline && !hasNoActiveRecord && !isCompletedLocked;
 
@@ -207,13 +210,8 @@ export function LesionEpisodeListScreen({
           <WarmCard
             key={episode.id}
             testID={`lesion-episode-card-${episode.id}`}
-            style={[
-              styles.card,
-              {
-                borderLeftColor: theme.colors.primary,
-                marginBottom: theme.spacing.md,
-              },
-            ]}
+            accentColor={theme.colors.primary}
+            style={{ marginBottom: theme.spacing.md }}
           >
             <Pressable
               testID={`lesion-episode-open-${episode.id}`}
@@ -402,9 +400,6 @@ const styles = StyleSheet.create({
   topMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  card: {
-    borderLeftWidth: 3,
   },
   cardTitle: {
     fontWeight: '700',

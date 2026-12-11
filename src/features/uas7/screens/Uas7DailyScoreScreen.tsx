@@ -756,10 +756,6 @@ export function Uas7DailyScoreScreen({
 }
 
 const styles = StyleSheet.create({
-  summaryBanner: {
-    borderWidth: 1,
-    borderLeftWidth: 4,
-  },
   summaryRow: {
     flexDirection: 'row',
     alignItems: 'center',

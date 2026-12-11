@@ -1,5 +1,9 @@
 import React from 'react';
-import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} from '@tanstack/react-query';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { navigationRef } from '../../../src/core/navigation/navigationRef';
@@ -145,7 +149,8 @@ describe('NotificationListScreen', () => {
     ]);
     onlineManager.setOnline(false);
 
-    const { getByTestId, unmount, client } = await renderNotificationListScreen();
+    const { getByTestId, unmount, client } =
+      await renderNotificationListScreen();
 
     await waitFor(() => {
       expect(getByTestId('offline-banner')).toBeTruthy();
@@ -153,7 +158,10 @@ describe('NotificationListScreen', () => {
     });
 
     const deleteButton = getByTestId('notification-delete-cached-1');
-    expect(deleteButton.props.accessibilityState?.disabled ?? deleteButton.props.disabled).toBe(true);
+    expect(
+      deleteButton.props.accessibilityState?.disabled ??
+        deleteButton.props.disabled,
+    ).toBe(true);
 
     await unmount();
     client.clear();
@@ -174,6 +182,21 @@ describe('NotificationListScreen', () => {
     await waitFor(() => {
       expect(getByTestId('notification-item-notif-1')).toBeTruthy();
       expect(queryByTestId('notification-item-notif-3')).toBeNull();
+    });
+
+    await unmount();
+    client.clear();
+  });
+
+  it('renders ListHeaderComponent and ListEmptyComponent inside FlatList when empty', async () => {
+    setMockNotifications([]);
+    const { getByTestId, unmount, client } =
+      await renderNotificationListScreen();
+
+    await waitFor(() => {
+      expect(getByTestId('notification-flat-list')).toBeTruthy();
+      expect(getByTestId('notification-filter-all')).toBeTruthy();
+      expect(getByTestId('notification-state-empty')).toBeTruthy();
     });
 
     await unmount();

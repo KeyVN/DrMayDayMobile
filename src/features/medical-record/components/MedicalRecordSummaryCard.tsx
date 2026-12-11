@@ -30,13 +30,8 @@ export function MedicalRecordSummaryCard({
     <WarmCard
       testID={testID}
       onPress={onPress}
+      accentColor={statusMeta.accentColor}
       accessibilityLabel={record.template_name ?? 'Phiếu khám bệnh'}
-      style={[
-        styles.card,
-        {
-          borderLeftColor: statusMeta.accentColor,
-        },
-      ]}
     >
       <View style={[styles.row, { gap: theme.spacing.smd }]}>
         <View style={styles.cardBody}>
@@ -73,7 +68,9 @@ export function MedicalRecordSummaryCard({
               },
             ]}
           >
-            {`Mã hồ sơ: ${record.id} • Ngày tạo: ${formatMedicalRecordDate(record.created_at)}`}
+            {`Mã hồ sơ: ${record.id} • Ngày tạo: ${formatMedicalRecordDate(
+              record.created_at,
+            )}`}
           </Text>
 
           <Text
@@ -132,9 +129,6 @@ export function MedicalRecordSummaryCard({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderLeftWidth: 3,
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

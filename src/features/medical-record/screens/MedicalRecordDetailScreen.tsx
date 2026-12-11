@@ -61,14 +61,8 @@ export function MedicalRecordDetailScreen({
     null,
   );
 
-  const {
-    detail,
-    isLoading,
-    isError,
-    error,
-    isOffline,
-    refetch,
-  } = useMedicalRecordDetailCache(medicalRecordId);
+  const { detail, isLoading, isError, error, isOffline, refetch } =
+    useMedicalRecordDetailCache(medicalRecordId);
 
   const templateCache = useTemplateCache(
     detail && !detail.template ? detail.template_id : '',
@@ -99,9 +93,7 @@ export function MedicalRecordDetailScreen({
         return;
       }
       setActionError(
-        err instanceof Error
-          ? err.message
-          : 'Không thể cập nhật câu trả lời.',
+        err instanceof Error ? err.message : 'Không thể cập nhật câu trả lời.',
       );
     },
   });
@@ -168,14 +160,8 @@ export function MedicalRecordDetailScreen({
   const isLocked = isMedicalRecordLockedForPatientEdit(detail.status);
   const statusMeta = getMedicalRecordStatusMeta(detail.status, theme);
 
-  return (
-    <ScreenContainer
-      testID="patient-record-detail-screen"
-      edges={['left', 'right']}
-      scrollable={false}
-      isOffline={isOffline}
-      showOfflineBanner={false}
-    >
+  const headerContent = (
+    <>
       <OfflineBanner
         testID="detail-offline-banner"
         isOffline={isOffline}
@@ -184,13 +170,8 @@ export function MedicalRecordDetailScreen({
 
       <WarmCard
         testID="detail-summary-card"
-        style={[
-          styles.summaryCard,
-          {
-            borderLeftColor: statusMeta.accentColor,
-            marginBottom: theme.spacing.sm,
-          },
-        ]}
+        accentColor={statusMeta.accentColor}
+        style={{ marginBottom: theme.spacing.sm }}
       >
         <View style={[styles.summaryHeader, { gap: theme.spacing.sm }]}>
           <Text
@@ -216,13 +197,13 @@ export function MedicalRecordDetailScreen({
         <View style={{ marginTop: theme.spacing.xs }}>
           <KeyValueRow
             label="Mã hồ sơ · Ngày tạo"
-            value={`${detail.id} • ${formatMedicalRecordDate(detail.created_at)}`}
+            value={`${detail.id} • ${formatMedicalRecordDate(
+              detail.created_at,
+            )}`}
           />
           <KeyValueRow
             label="Bác sĩ phụ trách"
-            value={
-              detail.assigned_doctor_name ?? 'Chưa có bác sĩ tiếp nhận'
-            }
+            value={detail.assigned_doctor_name ?? 'Chưa có bác sĩ tiếp nhận'}
             showDivider={Boolean(detail.instructions)}
           />
         </View>
@@ -316,7 +297,17 @@ export function MedicalRecordDetailScreen({
           style={{ marginBottom: theme.spacing.sm }}
         />
       ) : null}
+    </>
+  );
 
+  return (
+    <ScreenContainer
+      testID="patient-record-detail-screen"
+      edges={['left', 'right']}
+      scrollable={!resolvedTemplate}
+      isOffline={isOffline}
+      showOfflineBanner={false}
+    >
       {resolvedTemplate ? (
         <DynamicFormWizard
           template={resolvedTemplate}
@@ -326,24 +317,25 @@ export function MedicalRecordDetailScreen({
           readOnly={isLocked || isOffline}
           isSubmitting={upsertMutation.isPending}
           submitLabel="Cập nhật câu trả lời"
+          headerContent={headerContent}
           onSubmit={handleUpsertAnswers}
         />
       ) : (
-        <StateView
-          testID="detail-template-fallback"
-          status="empty"
-          emptyTitle="Chưa tải được mẫu biểu mẫu"
-          emptyDescription={`Đã lưu ${detail.answers.length} câu trả lời cho hồ sơ này.`}
-        />
+        <>
+          {headerContent}
+          <StateView
+            testID="detail-template-fallback"
+            status="empty"
+            emptyTitle="Chưa tải được mẫu biểu mẫu"
+            emptyDescription={`Đã lưu ${detail.answers.length} câu trả lời cho hồ sơ này.`}
+          />
+        </>
       )}
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  summaryCard: {
-    borderLeftWidth: 3,
-  },
   summaryHeader: {
     flexDirection: 'row',
     alignItems: 'center',

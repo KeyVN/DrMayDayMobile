@@ -51,11 +51,8 @@ export function AiPredictResultPanel({
       <WarmCard
         testID={testID}
         variant="subtle"
-        style={[
-          styles.leftAccent,
-          { borderLeftColor: theme.colors.border },
-          style,
-        ]}
+        accentColor={theme.colors.border}
+        style={style}
       >
         <Text
           style={[
@@ -79,11 +76,8 @@ export function AiPredictResultPanel({
       <WarmCard
         testID={testID}
         variant="summary"
-        style={[
-          styles.leftAccent,
-          { borderLeftColor: theme.colors.primary },
-          style,
-        ]}
+        accentColor={theme.colors.primary}
+        style={style}
       >
         <View style={styles.loadingRow} accessibilityLiveRegion="polite">
           <ActivityIndicator
@@ -144,12 +138,15 @@ export function AiPredictResultPanel({
           {
             backgroundColor: theme.colors.warningSurface,
             borderColor: theme.colors.warningBorder,
-            borderLeftColor: theme.colors.warning,
             borderRadius: theme.radii.card,
           },
           style,
         ]}
       >
+        <View
+          pointerEvents="none"
+          style={[styles.accentBar, { backgroundColor: theme.colors.warning }]}
+        />
         <Text
           style={[
             styles.title,
@@ -183,10 +180,7 @@ export function AiPredictResultPanel({
             size="compact"
             onPress={onRetry}
             accessibilityLabel="Thử phân tích AI lại"
-            style={[
-              styles.retryBtn,
-              { marginTop: theme.spacing.sm },
-            ]}
+            style={[styles.retryBtn, { marginTop: theme.spacing.sm }]}
           />
         ) : null}
       </View>
@@ -196,14 +190,8 @@ export function AiPredictResultPanel({
   return (
     <WarmCard
       testID={testID}
-      style={[
-        styles.leftAccent,
-        {
-          borderColor: theme.colors.successBorder,
-          borderLeftColor: theme.colors.success,
-        },
-        style,
-      ]}
+      accentColor={theme.colors.success}
+      style={[{ borderColor: theme.colors.successBorder }, style]}
     >
       <View style={styles.headerRow}>
         <Text
@@ -347,15 +335,20 @@ export function AiPredictResultPanel({
 }
 
 const styles = StyleSheet.create({
-  leftAccent: {
-    borderLeftWidth: 4,
-  },
   alertCard: {
     borderWidth: 1,
-    borderLeftWidth: 4,
+    overflow: 'hidden',
+  },
+  accentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
   },
   alertCardPad: {
     padding: 15,
+    paddingLeft: 18,
   },
   retryBtn: {
     alignSelf: 'flex-start',

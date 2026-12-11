@@ -609,7 +609,7 @@ describe('Clinical screens (EPIC-11)', () => {
 
       await waitFor(() => {
         expect(
-          screen.getByTestId('doctor-clinical-record-hub-screen'),
+          screen.getByTestId('record-hub-open-legacy-form-button'),
         ).toBeTruthy();
       });
 

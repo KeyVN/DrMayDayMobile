@@ -47,14 +47,18 @@ export function OfflineBanner({
         {
           backgroundColor: theme.colors.warningSurface,
           borderColor: theme.colors.warningBorder,
-          borderLeftColor: theme.colors.warning,
           borderRadius: theme.radii.button,
           padding: theme.spacing.md,
+          paddingLeft: theme.spacing.md + 3,
           gap: theme.spacing.sm,
         },
         style,
       ]}
     >
+      <View
+        pointerEvents="none"
+        style={[styles.accentBar, { backgroundColor: theme.colors.warning }]}
+      />
       <AppIcon name="wifi-off" size={18} color={theme.colors.warning} />
       <Text
         style={[
@@ -79,7 +83,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderLeftWidth: 4,
+    overflow: 'hidden',
+  },
+  accentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
   },
   text: {
     flex: 1,

@@ -1,4 +1,5 @@
 import React from 'react';
+import { DeviceEventEmitter, Platform } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -203,5 +204,60 @@ describe('RootNavigator & Auth Contracts', () => {
     expect(normalizeUserRole('patient')).toBe('PATIENT');
     expect(() => normalizeUserRole('ADMIN')).toThrow();
     expect(() => normalizeUserRole(null)).toThrow();
+  });
+
+  it('hides DoctorV3TabBar when Android keyboard is open and restores it on hide', async () => {
+    const originalOs = Platform.OS;
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      get: () => 'android',
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    try {
+      useSessionStore.setState({
+        token: 'jwt-doctor',
+        role: 'DOCTOR',
+        user: { id: 'd-1', role: 'DOCTOR', fullName: 'Doctor One' },
+        isHydrated: true,
+      });
+
+      await act(async () => {
+        tree = renderRootNavigator();
+      });
+
+      expect(
+        tree!.root.findAllByProps({ testID: 'doctor-v3-tabbar' }).length,
+      ).toBeGreaterThan(0);
+
+      await act(async () => {
+        DeviceEventEmitter.emit('keyboardDidShow', {
+          endCoordinates: { height: 280 },
+        });
+      });
+
+      expect(
+        tree!.root.findAllByProps({ testID: 'doctor-v3-tabbar' }).length,
+      ).toBe(0);
+
+      await act(async () => {
+        DeviceEventEmitter.emit('keyboardDidHide', {
+          endCoordinates: { height: 0 },
+        });
+      });
+
+      expect(
+        tree!.root.findAllByProps({ testID: 'doctor-v3-tabbar' }).length,
+      ).toBeGreaterThan(0);
+
+      await act(async () => {
+        tree!.unmount();
+      });
+    } finally {
+      Object.defineProperty(Platform, 'OS', {
+        configurable: true,
+        get: () => originalOs,
+      });
+    }
   });
 });

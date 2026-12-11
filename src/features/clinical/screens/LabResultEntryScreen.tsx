@@ -143,7 +143,7 @@ export function LabResultEntryScreen({
 
   return (
     <ScreenContainer
-      edges={['left', 'right']}
+      edges={['left', 'right', 'bottom']}
       testID="clinical-lab-result-entry-screen"
       isOffline={isOffline}
     >

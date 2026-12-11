@@ -17,6 +17,7 @@ import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { StateView } from '../../../core/ui/StateView';
+import { WarmCard } from '../../../core/ui/WarmCard';
 import {
   clinicalQueryKeys,
   createPrescription,
@@ -231,7 +232,7 @@ export function PrescriptionScreen({
 
   return (
     <ScreenContainer
-      edges={['left', 'right']}
+      edges={['left', 'right', 'bottom']}
       testID="clinical-prescription-screen"
       isOffline={isOffline}
     >
@@ -681,21 +682,17 @@ export function PrescriptionScreen({
         />
       ) : (
         prescriptionsQuery.data.map(prescription => (
-          <View
+          <WarmCard
             key={prescription.id}
             testID={`prescription-card-${prescription.id}`}
-            style={[
-              styles.recordCard,
-              theme.shadows.sm,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.borderSubtle,
-                borderLeftColor: theme.colors.primary,
-                borderRadius: theme.radii.md,
-                padding: theme.spacing.md,
-                marginBottom: theme.spacing.sm,
-              },
-            ]}
+            accentColor={theme.colors.primary}
+            style={{
+              borderColor: theme.colors.borderSubtle,
+              borderRadius: theme.radii.md,
+              padding: theme.spacing.md,
+              paddingLeft: theme.spacing.md + 3,
+              marginBottom: theme.spacing.sm,
+            }}
           >
             <Text
               style={[
@@ -747,7 +744,7 @@ export function PrescriptionScreen({
                 </Text>
               </View>
             ))}
-          </View>
+          </WarmCard>
         ))
       )}
     </ScreenContainer>
@@ -824,10 +821,6 @@ const styles = StyleSheet.create({
   },
   treatmentGroupPill: {
     alignSelf: 'flex-start',
-  },
-  recordCard: {
-    borderWidth: 1,
-    borderLeftWidth: 3,
   },
   recordTitle: {
     fontWeight: '700',

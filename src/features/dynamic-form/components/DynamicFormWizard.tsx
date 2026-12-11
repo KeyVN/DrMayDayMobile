@@ -1,5 +1,18 @@
-import React, { useCallback, useMemo, useReducer, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, {
+  useCallback,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type { DynamicFormWizardProps } from '../../../contracts/template.contract';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
@@ -10,6 +23,11 @@ import {
   StateView,
   StatusBadge,
 } from '../../../core/ui';
+import {
+  KeyboardScrollContext,
+  useAutoScrollFocusedInput,
+  useKeyboardHeight,
+} from '../../../core/ui/useKeyboardAvoidance';
 import {
   answerReducer,
   createInitialDynamicFormState,
@@ -37,11 +55,23 @@ export function DynamicFormWizard({
   readOnly = false,
   isSubmitting = false,
   submitLabel = 'Gửi phiếu khám',
+  headerContent,
+  disableInnerScroll = false,
   onSubmit,
   onDraftChange,
 }: DynamicFormWizardProps): React.JSX.Element {
   const theme = useTheme();
   const { isOffline } = useNetworkStatus();
+  const keyboardHeight = useKeyboardHeight(!disableInnerScroll);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(
+    null,
+  );
+  const [footerHeight, setFooterHeight] = useState(0);
+  const { onScroll, keyboardScrollValue } = useAutoScrollFocusedInput(
+    scrollViewRef,
+    keyboardHeight,
+    footerHeight,
+  );
 
   const [state, dispatch] = useReducer(
     answerReducer,
@@ -178,6 +208,7 @@ export function DynamicFormWizard({
       return;
     }
     setStepIndex(prev => Math.min(prev + 1, visibleSections.length - 1));
+    scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
   }, [
     currentSection,
     questionsById,
@@ -189,6 +220,7 @@ export function DynamicFormWizard({
 
   const handlePreviousStep = useCallback(() => {
     setStepIndex(prev => Math.max(0, prev - 1));
+    scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
   }, []);
 
   const handleFormSubmit = useCallback(async () => {
@@ -207,25 +239,36 @@ export function DynamicFormWizard({
     await onSubmit(stripped);
   }, [isOffline, onSubmit, readOnly, role, state.answers, template]);
 
-  if (visibleSections.length === 0 || !currentSection) {
-    return (
+  const isEmpty = visibleSections.length === 0 || !currentSection;
+  const isFirstStep = safeStepIndex === 0;
+  const isLastStep = safeStepIndex >= Math.max(visibleSections.length - 1, 0);
+  const progressPercent = `${Math.round(
+    ((safeStepIndex + 1) / Math.max(visibleSections.length, 1)) * 100,
+  )}%` as const;
+
+  const showPrevButton = !isEmpty && !isFirstStep;
+  const showActionButton = !isEmpty && (!isLastStep || !readOnly);
+  const showFooter = showPrevButton || showActionButton;
+
+  const handleFooterLayout = (event: LayoutChangeEvent) => {
+    const nextHeight = Math.round(event.nativeEvent.layout.height);
+    setFooterHeight(prev => (prev === nextHeight ? prev : nextHeight));
+  };
+
+  const bodyContent = isEmpty ? (
+    <>
+      {headerContent}
       <StateView
         testID="dynamic-form-empty"
         status="empty"
         emptyTitle="Không có phần câu hỏi phù hợp"
         emptyDescription="Biểu mẫu này chưa có phần câu hỏi dành cho vai trò của bạn."
       />
-    );
-  }
+    </>
+  ) : (
+    <>
+      {headerContent}
 
-  const isFirstStep = safeStepIndex === 0;
-  const isLastStep = safeStepIndex === visibleSections.length - 1;
-  const progressPercent = `${Math.round(
-    ((safeStepIndex + 1) / visibleSections.length) * 100,
-  )}%` as const;
-
-  return (
-    <View testID="dynamic-form-wizard" style={styles.container}>
       <OfflineBanner
         testID="dynamic-form-offline-banner"
         isOffline={isOffline}
@@ -316,68 +359,108 @@ export function DynamicFormWizard({
         ) : null}
       </View>
 
-      <ScrollView
-        style={styles.scrollArea}
-        nestedScrollEnabled
-        contentContainerStyle={{ paddingBottom: theme.spacing.xl }}
-      >
-        {visibleQuestions.map(question => (
-          <QuestionItem
-            key={question.id}
-            question={question}
-            answer={state.answers[question.id]}
-            readOnly={isCurrentSectionReadOnly}
-            isOffline={isOffline}
-            medicalRecordId={medicalRecordId}
-            errorMessage={errors[question.id]}
-            onTextChange={handleTextChange}
-            onRadioSelect={handleRadioSelect}
-            onCheckboxToggle={handleCheckboxToggle}
-            onAttachmentsChange={handleAttachmentsChange}
-          />
-        ))}
-      </ScrollView>
+      {visibleQuestions.map(question => (
+        <QuestionItem
+          key={question.id}
+          question={question}
+          answer={state.answers[question.id]}
+          readOnly={isCurrentSectionReadOnly}
+          isOffline={isOffline}
+          medicalRecordId={medicalRecordId}
+          errorMessage={errors[question.id]}
+          onTextChange={handleTextChange}
+          onRadioSelect={handleRadioSelect}
+          onCheckboxToggle={handleCheckboxToggle}
+          onAttachmentsChange={handleAttachmentsChange}
+        />
+      ))}
+    </>
+  );
 
-      <View
-        style={[
-          styles.footer,
-          {
-            gap: theme.spacing.sm,
-            paddingTop: theme.spacing.sm,
-            borderTopColor: theme.colors.border,
-          },
-        ]}
-      >
-        {!isFirstStep ? (
-          <LargeButton
-            testID="dynamic-form-prev-btn"
-            label="Quay lại"
-            variant="surface"
-            onPress={handlePreviousStep}
-            style={styles.footerButton}
-          />
-        ) : null}
+  const footerNode = showFooter ? (
+    <View
+      onLayout={disableInnerScroll ? undefined : handleFooterLayout}
+      style={[
+        styles.footer,
+        disableInnerScroll ? styles.inlineFooter : null,
+        {
+          gap: theme.spacing.sm,
+          paddingTop: theme.spacing.sm,
+          ...(disableInnerScroll ? null : { paddingBottom: theme.spacing.xs }),
+          borderTopColor: theme.colors.border,
+        },
+      ]}
+    >
+      {showPrevButton ? (
+        <LargeButton
+          testID="dynamic-form-prev-btn"
+          label="Quay lại"
+          variant="surface"
+          onPress={handlePreviousStep}
+          style={styles.footerButton}
+        />
+      ) : null}
 
-        {!isLastStep ? (
-          <LargeButton
-            testID="dynamic-form-next-btn"
-            label="Tiếp theo"
-            variant="primary"
-            onPress={handleNextStep}
-            style={styles.footerButton}
-          />
-        ) : !readOnly ? (
-          <LargeButton
-            testID="dynamic-form-submit-btn"
-            label={submitLabel}
-            variant="primary"
-            loading={isSubmitting}
-            disabled={isOffline || isSubmitting}
-            onPress={handleFormSubmit}
-            style={styles.footerButton}
-          />
-        ) : null}
+      {!isLastStep ? (
+        <LargeButton
+          testID="dynamic-form-next-btn"
+          label="Tiếp theo"
+          variant="primary"
+          onPress={handleNextStep}
+          style={styles.footerButton}
+        />
+      ) : !readOnly ? (
+        <LargeButton
+          testID="dynamic-form-submit-btn"
+          label={submitLabel}
+          variant="primary"
+          loading={isSubmitting}
+          disabled={isOffline || isSubmitting}
+          onPress={handleFormSubmit}
+          style={styles.footerButton}
+        />
+      ) : null}
+    </View>
+  ) : null;
+
+  if (disableInnerScroll) {
+    return (
+      <View testID="dynamic-form-wizard" style={styles.inlineContainer}>
+        {bodyContent}
+        {footerNode}
       </View>
+    );
+  }
+
+  const androidKeyboardBottomPadding =
+    Platform.OS === 'android' && keyboardHeight > 0
+      ? keyboardHeight + theme.spacing.lg
+      : theme.spacing.xl;
+
+  return (
+    <View testID="dynamic-form-wizard" style={styles.container}>
+      <KeyboardScrollContext.Provider value={keyboardScrollValue}>
+        <ScrollView
+          ref={scrollViewRef}
+          testID="dynamic-form-scroll"
+          style={styles.scrollArea}
+          showsVerticalScrollIndicator={false}
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={
+            Platform.OS === 'ios' ? 'interactive' : 'on-drag'
+          }
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={{
+            paddingBottom: androidKeyboardBottomPadding,
+          }}
+        >
+          {bodyContent}
+        </ScrollView>
+      </KeyboardScrollContext.Provider>
+
+      {footerNode}
     </View>
   );
 }
@@ -385,6 +468,9 @@ export function DynamicFormWizard({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  inlineContainer: {
+    width: '100%',
   },
   stepHeader: {
     borderBottomWidth: 1,
@@ -406,6 +492,9 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
     borderTopWidth: 1,
+  },
+  inlineFooter: {
+    paddingBottom: 0,
   },
   footerButton: {
     flex: 1,

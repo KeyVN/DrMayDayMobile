@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import {
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -142,6 +143,9 @@ export function DatePickerField({
   const handleOpen = () => {
     if (!isInteractive) {
       return;
+    }
+    if (typeof Keyboard?.dismiss === 'function') {
+      Keyboard.dismiss();
     }
     setViewYear(initialAnchor.year);
     setViewMonth(initialAnchor.month);

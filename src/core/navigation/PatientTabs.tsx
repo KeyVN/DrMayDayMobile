@@ -34,6 +34,7 @@ export function PatientTabs(): React.JSX.Element {
       initialRouteName="HomeRecords"
       screenOptions={{
         headerShown: false,
+        tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textMuted,
         tabBarStyle: {

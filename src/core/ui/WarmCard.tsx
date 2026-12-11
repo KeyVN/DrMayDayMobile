@@ -13,6 +13,7 @@ export type WarmCardVariant = 'default' | 'hero' | 'subtle' | 'summary';
 export interface WarmCardProps {
   children: React.ReactNode;
   variant?: WarmCardVariant;
+  accentColor?: string;
   onPress?: () => void;
   disabled?: boolean;
   accessibilityLabel?: string;
@@ -65,6 +66,7 @@ function getCardStyle(variant: WarmCardVariant, theme: ThemeTokens): ViewStyle {
 export function WarmCard({
   children,
   variant = 'default',
+  accentColor,
   onPress,
   disabled = false,
   accessibilityLabel,
@@ -73,11 +75,30 @@ export function WarmCard({
 }: WarmCardProps): React.JSX.Element {
   const theme = useTheme();
   const baseStyle = getCardStyle(variant, theme);
+  const accentContainerStyle: ViewStyle | null = accentColor
+    ? {
+        overflow: 'hidden',
+        paddingLeft:
+          variant === 'hero'
+            ? theme.spacing.mlg
+            : variant === 'summary'
+            ? 16
+            : 18,
+      }
+    : null;
 
   const heroOrb =
     variant === 'hero' ? (
       <View pointerEvents="none" style={styles.heroOrb} />
     ) : null;
+
+  const accentBar = accentColor ? (
+    <View
+      pointerEvents="none"
+      testID={testID ? `${testID}-accent` : undefined}
+      style={[styles.accentBar, { backgroundColor: accentColor }]}
+    />
+  ) : null;
 
   if (onPress) {
     return (
@@ -90,20 +111,23 @@ export function WarmCard({
         accessibilityState={{ disabled }}
         style={({ pressed }) => [
           baseStyle,
+          accentContainerStyle,
           { minHeight: theme.touchTarget.min },
           pressed && !disabled ? styles.pressed : null,
           style,
         ]}
       >
         {heroOrb}
+        {accentBar}
         {children}
       </Pressable>
     );
   }
 
   return (
-    <View testID={testID} style={[baseStyle, style]}>
+    <View testID={testID} style={[baseStyle, accentContainerStyle, style]}>
       {heroOrb}
+      {accentBar}
       {children}
     </View>
   );
@@ -118,6 +142,13 @@ const styles = StyleSheet.create({
     right: -55,
     top: -60,
     backgroundColor: 'rgba(31, 125, 134, 0.35)',
+  },
+  accentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
   },
   pressed: {
     opacity: 0.92,

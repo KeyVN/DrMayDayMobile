@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -9,6 +9,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -49,13 +50,26 @@ export function BottomSheetModal({
   const insets = useSafeAreaInsetsSafe();
   const { height: windowHeight } = useWindowDimensions();
   const keyboardHeight = useKeyboardHeight(visible);
+  const [footerHeight, setFooterHeight] = useState(0);
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(
     null,
   );
   const { onScroll, keyboardScrollValue } = useAutoScrollFocusedInput(
     scrollViewRef,
     keyboardHeight,
+    footer ? footerHeight + 16 : 0,
   );
+
+  useEffect(() => {
+    if (!visible || !footer) {
+      setFooterHeight(0);
+    }
+  }, [footer, visible]);
+
+  const handleFooterLayout = (event: LayoutChangeEvent) => {
+    const nextHeight = Math.round(event.nativeEvent.layout.height);
+    setFooterHeight(prev => (prev === nextHeight ? prev : nextHeight));
+  };
 
   if (!visible) {
     return null;
@@ -150,10 +164,15 @@ export function BottomSheetModal({
                 }
                 onScroll={onScroll}
                 scrollEventThrottle={16}
+                contentContainerStyle={{ paddingBottom: theme.spacing.md }}
               >
                 {children}
               </ScrollView>
-              {footer ? <View style={styles.footer}>{footer}</View> : null}
+              {footer ? (
+                <View onLayout={handleFooterLayout} style={styles.footer}>
+                  {footer}
+                </View>
+              ) : null}
             </KeyboardScrollContext.Provider>
           </BottomSheetContext.Provider>
         </View>

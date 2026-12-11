@@ -173,6 +173,28 @@ describe('V3 Warm Paper & Ink Primitives', () => {
         tree.unmount();
       });
     });
+
+    it('renders accentColor stripe inside overflow-hidden container with uniform borderWidth', async () => {
+      const tree = await renderWithTheme(
+        <WarmCard testID="card-accent" accentColor="#1F7D86">
+          <Text>Accent body</Text>
+        </WarmCard>,
+      );
+
+      const cardStyle = getFlattenedStyle(
+        findStyledByTestId(tree, 'card-accent'),
+      );
+      expect(cardStyle.overflow).toBe('hidden');
+      expect(cardStyle.borderWidth).toBe(1);
+      expect(cardStyle.borderLeftWidth).toBeUndefined();
+
+      const accentBar = findStyledByTestId(tree, 'card-accent-accent');
+      expect(getFlattenedStyle(accentBar).backgroundColor).toBe('#1F7D86');
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
   });
 
   describe('StatusBadge & SourceBadge', () => {

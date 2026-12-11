@@ -1,11 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   MedicalRecordDetail,
   MedicalRecordStatus,
@@ -202,7 +198,9 @@ export function DoctorCaseDetailScreen({
   );
 
   const isFormReadOnly =
-    isLocked || isOffline || (Boolean(detail?.assigned_doctor_id) && !isAssignedDoctor);
+    isLocked ||
+    isOffline ||
+    (Boolean(detail?.assigned_doctor_id) && !isAssignedDoctor);
 
   const initialWizardAnswers = useMemo(
     () => (detail ? mapDetailAnswersToWizard(detail) : []),
@@ -324,7 +322,8 @@ export function DoctorCaseDetailScreen({
             },
           ]}
         >
-          Mã bệnh án: {detail.id} • Mẫu: {detail.template_name ?? detail.template_id}
+          Mã bệnh án: {detail.id} • Mẫu:{' '}
+          {detail.template_name ?? detail.template_id}
         </Text>
         <Text
           testID="doctor-case-assigned-doctor"
@@ -453,12 +452,7 @@ export function DoctorCaseDetailScreen({
       </WarmCard>
 
       {/* Dynamic Form Wizard (Doctor mode) */}
-      <View
-        style={[
-          styles.sectionBlock,
-          { marginBottom: theme.spacing.md },
-        ]}
-      >
+      <View style={[styles.sectionBlock, { marginBottom: theme.spacing.md }]}>
         <Text
           style={[
             styles.sectionTitle,
@@ -480,7 +474,10 @@ export function DoctorCaseDetailScreen({
             readOnly={isFormReadOnly}
             isSubmitting={upsertMutation.isPending}
             submitLabel="Lưu đánh giá bác sĩ"
-            onSubmit={answers => upsertMutation.mutateAsync(answers).then(() => undefined)}
+            disableInnerScroll
+            onSubmit={answers =>
+              upsertMutation.mutateAsync(answers).then(() => undefined)
+            }
           />
         ) : (
           <StateView
@@ -575,7 +572,8 @@ export function DoctorCaseDetailScreen({
                   { color: theme.colors.text, fontSize: theme.typography.body },
                 ]}
               >
-                {item.template_name ?? item.template_id} ({STATUS_LABELS[item.status]})
+                {item.template_name ?? item.template_id} (
+                {STATUS_LABELS[item.status]})
               </Text>
               <Text
                 style={[
@@ -651,7 +649,8 @@ export function DoctorCaseDetailScreen({
                 },
               ]}
             >
-              Hồ sơ đã ở trạng thái "{STATUS_LABELS[detail.status]}" và tự động khóa chỉnh sửa.
+              Hồ sơ đã ở trạng thái "{STATUS_LABELS[detail.status]}" và tự động
+              khóa chỉnh sửa.
             </Text>
           </View>
         ) : (

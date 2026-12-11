@@ -77,34 +77,6 @@ export function DoctorDrugHistorySheet({
       title={isEditing ? 'Cập nhật thuốc đã dùng' : 'Thuốc đã dùng trước khám'}
       subtitle="Ghi nhận tên thuốc, liều/thời gian và mức độ đáp ứng trước khi khám."
       testID={testID}
-      footer={
-        <View style={[styles.footerCol, { gap: theme.spacing.sm }]}>
-          <LargeButton
-            testID="drug-sheet-save-button"
-            label={isEditing ? 'Cập nhật thuốc' : 'Lưu thuốc'}
-            variant="primary"
-            disabled={disabled}
-            onPress={handleSave}
-          />
-          {isEditing && initialEntry?.id && onDelete ? (
-            <LargeButton
-              testID="drug-sheet-delete-button"
-              label="Xóa thuốc này"
-              variant="danger"
-              size="compact"
-              disabled={disabled}
-              onPress={() => onDelete(initialEntry.id)}
-            />
-          ) : null}
-          <LargeButton
-            testID="drug-sheet-cancel-button"
-            label="Đóng"
-            variant="surface"
-            size="compact"
-            onPress={onClose}
-          />
-        </View>
-      }
     >
       <FormField
         testID="drug-sheet-name-input"
@@ -138,8 +110,34 @@ export function DoctorDrugHistorySheet({
         numberOfLines={3}
         editable={!disabled}
         style={styles.multilineInput}
-        containerStyle={{ marginBottom: theme.spacing.xs }}
+        containerStyle={{ marginBottom: theme.spacing.md }}
       />
+      <View style={[styles.footerCol, { gap: theme.spacing.sm }]}>
+        <LargeButton
+          testID="drug-sheet-save-button"
+          label={isEditing ? 'Cập nhật thuốc' : 'Lưu thuốc'}
+          variant="primary"
+          disabled={disabled}
+          onPress={handleSave}
+        />
+        {isEditing && initialEntry?.id && onDelete ? (
+          <LargeButton
+            testID="drug-sheet-delete-button"
+            label="Xóa thuốc này"
+            variant="danger"
+            size="compact"
+            disabled={disabled}
+            onPress={() => onDelete(initialEntry.id)}
+          />
+        ) : null}
+        <LargeButton
+          testID="drug-sheet-cancel-button"
+          label="Đóng"
+          variant="surface"
+          size="compact"
+          onPress={onClose}
+        />
+      </View>
     </BottomSheetModal>
   );
 }

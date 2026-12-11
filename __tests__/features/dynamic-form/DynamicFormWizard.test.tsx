@@ -1,4 +1,5 @@
 import React from 'react';
+import { Text } from 'react-native';
 import {
   QueryClient,
   QueryClientProvider,
@@ -306,5 +307,58 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       screen.getByTestId('question-input-q-onset-date-display'),
     ).not.toHaveTextContent('Chọn ngày');
     await screen.unmount();
+  });
+
+  it('renders headerContent inside ScrollView, supports disableInnerScroll, and hides empty readOnly footer', async () => {
+    const singleStepTemplate: Template = {
+      ...standardTemplate,
+      sections: [standardTemplate.sections[0]],
+    };
+
+    const scrollableView = await renderWizard({
+      template: singleStepTemplate,
+      role: 'patient',
+      readOnly: true,
+      headerContent: <Text testID="wizard-custom-header">Tóm tắt</Text>,
+      onSubmit: jest.fn(),
+    });
+
+    expect(scrollableView.getByTestId('wizard-custom-header')).toBeTruthy();
+    expect(scrollableView.getByTestId('dynamic-form-scroll')).toBeTruthy();
+    expect(scrollableView.queryByTestId('dynamic-form-prev-btn')).toBeNull();
+    expect(scrollableView.queryByTestId('dynamic-form-next-btn')).toBeNull();
+    expect(scrollableView.queryByTestId('dynamic-form-submit-btn')).toBeNull();
+    await scrollableView.unmount();
+
+    const inlineView = await renderWizard({
+      template: singleStepTemplate,
+      role: 'patient',
+      disableInnerScroll: true,
+      headerContent: <Text testID="wizard-inline-header">Inline</Text>,
+      onSubmit: jest.fn(),
+    });
+
+    expect(inlineView.getByTestId('wizard-inline-header')).toBeTruthy();
+    expect(inlineView.queryByTestId('dynamic-form-scroll')).toBeNull();
+    await inlineView.unmount();
+
+    const doctorOnlyTemplate: Template = {
+      ...standardTemplate,
+      sections: standardTemplate.sections.map(section => ({
+        ...section,
+        filled_by: 'doctor',
+      })),
+    };
+    const emptyWithHeader = await renderWizard({
+      template: doctorOnlyTemplate,
+      role: 'patient',
+      headerContent: <Text testID="wizard-empty-header">Header</Text>,
+      onSubmit: jest.fn(),
+    });
+    expect(emptyWithHeader.getByTestId('wizard-empty-header')).toBeTruthy();
+    expect(
+      emptyWithHeader.getByTestId('dynamic-form-empty-empty'),
+    ).toBeTruthy();
+    await emptyWithHeader.unmount();
   });
 });

@@ -178,13 +178,8 @@ export function LesionLocationScreen({
           <WarmCard
             key={loc.id}
             testID={`lesion-location-card-${loc.id}`}
-            style={[
-              styles.card,
-              {
-                borderLeftColor: theme.colors.primary,
-                marginBottom: theme.spacing.sm,
-              },
-            ]}
+            accentColor={theme.colors.primary}
+            style={{ marginBottom: theme.spacing.sm }}
           >
             <Text
               style={[
@@ -285,9 +280,6 @@ export function LesionLocationScreen({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderLeftWidth: 3,
-  },
   cardTitle: {
     fontWeight: '700',
     marginBottom: 4,

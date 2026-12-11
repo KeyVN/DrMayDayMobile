@@ -45,13 +45,17 @@ export function ErrorBanner({
         {
           backgroundColor: theme.colors.dangerSurface,
           borderColor: theme.colors.dangerBorder,
-          borderLeftColor: theme.colors.danger,
           borderRadius: theme.radii.button,
           padding: theme.spacing.md,
+          paddingLeft: theme.spacing.md + 3,
         },
         style,
       ]}
     >
+      <View
+        pointerEvents="none"
+        style={[styles.accentBar, { backgroundColor: theme.colors.danger }]}
+      />
       <View style={[styles.titleRow, { marginBottom: theme.spacing.xs }]}>
         <AppIcon name="alert-circle" size={18} color={theme.colors.danger} />
         <Text
@@ -120,7 +124,14 @@ export function ErrorBanner({
 const styles = StyleSheet.create({
   container: {
     borderWidth: 1,
-    borderLeftWidth: 4,
+    overflow: 'hidden',
+  },
+  accentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
   },
   titleRow: {
     flexDirection: 'row',
