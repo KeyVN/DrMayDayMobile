@@ -88,7 +88,11 @@ function deriveDoctorGreetingName(fullName?: string): {
   greeting: string;
 } {
   const trimmed = fullName?.trim() || 'Bác sĩ';
-  const stripped = trimmed.replace(/^BS\.?\s*/i, '').trim() || trimmed;
+  const stripped =
+    trimmed
+      .normalize('NFC')
+      .replace(/^(?:(?:bác sĩ|bs\.|bs(?=\s))\s*)+/i, '')
+      .trim() || trimmed;
   return {
     avatarName: stripped,
     greeting: `Chào BS. ${stripped}`,

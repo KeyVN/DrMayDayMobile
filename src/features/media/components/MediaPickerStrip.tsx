@@ -39,6 +39,7 @@ import {
 export interface MediaPickerStripProps {
   label?: string;
   maxFiles?: number;
+  savedCount?: number;
   uploadParams?: MediaUploadParams;
   disabled?: boolean;
   isOffline?: boolean;
@@ -79,6 +80,7 @@ function getStatusLabel(item: MediaQueueItem): string {
 export function MediaPickerStrip({
   label = 'Hình ảnh đính kèm',
   maxFiles,
+  savedCount = 0,
   uploadParams,
   disabled = false,
   isOffline,
@@ -99,8 +101,10 @@ export function MediaPickerStrip({
   const effectiveOffline = isOffline ?? activeQueue.isOffline;
   const [pickerError, setPickerError] = useState<string | null>(null);
 
-  const canAddMore =
-    !disabled && !effectiveOffline && activeQueue.remainingSlots > 0;
+  const slotsLeft = Math.max(0, activeQueue.remainingSlots - savedCount);
+  const totalCount = activeQueue.items.length + savedCount;
+
+  const canAddMore = !disabled && !effectiveOffline && slotsLeft > 0;
 
   const handlePickerResponse = useCallback(
     (response: ImagePickerResponse) => {
@@ -122,10 +126,17 @@ export function MediaPickerStrip({
       if (assets.length === 0) {
         return;
       }
+      if (slotsLeft <= 0) {
+        setPickerError(`Chỉ được đính kèm tối đa ${activeQueue.maxFiles} ảnh.`);
+        return;
+      }
       setPickerError(null);
-      activeQueue.enqueueFiles(mapPickerAssetsToFiles(assets), uploadParams);
+      activeQueue.enqueueFiles(
+        mapPickerAssetsToFiles(assets.slice(0, slotsLeft)),
+        uploadParams,
+      );
     },
-    [activeQueue, uploadParams],
+    [activeQueue, slotsLeft, uploadParams],
   );
 
   const handlePickFromLibrary = useCallback(async () => {
@@ -134,10 +145,10 @@ export function MediaPickerStrip({
     }
     const response = await launchImageLibrary({
       mediaType: 'photo',
-      selectionLimit: activeQueue.remainingSlots,
+      selectionLimit: slotsLeft,
     });
     handlePickerResponse(response);
-  }, [activeQueue.remainingSlots, canAddMore, handlePickerResponse]);
+  }, [slotsLeft, canAddMore, handlePickerResponse]);
 
   const handleCaptureFromCamera = useCallback(async () => {
     if (!canAddMore || !(await requestCameraAccess())) {
@@ -177,7 +188,7 @@ export function MediaPickerStrip({
             },
           ]}
         >
-          {`${activeQueue.items.length}/${activeQueue.maxFiles}`}
+          {`${totalCount}/${activeQueue.maxFiles}`}
         </Text>
       </View>
 
@@ -194,7 +205,7 @@ export function MediaPickerStrip({
         style={{ marginBottom: theme.spacing.sm }}
       />
 
-      {activeQueue.items.length === 0 ? (
+      {totalCount === 0 ? (
         <View
           testID="media-picker-dropzone"
           style={[

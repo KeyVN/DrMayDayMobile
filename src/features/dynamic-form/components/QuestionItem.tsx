@@ -1,5 +1,11 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useEffect,
+} from 'react';
+import { Pressable, StyleSheet, Text, View, Image } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type {
@@ -12,7 +18,10 @@ import { DatePickerField } from '../../../core/ui/DatePickerField';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
-import { templateRepository } from '../api/templateRepository';
+import {
+  templateRepository,
+  type AnswerImageLink,
+} from '../api/templateRepository';
 import { parseCheckboxValues } from '../engine/answerReducer';
 import { getTriggeredImageOptions } from '../engine/formValidator';
 
@@ -68,10 +77,6 @@ function QuestionItemComponent({
   const theme = useTheme();
   const [linkError, setLinkError] = useState<string | null>(null);
   const linkIdMapRef = useRef<Map<string, string>>(new Map());
-  const attachments = useMemo(
-    () => answer?.attachments ?? [],
-    [answer?.attachments],
-  );
 
   const triggeredOptions = useMemo(
     () => getTriggeredImageOptions(question, answer),
@@ -93,86 +98,137 @@ function QuestionItemComponent({
     [question.question_type, answer?.answer_value],
   );
 
-  const handleMediaAttachmentsChange = useCallback(
-    async (nextAttachments: MediaAttachment[]) => {
-      if (
-        question.max_images !== undefined &&
-        question.max_images !== null &&
-        nextAttachments.length > question.max_images
-      ) {
-        setLinkError(
-          `Mã lỗi 1008: Vượt quá số lượng ảnh tối đa (${question.max_images}).`,
+  const syncRef = useRef<Promise<void>>(Promise.resolve());
+  const [savedLinks, setSavedLinks] = useState<AnswerImageLink[]>([]);
+  const savedRef = useRef<AnswerImageLink[]>([]);
+  const newRef = useRef<MediaAttachment[]>([]);
+  const changeRef = useRef(onAttachmentsChange);
+  changeRef.current = onAttachmentsChange;
+
+  const publish = useCallback(() => {
+    changeRef.current(question.id, [
+      ...savedRef.current.map(l => l.attachment),
+      ...newRef.current,
+    ]);
+  }, [question.id]);
+
+  useEffect(() => {
+    newRef.current = [];
+    savedRef.current = [];
+    setSavedLinks([]);
+    linkIdMapRef.current.clear();
+  }, [medicalRecordId, question.id]);
+
+  // Nạp ảnh đã lưu
+  useEffect(() => {
+    if (!showImageSection) {
+      return;
+    }
+    let active = true;
+    templateRepository
+      .getAnswerImages({
+        question_id: question.id,
+        medical_record_id: medicalRecordId,
+      })
+      .then(links => {
+        if (!active) {
+          return;
+        }
+        const old = links.filter(
+          l =>
+            l.medical_record_id === medicalRecordId &&
+            !linkIdMapRef.current.has(l.attachment_id),
         );
-        return;
+        savedRef.current = old;
+        setSavedLinks(old);
+        if (old.length > 0) {
+          publish();
+        }
+      })
+      .catch(() => {
+        if (!active) {
+          return;
+        }
+        setLinkError('Không thể tải ảnh đã lưu.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [medicalRecordId, question.id, showImageSection, publish]);
+
+  const removeSaved = useCallback(
+    async (linkId: string) => {
+      try {
+        await templateRepository.unlinkAnswerImage(linkId);
+        savedRef.current = savedRef.current.filter(l => l.id !== linkId);
+        setSavedLinks(savedRef.current);
+        setLinkError(null);
+        publish();
+      } catch {
+        setLinkError('Không thể xóa ảnh.');
       }
+    },
+    [publish],
+  );
 
-      setLinkError(null);
-
-      // Link newly added attachments via ansimg01
-      const currentIds = new Set(attachments.map(a => a.id));
-      const nextIds = new Set(nextAttachments.map(a => a.id));
-
-      for (const att of nextAttachments) {
-        if (!currentIds.has(att.id) && !linkIdMapRef.current.has(att.id)) {
-          try {
-            const linked = await templateRepository.linkAnswerImage({
-              medical_record_id: medicalRecordId,
-              question_id: question.id,
-              option_value: activeOptionValue,
-              attachment: att,
-              max_images: question.max_images,
-            });
-            linkIdMapRef.current.set(att.id, linked.id);
-          } catch (err) {
-            const msg =
-              err instanceof ApiError
-                ? `Mã lỗi ${err.code}: ${err.message}`
-                : 'Không thể gắn ảnh vào câu trả lời.';
-            setLinkError(msg);
+  const handleMediaAttachmentsChange = useCallback(
+    (nextAttachments: MediaAttachment[]) => {
+      syncRef.current = syncRef.current.then(async () => {
+        try {
+          if (
+            question.max_images !== undefined &&
+            question.max_images !== null &&
+            savedRef.current.length + nextAttachments.length >
+              question.max_images
+          ) {
+            setLinkError(
+              `Mã lỗi 1008: Vượt quá số lượng ảnh tối đa (${question.max_images}).`,
+            );
             return;
           }
-        }
-      }
 
-      // Unlink removed attachments via ansimg04 (preserving physical attachment)
-      for (const prev of attachments) {
-        if (!nextIds.has(prev.id)) {
-          const linkId = linkIdMapRef.current.get(prev.id);
-          if (linkId) {
-            await templateRepository.unlinkAnswerImage(linkId);
-            linkIdMapRef.current.delete(prev.id);
+          setLinkError(null);
+
+          const nextIds = new Set(nextAttachments.map(a => a.id));
+
+          for (const [attId, linkId] of Array.from(linkIdMapRef.current)) {
+            if (!nextIds.has(attId)) {
+              await templateRepository.unlinkAnswerImage(linkId);
+              linkIdMapRef.current.delete(attId);
+            }
           }
-        }
-      }
 
-      onAttachmentsChange(question.id, nextAttachments);
+          for (const att of nextAttachments) {
+            if (!linkIdMapRef.current.has(att.id)) {
+              const linked = await templateRepository.linkAnswerImage({
+                medical_record_id: medicalRecordId,
+                question_id: question.id,
+                option_value: activeOptionValue,
+                attachment: att,
+                max_images: question.max_images,
+              });
+              linkIdMapRef.current.set(att.id, linked.id);
+            }
+          }
+
+          newRef.current = nextAttachments;
+          publish();
+        } catch (err) {
+          setLinkError(
+            err instanceof ApiError
+              ? `Mã lỗi ${err.code}: ${err.message}`
+              : 'Không thể cập nhật ảnh của câu trả lời.',
+          );
+        }
+      });
     },
     [
       activeOptionValue,
-      attachments,
       medicalRecordId,
-      onAttachmentsChange,
+      publish,
       question.id,
       question.max_images,
     ],
-  );
-
-  const handleUnlinkSingleAttachment = useCallback(
-    async (attachmentId: string) => {
-      if (readOnly) {
-        return;
-      }
-      const linkId = linkIdMapRef.current.get(attachmentId);
-      if (linkId) {
-        await templateRepository.unlinkAnswerImage(linkId);
-        linkIdMapRef.current.delete(attachmentId);
-      }
-      onAttachmentsChange(
-        question.id,
-        attachments.filter(item => item.id !== attachmentId),
-      );
-    },
-    [attachments, onAttachmentsChange, question.id, readOnly],
   );
 
   const sortedOptions = useMemo(
@@ -498,8 +554,53 @@ function QuestionItemComponent({
             message={linkError}
             style={{ marginBottom: theme.spacing.sm }}
           />
-
+          {savedLinks.map(link => (
+            <View
+              key={link.id}
+              testID={`saved-attachment-${question.id}-${link.attachment_id}`}
+              style={[
+                styles.savedImageCard,
+                {
+                  marginBottom: theme.spacing.sm,
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radii.sm,
+                  backgroundColor: theme.colors.background,
+                  padding: theme.spacing.xs,
+                },
+              ]}
+            >
+              <Image
+                source={{ uri: link.attachment.file_url }}
+                style={[
+                  styles.savedThumbnail,
+                  { borderRadius: theme.radii.sm },
+                ]}
+              />
+              {!readOnly ? (
+                <Pressable
+                  testID={`unlink-attachment-${link.attachment_id}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Gỡ liên kết ảnh ${link.attachment_id}`}
+                  onPress={() => removeSaved(link.id)}
+                  style={styles.savedRemoveButton}
+                >
+                  <Text
+                    style={[
+                      styles.savedRemoveText,
+                      {
+                        color: theme.colors.danger,
+                        fontSize: theme.typography.caption,
+                      },
+                    ]}
+                  >
+                    Xóa
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
           <MediaPickerStrip
+            savedCount={savedLinks.length}
             testID={`media-picker-${question.id}`}
             label="Ảnh đính kèm câu trả lời"
             maxFiles={question.max_images ?? undefined}
@@ -512,62 +613,6 @@ function QuestionItemComponent({
             }}
             onAttachmentsChange={handleMediaAttachmentsChange}
           />
-
-          {attachments.length > 0 ? (
-            <View
-              style={{ marginTop: theme.spacing.sm, gap: theme.spacing.xs }}
-            >
-              {attachments.map(att => (
-                <View
-                  key={att.id}
-                  testID={`linked-attachment-${question.id}-${att.id}`}
-                  style={[
-                    styles.linkedRow,
-                    {
-                      borderColor: theme.colors.border,
-                      borderRadius: theme.radii.sm,
-                      padding: theme.spacing.sm,
-                      backgroundColor: theme.colors.background,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.linkedUrl,
-                      {
-                        color: theme.colors.text,
-                        fontSize: theme.typography.caption,
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {att.file_url}
-                  </Text>
-                  {!readOnly ? (
-                    <Pressable
-                      testID={`unlink-attachment-${att.id}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Gỡ liên kết ảnh ${att.id}`}
-                      onPress={() => handleUnlinkSingleAttachment(att.id)}
-                      style={{ paddingHorizontal: theme.spacing.sm }}
-                    >
-                      <Text
-                        style={[
-                          styles.unlinkText,
-                          {
-                            color: theme.colors.danger,
-                            fontSize: theme.typography.caption,
-                          },
-                        ]}
-                      >
-                        Gỡ liên kết
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ))}
-            </View>
-          ) : null}
         </View>
       ) : null}
     </View>
@@ -619,15 +664,21 @@ const styles = StyleSheet.create({
   triggerHint: {
     fontWeight: '600',
   },
-  linkedRow: {
+  savedImageCard: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     borderWidth: 1,
   },
-  linkedUrl: {
-    flex: 1,
+  savedThumbnail: {
+    width: 120,
+    height: 96,
   },
-  unlinkText: {
+  savedRemoveButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  savedRemoveText: {
     fontWeight: '600',
   },
 });

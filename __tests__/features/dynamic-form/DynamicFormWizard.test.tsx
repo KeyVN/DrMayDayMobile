@@ -149,10 +149,10 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     const linked = getMockAnswerImageStore().find(
       l => l.option_value === 'yes',
     )!;
-    await fireEvent.press(
-      screen.getByTestId(`unlink-attachment-${linked.attachment_id}`),
-    );
-    expect(getMockAnswerImageStore()).toHaveLength(0);
+    await fireEvent.press(screen.getByLabelText('Xóa rash-2.jpg'));
+    await waitFor(() => {
+      expect(getMockAnswerImageStore()).toHaveLength(0);
+    });
     const stillExists = await mediaRepository.getMediaAttachment(
       linked.attachment_id,
     );
@@ -360,5 +360,53 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       emptyWithHeader.getByTestId('dynamic-form-empty-empty'),
     ).toBeTruthy();
     await emptyWithHeader.unmount();
+  });
+
+  it('loads saved answer images, counts savedCount in MediaPickerStrip, and unlinks saved image on delete', async () => {
+    const savedAtt = await uploadMediaMock({
+      uri: 'file:///tmp/saved-rash.jpg',
+      fileName: 'saved-rash.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: 11000,
+    });
+    await templateRepository.linkAnswerImage({
+      medical_record_id: 'mr-saved-1',
+      question_id: 'q-has-rash',
+      option_value: 'yes',
+      attachment: savedAtt,
+      max_images: 3,
+    });
+
+    const screen = await renderWizard({
+      template: standardTemplate,
+      role: 'patient',
+      medicalRecordId: 'mr-saved-1',
+      initialAnswers: [
+        {
+          question_id: 'q-has-rash',
+          question_option_id: 'opt-rash-yes',
+          answer_value: 'yes',
+        },
+      ],
+      onSubmit: jest.fn(),
+    });
+
+    expect(
+      await screen.findByTestId(`saved-attachment-q-has-rash-${savedAtt.id}`),
+    ).toBeTruthy();
+    expect(screen.getByTestId('media-picker-counter')).toHaveTextContent('1/2');
+
+    await fireEvent.press(
+      screen.getByTestId(`unlink-attachment-${savedAtt.id}`),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId(`saved-attachment-q-has-rash-${savedAtt.id}`),
+      ).toBeNull();
+    });
+    expect(screen.getByTestId('media-picker-counter')).toHaveTextContent('0/2');
+    expect(getMockAnswerImageStore()).toHaveLength(0);
+    await screen.unmount();
   });
 });

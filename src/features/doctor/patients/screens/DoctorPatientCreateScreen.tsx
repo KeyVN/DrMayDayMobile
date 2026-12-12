@@ -121,6 +121,8 @@ export function DoctorPatientCreateScreen({
       await queryClient.invalidateQueries({ queryKey: ['doctor', 'patients'] });
       if (navigation.canGoBack()) {
         navigation.goBack();
+      } else {
+        navigation.navigate('DoctorPatientsList');
       }
     },
     onError: error => {

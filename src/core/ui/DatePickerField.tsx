@@ -113,6 +113,9 @@ export function DatePickerField({
   const displayValue = formatDisplayDate(value);
   const hasError = Boolean(errorMessage);
   const displayLabel = required ? `${label} *` : label;
+  const isFormatHint = (text?: string) => /YYYY-MM-DD/i.test(text ?? '');
+  const shownPlaceholder = isFormatHint(placeholder) ? '' : placeholder;
+  const shownHelperText = isFormatHint(helperText) ? undefined : helperText;
 
   const initialAnchor = useMemo(() => {
     const parsedSelected = parseYmd(selectedYmd);
@@ -635,7 +638,7 @@ export function DatePickerField({
             accessibilityLabel ??
             `${label}${displayValue ? `: ${displayValue}` : ''}`
           }
-          accessibilityHint={accessibilityHint ?? helperText}
+          accessibilityHint={accessibilityHint ?? shownHelperText}
           accessibilityState={{ disabled: !isInteractive, expanded: isOpen }}
           onPress={handleOpen}
           style={({ pressed }) => [
@@ -665,7 +668,7 @@ export function DatePickerField({
               },
             ]}
           >
-            {displayValue || placeholder}
+            {displayValue || shownPlaceholder}
           </Text>
           <AppIcon
             name="calendar"
@@ -701,7 +704,7 @@ export function DatePickerField({
         >
           {errorMessage}
         </Text>
-      ) : helperText ? (
+      ) : shownHelperText ? (
         <Text
           testID={`${testID}-helper`}
           style={{
@@ -712,7 +715,7 @@ export function DatePickerField({
             marginTop: theme.spacing.xs,
           }}
         >
-          {helperText}
+          {shownHelperText}
         </Text>
       ) : null}
 
