@@ -91,6 +91,11 @@ yarn-error.log
 # Personal AI workflow prompts & local notes
 *.local.md
 
+# Internal planning, dispatch & triage docs (kept local only)
+docs/dispatch/
+docs/epic/
+docs/TRIAGE.md
+
 # Archify artifacts, receipts & temp files
 .archify/
 .archify-*

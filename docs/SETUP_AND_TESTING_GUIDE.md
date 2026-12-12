@@ -1,6 +1,6 @@
 # Hướng dẫn Cài đặt & Kiểm thử — `DrMayDayMobile`
 
-Tài liệu này hướng dẫn từng bước để cài đặt **từ đầu trên một máy tính mới hoàn toàn** (Windows / macOS), khởi chạy ứng dụng trên **Android Studio**, thực thi đầy đủ **3 tầng kiểm thử tự động** (TypeScript/ESLint, Jest Unit/Integration, và **Script E2E tự động bấm trên máy ảo Android Studio**) cũng như kiểm thử thủ công (UAT).
+Tài liệu này hướng dẫn từng bước để cài đặt **từ đầu trên một máy tính mới hoàn toàn** (Windows / macOS), khởi chạy ứng dụng trên **Android Studio** (hoặc iOS), thực thi đầy đủ **3 tầng kiểm thử tự động** (TypeScript/ESLint, Jest Unit/Integration, và Script E2E Android) cũng như kiểm thử thủ công (UAT).
 
 ---
 
@@ -8,13 +8,13 @@ Tài liệu này hướng dẫn từng bước để cài đặt **từ đầu t
 
 ### 1.1. Bảng công cụ bắt buộc
 
-| Thành phần                 | Phiên bản yêu cầu   | Nguồn tải / Ghi chú                                                                                                                                             |
-| -------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Git**                    | Bản mới nhất        | [git-scm.com](https://git-scm.com/downloads)                                                                                                                    |
-| **Node.js**                | `>= 22.11.0`        | [nodejs.org](https://nodejs.org/) (theo `engines.node` trong [`package.json`](../package.json))                                                                 |
-| **JDK**                    | JDK `17` – `25` LTS | [Adoptium Temurin](https://adoptium.net/) (tương thích Gradle `9.4.1` trong [`gradle-wrapper.properties`](../android/gradle/wrapper/gradle-wrapper.properties)) |
-| **Android Studio**         | Bản mới nhất        | [developer.android.com/studio](https://developer.android.com/studio)                                                                                            |
-| **iOS** _(chỉ trên macOS)_ | Xcode + CocoaPods   | Cài Xcode từ App Store + `xcode-select --install` + Ruby Bundler                                                                                                |
+| Thành phần                 | Phiên bản yêu cầu          | Nguồn tải / Ghi chú                                                                                                                                                                                                        |
+| -------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Git**                    | Bản mới nhất               | [git-scm.com](https://git-scm.com/downloads)                                                                                                                                                                               |
+| **Node.js**                | `>= 22.11.0`               | [nodejs.org](https://nodejs.org/) (theo `engines.node` trong [`package.json`](../package.json); dự án dùng React `19.3.0`, RN `0.88.1`, TypeScript `6.x`)                                                                  |
+| **JDK**                    | JDK `17` – `25` LTS        | [Adoptium Temurin](https://adoptium.net/) (tương thích Gradle `9.4.1` trong [`gradle-wrapper.properties`](../android/gradle/wrapper/gradle-wrapper.properties))                                                            |
+| **Android Studio**         | Bản mới nhất               | [developer.android.com/studio](https://developer.android.com/studio)                                                                                                                                                       |
+| **iOS** _(chỉ trên macOS)_ | Xcode `26+` (Swift `6.2+`) | Cài Xcode `26+` (bắt buộc cho `@react-native-firebase` v27+ / Firebase 13 SPM) + Ruby Bundler (`>= 2.6.10`, CI dùng `3.3`) + CocoaPods. Không có MacBook? Xem [`docs/IOS_SIDELOAD_TESTING.md`](./IOS_SIDELOAD_TESTING.md). |
 
 ### 1.2. Cài đặt các gói Android SDK, NDK & CMake bắt buộc
 
@@ -92,7 +92,7 @@ cd DrMayDayMobile
 npm ci
 ```
 
-_(Lệnh này cài đúng phiên bản từ `package-lock.json` và tự động kích hoạt Husky pre-commit hooks)._
+_(Lệnh này cài đúng phiên bản từ `package-lock.json` và tự động kích hoạt Husky pre-commit hooks tại `.husky/pre-commit`: chạy Prettier qua `lint-staged` theo `.lintstagedrc` và chạy `npm run typecheck` trước mỗi commit.)_
 
 ### Bước 3: Kiểm tra đường dẫn Android SDK (`android/local.properties`)
 
@@ -107,19 +107,23 @@ Khi bạn mở thư mục `android/` trong Android Studio hoặc chạy `npm run
   sdk.dir=/Users/<TenUser>/Library/Android/sdk
   ```
 
-### Bước 4: Khởi chạy `DrMayDayBackend` & Kiểm tra chế độ dữ liệu (`USE_MOCK`)
+### Bước 4: Cấu hình Backend & Chế độ dữ liệu (`USE_MOCK`)
 
-- **Chế độ Tích hợp Backend thật (Mặc định hiện tại — 12/13 module):**
-  1. Khởi chạy `DrMayDayBackend` bằng Docker Compose ở cổng `8080`:
+Toàn bộ cấu hình được quản lý tập trung tại [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts):
+
+- **Chế độ Production Railway HTTPS (Mặc định hiện tại — `13/14` module nối API thật):**
+  1. `API_BASE_URL` mặc định trỏ thẳng **`PRODUCTION_API_BASE_URL`** (`https://drmaydaybackend-production.up.railway.app`) trên mọi máy ảo và thiết bị thật — **không cần chạy Docker Backend cục bộ**, chỉ cần thiết bị có kết nối Internet.
+  2. Trong `USE_MOCK` (**14** cờ), có **13/14** module nối API thật ở runtime: `auth` & `profile` đặt `false`; **11** module khác (`signup`, `notificationSettings`, `media`, `template`, `medicalRecord`, `uas7`, `lesion`, `doctor`, **`doctorClinical`**, `clinical`, `notifications`) đặt `IS_TEST_RUNTIME` (`false` ở app runtime, `true` khi chạy Jest). Chỉ giữ `aiPredict: true` vì dịch vụ AI cổng `8000` chưa triển khai.
+- **Chế độ Phát triển cục bộ với Docker Backend (Tùy chọn):**
+  1. Trong [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts), đổi tạm `API_BASE_URL = LOCAL_API_BASE_URL` (`http://10.0.2.2:8080` trên Android Emulator, `http://localhost:8080` trên iOS Simulator; nếu chạy trên điện thoại thật qua Wi-Fi LAN thì đổi `DEFAULT_LOCAL_HOST` sang IP LAN của máy tính). Lưu ý HTTP cleartext chỉ bật ở bản `debug` (`android/app/build.gradle`) và hãy hoàn nguyên `API_BASE_URL = PRODUCTION_API_BASE_URL` trước khi chạy `npm test` / commit vì `mockConfig.test.ts` khẳng định URL mặc định là Production.
+  2. Khởi chạy `DrMayDayBackend` ở cổng `8080`:
      ```bash
      cd ../DrMayDayBackend
      docker compose up -d --build
      ```
-     _(Nếu muốn reset sạch dữ liệu và chạy lại `DatabaseSeeder`: `docker compose down -v && docker compose up -d --build`.)_
-  2. Hiện [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts) đã bật sẵn API thật cho **12/13 module** (`auth`/`profile`: `false`, 10 module khác: `IS_TEST_RUNTIME`; chỉ giữ `aiPredict: true` vì dịch vụ AI cổng `8000` chưa bật).
-  3. Trên Android Emulator, app tự nối Backend qua `http://10.0.2.2:8080`. Nếu chạy trên **điện thoại vật lý** qua Wi-Fi LAN, đổi `DEFAULT_LOCAL_HOST` sang IP LAN của máy tính (ví dụ `192.168.1.10`).
+     _(Muốn reset sạch dữ liệu và chạy lại `DatabaseSeeder`: `docker compose down -v && docker compose up -d --build`.)_
 - **Chế độ Demo ngoại tuyến không cần Backend (Tùy chọn):**
-  Nếu cần chạy demo độc lập khi không bật Docker Backend, đổi tạm các cờ trong [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts) sang `true` (hoặc `!IS_TEST_RUNTIME` cho `auth` và `profile`).
+  Đổi tạm các cờ trong [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts) sang `true` (hoặc `!IS_TEST_RUNTIME` cho `auth` và `profile`).
 
 ### Bước 5: Build & Chạy ứng dụng trên Android Studio
 
@@ -146,13 +150,15 @@ npm start
 npm run android
 ```
 
-#### Tùy chọn iOS _(chỉ trên macOS)_
+#### Tùy chọn iOS _(chỉ trên macOS, hoặc sideload từ Windows)_
 
 ```bash
 bundle install
 bundle exec pod install --project-directory=ios
 npm run ios
 ```
+
+_(Trên Windows không có MacBook, xem quy trình build unsigned `.ipa` qua GitHub Actions + Sideloadly tại [`docs/IOS_SIDELOAD_TESTING.md`](./IOS_SIDELOAD_TESTING.md).)_
 
 > **Lưu ý về Firebase**: Không cần tệp `google-services.json` hay `GoogleService-Info.plist` để build và kiểm thử; ứng dụng tự động chuyển sang `noopMessagingAdapter` an toàn khi thiếu tệp cấu hình native.
 
@@ -179,12 +185,12 @@ npm run test:ci
 npm test -- --coverage --maxWorkers=2 --forceExit
 ```
 
-- **Phạm vi**: `59` test suites (`409` tests), bao gồm 3 bộ kiểm thử tích hợp luồng chính tại `__tests__/integration/` (`coreFlowsAndBenchmark.test.tsx`, `patientFlow.test.tsx`, `doctorFlow.test.tsx`) và benchmark render Dynamic Form `< 500ms`.
+- **Phạm vi**: **`86` test suites (`665` tests)**, bao gồm 3 bộ kiểm thử tích hợp luồng chính tại `__tests__/integration/` (`coreFlowsAndBenchmark.test.tsx`, `patientFlow.test.tsx`, `doctorFlow.test.tsx`) và benchmark render Dynamic Form `< 500ms`.
 - **Ngưỡng khóa chất lượng (`coverageThreshold` trong `jest.config.js`)**: Tối thiểu `80%` ở cả 4 chỉ số (`statements`, `branches`, `functions`, `lines`) cho `./src/core/` và toàn bộ 9 engine/validator lõi.
 
 ### Tầng 3: Kiểm thử E2E Tự động trên Máy ảo Android Studio (`npm run test:e2e:android`)
 
-Dự án cung cấp sẵn script [`scripts/e2e-android-emulator.mjs`](../scripts/e2e-android-emulator.mjs) (thuần Node.js, không cần cài thêm thư viện ngoài) điều khiển trực tiếp máy ảo Android Studio thông qua `adb` và `uiautomator`.
+> **Cảnh báo tương thích hiện tại (Legacy / Mock-mode pre-V3)**: Script [`scripts/e2e-android-emulator.mjs`](../scripts/e2e-android-emulator.mjs) được viết cho **dữ liệu mock toàn phần** (`OTP 123456`, `mr-001`, `mr-101`, SĐT Bác sĩ mock `0988776656`) và **giao diện Bác sĩ pre-V3** (3 tab `Khám bệnh`/`Thông báo`/`Hồ sơ`, mở thẳng `DoctorPendingQueue`). Ở cấu hình mặc định hiện tại (**`13/14` nối Railway + Doctor V3 4 tab `Trang chủ`/`Bệnh nhân`/`Lịch khám`/`Hồ sơ`**), script sẽ **không khớp luồng live/V3**: cần chuyển tạm sang chế độ mock khi chạy `--flow=patient`, và nhánh `--flow=doctor` cần được cập nhật lên luồng V3 (`DoctorHome`, `DoctorPatientsList`, `DoctorPatientRecords`, `DoctorClinicalRecordHub`) trước khi dùng lại cho regression tự động.
 
 #### 3.1. Cơ chế tự động của Script
 
@@ -208,7 +214,7 @@ npm run test:e2e:android
 # Chỉ chạy riêng luồng Bệnh nhân (OTP, Form động, UAS7, BodyMap SVG, Deep-link, Airplane Offline)
 npm run test:e2e:android -- --flow=patient
 
-# Chỉ chạy riêng luồng Bác sĩ (Lọc BN, Nhận ca, Xét nghiệm, Kê đơn, Chốt & Khóa bệnh án)
+# Chỉ chạy riêng luồng Bác sĩ (kịch bản legacy pre-V3)
 npm run test:e2e:android -- --flow=doctor
 
 # Giữ Metro tiếp tục chạy sau khi test xong để bạn bấm tay thêm trên máy ảo
@@ -226,33 +232,33 @@ npm run test:e2e:android -- --avd=Medium_Phone_API_37.0 --install
    - **Program**: `npm.cmd` _(Windows)_ hoặc `npm` _(macOS/Linux)_
    - **Arguments**: `run test:e2e:android -- --keep-metro`
    - **Working directory**: đường dẫn thư mục `DrMayDayMobile` (ví dụ `D:\DrMayDayMobile`)
-3. Nhấn **OK**. Từ nay chỉ cần chọn **Tools → External Tools → DrMayDay E2E Test** để chạy toàn bộ bộ kiểm thử tự động ngay trong Android Studio.
+3. Nhấn **OK**. Từ nay chỉ cần chọn **Tools → External Tools → DrMayDay E2E Test** để chạy bộ kiểm thử ngay trong Android Studio.
 
-#### 3.4. Danh mục 26 hạng mục kiểm chứng của Script E2E
+#### 3.4. Danh mục 26 hạng mục hiện có trong Script E2E (`scripts/e2e-android-emulator.mjs`)
 
-| Mã                 | Vai trò   | Nội dung kiểm chứng tự động trên máy ảo                                                                                 |
-| ------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `P1.0 – P1.2`      | Bệnh nhân | Mở màn Đăng nhập sạch → Quên mật khẩu & đặt lại bằng OTP `123456` → Đăng nhập & kiểm tra đủ 5 tab đáy                   |
-| `P2.1 – P2.3`      | Bệnh nhân | Phân loại triệu chứng → mở Phiếu khám động 4 tầng → xem Kết quả XN (`IgE 245 IU/mL`) & Đơn thuốc (`Cetirizine 10mg`)    |
-| `P3.1 – P3.2`      | Bệnh nhân | Chấm điểm `UAS7` (`HSS7`/`ISS7`) → xác nhận banner chặn chấm trùng ngày (`1010`) → mở Lịch sử & Biểu đồ UAS7            |
-| `P4.1 – P4.2`      | Bệnh nhân | Mở Sơ đồ cơ thể SVG (`Mặt trước`/`Mặt sau`) → xem tiến triển ảnh 3 mốc (`Start/Peak/Normal`) & điểm triệu chứng/AI      |
-| `P5.1`             | Bệnh nhân | Nhấn Thông báo xét nghiệm → nhảy Deep-link mở đúng phiếu `IgE 245 IU/mL`                                                |
-| `P5.2a – P5.2b`    | Bệnh nhân | Bật **Airplane Mode** → hiện `OfflineBanner` chỉ đọc, khóa xám nút tạo mới, vẫn mở đọc được `mr-001` từ cache **MMKV**  |
-| `P5.3 & P0`        | Bệnh nhân | Lưu Hồ sơ cá nhân, Đăng xuất về màn Đăng nhập & xác nhận `0` lỗi JS/Native Crash                                        |
-| `D1.1`             | Bác sĩ    | Đăng nhập Bác sĩ → xác nhận cô lập đúng 3 tab (`Khám bệnh`, `Thông báo`, `Hồ sơ`)                                       |
-| `D2.1 – D2.4`      | Bác sĩ    | Lọc năm sinh bệnh nhân (`1985–2000`), mở form `+ Tạo bệnh nhân`, xem tóm tắt (`medrec06`) & **Tiếp nhận ca** `mr-101`   |
-| `D3.1 – D3.3`      | Bác sĩ    | Chỉ định xét nghiệm (`lab01`) → nhập & lưu kết quả `310 IU/mL` → kê đơn thuốc điện tử `Bilastine 20mg` (`rx01`)         |
-| `D3.4 – D3.5 & D0` | Bác sĩ    | Ghi chỉ dẫn y tế & **Chốt bệnh án** → tự khóa chỉnh sửa → lọc **Hoàn tất** ngoài Hàng đợi thấy `mr-101` & `0` lỗi Crash |
+| Mã                            | Vai trò   | Nội dung kiểm chứng trong script hiện tại                                                                                                         |
+| ----------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `P1.0 – P1.2`                 | Bệnh nhân | Mở màn Đăng nhập sạch → Quên mật khẩu & đặt lại bằng OTP `123456` → Đăng nhập & kiểm tra đủ 5 tab đáy                                             |
+| `P2.1 – P2.3`                 | Bệnh nhân | Phân loại triệu chứng → mở Phiếu khám động 4 tầng → xem Kết quả XN (`IgE 245 IU/mL`) & Đơn thuốc (`Cetirizine 10mg`)                              |
+| `P3.1 – P3.2`                 | Bệnh nhân | Chấm điểm `UAS7` (`HSS7`/`ISS7`) → xác nhận chặn tạo trùng ngày (`1010`; app hiện đã có thêm nút sửa điểm đã chấm) → mở Lịch sử & Biểu đồ         |
+| `P4.1 – P4.2`                 | Bệnh nhân | Mở Sơ đồ cơ thể SVG (`Mặt trước`/`Mặt sau`) → xem tiến triển ảnh 3 mốc (`Start/Peak/Normal`) & điểm triệu chứng/AI                                |
+| `P5.1`                        | Bệnh nhân | Nhấn Thông báo xét nghiệm → nhảy Deep-link mở đúng phiếu `IgE 245 IU/mL`                                                                          |
+| `P5.2a – P5.2b`               | Bệnh nhân | Bật **Airplane Mode** → hiện `OfflineBanner` chỉ đọc, khóa xám nút tạo mới, vẫn mở đọc được `mr-001` từ cache **MMKV**                            |
+| `P5.3 & P0`                   | Bệnh nhân | Lưu Hồ sơ cá nhân, Đăng xuất về màn Đăng nhập & xác nhận `0` lỗi JS/Native Crash                                                                  |
+| `D1.1` _(legacy)_             | Bác sĩ    | Script hiện kiểm tra UI cũ 3 tab (`Khám bệnh`, `Thông báo`, `Hồ sơ`); **UI V3 thực tế** là 4 tab (`Trang chủ`, `Bệnh nhân`, `Lịch khám`, `Hồ sơ`) |
+| `D2.1 – D2.4` _(legacy)_      | Bác sĩ    | Lọc năm sinh bệnh nhân (`1985–2000`), mở form `+ Tạo bệnh nhân`, xem tóm tắt (`medrec06`) & tiếp nhận `mr-101` qua `DoctorPendingQueue`           |
+| `D3.1 – D3.3` _(legacy)_      | Bác sĩ    | Chỉ định xét nghiệm (`lab01`) → nhập & lưu kết quả `310 IU/mL` → kê đơn thuốc điện tử `Bilastine 20mg` (`rx01`)                                   |
+| `D3.4 – D3.5 & D0` _(legacy)_ | Bác sĩ    | Ghi chỉ dẫn y tế & chốt bệnh án qua `DoctorCaseDetail` → tự khóa chỉnh sửa → lọc **Hoàn tất** & `0` lỗi Crash                                     |
 
 ---
 
 ## 4. Tài khoản Mẫu phục vụ Kiểm thử Thủ công (Manual UAT)
 
-| Vai trò                   | Số điện thoại (Live Backend / `DatabaseSeeder`) | Mật khẩu      | Ghi chú                                                                                       |
-| :------------------------ | :---------------------------------------------- | :------------ | :-------------------------------------------------------------------------------------------- |
-| **Bệnh nhân (`PATIENT`)** | `0912345678`                                    | `Patient@123` | `Nguyễn Văn A` (tự động seed kèm dữ liệu mẫu; ở chế độ mock cũng dùng số này và OTP `123456`) |
-| **Bác sĩ (`DOCTOR`)**     | `0987654321` _(mock mode: `0988776656`)_        | `Doctor@123`  | `Bác sĩ Nguyễn Văn B` (tiếp nhận ca, chỉ định xét nghiệm, nhập kết quả, kê đơn)               |
-| **Quản trị (`ADMIN`)**    | `0900000001`                                    | `Admin@123`   | `Hệ thống Admin` (dùng cho API quản trị Backend)                                              |
+| Vai trò                   | Số điện thoại (Live Backend / `DatabaseSeeder`) | Mật khẩu      | Ghi chú                                                                                                                                              |
+| :------------------------ | :---------------------------------------------- | :------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bệnh nhân (`PATIENT`)** | `0912345678`                                    | `Patient@123` | `Nguyễn Văn A` (tự động seed kèm dữ liệu mẫu; ở chế độ mock cũng dùng số này / `patient@drmayday.vn` và OTP `123456`)                                |
+| **Bác sĩ (`DOCTOR`)**     | `0987654321` _(mock mode: `0988776656`)_        | `Doctor@123`  | Live seeder: `Bác sĩ Nguyễn Văn B`; Mock (`0988776656` / `doctor@drmayday.vn`): `BS. Nguyễn Văn C` (không gian V3 9 nhóm CSU/CIndU, CLS, kê đơn)     |
+| **Quản trị (`ADMIN`)**    | `0900000001`                                    | `Admin@123`   | `Hệ thống Admin` — **chỉ dùng cho API quản trị Backend**; ứng dụng Mobile chủ động từ chối vai trò `ADMIN` tại `authMapper` để tránh điều hướng nhầm |
 
 Xem thêm danh mục kịch bản UAT chi tiết tại [`docs/uat/UAT_PATIENT.md`](./uat/UAT_PATIENT.md), [`docs/uat/UAT_DOCTOR.md`](./uat/UAT_DOCTOR.md) và hướng dẫn người dùng cuối tại [`docs/USER_GUIDE.md`](./USER_GUIDE.md).
 
@@ -272,6 +278,7 @@ Xem thêm danh mục kịch bản UAT chi tiết tại [`docs/uat/UAT_PATIENT.md
      adb reverse tcp:8081 tcp:8081
      ```
 5. **Bấm Đăng nhập xoay 15 giây rồi báo lỗi mạng**:
-   - Xảy ra khi chưa bật `DrMayDayBackend` ở cổng `8080` (do mặc định 12/13 module đang nối Backend thật). Hãy chạy `docker compose up -d --build` trong `DrMayDayBackend` (hoặc đổi tạm `USE_MOCK` sang `true` nếu muốn chạy demo ngoại tuyến).
+   - Mặc định **13/14 module** gọi thẳng **Railway HTTPS** (`https://drmaydaybackend-production.up.railway.app`): hãy kiểm tra kết nối Internet của máy ảo/điện thoại hoặc tình trạng cold-start của Railway Backend.
+   - Nếu bạn đã đổi `API_BASE_URL = LOCAL_API_BASE_URL`, hãy đảm bảo `DrMayDayBackend` đang chạy ở cổng `8080` (`docker compose up -d --build`) — hoặc đổi tạm `USE_MOCK` sang `true` để chạy demo ngoại tuyến.
 6. **Jest báo timeout `5000ms` khi chạy lần đầu trên máy nhiều nhân**:
    - Dùng lệnh `npm run test:ci` (`jest --maxWorkers=2 --forceExit`) để tránh nghẽn CPU khi Babel biên dịch lạnh.
