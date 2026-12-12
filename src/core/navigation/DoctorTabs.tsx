@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-
+import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   createBottomTabNavigator,
@@ -38,11 +37,6 @@ function getActiveWorkspaceRouteName(
   }
   return nestedState.routes[nestedState.index]?.name ?? 'DoctorHome';
 }
-
-// interface DoctorV3TabBarProps extends BottomTabBarProps {
-//   onOpenQuickActions: () => void;
-//   onRegisterNavigation: (navigation: BottomTabBarProps['navigation']) => void;
-// }
 
 interface TabBarItemConfig {
   key: 'home' | 'patients' | 'schedule';
@@ -164,51 +158,52 @@ function DoctorV3TabBar({
         );
       })}
 
-      <Pressable
-        testID="doctor-tab-quick-actions"
-        accessibilityRole="tab"
-        accessibilityLabel="Hồ sơ cá nhân"
-        accessibilityState={{ selected: activeTabName === 'DoctorProfileTab' }}
-        onPress={() =>
-          navigation.navigate('DoctorProfileTab', {
-            screen: 'ProfileHome',
-            pop: true, // đang ở màn con (đổi mật khẩu...) thì quay về hồ sơ
-          })
-        }
-        style={({ pressed }) => [
-          styles.tabItem,
-          {
-            minHeight: theme.touchTarget.min,
-            opacity: pressed ? 0.85 : 1,
-          },
-        ]}
-      >
-        <View
-          style={[
-            styles.plusBadge,
-            {
-              backgroundColor: theme.colors.primarySoft,
-              borderColor: theme.colors.primaryBorder,
-              borderRadius: theme.radii.pill,
-            },
-          ]}
-        >
-          <AppIcon name="plus" size={16} color={theme.colors.primary} />
-        </View>
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.tabLabel,
-            {
-              color: theme.colors.primary,
-              fontFamily: theme.typography.fontFamily.bold,
-              fontWeight: theme.typography.fontWeight.bold,
-            },
-          ]}
-        >
-          Hồ sơ
-        </Text>
-      </Pressable>
+      {(() => {
+        const isProfileActive = activeTabName === 'DoctorProfileTab';
+        const profileTintColor = isProfileActive
+          ? theme.colors.primary
+          : theme.colors.textMuted;
+        return (
+          <Pressable
+            testID="doctor-tab-profile"
+            accessibilityRole="tab"
+            accessibilityLabel="Hồ sơ cá nhân"
+            accessibilityState={{ selected: isProfileActive }}
+            onPress={() =>
+              navigation.navigate('DoctorProfileTab', {
+                screen: 'ProfileHome',
+                pop: true, // đang ở màn con (đổi mật khẩu...) thì quay về hồ sơ
+              })
+            }
+            style={({ pressed }) => [
+              styles.tabItem,
+              {
+                minHeight: theme.touchTarget.min,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <AppIcon name="user" size={20} color={profileTintColor} />
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.tabLabel,
+                {
+                  color: profileTintColor,
+                  fontFamily: isProfileActive
+                    ? theme.typography.fontFamily.bold
+                    : theme.typography.fontFamily.semibold,
+                  fontWeight: isProfileActive
+                    ? theme.typography.fontWeight.bold
+                    : theme.typography.fontWeight.semibold,
+                },
+              ]}
+            >
+              Hồ sơ
+            </Text>
+          </Pressable>
+        );
+      })()}
     </View>
   );
 }
@@ -266,12 +261,5 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 11,
     lineHeight: 14,
-  },
-  plusBadge: {
-    width: 28,
-    height: 22,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

@@ -100,7 +100,9 @@ export function DoctorPatientSearchScreen({
     setGenderInput('all');
     setMinYearInput('');
     setMaxYearInput('');
-    commitCriteria(EMPTY_SEARCH);
+    navigation.navigate('DoctorPatientsList', {
+      appliedSearchFilters: EMPTY_SEARCH,
+    });
   };
 
   return (

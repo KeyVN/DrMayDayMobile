@@ -135,7 +135,7 @@ describe('RootNavigator & Auth Contracts', () => {
       tree!.root.findAllByProps({ testID: 'doctor-tab-schedule' }).length,
     ).toBeGreaterThan(0);
     expect(
-      tree!.root.findAllByProps({ testID: 'doctor-tab-quick-actions' }).length,
+      tree!.root.findAllByProps({ testID: 'doctor-tab-profile' }).length,
     ).toBeGreaterThan(0);
     expect(
       tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,

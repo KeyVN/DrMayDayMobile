@@ -92,7 +92,10 @@ export function DoctorPatientsListScreen({
     setApplied(toAppliedState(DEFAULT_CRITERIA, 1));
   }, [navigation, route.name]);
   useEffect(() => {
-    if (route.name !== 'DoctorPatientsList') {
+    if (
+      route.name !== 'DoctorPatientsList' ||
+      typeof navigation.addListener !== 'function'
+    ) {
       return;
     }
     const unsubscribe = navigation.addListener('beforeRemove', e => {
@@ -301,7 +304,7 @@ export function DoctorPatientsListScreen({
             testID="doctor-patient-clear-all-filters"
             accessibilityRole="button"
             onPress={handleResetFilters}
-            style={{ paddingVertical: 4, paddingHorizontal: 6 }}
+            style={styles.clearFilterButton}
           >
             <Text
               style={{
@@ -538,6 +541,10 @@ const styles = StyleSheet.create({
   activeFilterText: {
     flex: 1,
     fontWeight: '600',
+  },
+  clearFilterButton: {
+    paddingVertical: 4,
+    paddingHorizontal: 6,
   },
   actionButton: {
     flex: 1,

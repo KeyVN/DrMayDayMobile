@@ -126,10 +126,17 @@ export function MediaPickerStrip({
       if (assets.length === 0) {
         return;
       }
+      if (slotsLeft <= 0) {
+        setPickerError(`Chỉ được đính kèm tối đa ${activeQueue.maxFiles} ảnh.`);
+        return;
+      }
       setPickerError(null);
-      activeQueue.enqueueFiles(mapPickerAssetsToFiles(assets), uploadParams);
+      activeQueue.enqueueFiles(
+        mapPickerAssetsToFiles(assets.slice(0, slotsLeft)),
+        uploadParams,
+      );
     },
-    [activeQueue, uploadParams],
+    [activeQueue, slotsLeft, uploadParams],
   );
 
   const handlePickFromLibrary = useCallback(async () => {

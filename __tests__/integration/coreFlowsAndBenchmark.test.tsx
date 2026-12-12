@@ -5,12 +5,7 @@ import {
   QueryClientProvider,
   onlineManager,
 } from '@tanstack/react-query';
-import {
-  act,
-  fireEvent,
-  render,
-  waitFor,
-} from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { RootNavigator } from '../../src/core/navigation/RootNavigator';
@@ -39,6 +34,7 @@ import { PrescriptionScreen } from '../../src/features/clinical/screens/Prescrip
 import { resetDoctorPatientMockStore } from '../../src/features/doctor/api/doctorPatientMock';
 import { DoctorPatientCreateScreen } from '../../src/features/doctor/patients/screens/DoctorPatientCreateScreen';
 import { DoctorPatientSearchScreen } from '../../src/features/doctor/patients/screens/DoctorPatientSearchScreen';
+import { DoctorPatientsListScreen } from '../../src/features/doctor/patients/screens/DoctorPatientsListScreen';
 import {
   getMockAnswerImageStore,
   resetDynamicFormMocks,
@@ -250,16 +246,16 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     });
     expect(await view.findByTestId('uas7-offline-submit-notice')).toBeTruthy();
     expect(
-      view.getByTestId('uas7-submit-button').props.accessibilityState
-        ?.disabled,
+      view.getByTestId('uas7-submit-button').props.accessibilityState?.disabled,
     ).toBe(true);
 
     await view.unmount();
   });
 
   it('integrates Media Queue 2-step upload + Dynamic Form 2-level branching + hidden answer stripping', async () => {
-    const standardTemplate =
-      await templateRepository.getTemplateById('tmpl-urticaria-v1');
+    const standardTemplate = await templateRepository.getTemplateById(
+      'tmpl-urticaria-v1',
+    );
 
     (launchImageLibrary as jest.Mock).mockResolvedValueOnce({
       didCancel: false,
@@ -295,7 +291,9 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
 
     // Level 1 branch + option-triggered image upload
     await fireEvent.press(view.getByTestId('question-q-has-rash-option-yes'));
-    expect(await view.findByTestId('question-card-q-rash-severity')).toBeTruthy();
+    expect(
+      await view.findByTestId('question-card-q-rash-severity'),
+    ).toBeTruthy();
     expect(view.getByTestId('question-trigger-hint-q-has-rash')).toBeTruthy();
 
     await fireEvent.press(view.getByTestId('media-picker-library-btn'));
@@ -335,9 +333,9 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     await fireEvent.press(view.getByTestId('question-q-has-rash-option-no'));
     await fireEvent.press(view.getByTestId('dynamic-form-next-btn'));
 
-    expect(
-      view.getByTestId('dynamic-form-step-indicator').props.children,
-    ).toBe('Bước 2 / 2');
+    expect(view.getByTestId('dynamic-form-step-indicator').props.children).toBe(
+      'Bước 2 / 2',
+    );
 
     await fireEvent.press(view.getByTestId('dynamic-form-submit-btn'));
 
@@ -356,8 +354,9 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
   });
 
   it('meets < 500ms quantitative benchmark for 50-question Dynamic Form initial render and section switch', async () => {
-    const benchmarkTemplate =
-      await templateRepository.getTemplateById('tmpl-benchmark-50');
+    const benchmarkTemplate = await templateRepository.getTemplateById(
+      'tmpl-benchmark-50',
+    );
 
     const renderStart = Date.now();
     const view = await renderWithProviders(
@@ -378,9 +377,9 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     await fireEvent.press(view.getByTestId('dynamic-form-next-btn'));
     const switchDurationMs = Date.now() - switchStart;
 
-    expect(
-      view.getByTestId('dynamic-form-step-indicator').props.children,
-    ).toBe('Bước 2 / 4');
+    expect(view.getByTestId('dynamic-form-step-indicator').props.children).toBe(
+      'Bước 2 / 4',
+    );
     expect(renderDurationMs).toBeLessThan(500);
     expect(switchDurationMs).toBeLessThan(500);
 
@@ -440,9 +439,7 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
         user: { id: 'doc-1', role: 'DOCTOR', fullName: 'BS. Nguyễn Văn C' },
       });
     });
-    expect(
-      await root.findByTestId('doctor-home-screen'),
-    ).toBeTruthy();
+    expect(await root.findByTestId('doctor-home-screen')).toBeTruthy();
 
     let doctorAllowed!: ReturnType<typeof deepLinkRouter.open>;
     await act(async () => {
@@ -476,24 +473,52 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
       user: { id: 'doc-1', role: 'DOCTOR', fullName: 'BS. Nguyễn Văn C' },
     });
 
-    // 1. Doctor Patient Search + Create
-    const searchNav = { navigate: jest.fn() };
-    const searchView = await renderWithProviders(
-      <DoctorPatientSearchScreen
-        navigation={searchNav as never}
-        route={{ key: 'DoctorPatientsList', name: 'DoctorPatientsList' } as never}
+    // 1. Doctor Patient List, Search + Create
+    const listNav = { navigate: jest.fn() };
+    const listView = await renderWithProviders(
+      <DoctorPatientsListScreen
+        navigation={listNav as never}
+        route={
+          { key: 'DoctorPatientsList', name: 'DoctorPatientsList' } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
     expect(
-      await searchView.findByTestId('doctor-patient-pagination-summary'),
+      await listView.findByTestId('doctor-patient-pagination-summary'),
     ).toBeTruthy();
+    await listView.unmount();
+
+    const searchNav = { navigate: jest.fn() };
+    const searchView = await renderWithProviders(
+      <DoctorPatientSearchScreen
+        navigation={searchNav as never}
+        route={
+          { key: 'DoctorPatientSearch', name: 'DoctorPatientSearch' } as never
+        }
+      />,
+      trackClient(createTestQueryClient()),
+    );
 
     await fireEvent.changeText(
       searchView.getByTestId('doctor-patient-search-keyword'),
       'Nguyễn',
     );
-    await fireEvent.press(searchView.getByTestId('doctor-patient-search-submit'));
+    await fireEvent.press(
+      searchView.getByTestId('doctor-patient-search-submit'),
+    );
+    expect(searchNav.navigate).toHaveBeenCalledWith(
+      'DoctorPatientSearchResults',
+      {
+        filters: {
+          keyword: 'Nguyễn',
+          gender: 'all',
+          minYear: '',
+          maxYear: '',
+        },
+      },
+    );
+    await searchView.unmount();
 
     const createNav = {
       navigate: jest.fn(),
@@ -503,7 +528,9 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     const createView = await renderWithProviders(
       <DoctorPatientCreateScreen
         navigation={createNav as never}
-        route={{ key: 'DoctorPatientCreate', name: 'DoctorPatientCreate' } as never}
+        route={
+          { key: 'DoctorPatientCreate', name: 'DoctorPatientCreate' } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -516,12 +543,16 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
       createView.getByTestId('create-patient-phone'),
       '0977665544',
     );
-    await fireEvent.press(createView.getByTestId('create-patient-gender-female'));
+    await fireEvent.press(
+      createView.getByTestId('create-patient-gender-female'),
+    );
     await fireEvent.changeText(
       createView.getByTestId('create-patient-year-of-birth'),
       '1995',
     );
-    await fireEvent.press(createView.getByTestId('doctor-patient-create-submit'));
+    await fireEvent.press(
+      createView.getByTestId('doctor-patient-create-submit'),
+    );
     expect(
       await createView.findByTestId('doctor-patient-create-success'),
     ).toBeTruthy();
@@ -536,11 +567,13 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     const labReqView = await renderWithProviders(
       <LabRequestScreen
         navigation={clinicalNav as never}
-        route={{
-          key: 'LabRequest',
-          name: 'LabRequest',
-          params: clinicalRouteParams,
-        } as never}
+        route={
+          {
+            key: 'LabRequest',
+            name: 'LabRequest',
+            params: clinicalRouteParams,
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -556,11 +589,13 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     const labResView = await renderWithProviders(
       <LabResultEntryScreen
         navigation={clinicalNav as never}
-        route={{
-          key: 'LabResultEntry',
-          name: 'LabResultEntry',
-          params: clinicalRouteParams,
-        } as never}
+        route={
+          {
+            key: 'LabResultEntry',
+            name: 'LabResultEntry',
+            params: clinicalRouteParams,
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -576,11 +611,13 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     const rxView = await renderWithProviders(
       <PrescriptionScreen
         navigation={clinicalNav as never}
-        route={{
-          key: 'Prescription',
-          name: 'Prescription',
-          params: clinicalRouteParams,
-        } as never}
+        route={
+          {
+            key: 'Prescription',
+            name: 'Prescription',
+            params: clinicalRouteParams,
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -588,7 +625,10 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
       await rxView.findByTestId('rx-item-medicine-name-0'),
       'Fexofenadine 180mg',
     );
-    await fireEvent.changeText(rxView.getByTestId('rx-item-dosage-0'), '1 viên');
+    await fireEvent.changeText(
+      rxView.getByTestId('rx-item-dosage-0'),
+      '1 viên',
+    );
     await fireEvent.changeText(
       rxView.getByTestId('rx-item-frequency-0'),
       '1 lần/ngày',
@@ -606,14 +646,16 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     const unauthorizedRxView = await renderWithProviders(
       <PrescriptionScreen
         navigation={clinicalNav as never}
-        route={{
-          key: 'Prescription',
-          name: 'Prescription',
-          params: {
-            medicalRecordId: 'mr-002',
-            assignedDoctorId: 'doc-2',
-          },
-        } as never}
+        route={
+          {
+            key: 'Prescription',
+            name: 'Prescription',
+            params: {
+              medicalRecordId: 'mr-002',
+              assignedDoctorId: 'doc-2',
+            },
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );

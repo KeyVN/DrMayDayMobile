@@ -176,4 +176,38 @@ describe('DatePickerField (Warm Paper V3 pure-JS)', () => {
     expect(onChange).toHaveBeenCalledWith('2026-11-05');
     await screen.unmount();
   });
+
+  it('hides YYYY-MM-DD format hints in placeholder and helperText while preserving normal helperText', async () => {
+    const screen = await renderWithTheme(
+      <DatePickerField
+        testID="format-hint-date"
+        label="Ngày sinh"
+        value=""
+        placeholder="YYYY-MM-DD"
+        helperText="Nhập theo định dạng YYYY-MM-DD"
+        onChange={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('format-hint-date-helper')).toBeNull();
+    expect(screen.getByTestId('format-hint-date-display')).toHaveTextContent(
+      '',
+    );
+    await screen.unmount();
+
+    const normalScreen = await renderWithTheme(
+      <DatePickerField
+        testID="normal-helper-date"
+        label="Ngày khám"
+        value=""
+        helperText="Chọn ngày tái khám dự kiến"
+        onChange={jest.fn()}
+      />,
+    );
+
+    expect(
+      normalScreen.getByTestId('normal-helper-date-helper'),
+    ).toHaveTextContent('Chọn ngày tái khám dự kiến');
+    await normalScreen.unmount();
+  });
 });

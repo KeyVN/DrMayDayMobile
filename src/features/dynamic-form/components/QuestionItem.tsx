@@ -6,7 +6,6 @@ import React, {
   useEffect,
 } from 'react';
 import { Pressable, StyleSheet, Text, View, Image } from 'react-native';
-import type { AnswerImageLink } from '../api/templateMock';
 import Svg, { Polyline } from 'react-native-svg';
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type {
@@ -19,7 +18,10 @@ import { DatePickerField } from '../../../core/ui/DatePickerField';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
-import { templateRepository } from '../api/templateRepository';
+import {
+  templateRepository,
+  type AnswerImageLink,
+} from '../api/templateRepository';
 import { parseCheckboxValues } from '../engine/answerReducer';
 import { getTriggeredImageOptions } from '../engine/formValidator';
 
@@ -110,6 +112,13 @@ function QuestionItemComponent({
     ]);
   }, [question.id]);
 
+  useEffect(() => {
+    newRef.current = [];
+    savedRef.current = [];
+    setSavedLinks([]);
+    linkIdMapRef.current.clear();
+  }, [medicalRecordId, question.id]);
+
   // Nạp ảnh đã lưu
   useEffect(() => {
     if (!showImageSection) {
@@ -136,7 +145,12 @@ function QuestionItemComponent({
           publish();
         }
       })
-      .catch(() => setLinkError('Không thể tải ảnh đã lưu.'));
+      .catch(() => {
+        if (!active) {
+          return;
+        }
+        setLinkError('Không thể tải ảnh đã lưu.');
+      });
     return () => {
       active = false;
     };
@@ -161,6 +175,18 @@ function QuestionItemComponent({
     (nextAttachments: MediaAttachment[]) => {
       syncRef.current = syncRef.current.then(async () => {
         try {
+          if (
+            question.max_images !== undefined &&
+            question.max_images !== null &&
+            savedRef.current.length + nextAttachments.length >
+              question.max_images
+          ) {
+            setLinkError(
+              `Mã lỗi 1008: Vượt quá số lượng ảnh tối đa (${question.max_images}).`,
+            );
+            return;
+          }
+
           setLinkError(null);
 
           const nextIds = new Set(nextAttachments.map(a => a.id));
@@ -529,14 +555,46 @@ function QuestionItemComponent({
             style={{ marginBottom: theme.spacing.sm }}
           />
           {savedLinks.map(link => (
-            <View key={link.id} style={{ marginBottom: theme.spacing.sm }}>
+            <View
+              key={link.id}
+              testID={`saved-attachment-${question.id}-${link.attachment_id}`}
+              style={[
+                styles.savedImageCard,
+                {
+                  marginBottom: theme.spacing.sm,
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radii.sm,
+                  backgroundColor: theme.colors.background,
+                  padding: theme.spacing.xs,
+                },
+              ]}
+            >
               <Image
                 source={{ uri: link.attachment.file_url }}
-                style={{ width: 120, height: 96 }}
+                style={[
+                  styles.savedThumbnail,
+                  { borderRadius: theme.radii.sm },
+                ]}
               />
               {!readOnly ? (
-                <Pressable onPress={() => removeSaved(link.id)}>
-                  <Text style={{ color: theme.colors.danger }}>Xóa</Text>
+                <Pressable
+                  testID={`unlink-attachment-${link.attachment_id}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Gỡ liên kết ảnh ${link.attachment_id}`}
+                  onPress={() => removeSaved(link.id)}
+                  style={styles.savedRemoveButton}
+                >
+                  <Text
+                    style={[
+                      styles.savedRemoveText,
+                      {
+                        color: theme.colors.danger,
+                        fontSize: theme.typography.caption,
+                      },
+                    ]}
+                  >
+                    Xóa
+                  </Text>
                 </Pressable>
               ) : null}
             </View>
@@ -604,6 +662,23 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   triggerHint: {
+    fontWeight: '600',
+  },
+  savedImageCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+  },
+  savedThumbnail: {
+    width: 120,
+    height: 96,
+  },
+  savedRemoveButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  savedRemoveText: {
     fontWeight: '600',
   },
 });

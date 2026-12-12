@@ -29,6 +29,8 @@ import {
   type LinkAnswerImageInput,
 } from './templateMock';
 
+export type { AnswerImageLink, LinkAnswerImageInput } from './templateMock';
+
 const idSchema = z.union([z.string(), z.number()]).transform(String);
 
 const questionTypeSchema: z.ZodType<QuestionType> = z.enum([

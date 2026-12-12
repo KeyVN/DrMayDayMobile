@@ -5,12 +5,7 @@ import {
   QueryClientProvider,
   onlineManager,
 } from '@tanstack/react-query';
-import {
-  act,
-  fireEvent,
-  render,
-  waitFor,
-} from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError, apiClient } from '../../src/core/api/apiClient';
 import { RootNavigator } from '../../src/core/navigation/RootNavigator';
@@ -48,6 +43,7 @@ import { DoctorCaseDetailScreen } from '../../src/features/doctor/cases/screens/
 import { DoctorPendingQueueScreen } from '../../src/features/doctor/cases/screens/DoctorPendingQueueScreen';
 import { DoctorPatientCreateScreen } from '../../src/features/doctor/patients/screens/DoctorPatientCreateScreen';
 import { DoctorPatientSearchScreen } from '../../src/features/doctor/patients/screens/DoctorPatientSearchScreen';
+import { DoctorPatientsListScreen } from '../../src/features/doctor/patients/screens/DoctorPatientsListScreen';
 import { resetDoctorClinicalMockStore } from '../../src/features/doctor-clinical/api/doctorClinicalMock';
 import { resetDynamicFormMocks } from '../../src/features/dynamic-form/api/templateMock';
 import { resetMockLesionState } from '../../src/features/lesion/api/lesionMock';
@@ -279,7 +275,9 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     expect(root.queryByTestId('doctor-home-screen')).toBeNull();
 
     // Patient deep-link allowed; Doctor deep-link denied
-    let patientAllowedResult: ReturnType<typeof deepLinkRouter.open> | undefined;
+    let patientAllowedResult:
+      | ReturnType<typeof deepLinkRouter.open>
+      | undefined;
     await act(async () => {
       patientAllowedResult = deepLinkRouter.open({
         type: 'general',
@@ -320,24 +318,51 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
       user: { id: 'doc-001', role: 'DOCTOR', fullName: 'BS. Trần Minh Khoa' },
     });
 
-    // 1. Search & Create Patient (docpat01 / docpat02)
-    const searchNav = { navigate: jest.fn() };
-    const searchView = await renderWithProviders(
-      <DoctorPatientSearchScreen
-        navigation={searchNav as never}
-        route={{ key: 'DoctorPatientsList', name: 'DoctorPatientsList' } as never}
+    // 1. List, Search & Create Patient (docpat01 / docpat02)
+    const listNav = { navigate: jest.fn() };
+    const listView = await renderWithProviders(
+      <DoctorPatientsListScreen
+        navigation={listNav as never}
+        route={
+          { key: 'DoctorPatientsList', name: 'DoctorPatientsList' } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
     expect(
-      await searchView.findByTestId('doctor-patient-pagination-summary'),
+      await listView.findByTestId('doctor-patient-pagination-summary'),
     ).toBeTruthy();
+    await listView.unmount();
+
+    const searchNav = { navigate: jest.fn() };
+    const searchView = await renderWithProviders(
+      <DoctorPatientSearchScreen
+        navigation={searchNav as never}
+        route={
+          { key: 'DoctorPatientSearch', name: 'DoctorPatientSearch' } as never
+        }
+      />,
+      trackClient(createTestQueryClient()),
+    );
 
     await fireEvent.changeText(
       searchView.getByTestId('doctor-patient-search-keyword'),
       'Nguyễn',
     );
-    await fireEvent.press(searchView.getByTestId('doctor-patient-search-submit'));
+    await fireEvent.press(
+      searchView.getByTestId('doctor-patient-search-submit'),
+    );
+    expect(searchNav.navigate).toHaveBeenCalledWith(
+      'DoctorPatientSearchResults',
+      {
+        filters: {
+          keyword: 'Nguyễn',
+          gender: 'all',
+          minYear: '',
+          maxYear: '',
+        },
+      },
+    );
     await searchView.unmount();
 
     const createNav = {
@@ -348,7 +373,9 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     const createView = await renderWithProviders(
       <DoctorPatientCreateScreen
         navigation={createNav as never}
-        route={{ key: 'DoctorPatientCreate', name: 'DoctorPatientCreate' } as never}
+        route={
+          { key: 'DoctorPatientCreate', name: 'DoctorPatientCreate' } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -366,7 +393,9 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
       createView.getByTestId('create-patient-year-of-birth'),
       '1992',
     );
-    await fireEvent.press(createView.getByTestId('doctor-patient-create-submit'));
+    await fireEvent.press(
+      createView.getByTestId('doctor-patient-create-submit'),
+    );
     expect(
       await createView.findByTestId('doctor-patient-create-success'),
     ).toBeTruthy();
@@ -386,7 +415,9 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     const queueView = await renderWithProviders(
       <DoctorPendingQueueScreen
         navigation={queueNav as never}
-        route={{ key: 'DoctorPendingQueue', name: 'DoctorPendingQueue' } as never}
+        route={
+          { key: 'DoctorPendingQueue', name: 'DoctorPendingQueue' } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -403,13 +434,19 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     await fireEvent.press(
       queueView.getByTestId('doctor-pending-status-in_progress'),
     );
-    await fireEvent.press(queueView.getByTestId('doctor-pending-filter-submit'));
+    await fireEvent.press(
+      queueView.getByTestId('doctor-pending-filter-submit'),
+    );
     expect(
       await queueView.findByTestId('doctor-pending-item-mr-201'),
     ).toBeTruthy();
 
-    await fireEvent.press(queueView.getByTestId('doctor-pending-status-pending'));
-    await fireEvent.press(queueView.getByTestId('doctor-pending-filter-submit'));
+    await fireEvent.press(
+      queueView.getByTestId('doctor-pending-status-pending'),
+    );
+    await fireEvent.press(
+      queueView.getByTestId('doctor-pending-filter-submit'),
+    );
     expect(
       await queueView.findByTestId('doctor-pending-item-mr-101'),
     ).toBeTruthy();
@@ -468,11 +505,13 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     const caseView = await renderWithProviders(
       <DoctorCaseDetailScreen
         navigation={caseNav as never}
-        route={{
-          key: 'DoctorCaseDetail-mr-active-001',
-          name: 'DoctorCaseDetail',
-          params: { medicalRecordId: 'mr-active-001', patientId: 'pat-001' },
-        } as never}
+        route={
+          {
+            key: 'DoctorCaseDetail-mr-active-001',
+            name: 'DoctorCaseDetail',
+            params: { medicalRecordId: 'mr-active-001', patientId: 'pat-001' },
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -481,9 +520,7 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     expect(
       await caseView.findByTestId('doctor-case-summary-card'),
     ).toBeTruthy();
-    expect(
-      await caseView.findByTestId('doctor-case-uas7-chart'),
-    ).toBeTruthy();
+    expect(await caseView.findByTestId('doctor-case-uas7-chart')).toBeTruthy();
     expect(
       await caseView.findByTestId('doctor-case-lesion-gallery'),
     ).toBeTruthy();
@@ -542,11 +579,13 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     const labReqView = await renderWithProviders(
       <LabRequestScreen
         navigation={clinicalNav as never}
-        route={{
-          key: 'LabRequest',
-          name: 'LabRequest',
-          params: clinicalParams,
-        } as never}
+        route={
+          {
+            key: 'LabRequest',
+            name: 'LabRequest',
+            params: clinicalParams,
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -563,11 +602,13 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     const labResView = await renderWithProviders(
       <LabResultEntryScreen
         navigation={clinicalNav as never}
-        route={{
-          key: 'LabResultEntry',
-          name: 'LabResultEntry',
-          params: clinicalParams,
-        } as never}
+        route={
+          {
+            key: 'LabResultEntry',
+            name: 'LabResultEntry',
+            params: clinicalParams,
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -575,7 +616,9 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
       await labResView.findByTestId('lab-result-value-input-lab-item-102'),
       '140 IU/mL',
     );
-    await fireEvent.press(labResView.getByTestId('lab-result-save-lab-item-102'));
+    await fireEvent.press(
+      labResView.getByTestId('lab-result-save-lab-item-102'),
+    );
     expect(
       await labResView.findByTestId('lab-result-success-banner'),
     ).toBeTruthy();
@@ -584,11 +627,13 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     const rxView = await renderWithProviders(
       <PrescriptionScreen
         navigation={clinicalNav as never}
-        route={{
-          key: 'Prescription',
-          name: 'Prescription',
-          params: clinicalParams,
-        } as never}
+        route={
+          {
+            key: 'Prescription',
+            name: 'Prescription',
+            params: clinicalParams,
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -596,7 +641,10 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
       await rxView.findByTestId('rx-item-medicine-name-0'),
       'Cetirizine 10mg',
     );
-    await fireEvent.changeText(rxView.getByTestId('rx-item-dosage-0'), '1 viên');
+    await fireEvent.changeText(
+      rxView.getByTestId('rx-item-dosage-0'),
+      '1 viên',
+    );
     await fireEvent.changeText(
       rxView.getByTestId('rx-item-frequency-0'),
       '1 lần/tối',
@@ -615,11 +663,13 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     const caseCloseView = await renderWithProviders(
       <DoctorCaseDetailScreen
         navigation={caseNav as never}
-        route={{
-          key: 'DoctorCaseDetail-mr-active-001-close',
-          name: 'DoctorCaseDetail',
-          params: { medicalRecordId: 'mr-active-001', patientId: 'pat-001' },
-        } as never}
+        route={
+          {
+            key: 'DoctorCaseDetail-mr-active-001-close',
+            name: 'DoctorCaseDetail',
+            params: { medicalRecordId: 'mr-active-001', patientId: 'pat-001' },
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -641,7 +691,9 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     expect(
       await caseCloseView.findByTestId('doctor-case-locked-notice'),
     ).toBeTruthy();
-    expect(caseCloseView.queryByTestId('doctor-case-complete-button')).toBeNull();
+    expect(
+      caseCloseView.queryByTestId('doctor-case-complete-button'),
+    ).toBeNull();
     expect(
       caseCloseView.getByTestId('doctor-case-instructions-input').props
         .editable,
@@ -685,7 +737,11 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
         await useSessionStore.getState().setSession({
           token: `jwt-doctor-${scenario.label}`,
           role: 'DOCTOR',
-          user: { id: 'doc-001', role: 'DOCTOR', fullName: 'BS. Trần Minh Khoa' },
+          user: {
+            id: 'doc-001',
+            role: 'DOCTOR',
+            fullName: 'BS. Trần Minh Khoa',
+          },
         });
 
         expect(await getToken()).toBe(`jwt-doctor-${scenario.label}`);
@@ -757,11 +813,16 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     const unassignedCaseView = await renderWithProviders(
       <DoctorCaseDetailScreen
         navigation={caseNav as never}
-        route={{
-          key: 'DoctorCaseDetail-mr-other-doc-001',
-          name: 'DoctorCaseDetail',
-          params: { medicalRecordId: 'mr-other-doc-001', patientId: 'pat-002' },
-        } as never}
+        route={
+          {
+            key: 'DoctorCaseDetail-mr-other-doc-001',
+            name: 'DoctorCaseDetail',
+            params: {
+              medicalRecordId: 'mr-other-doc-001',
+              patientId: 'pat-002',
+            },
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -783,14 +844,16 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     const unauthorizedRxView = await renderWithProviders(
       <PrescriptionScreen
         navigation={clinicalNav as never}
-        route={{
-          key: 'Prescription-unassigned',
-          name: 'Prescription',
-          params: {
-            medicalRecordId: 'mr-other-doc-001',
-            assignedDoctorId: 'doc-999',
-          },
-        } as never}
+        route={
+          {
+            key: 'Prescription-unassigned',
+            name: 'Prescription',
+            params: {
+              medicalRecordId: 'mr-other-doc-001',
+              assignedDoctorId: 'doc-999',
+            },
+          } as never
+        }
       />,
       trackClient(createTestQueryClient()),
     );
@@ -801,7 +864,7 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     await unauthorizedRxView.unmount();
   });
 
-  it('navigates cleanly across DoctorTabs V3 (Home, Patients, Schedule, Quick Sheet -> Notifications/Profile -> Home)', async () => {
+  it('navigates cleanly across DoctorTabs V3 (Home, Patients, Schedule, Profile -> Home)', async () => {
     jest
       .spyOn(profileRepository, 'getProfile')
       .mockImplementation(async () => getMockProfile());
@@ -833,20 +896,8 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     await fireEvent.press(root.getByTestId('doctor-tab-schedule'));
     expect(await root.findByTestId('doctor-schedule-screen')).toBeTruthy();
 
-    // Open Quick Sheet via '+' button and navigate to Notifications
-    await fireEvent.press(root.getByTestId('doctor-tab-quick-actions'));
-    expect(
-      await root.findByTestId('doctor-quick-actions-sheet'),
-    ).toBeTruthy();
-    await fireEvent.press(root.getByTestId('quick-action-notifications'));
-    expect(await root.findByTestId('notification-list-screen')).toBeTruthy();
-
-    // Open Quick Sheet again and navigate to Profile
-    await fireEvent.press(root.getByTestId('doctor-tab-quick-actions'));
-    expect(
-      await root.findByTestId('doctor-quick-actions-sheet'),
-    ).toBeTruthy();
-    await fireEvent.press(root.getByTestId('quick-action-profile'));
+    // Switch to Hồ sơ tab
+    await fireEvent.press(root.getByTestId('doctor-tab-profile'));
     expect(await root.findByTestId('profile-home-screen')).toBeTruthy();
 
     // Return to Trang chủ tab cleanly

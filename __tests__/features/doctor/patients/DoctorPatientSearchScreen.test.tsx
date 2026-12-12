@@ -13,6 +13,10 @@ import {
   DoctorPatientSearchScreen,
   type DoctorPatientSearchScreenProps,
 } from '../../../../src/features/doctor/patients/screens/DoctorPatientSearchScreen';
+import {
+  DoctorPatientsListScreen,
+  type DoctorPatientsListScreenProps,
+} from '../../../../src/features/doctor/patients/screens/DoctorPatientsListScreen';
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -36,6 +40,52 @@ async function flushPromises(): Promise<void> {
   });
 }
 
+type DoctorPatientsListRouteProps = Extract<
+  DoctorPatientsListScreenProps,
+  { route: { name: 'DoctorPatientsList' } }
+>;
+
+function renderListScreen(
+  navigationMock: Partial<DoctorPatientsListRouteProps['navigation']> = {},
+  routeParams?: {
+    appliedSearchFilters?: {
+      keyword: string;
+      gender: 'all' | 'male' | 'female' | 'other';
+      minYear: string;
+      maxYear: string;
+    };
+  },
+) {
+  const queryClient = createTestQueryClient();
+  const navigation = {
+    navigate: jest.fn(),
+    goBack: jest.fn(),
+    canGoBack: jest.fn(() => true),
+    dispatch: jest.fn(),
+    addListener: jest.fn(() => jest.fn()),
+    ...navigationMock,
+  } as unknown as DoctorPatientsListRouteProps['navigation'];
+  const route = {
+    key: 'DoctorPatientsList-1',
+    name: 'DoctorPatientsList',
+    params: routeParams,
+  } as DoctorPatientsListRouteProps['route'];
+
+  return {
+    navigation,
+    queryClient,
+    element: (
+      <SafeAreaProvider initialMetrics={initialMetrics}>
+        <ThemeProvider>
+          <QueryClientProvider client={queryClient}>
+            <DoctorPatientsListScreen navigation={navigation} route={route} />
+          </QueryClientProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    ),
+  };
+}
+
 function renderSearchScreen(
   navigationMock: Partial<DoctorPatientSearchScreenProps['navigation']> = {},
 ) {
@@ -47,8 +97,8 @@ function renderSearchScreen(
     ...navigationMock,
   } as unknown as DoctorPatientSearchScreenProps['navigation'];
   const route = {
-    key: 'DoctorPatientsList-1',
-    name: 'DoctorPatientsList',
+    key: 'DoctorPatientSearch-1',
+    name: 'DoctorPatientSearch',
     params: undefined,
   } as DoctorPatientSearchScreenProps['route'];
 
@@ -112,7 +162,7 @@ describe('DoctorPatientSearchScreen', () => {
   });
 
   it('renders paginated patients with total_records and navigates across pages', async () => {
-    const { element, queryClient } = renderSearchScreen();
+    const { element, queryClient } = renderListScreen();
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
@@ -152,7 +202,7 @@ describe('DoctorPatientSearchScreen', () => {
   });
 
   it('filters by exact birth year when only minYear is provided and blocks min > max', async () => {
-    const { element, queryClient } = renderSearchScreen();
+    const { element, navigation, queryClient } = renderSearchScreen();
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
@@ -173,12 +223,45 @@ describe('DoctorPatientSearchScreen', () => {
     await act(async () => {
       applyButton.props.onPress();
     });
-    await flushPromises();
 
-    const summary = tree.root.findByProps({
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      'DoctorPatientSearchResults',
+      {
+        filters: {
+          keyword: '',
+          gender: 'all',
+          minYear: '1990',
+          maxYear: '',
+        },
+      },
+    );
+
+    // Verify list screen filters correctly with exact birth year
+    const { element: filteredElement, queryClient: filteredClient } =
+      renderListScreen(
+        {},
+        {
+          appliedSearchFilters: {
+            keyword: '',
+            gender: 'all',
+            minYear: '1990',
+            maxYear: '',
+          },
+        },
+      );
+    let filteredTree!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      filteredTree = ReactTestRenderer.create(filteredElement);
+    });
+    await flushPromises();
+    const summary = filteredTree.root.findByProps({
       testID: 'doctor-patient-pagination-summary',
     });
     expect(summary.props.children).toContain('Tổng: 2 bệnh nhân');
+    await act(async () => {
+      filteredTree.unmount();
+    });
+    filteredClient.clear();
 
     // Now set max_year = 1980 (< min_year 1990) -> shows validation error and disables apply
     const maxYearInput = findInputByTestId(tree, 'doctor-patient-max-year');
@@ -203,7 +286,7 @@ describe('DoctorPatientSearchScreen', () => {
   it('disables create patient button and shows OfflineBanner when offline (ADR-0004)', async () => {
     onlineManager.setOnline(false);
 
-    const { element, queryClient } = renderSearchScreen();
+    const { element, queryClient } = renderListScreen();
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
@@ -228,7 +311,7 @@ describe('DoctorPatientSearchScreen', () => {
   });
 
   it('navigates to DoctorPendingQueue with initialPatientId and initialStatus=all when tapping a patient card', async () => {
-    const { element, navigation, queryClient } = renderSearchScreen();
+    const { element, navigation, queryClient } = renderListScreen();
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
@@ -258,39 +341,22 @@ describe('DoctorPatientSearchScreen', () => {
     queryClient.clear();
   });
 
-  it('supports V3 quick filter chips and resets empty state via Xóa bộ lọc', async () => {
-    const { element, queryClient } = renderSearchScreen();
+  it('shows empty state for non-matching filters and resets via Xóa bộ lọc', async () => {
+    const { element, queryClient } = renderListScreen(
+      {},
+      {
+        appliedSearchFilters: {
+          keyword: 'khongtontai999',
+          gender: 'all',
+          minYear: '',
+          maxYear: '',
+        },
+      },
+    );
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
       tree = ReactTestRenderer.create(element);
-    });
-    await flushPromises();
-
-    // Filter quick chip: Tái khám
-    await act(async () => {
-      findPressableByTestId(
-        tree,
-        'doctor-patient-quick-follow_up',
-      ).props.onPress();
-    });
-    expect(
-      tree.root.findAllByProps({ testID: 'doctor-patient-item-pat-001' })
-        .length,
-    ).toBeGreaterThan(0);
-
-    // Search non-existent keyword -> triggers #empty state with Xóa bộ lọc
-    await act(async () => {
-      findInputByTestId(
-        tree,
-        'doctor-patient-search-keyword',
-      ).props.onChangeText('khongtontai999');
-    });
-    await act(async () => {
-      findPressableByTestId(
-        tree,
-        'doctor-patient-search-submit',
-      ).props.onPress();
     });
     await flushPromises();
 
@@ -319,7 +385,7 @@ describe('DoctorPatientSearchScreen', () => {
   });
 
   it('renders strictly 5 compact patient fields (ID, fullName, phone, gender, yearOfBirth) without BHYT, address, age, or badge', async () => {
-    const { element, queryClient } = renderSearchScreen();
+    const { element, queryClient } = renderListScreen();
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
@@ -344,6 +410,46 @@ describe('DoctorPatientSearchScreen', () => {
     expect(cardText).not.toContain('tuổi');
     expect(cardText).not.toContain('Khám mới');
     expect(cardText).not.toContain('Tái khám');
+
+    await act(async () => {
+      tree.unmount();
+    });
+    queryClient.clear();
+  });
+
+  it('resets search criteria and navigates back to DoctorPatientsList when pressing Đặt lại', async () => {
+    const { element, navigation, queryClient } = renderSearchScreen();
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(element);
+    });
+
+    await act(async () => {
+      findInputByTestId(
+        tree,
+        'doctor-patient-search-keyword',
+      ).props.onChangeText('Nguyễn');
+      findInputByTestId(tree, 'doctor-patient-min-year').props.onChangeText(
+        '1990',
+      );
+    });
+
+    await act(async () => {
+      findPressableByTestId(
+        tree,
+        'doctor-patient-search-reset',
+      ).props.onPress();
+    });
+
+    expect(navigation.navigate).toHaveBeenCalledWith('DoctorPatientsList', {
+      appliedSearchFilters: {
+        keyword: '',
+        gender: 'all',
+        minYear: '',
+        maxYear: '',
+      },
+    });
 
     await act(async () => {
       tree.unmount();
