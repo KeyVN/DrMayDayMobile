@@ -505,4 +505,94 @@ describe('DoctorPhotosScreen & DoctorPhotoCaptureSheet', () => {
       queryClient.clear();
     });
   });
+
+  it('handles iPhone image/jpg + missing fileSize, syncs PNG->JPG metadata after compression, and falls back if compressor throws', async () => {
+    const compressSpy = jest
+      .spyOn(imageCompressor, 'compressImage')
+      .mockResolvedValueOnce('file:///compressed/screenshot-out.jpg')
+      .mockRejectedValueOnce(new Error('Native compressor error'));
+    const uploadSpy = jest.spyOn(
+      clinicalCatalogRepository,
+      'uploadRecordAttachment',
+    );
+    jest
+      .spyOn(imagePicker, 'launchImageLibrary')
+      .mockResolvedValueOnce({
+        assets: [
+          {
+            uri: 'file:///raw/ios-screenshot.png',
+            fileName: 'ios-screenshot.png',
+            type: 'image/png',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        assets: [
+          {
+            uri: 'file:///raw/ios-camera.jpg',
+            fileName: 'ios-camera.jpg',
+            type: 'image/jpg',
+          },
+        ],
+      });
+
+    const { element, queryClient } = renderPhotosScreen();
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(element);
+    });
+    await flushPromises();
+    await flushPromises();
+
+    // 1st upload: iOS PNG screenshot transcoded to .jpg by compressor
+    await act(async () => {
+      findPressableByTestId(tree, 'photos-add-button').props.onPress();
+    });
+    await act(async () => {
+      await findPressableByTestId(
+        tree,
+        'photo-sheet-library-button',
+      ).props.onPress();
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(uploadSpy).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        uri: 'file:///compressed/screenshot-out.jpg',
+        file_name: 'ios-screenshot.jpg',
+        mime_type: 'image/jpeg',
+      }),
+    );
+
+    // 2nd upload: iOS image/jpg photo with missing fileSize when compressor throws
+    await act(async () => {
+      findPressableByTestId(tree, 'photos-add-button').props.onPress();
+    });
+    await act(async () => {
+      await findPressableByTestId(
+        tree,
+        'photo-sheet-library-button',
+      ).props.onPress();
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(compressSpy).toHaveBeenCalledTimes(2);
+    expect(uploadSpy).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        uri: 'file:///raw/ios-camera.jpg',
+        file_name: 'ios-camera.jpg',
+        mime_type: 'image/jpeg',
+      }),
+    );
+
+    await act(async () => {
+      tree.unmount();
+      queryClient.clear();
+    });
+  });
 });

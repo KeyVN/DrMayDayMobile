@@ -84,10 +84,9 @@ describe('useMediaUploadQueue & MediaPickerStrip', () => {
     expect(allTexts.some(t => t.includes('Đã tải lên'))).toBe(true);
 
     expect(onAttachmentsChange).toHaveBeenCalled();
-    const lastCallArgs =
-      onAttachmentsChange.mock.calls[
-        onAttachmentsChange.mock.calls.length - 1
-      ][0] as MediaAttachment[];
+    const lastCallArgs = onAttachmentsChange.mock.calls[
+      onAttachmentsChange.mock.calls.length - 1
+    ][0] as MediaAttachment[];
     expect(lastCallArgs).toHaveLength(1);
     expect(lastCallArgs[0].id).toBeTruthy();
 
@@ -125,7 +124,8 @@ describe('useMediaUploadQueue & MediaPickerStrip', () => {
     const tree = await renderWithTheme(<MediaPickerStrip />);
 
     expect(
-      tree.root.findAllByProps({ testID: 'media-picker-offline-banner' }).length,
+      tree.root.findAllByProps({ testID: 'media-picker-offline-banner' })
+        .length,
     ).toBeGreaterThan(0);
 
     const libraryBtn = getButtonNode(tree, 'media-picker-library-btn');
@@ -244,6 +244,53 @@ describe('useMediaUploadQueue & MediaPickerStrip', () => {
 
     expect(uploadCounts['ok.jpg']).toBe(1);
     expect(uploadCounts['fail-once.jpg']).toBe(2);
+
+    await act(async () => {
+      tree.unmount();
+    });
+  });
+
+  it('accepts iOS image/jpg asset without fileSize and passes iOS-compatible picker options', async () => {
+    const onAttachmentsChange = jest.fn();
+    (launchImageLibrary as jest.Mock).mockResolvedValueOnce({
+      didCancel: false,
+      assets: [
+        {
+          uri: 'file:///private/var/mobile/tmp/E1A2B3.jpg',
+          fileName: 'E1A2B3.jpg',
+          type: 'image/jpg',
+        },
+      ],
+    });
+
+    const tree = await renderWithTheme(
+      <MediaPickerStrip onAttachmentsChange={onAttachmentsChange} />,
+    );
+
+    const libraryBtn = getButtonNode(tree, 'media-picker-library-btn');
+    await act(async () => {
+      await libraryBtn.props.onPress();
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(launchImageLibrary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mediaType: 'photo',
+        assetRepresentationMode: 'compatible',
+        maxWidth: 1920,
+        maxHeight: 1920,
+        quality: 0.8,
+      }),
+    );
+    expect(onAttachmentsChange).toHaveBeenCalled();
+    const lastCallArgs = onAttachmentsChange.mock.calls[
+      onAttachmentsChange.mock.calls.length - 1
+    ][0] as MediaAttachment[];
+    expect(lastCallArgs).toHaveLength(1);
 
     await act(async () => {
       tree.unmount();

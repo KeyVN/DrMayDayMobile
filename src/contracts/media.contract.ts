@@ -6,6 +6,7 @@ export const MEDIA_UPLOAD_CONSTRAINTS = {
   MAX_FILES: 10,
   MAX_FILE_SIZE_BYTES: 10 * 1024 * 1024, // 10MB
   MAX_CONCURRENCY: 3,
+  UPLOAD_TIMEOUT_MS: 60_000,
   ALLOWED_MIME_TYPES: [
     'image/jpeg',
     'image/png',

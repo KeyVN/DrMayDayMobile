@@ -32,6 +32,7 @@ export async function compressImage(
 
   return CompressorImage.compress(uri, {
     compressionMethod: 'auto',
+    output: 'jpg',
     maxWidth: merged.maxWidth,
     maxHeight: merged.maxHeight,
     quality: merged.quality,

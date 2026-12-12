@@ -20,6 +20,8 @@ import {
 } from '../../../core/ui';
 import { compressImage } from '../../media/services/imageCompressor';
 import {
+  mapImagePickerAssetToMediaFile,
+  syncCompressedMediaMetadata,
   validateMediaFile,
   type MediaFileInput,
 } from '../../media/services/imageValidator';
@@ -63,12 +65,7 @@ const PURPOSE_OPTIONS: ReadonlyArray<PurposeOption> = [
 ];
 
 function mapAssetToMediaFile(asset: Asset): MediaFileInput {
-  return {
-    uri: asset.uri ?? '',
-    fileName: asset.fileName ?? `lesion-${Date.now()}.jpg`,
-    mimeType: asset.type ?? 'image/jpeg',
-    sizeBytes: asset.fileSize ?? 0,
-  };
+  return mapImagePickerAssetToMediaFile(asset, 'lesion', 0);
 }
 
 /**
@@ -118,12 +115,24 @@ export function DoctorPhotoCaptureSheet({
     setErrorMessage(null);
     setIsUploading(true);
     try {
-      const compressedUri = await compressImage(file.uri);
+      let compressedUri = file.uri;
+      try {
+        const candidateUri = await compressImage(file.uri);
+        if (
+          typeof candidateUri === 'string' &&
+          candidateUri.trim().length > 0
+        ) {
+          compressedUri = candidateUri;
+        }
+      } catch {
+        compressedUri = file.uri;
+      }
+      const uploadTarget = syncCompressedMediaMetadata(file, compressedUri);
       const uploaded = await uploadRecordAttachment({
         record_id: medicalRecordId,
-        uri: compressedUri,
-        file_name: file.fileName,
-        mime_type: file.mimeType,
+        uri: uploadTarget.uri,
+        file_name: uploadTarget.fileName,
+        mime_type: uploadTarget.mimeType,
         purpose_category: purposeCategory,
         file_description: description.trim() || undefined,
       });
@@ -172,6 +181,10 @@ export function DoctorPhotoCaptureSheet({
       const response = await launchCamera({
         mediaType: 'photo',
         saveToPhotos: false,
+        presentationStyle: 'fullScreen',
+        maxWidth: 1920,
+        maxHeight: 1920,
+        quality: 0.8,
       });
       await handlePickerResponse(response);
     } catch {
@@ -193,6 +206,10 @@ export function DoctorPhotoCaptureSheet({
       const response = await launchImageLibrary({
         mediaType: 'photo',
         selectionLimit: 1,
+        assetRepresentationMode: 'compatible',
+        maxWidth: 1920,
+        maxHeight: 1920,
+        quality: 0.8,
       });
       await handlePickerResponse(response);
     } catch {
@@ -213,7 +230,7 @@ export function DoctorPhotoCaptureSheet({
     }
     const cleanPath = trimmed.split(/[?#]/)[0];
     const fileName = cleanPath.split('/').pop() || '';
-    const extMatch = fileName.match(/\.(jpe?g|png|webp|heic)$/i);
+    const extMatch = fileName.match(/\.(jpe?g|png|webp|heic|heif)$/i);
     if (!extMatch) {
       reportError(
         'Định dạng ảnh không hợp lệ — chỉ hỗ trợ .jpg, .jpeg, .png, .webp hoặc .heic.',
@@ -226,7 +243,7 @@ export function DoctorPhotoCaptureSheet({
         ? 'image/png'
         : ext === 'webp'
         ? 'image/webp'
-        : ext === 'heic'
+        : ext === 'heic' || ext === 'heif'
         ? 'image/heic'
         : 'image/jpeg';
     await processAndUpload({

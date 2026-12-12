@@ -62,7 +62,22 @@ describe('mediaPermissions', () => {
     );
   });
 
-  it('resolves requestLibraryAccess based on user alert choice', async () => {
+  it('returns true immediately on iOS for library access to avoid UIAlertController dismissal race with PHPicker', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      get: () => 'ios',
+    });
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+    await expect(requestLibraryAccess()).resolves.toBe(true);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it('resolves requestLibraryAccess based on user alert choice on Android', async () => {
+    Object.defineProperty(Platform, 'OS', {
+      configurable: true,
+      get: () => 'android',
+    });
     const alertSpy = jest
       .spyOn(Alert, 'alert')
       .mockImplementation((_title, _msg, buttons) => {

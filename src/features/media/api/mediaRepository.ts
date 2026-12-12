@@ -1,11 +1,16 @@
 import type { AxiosProgressEvent } from 'axios';
 import type { SlideApiEnvelope } from '../../../contracts/api.contract';
-import type {
-  MediaAttachment,
-  MediaUploadParams,
+import {
+  MEDIA_UPLOAD_CONSTRAINTS,
+  type MediaAttachment,
+  type MediaUploadParams,
 } from '../../../contracts/media.contract';
 import { apiClient } from '../../../core/api/apiClient';
 import { isMockEnabled } from '../../../core/config/mockConfig';
+import {
+  normalizeLocalMediaUri,
+  normalizeMediaMimeType,
+} from '../services/imageValidator';
 import {
   deleteMediaAttachmentMock,
   getMediaAttachmentMock,
@@ -36,7 +41,9 @@ interface RawMediaAttachment {
 function normalizeMediaAttachment(raw: RawMediaAttachment): MediaAttachment {
   const id = raw.id ?? raw.attachment_id;
   if (!id || !raw.file_url) {
-    throw new Error('Phản hồi tải ảnh lên không hợp lệ (thiếu id hoặc file_url).');
+    throw new Error(
+      'Phản hồi tải ảnh lên không hợp lệ (thiếu id hoặc file_url).',
+    );
   }
 
   return {
@@ -53,10 +60,14 @@ function normalizeMediaAttachment(raw: RawMediaAttachment): MediaAttachment {
 
 function buildUploadFormData(input: UploadMediaInput): FormData {
   const formData = new FormData();
+  const normalizedUri = normalizeLocalMediaUri(input.uri);
+  const normalizedMime =
+    normalizeMediaMimeType(input.mimeType, input.fileName || normalizedUri) ||
+    'image/jpeg';
   formData.append('file', {
-    uri: input.uri,
+    uri: normalizedUri,
     name: input.fileName,
-    type: input.mimeType,
+    type: normalizedMime,
   } as unknown as Blob);
 
   const params = input.params;
@@ -101,6 +112,7 @@ export const mediaRepository = {
       '/api/v1/image-attachments/upload',
       formData,
       {
+        timeout: MEDIA_UPLOAD_CONSTRAINTS.UPLOAD_TIMEOUT_MS,
         headers: {
           'Content-Type': 'multipart/form-data',
         },
@@ -110,7 +122,8 @@ export const mediaRepository = {
       },
     );
 
-    const payload = response.data?.data ?? (response.data as unknown as RawMediaAttachment);
+    const payload =
+      response.data?.data ?? (response.data as unknown as RawMediaAttachment);
     input.onProgress?.(100);
     return normalizeMediaAttachment(payload);
   },
@@ -127,7 +140,8 @@ export const mediaRepository = {
       `/api/v1/image-attachments/${encodeURIComponent(attachmentId)}`,
     );
 
-    const payload = response.data?.data ?? (response.data as unknown as RawMediaAttachment);
+    const payload =
+      response.data?.data ?? (response.data as unknown as RawMediaAttachment);
     return normalizeMediaAttachment(payload);
   },
 

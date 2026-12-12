@@ -348,4 +348,88 @@ describe('MediaUploadQueue', () => {
     queue2.clear();
     await expect(queue2.waitForIdle()).resolves.toEqual([]);
   });
+
+  it('syncs fileName and mimeType when iOS compression transcodes PNG/HEIC to JPEG and normalizes image/jpg', async () => {
+    const uploader = jest.fn(
+      async (input: UploadMediaInput): Promise<MediaAttachment> => ({
+        id: `att-${input.fileName}`,
+        file_url: `https://cdn.example.com/${input.fileName}`,
+      }),
+    );
+
+    const queue = new MediaUploadQueue({
+      compressor: async uri =>
+        uri.endsWith('.png')
+          ? 'file:///tmp/compressed-png.jpg'
+          : 'file:///tmp/compressed-ios.jpg',
+      uploader,
+    });
+
+    const result = queue.enqueue([
+      makeFile(1, {
+        uri: 'file:///tmp/screenshot.png',
+        fileName: 'screenshot.png',
+        mimeType: 'image/png',
+      }),
+      makeFile(2, {
+        uri: 'file:///tmp/IMG_1001.JPG',
+        fileName: 'IMG_1001.JPG',
+        mimeType: 'image/jpg',
+      }),
+    ]);
+
+    expect(result.accepted).toHaveLength(2);
+    expect(result.rejected).toHaveLength(0);
+
+    const items = await queue.waitForIdle();
+    expect(items.every(i => i.status === 'uploaded')).toBe(true);
+    expect(uploader).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uri: 'file:///tmp/compressed-png.jpg',
+        fileName: 'screenshot.jpg',
+        mimeType: 'image/jpeg',
+      }),
+    );
+    expect(uploader).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uri: 'file:///tmp/compressed-ios.jpg',
+        fileName: 'IMG_1001.JPG',
+        mimeType: 'image/jpeg',
+      }),
+    );
+  });
+
+  it('falls back to original URI and metadata when image compressor throws', async () => {
+    const uploader = jest.fn(
+      async (input: UploadMediaInput): Promise<MediaAttachment> => ({
+        id: `att-${input.fileName}`,
+        file_url: `https://cdn.example.com/${input.fileName}`,
+      }),
+    );
+
+    const queue = new MediaUploadQueue({
+      compressor: async () => {
+        throw new Error('Compressor native failure');
+      },
+      uploader,
+    });
+
+    queue.enqueue([
+      makeFile(1, {
+        uri: 'file:///tmp/fallback.png',
+        fileName: 'fallback.png',
+        mimeType: 'image/png',
+      }),
+    ]);
+
+    const items = await queue.waitForIdle();
+    expect(items[0].status).toBe('uploaded');
+    expect(uploader).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uri: 'file:///tmp/fallback.png',
+        fileName: 'fallback.png',
+        mimeType: 'image/png',
+      }),
+    );
+  });
 });

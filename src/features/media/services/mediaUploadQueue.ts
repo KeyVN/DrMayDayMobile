@@ -4,12 +4,12 @@ import {
   type MediaQueueItem,
   type MediaUploadParams,
 } from '../../../contracts/media.contract';
-import {
-  mediaRepository,
-  type UploadMediaInput,
-} from '../api/mediaRepository';
+import { mediaRepository, type UploadMediaInput } from '../api/mediaRepository';
 import { compressImage, type ImageCompressorFn } from './imageCompressor';
 import {
+  normalizeLocalMediaUri,
+  normalizeMediaMimeType,
+  syncCompressedMediaMetadata,
   validateMediaBatch,
   type MediaFileInput,
   type MediaValidationError,
@@ -69,7 +69,9 @@ export class MediaUploadQueue {
   private readonly maxConcurrency: number;
   private readonly defaultParams?: MediaUploadParams;
   private readonly compressor: ImageCompressorFn;
-  private readonly uploader: (input: UploadMediaInput) => Promise<MediaAttachment>;
+  private readonly uploader: (
+    input: UploadMediaInput,
+  ) => Promise<MediaAttachment>;
   private readonly isOffline: () => boolean;
   private readonly idGenerator: () => string;
 
@@ -109,7 +111,8 @@ export class MediaUploadQueue {
     return this.records
       .filter(
         record =>
-          record.item.status === 'uploaded' && record.item.attachment !== undefined,
+          record.item.status === 'uploaded' &&
+          record.item.attachment !== undefined,
       )
       .map(record => record.item.attachment!);
   }
@@ -151,12 +154,17 @@ export class MediaUploadQueue {
         : undefined;
 
     for (const file of validation.accepted) {
+      const normalizedUri = normalizeLocalMediaUri(file.uri);
       const item: MediaQueueItem = {
         localId: file.localId ?? this.idGenerator(),
-        uri: file.uri,
+        uri: normalizedUri,
         fileName: file.fileName,
-        mimeType: file.mimeType.trim().toLowerCase(),
-        sizeBytes: file.sizeBytes,
+        mimeType:
+          normalizeMediaMimeType(
+            file.mimeType,
+            file.fileName || normalizedUri,
+          ) || 'image/jpeg',
+        sizeBytes: file.sizeBytes ?? 0,
         status: 'pending',
         progress: 0,
         retryCount: 0,
@@ -297,16 +305,33 @@ export class MediaUploadQueue {
     localId: string,
   ): Promise<void> {
     try {
-      const compressedUri = await this.compressor(record.item.uri);
+      let compressedUri = record.item.uri;
+      try {
+        const candidateUri = await this.compressor(record.item.uri);
+        if (
+          typeof candidateUri === 'string' &&
+          candidateUri.trim().length > 0
+        ) {
+          compressedUri = candidateUri;
+        }
+      } catch {
+        // Fallback to original resized URI if native compressor fails on an edge-case image
+        compressedUri = record.item.uri;
+      }
 
       if (!this.hasRecord(localId)) {
         return;
       }
 
+      const uploadTarget = syncCompressedMediaMetadata(
+        record.item,
+        compressedUri,
+      );
+
       const attachment = await this.uploader({
-        uri: compressedUri,
-        fileName: record.item.fileName,
-        mimeType: record.item.mimeType,
+        uri: uploadTarget.uri,
+        fileName: uploadTarget.fileName,
+        mimeType: uploadTarget.mimeType,
         sizeBytes: record.item.sizeBytes,
         params: record.params,
         onProgress: progressPercent => {
@@ -314,7 +339,10 @@ export class MediaUploadQueue {
           if (!current || current.item.status !== 'uploading') {
             return;
           }
-          const clamped = Math.max(0, Math.min(100, Math.round(progressPercent)));
+          const clamped = Math.max(
+            0,
+            Math.min(100, Math.round(progressPercent)),
+          );
           if (current.item.progress !== clamped) {
             current.item = {
               ...current.item,
@@ -370,7 +398,11 @@ export class MediaUploadQueue {
 
   private checkIdle(): void {
     const hasPending = this.records.some(r => r.item.status === 'pending');
-    if (this.activeCount === 0 && !hasPending && this.idleResolvers.length > 0) {
+    if (
+      this.activeCount === 0 &&
+      !hasPending &&
+      this.idleResolvers.length > 0
+    ) {
       const snapshot = this.getItems();
       const resolvers = this.idleResolvers.splice(0, this.idleResolvers.length);
       for (const resolve of resolvers) {

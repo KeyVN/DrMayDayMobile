@@ -29,7 +29,10 @@ import {
   useMediaUploadQueue,
   type UseMediaUploadQueueReturn,
 } from '../hooks/useMediaUploadQueue';
-import type { MediaFileInput } from '../services/imageValidator';
+import {
+  mapImagePickerAssetToMediaFile,
+  type MediaFileInput,
+} from '../services/imageValidator';
 import {
   requestCameraAccess,
   requestLibraryAccess,
@@ -52,12 +55,9 @@ export interface MediaPickerStripProps {
 function mapPickerAssetsToFiles(assets: readonly Asset[]): MediaFileInput[] {
   return assets
     .filter(asset => Boolean(asset.uri))
-    .map((asset, index) => ({
-      uri: asset.uri ?? '',
-      fileName: asset.fileName ?? `photo-${Date.now()}-${index + 1}.jpg`,
-      mimeType: asset.type ?? 'image/jpeg',
-      sizeBytes: asset.fileSize ?? 0,
-    }));
+    .map((asset, index) =>
+      mapImagePickerAssetToMediaFile(asset, 'photo', index),
+    );
 }
 
 function getStatusLabel(item: MediaQueueItem): string {
@@ -143,22 +143,38 @@ export function MediaPickerStrip({
     if (!canAddMore || !(await requestLibraryAccess())) {
       return;
     }
-    const response = await launchImageLibrary({
-      mediaType: 'photo',
-      selectionLimit: slotsLeft,
-    });
-    handlePickerResponse(response);
+    try {
+      const response = await launchImageLibrary({
+        mediaType: 'photo',
+        selectionLimit: slotsLeft,
+        assetRepresentationMode: 'compatible',
+        maxWidth: 1920,
+        maxHeight: 1920,
+        quality: 0.8,
+      });
+      handlePickerResponse(response);
+    } catch {
+      setPickerError('Không thể mở thư viện ảnh. Vui lòng thử lại.');
+    }
   }, [slotsLeft, canAddMore, handlePickerResponse]);
 
   const handleCaptureFromCamera = useCallback(async () => {
     if (!canAddMore || !(await requestCameraAccess())) {
       return;
     }
-    const response = await launchCamera({
-      mediaType: 'photo',
-      saveToPhotos: false,
-    });
-    handlePickerResponse(response);
+    try {
+      const response = await launchCamera({
+        mediaType: 'photo',
+        saveToPhotos: false,
+        presentationStyle: 'fullScreen',
+        maxWidth: 1920,
+        maxHeight: 1920,
+        quality: 0.8,
+      });
+      handlePickerResponse(response);
+    } catch {
+      setPickerError('Không thể mở máy ảnh. Vui lòng thử lại.');
+    }
   }, [canAddMore, handlePickerResponse]);
 
   const displayedError = pickerError ?? activeQueue.lastError;

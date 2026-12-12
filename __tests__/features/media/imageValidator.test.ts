@@ -35,6 +35,28 @@ describe('imageValidator', () => {
       expect(result).toEqual({ valid: true });
     });
 
+    it('accepts iOS image/jpg and image/heif MIME aliases and missing fileSize metadata', () => {
+      expect(
+        validateMediaFile(
+          makeFile({
+            fileName: 'IMG_0001.JPG',
+            mimeType: 'image/jpg',
+            sizeBytes: undefined,
+          }),
+        ),
+      ).toEqual({ valid: true });
+
+      expect(
+        validateMediaFile(
+          makeFile({
+            fileName: 'IMG_0002.HEIC',
+            mimeType: 'image/heif',
+            sizeBytes: 512000,
+          }),
+        ),
+      ).toEqual({ valid: true });
+    });
+
     it('rejects unsupported file formats with Slide error code 1003', () => {
       const pdfResult = validateMediaFile(
         makeFile({ fileName: 'report.pdf', mimeType: 'application/pdf' }),
@@ -96,7 +118,11 @@ describe('imageValidator', () => {
 
     it('separates invalid MIME (1003) and oversized (1006) files from valid files in a batch', () => {
       const files: MediaFileInput[] = [
-        makeFile({ fileName: 'ok.jpg', mimeType: 'image/jpeg', sizeBytes: 1000 }),
+        makeFile({
+          fileName: 'ok.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 1000,
+        }),
         makeFile({
           fileName: 'bad.txt',
           mimeType: 'text/plain',

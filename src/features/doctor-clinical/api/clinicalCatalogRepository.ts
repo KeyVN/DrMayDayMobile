@@ -18,9 +18,14 @@ import {
   type UpsertStopMedicationPayload,
   type WhealCharacteristicItem,
 } from '../../../contracts/doctorClinicalV3.contract';
+import { MEDIA_UPLOAD_CONSTRAINTS } from '../../../contracts/media.contract';
 import { ApiError, apiClient } from '../../../core/api/apiClient';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
+import {
+  normalizeLocalMediaUri,
+  normalizeMediaMimeType,
+} from '../../media/services/imageValidator';
 import { clinicalDraftStore } from '../adapters/clinicalDraftStore';
 import {
   createStimulationTestResultsMock,
@@ -488,10 +493,16 @@ export async function uploadRecordAttachment(
     return attachmentSchema.parse(uploadRecordAttachmentMock(payload));
   }
   const formData = new FormData();
+  const normalizedUri = normalizeLocalMediaUri(payload.uri);
+  const normalizedMime =
+    normalizeMediaMimeType(
+      payload.mime_type,
+      payload.file_name || normalizedUri,
+    ) || 'image/jpeg';
   formData.append('file', {
-    uri: payload.uri,
+    uri: normalizedUri,
     name: payload.file_name,
-    type: payload.mime_type,
+    type: normalizedMime,
   } as unknown as Blob);
   formData.append('record_id', payload.record_id);
   if (payload.purpose_category) {
@@ -505,6 +516,7 @@ export async function uploadRecordAttachment(
     '/api/v1/attachments',
     formData,
     {
+      timeout: MEDIA_UPLOAD_CONSTRAINTS.UPLOAD_TIMEOUT_MS,
       headers: {
         'Content-Type': 'multipart/form-data',
       },

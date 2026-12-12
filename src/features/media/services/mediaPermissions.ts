@@ -35,10 +35,14 @@ export async function requestCameraAccess(): Promise<boolean> {
 }
 
 /**
- * Trình chọn ảnh của hệ thống không cần quyền đọc toàn bộ thư viện,
- * nên ứng dụng tự hỏi người dùng trước khi mở.
+ * iOS (PHPickerViewController): mở thẳng trình chọn ảnh cách ly quyền của hệ thống
+ * để tránh xung đột UIKit khi UIAlertController đang đóng làm rơi PHPicker.
+ * Android: tự hỏi xác nhận trước khi mở trình chọn ảnh.
  */
 export function requestLibraryAccess(): Promise<boolean> {
+  if (Platform.OS === 'ios') {
+    return Promise.resolve(true);
+  }
   return new Promise(resolve => {
     Alert.alert(
       'Truy cập thư viện ảnh',
