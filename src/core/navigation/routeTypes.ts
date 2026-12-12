@@ -1,6 +1,14 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { MedicalRecordStatus } from '../../contracts/medicalRecord.contract';
 
+export type PatientSearchGenderFilter = 'all' | 'male' | 'female' | 'other';
+
+export interface PatientSearchCriteria {
+  keyword: string;
+  gender: PatientSearchGenderFilter;
+  minYear: string;
+  maxYear: string;
+}
 export type AuthStackParamList = {
   Login: undefined;
   Signup: undefined;
@@ -60,7 +68,11 @@ export interface DoctorClinicalRouteParams {
 }
 
 export type DoctorWorkspaceStackParamList = {
-  DoctorPatientsList: undefined;
+  DoctorPatientsList:
+    | {
+        appliedSearchFilters?: PatientSearchCriteria;
+      }
+    | undefined;
   DoctorPatientCreate: undefined;
   DoctorPendingQueue:
     | {
@@ -78,6 +90,15 @@ export type DoctorWorkspaceStackParamList = {
         showHisError?: boolean;
       }
     | undefined;
+  DoctorPatientSearch:
+    | {
+        initialFilters?: PatientSearchCriteria;
+      }
+    | undefined;
+  DoctorPatientSearchResults: {
+    filters: PatientSearchCriteria;
+  };
+
   DoctorPreExamSummary: DoctorClinicalRouteParams;
   DoctorDataSource: DoctorClinicalRouteParams;
   DoctorClinicalRecordHub: DoctorClinicalRouteParams;

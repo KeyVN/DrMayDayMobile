@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { CommonActions } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
@@ -103,6 +105,23 @@ export function DoctorPatientCreateScreen({
     null,
   );
 
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', e => {
+      // Nếu đang điều hướng reset về DoctorPatientsList thì cho đi tiếp
+      if (e.data.action.type === 'RESET') {
+        return;
+      }
+      e.preventDefault();
+      navigation.dispatch(
+        CommonActions.reset({
+          index: 1,
+          routes: [{ name: 'DoctorHome' }, { name: 'DoctorPatientsList' }],
+        }),
+      );
+    });
+    return unsubscribe;
+  }, [navigation]);
+
   const {
     control,
     handleSubmit,
@@ -119,9 +138,12 @@ export function DoctorPatientCreateScreen({
       setSubmitError(null);
       setCreatedSuccessName(created.fullName);
       await queryClient.invalidateQueries({ queryKey: ['doctor', 'patients'] });
-      if (navigation.canGoBack()) {
-        navigation.goBack();
-      }
+      navigation.dispatch(
+        CommonActions.reset({
+          index: 1,
+          routes: [{ name: 'DoctorHome' }, { name: 'DoctorPatientsList' }],
+        }),
+      );
     },
     onError: error => {
       setCreatedSuccessName(null);

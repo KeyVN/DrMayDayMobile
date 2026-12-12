@@ -23,6 +23,7 @@ import { DoctorHomeScreen } from '../home/screens/DoctorHomeScreen';
 import { DoctorPatientCreateScreen } from '../patients/screens/DoctorPatientCreateScreen';
 import { DoctorPatientSearchScreen } from '../patients/screens/DoctorPatientSearchScreen';
 import { DoctorScheduleScreen } from '../schedule/screens/DoctorScheduleScreen';
+import { DoctorPatientsListScreen } from '../patients/screens/DoctorPatientsListScreen';
 
 const Stack = createNativeStackNavigator<DoctorWorkspaceStackParamList>();
 
@@ -46,8 +47,18 @@ export function DoctorWorkspaceNavigator(): React.JSX.Element {
       />
       <Stack.Screen
         name="DoctorPatientsList"
+        component={DoctorPatientsListScreen}
+        options={{ title: 'Bệnh nhân' }}
+      />
+      <Stack.Screen
+        name="DoctorPatientSearch"
         component={DoctorPatientSearchScreen}
         options={{ title: 'Tìm kiếm bệnh nhân' }}
+      />
+      <Stack.Screen
+        name="DoctorPatientSearchResults"
+        component={DoctorPatientsListScreen}
+        options={{ title: 'Kết quả tìm kiếm' }}
       />
       <Stack.Screen
         name="DoctorPatientCreate"

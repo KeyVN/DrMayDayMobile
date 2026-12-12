@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   createBottomTabNavigator,
@@ -9,7 +10,7 @@ import type { DoctorTabsParamList } from './routeTypes';
 import { useTheme } from '../theme/ThemeProvider';
 import { AppIcon, type AppIconName } from '../ui/AppIcon';
 import { useKeyboardHeight } from '../ui/useKeyboardAvoidance';
-import { DoctorQuickActionsSheet } from '../../features/doctor/components/DoctorQuickActionsSheet';
+
 import { DoctorWorkspaceNavigator } from '../../features/doctor/navigation/DoctorWorkspaceNavigator';
 import { NotificationNavigator } from '../../features/notifications/navigation/NotificationNavigator';
 import { ProfileNavigator } from '../../features/profile/navigation/ProfileNavigator';
@@ -38,10 +39,10 @@ function getActiveWorkspaceRouteName(
   return nestedState.routes[nestedState.index]?.name ?? 'DoctorHome';
 }
 
-interface DoctorV3TabBarProps extends BottomTabBarProps {
-  onOpenQuickActions: () => void;
-  onRegisterNavigation: (navigation: BottomTabBarProps['navigation']) => void;
-}
+// interface DoctorV3TabBarProps extends BottomTabBarProps {
+//   onOpenQuickActions: () => void;
+//   onRegisterNavigation: (navigation: BottomTabBarProps['navigation']) => void;
+// }
 
 interface TabBarItemConfig {
   key: 'home' | 'patients' | 'schedule';
@@ -55,17 +56,11 @@ interface TabBarItemConfig {
 function DoctorV3TabBar({
   state,
   navigation,
-  onOpenQuickActions,
-  onRegisterNavigation,
-}: DoctorV3TabBarProps): React.JSX.Element | null {
+}: BottomTabBarProps): React.JSX.Element | null {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const bottomInset = Math.max(insets.bottom, theme.spacing.sm);
-
-  useEffect(() => {
-    onRegisterNavigation(navigation);
-  }, [navigation, onRegisterNavigation]);
 
   if (Platform.OS === 'android' && keyboardHeight > 0) {
     return null;
@@ -171,9 +166,15 @@ function DoctorV3TabBar({
 
       <Pressable
         testID="doctor-tab-quick-actions"
-        accessibilityRole="button"
-        accessibilityLabel="Tác vụ nhanh"
-        onPress={onOpenQuickActions}
+        accessibilityRole="tab"
+        accessibilityLabel="Hồ sơ cá nhân"
+        accessibilityState={{ selected: activeTabName === 'DoctorProfileTab' }}
+        onPress={() =>
+          navigation.navigate('DoctorProfileTab', {
+            screen: 'ProfileHome',
+            pop: true, // đang ở màn con (đổi mật khẩu...) thì quay về hồ sơ
+          })
+        }
         style={({ pressed }) => [
           styles.tabItem,
           {
@@ -205,7 +206,7 @@ function DoctorV3TabBar({
             },
           ]}
         >
-          Thêm
+          Hồ sơ
         </Text>
       </Pressable>
     </View>
@@ -218,97 +219,35 @@ function DoctorV3TabBar({
  * while keeping `DoctorNotificationsTab` and `DoctorProfileTab` mounted for
  * bell/avatar/Quick Sheet navigation and notification deep-links.
  */
+const renderTabBar = (props: BottomTabBarProps) => (
+  <DoctorV3TabBar {...props} />
+);
+
 export function DoctorTabs(): React.JSX.Element {
-  const [quickSheetVisible, setQuickSheetVisible] = useState(false);
-  const tabNavigationRef = useRef<BottomTabBarProps['navigation'] | null>(null);
-
-  const handleRegisterNavigation = useCallback(
-    (nav: BottomTabBarProps['navigation']) => {
-      tabNavigationRef.current = nav;
-    },
-    [],
-  );
-
-  const handleOpenQuickActions = useCallback(() => {
-    setQuickSheetVisible(true);
-  }, []);
-
-  const renderTabBar = useCallback(
-    (props: BottomTabBarProps) => (
-      <DoctorV3TabBar
-        {...props}
-        onOpenQuickActions={handleOpenQuickActions}
-        onRegisterNavigation={handleRegisterNavigation}
-      />
-    ),
-    [handleOpenQuickActions, handleRegisterNavigation],
-  );
-
   return (
-    <>
-      <Tab.Navigator
-        initialRouteName="DoctorWorkspaceTab"
-        tabBar={renderTabBar}
-        screenOptions={{
-          headerShown: false,
-        }}
-      >
-        <Tab.Screen
-          name="DoctorWorkspaceTab"
-          component={DoctorWorkspaceNavigator}
-          options={{ title: 'Trang chủ' }}
-        />
-        <Tab.Screen
-          name="DoctorNotificationsTab"
-          component={NotificationNavigator}
-          options={{ title: 'Thông báo' }}
-        />
-        <Tab.Screen
-          name="DoctorProfileTab"
-          component={ProfileNavigator}
-          options={{ title: 'Hồ sơ' }}
-        />
-      </Tab.Navigator>
-
-      <DoctorQuickActionsSheet
-        visible={quickSheetVisible}
-        onClose={() => setQuickSheetVisible(false)}
-        onOpenPatients={() =>
-          tabNavigationRef.current?.navigate('DoctorWorkspaceTab', {
-            screen: 'DoctorPatientsList',
-          })
-        }
-        onOpenPendingQueue={() =>
-          tabNavigationRef.current?.navigate('DoctorWorkspaceTab', {
-            screen: 'DoctorPendingQueue',
-          })
-        }
-        onOpenSchedule={() =>
-          tabNavigationRef.current?.navigate('DoctorWorkspaceTab', {
-            screen: 'DoctorSchedule',
-          })
-        }
-        onOpenNotifications={() =>
-          tabNavigationRef.current?.navigate('DoctorNotificationsTab', {
-            screen: 'NotificationList',
-          })
-        }
-        onOpenProfile={() =>
-          tabNavigationRef.current?.navigate('DoctorProfileTab', {
-            screen: 'ProfileHome',
-          })
-        }
-        onOpenHisSyncError={() =>
-          tabNavigationRef.current?.navigate('DoctorWorkspaceTab', {
-            screen: 'DoctorSchedule',
-            params: { showHisError: true },
-          })
-        }
+    <Tab.Navigator
+      initialRouteName="DoctorWorkspaceTab"
+      tabBar={renderTabBar}
+      screenOptions={{ headerShown: false }}
+    >
+      <Tab.Screen
+        name="DoctorWorkspaceTab"
+        component={DoctorWorkspaceNavigator}
+        options={{ title: 'Trang chủ' }}
       />
-    </>
+      <Tab.Screen
+        name="DoctorNotificationsTab"
+        component={NotificationNavigator}
+        options={{ title: 'Thông báo' }}
+      />
+      <Tab.Screen
+        name="DoctorProfileTab"
+        component={ProfileNavigator}
+        options={{ title: 'Hồ sơ' }}
+      />
+    </Tab.Navigator>
   );
 }
-
 const styles = StyleSheet.create({
   tabBar: {
     flexDirection: 'row',
