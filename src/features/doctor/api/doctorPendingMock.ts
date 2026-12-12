@@ -172,6 +172,27 @@ export function findDoctorPendingRecordMock(
   return found ? { ...found } : undefined;
 }
 
+export function upsertDoctorPendingRecordMock(
+  summary: DoctorPendingRecordDto,
+): void {
+  const index = mockRecords.findIndex(item => item.id === summary.id);
+  if (index >= 0) {
+    mockRecords[index] = { ...mockRecords[index], ...summary };
+    return;
+  }
+  mockRecords = [{ ...summary }, ...mockRecords];
+}
+
+export function hasActiveDoctorPendingRecordMock(patientId: string): boolean {
+  return mockRecords.some(
+    record =>
+      String(record.patient_id) === String(patientId) &&
+      (record.status === 'draft' ||
+        record.status === 'pending' ||
+        record.status === 'in_progress'),
+  );
+}
+
 export function syncDoctorPendingRecordStatusMock(
   medicalRecordId: string,
   patch: {

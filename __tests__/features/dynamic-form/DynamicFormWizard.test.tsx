@@ -409,4 +409,61 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(getMockAnswerImageStore()).toHaveLength(0);
     await screen.unmount();
   });
+
+  it('allows doctor to edit and validate patient sections when allowEditPatientSections is true', async () => {
+    const onSubmit = jest.fn();
+    const docEditView = await renderWizard({
+      template: standardTemplate,
+      role: 'doctor',
+      allowEditPatientSections: true,
+      onSubmit,
+    });
+
+    expect(docEditView.queryByTestId('dynamic-form-readonly-badge')).toBeNull();
+
+    // Required patient fields block advancing to next step when empty
+    await fireEvent.press(docEditView.getByTestId('dynamic-form-next-btn'));
+    expect(
+      docEditView.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 1 / 3');
+
+    await fireEvent.changeText(
+      docEditView.getByTestId('question-input-q-onset-date'),
+      '2026-12-01',
+    );
+    await fireEvent.changeText(
+      docEditView.getByTestId('question-input-q-itch-days'),
+      '3',
+    );
+    await fireEvent.press(
+      docEditView.getByTestId('question-q-has-rash-option-no'),
+    );
+
+    await fireEvent.press(docEditView.getByTestId('dynamic-form-next-btn'));
+    expect(
+      docEditView.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 2 / 3');
+
+    await fireEvent.press(docEditView.getByTestId('dynamic-form-next-btn'));
+    expect(
+      docEditView.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 3 / 3');
+
+    await fireEvent.changeText(
+      docEditView.getByTestId('question-input-q-doctor-diagnosis'),
+      'Mề đay cấp tính',
+    );
+    await fireEvent.press(docEditView.getByTestId('dynamic-form-submit-btn'));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+    const submitted = onSubmit.mock.calls[0][0];
+    expect(
+      submitted.find(
+        (item: { question_id: string }) => item.question_id === 'q-onset-date',
+      )?.answer_value,
+    ).toBe('2026-12-01');
+    await docEditView.unmount();
+  });
 });

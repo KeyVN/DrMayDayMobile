@@ -382,10 +382,12 @@ export function DoctorPatientsListScreen({
                 accessibilityRole="button"
                 accessibilityLabel={`Xem lịch sử hồ sơ của ${patient.fullName}`}
                 onPress={() => {
-                  navigation.navigate('DoctorPendingQueue', {
-                    initialPatientId: patient.id,
-                    initialPatientName: patient.fullName,
-                    initialStatus: 'all',
+                  navigation.navigate('DoctorPatientRecords', {
+                    patientId: patient.id,
+                    patientName: patient.fullName,
+                    phone: patient.phone,
+                    gender: patient.gender,
+                    yearOfBirth: patient.yearOfBirth,
                   });
                 }}
                 style={({ pressed }) => [

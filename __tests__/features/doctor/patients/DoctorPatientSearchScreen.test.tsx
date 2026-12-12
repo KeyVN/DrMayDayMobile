@@ -310,7 +310,7 @@ describe('DoctorPatientSearchScreen', () => {
     queryClient.clear();
   });
 
-  it('navigates to DoctorPendingQueue with initialPatientId and initialStatus=all when tapping a patient card', async () => {
+  it('navigates to DoctorPatientRecords with patient details when tapping a patient card', async () => {
     const { element, navigation, queryClient } = renderListScreen();
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
@@ -329,10 +329,12 @@ describe('DoctorPatientSearchScreen', () => {
       patientCard.props.onPress();
     });
 
-    expect(navigation.navigate).toHaveBeenCalledWith('DoctorPendingQueue', {
-      initialPatientId: 'pat-001',
-      initialPatientName: 'Nguyễn Văn An',
-      initialStatus: 'all',
+    expect(navigation.navigate).toHaveBeenCalledWith('DoctorPatientRecords', {
+      patientId: 'pat-001',
+      patientName: 'Nguyễn Văn An',
+      phone: '0901234501',
+      gender: 'male',
+      yearOfBirth: 1985,
     });
 
     await act(async () => {

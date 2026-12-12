@@ -35,11 +35,16 @@ export function isSectionReadOnlyForRole(
   section: TemplateSection,
   role: DynamicFormRole,
   formReadOnly = false,
+  allowEditPatientSections = false,
 ): boolean {
   if (formReadOnly) {
     return true;
   }
-  return role === 'doctor' && section.filled_by === 'patient';
+  return (
+    role === 'doctor' &&
+    section.filled_by === 'patient' &&
+    !allowEditPatientSections
+  );
 }
 
 export function extractAnswerValues(answer?: DynamicFormAnswerValue): string[] {
@@ -84,15 +89,15 @@ export function evaluateConditionRule(
 
   switch (operator) {
     case 'eq':
-      return values.length > 0 && expectedList.some(exp => values.includes(exp));
+      return (
+        values.length > 0 && expectedList.some(exp => values.includes(exp))
+      );
     case 'neq':
       return !expectedList.some(exp => values.includes(exp));
     case 'in':
       return values.some(val => expectedList.includes(val));
     case 'contains':
-      return values.some(val =>
-        expectedList.some(exp => val.includes(exp)),
-      );
+      return values.some(val => expectedList.some(exp => val.includes(exp)));
   }
 }
 
@@ -206,7 +211,5 @@ export function getVisibleQuestionsForSection(
 ): TemplateQuestion[] {
   return [...section.questions]
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-    .filter(question =>
-      isQuestionVisible(question, questionsById, answersMap),
-    );
+    .filter(question => isQuestionVisible(question, questionsById, answersMap));
 }

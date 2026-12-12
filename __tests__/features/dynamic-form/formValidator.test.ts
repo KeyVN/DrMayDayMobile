@@ -198,5 +198,33 @@ describe('formValidator', () => {
     expect(docResult.isValid).toBe(false);
     expect(docResult.firstInvalidSectionIndex).toBe(1);
     expect(docResult.errors['q-img']).toBeTruthy();
+
+    // Doctor with allowEditPatientSections=true validates s-pat as well
+    const docEditPatientResult = validateForm(
+      template,
+      {},
+      'doctor',
+      false,
+      true,
+    );
+    expect(docEditPatientResult.isValid).toBe(false);
+    expect(docEditPatientResult.firstInvalidSectionIndex).toBe(0);
+    expect(docEditPatientResult.errors['q-chk']).toBeTruthy();
+    expect(docEditPatientResult.errors['q-img']).toBeTruthy();
+
+    const docEditPatientValid = validateForm(
+      template,
+      {
+        ...answers,
+        'q-img': {
+          question_id: 'q-img',
+          attachments: [{ id: 'a1', file_url: 'https://cdn/1.jpg' }],
+        },
+      },
+      'doctor',
+      false,
+      true,
+    );
+    expect(docEditPatientValid.isValid).toBe(true);
   });
 });

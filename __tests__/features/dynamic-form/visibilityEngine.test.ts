@@ -82,6 +82,12 @@ describe('visibilityEngine', () => {
     ]);
 
     expect(isSectionReadOnlyForRole(sampleSections[1], 'doctor')).toBe(true);
+    expect(
+      isSectionReadOnlyForRole(sampleSections[1], 'doctor', false, true),
+    ).toBe(false);
+    expect(
+      isSectionReadOnlyForRole(sampleSections[1], 'doctor', true, true),
+    ).toBe(true);
     expect(isSectionReadOnlyForRole(sampleSections[2], 'doctor')).toBe(false);
     expect(isSectionReadOnlyForRole(sampleSections[0], 'doctor')).toBe(false);
     expect(isSectionReadOnlyForRole(sampleSections[1], 'patient', true)).toBe(
@@ -101,9 +107,9 @@ describe('visibilityEngine', () => {
     const answersAB: Record<string, DynamicFormAnswerValue> = {
       'q-a': { question_id: 'q-a', answer_value: 'yes' },
     };
-    expect(Array.from(getVisibleQuestionIds(sampleSections, answersAB))).toEqual(
-      ['q-a', 'q-b'],
-    );
+    expect(
+      Array.from(getVisibleQuestionIds(sampleSections, answersAB)),
+    ).toEqual(['q-a', 'q-b']);
 
     // A = yes, B = severe -> A, B, C visible
     const answersABC: Record<string, DynamicFormAnswerValue> = {
@@ -136,9 +142,9 @@ describe('visibilityEngine', () => {
     };
 
     expect(extractAnswerValues(undefined)).toEqual([]);
-    expect(extractAnswerValues({ question_id: 'x', answer_text: '  ' })).toEqual(
-      [],
-    );
+    expect(
+      extractAnswerValues({ question_id: 'x', answer_text: '  ' }),
+    ).toEqual([]);
     expect(
       extractAnswerValues({ question_id: 'x', answer_text: '[broken' }),
     ).toEqual(['[broken']);
@@ -220,9 +226,7 @@ describe('visibilityEngine', () => {
           question_type: 'text',
           allow_image: false,
           is_required: false,
-          condition_rules: [
-            { question_id: 'c3', operator: 'eq', value: 'x' },
-          ],
+          condition_rules: [{ question_id: 'c3', operator: 'eq', value: 'x' }],
         },
       ],
     };

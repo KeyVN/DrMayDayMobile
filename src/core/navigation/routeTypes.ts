@@ -1,5 +1,6 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { MedicalRecordStatus } from '../../contracts/medicalRecord.contract';
+import type { SlideGender } from '../../contracts/profile.contract';
 
 export type PatientSearchGenderFilter = 'all' | 'male' | 'female' | 'other';
 
@@ -97,6 +98,19 @@ export type DoctorWorkspaceStackParamList = {
     | undefined;
   DoctorPatientSearchResults: {
     filters: PatientSearchCriteria;
+  };
+  DoctorPatientRecords: {
+    patientId: string;
+    patientName: string;
+    phone?: string;
+    gender?: SlideGender;
+    yearOfBirth?: number;
+    noticeMessage?: string;
+  };
+  DoctorCreateMedicalRecord: {
+    patientId: string;
+    patientName: string;
+    templateId?: string;
   };
 
   DoctorPreExamSummary: DoctorClinicalRouteParams;

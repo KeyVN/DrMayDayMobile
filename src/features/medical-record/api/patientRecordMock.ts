@@ -12,6 +12,12 @@ import type {
   MedicalRecordUpsertAnswersPayload,
 } from '../../../contracts/medicalRecord.contract';
 import { ApiError } from '../../../core/api/apiClient';
+import { seedDoctorCaseDetailMockRecord } from '../../doctor/api/doctorCaseDetailMock';
+import {
+  findDoctorPendingRecordMock,
+  hasActiveDoctorPendingRecordMock,
+  upsertDoctorPendingRecordMock,
+} from '../../doctor/api/doctorPendingMock';
 
 export interface ClassifyTemplateResult {
   template_id: string;
@@ -107,7 +113,8 @@ const INITIAL_RECORDS: MedicalRecordDetail[] = [
     assigned_doctor_id: 'doc-1',
     assigned_doctor_name: 'BS. Nguyễn Văn A',
     status: 'completed',
-    instructions: 'Hạn chế hải sản, uống thuốc đúng liều và tái khám sau 14 ngày.',
+    instructions:
+      'Hạn chế hải sản, uống thuốc đúng liều và tái khám sau 14 ngày.',
     created_at: '2026-11-12T08:30:00.000Z',
     updated_at: '2026-11-12T11:00:00.000Z',
     completed_at: '2026-11-12T11:00:00.000Z',
@@ -296,11 +303,12 @@ const INITIAL_PRESCRIPTIONS: PrescriptionRecord[] = [
 ];
 
 let recordStore: MedicalRecordDetail[] = cloneRecords(INITIAL_RECORDS);
-let labRequestStore: LabRequestRecord[] = cloneLabRequests(INITIAL_LAB_REQUESTS);
+let labRequestStore: LabRequestRecord[] =
+  cloneLabRequests(INITIAL_LAB_REQUESTS);
 let prescriptionStore: PrescriptionRecord[] = clonePrescriptions(
   INITIAL_PRESCRIPTIONS,
 );
-let sequenceCounter = 200;
+let sequenceCounter = 1000;
 
 function nextId(prefix: string): string {
   sequenceCounter += 1;
@@ -360,7 +368,7 @@ export function resetPatientRecordMockStore(): void {
   recordStore = cloneRecords(INITIAL_RECORDS);
   labRequestStore = cloneLabRequests(INITIAL_LAB_REQUESTS);
   prescriptionStore = clonePrescriptions(INITIAL_PRESCRIPTIONS);
-  sequenceCounter = 200;
+  sequenceCounter = 1000;
 }
 
 export function getClassifyQuestionsMock(): ClassifyQuestion[] {
@@ -371,7 +379,11 @@ export function getClassifyQuestionsMock(): ClassifyQuestion[] {
 }
 
 export function classifyTemplateMock(
-  answers: Array<{ question_id: string; option_id?: string; option_value?: string }>,
+  answers: Array<{
+    question_id: string;
+    option_id?: string;
+    option_value?: string;
+  }>,
 ): ClassifyTemplateResult {
   for (const ans of answers) {
     const question = INITIAL_CLASSIFY_QUESTIONS.find(
@@ -402,12 +414,44 @@ export async function createMedicalRecordMock(
   payload: MedicalRecordCreatePayload,
   patientInfo?: { id?: string; fullName?: string },
 ): Promise<MedicalRecordDetail> {
+  const explicitPatientId = payload.patient_id?.trim() || undefined;
+  const targetPatientId = explicitPatientId ?? patientInfo?.id ?? 'pat-1';
+
+  if (explicitPatientId) {
+    const hasActiveInPatientStore = recordStore.some(item => {
+      if (String(item.patient_id) !== String(explicitPatientId)) {
+        return false;
+      }
+      const syncedDoctorRecord = findDoctorPendingRecordMock(item.id);
+      const effectiveStatus = syncedDoctorRecord?.status ?? item.status;
+      return (
+        effectiveStatus === 'draft' ||
+        effectiveStatus === 'pending' ||
+        effectiveStatus === 'in_progress'
+      );
+    });
+    if (
+      hasActiveInPatientStore ||
+      hasActiveDoctorPendingRecordMock(explicitPatientId)
+    ) {
+      throw new ApiError(
+        'Bệnh nhân đang có hồ sơ bệnh án chưa hoàn tất, không thể tạo hồ sơ mới.',
+        {
+          code: '1010',
+          status: 409,
+        },
+      );
+    }
+  }
+
   const now = new Date().toISOString();
 
   const created: MedicalRecordDetail = {
     id: nextId('mr'),
-    patient_id: payload.patient_id ?? patientInfo?.id ?? 'pat-1',
-    patient_name: patientInfo?.fullName ?? 'Nguyễn Thị Minh',
+    patient_id: targetPatientId,
+    patient_name: explicitPatientId
+      ? null
+      : patientInfo?.fullName ?? 'Nguyễn Thị Minh',
     template_id: payload.template_id,
     template_name: 'Phiếu khám Mề đay mãn tính',
     assigned_doctor_id: null,
@@ -428,6 +472,10 @@ export async function createMedicalRecordMock(
   };
 
   recordStore = [created, ...recordStore];
+  if (explicitPatientId) {
+    upsertDoctorPendingRecordMock(toSummary(created));
+    seedDoctorCaseDetailMockRecord(created);
+  }
   return cloneRecords([created])[0];
 }
 
@@ -552,6 +600,8 @@ export function getPrescriptionsByMedicalRecordMock(
   medicalRecordId: string,
 ): PrescriptionRecord[] {
   return clonePrescriptions(
-    prescriptionStore.filter(item => item.medical_record_id === medicalRecordId),
+    prescriptionStore.filter(
+      item => item.medical_record_id === medicalRecordId,
+    ),
   );
 }

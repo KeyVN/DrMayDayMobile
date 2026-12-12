@@ -175,6 +175,12 @@ export function DoctorCaseDetailScreen({
           queryKey: DOCTOR_CASE_QUERY_KEYS.history(updated.patient_id),
         });
       }
+      queryClient.invalidateQueries({
+        queryKey: ['doctor', 'patient-records'],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ['doctor', 'pending-queue'],
+      });
       setActionError(null);
       setActionSuccess(
         updated.status === 'completed'

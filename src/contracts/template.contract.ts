@@ -81,6 +81,7 @@ export interface DynamicFormWizardProps {
   medicalRecordId?: string;
   initialAnswers?: DynamicFormAnswerValue[];
   readOnly?: boolean;
+  allowEditPatientSections?: boolean;
   isSubmitting?: boolean;
   submitLabel?: string;
   headerContent?: ReactNode;

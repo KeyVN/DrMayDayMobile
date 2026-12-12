@@ -18,7 +18,11 @@ const Tab = createBottomTabNavigator<DoctorTabsParamList>();
 
 const PATIENT_FOCUSED_ROUTES = new Set([
   'DoctorPatientsList',
+  'DoctorPatientSearch',
+  'DoctorPatientSearchResults',
   'DoctorPatientCreate',
+  'DoctorPatientRecords',
+  'DoctorCreateMedicalRecord',
 ]);
 
 function getActiveWorkspaceRouteName(

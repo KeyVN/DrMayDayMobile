@@ -75,7 +75,8 @@ export function getTriggeredImageOptions(
     return [];
   }
   return question.options.filter(
-    opt => opt.trigger_image_upload && selectedValues.includes(opt.option_value),
+    opt =>
+      opt.trigger_image_upload && selectedValues.includes(opt.option_value),
   );
 }
 
@@ -178,12 +179,20 @@ export function validateSection(
   answersMap: Record<string, DynamicFormAnswerValue>,
   role: DynamicFormRole,
   formReadOnly = false,
+  allowEditPatientSections = false,
 ): {
   isValid: boolean;
   errors: Record<string, string>;
   errorCodes: Record<string, string>;
 } {
-  if (isSectionReadOnlyForRole(section, role, formReadOnly)) {
+  if (
+    isSectionReadOnlyForRole(
+      section,
+      role,
+      formReadOnly,
+      allowEditPatientSections,
+    )
+  ) {
     return { isValid: true, errors: {}, errorCodes: {} };
   }
 
@@ -217,6 +226,7 @@ export function validateForm(
   answersMap: Record<string, DynamicFormAnswerValue>,
   role: DynamicFormRole,
   formReadOnly = false,
+  allowEditPatientSections = false,
 ): FormValidationResult {
   const sections = filterSectionsByRole(template.sections, role);
   const questionsById = buildQuestionsMap(sections);
@@ -231,6 +241,7 @@ export function validateForm(
       answersMap,
       role,
       formReadOnly,
+      allowEditPatientSections,
     );
     if (!sectionResult.isValid) {
       if (firstInvalidSectionIndex === null) {

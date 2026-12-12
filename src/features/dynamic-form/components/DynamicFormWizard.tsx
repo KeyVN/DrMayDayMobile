@@ -53,6 +53,7 @@ export function DynamicFormWizard({
   medicalRecordId,
   initialAnswers,
   readOnly = false,
+  allowEditPatientSections = false,
   isSubmitting = false,
   submitLabel = 'Gửi phiếu khám',
   headerContent,
@@ -98,7 +99,12 @@ export function DynamicFormWizard({
   const currentSection = visibleSections[safeStepIndex];
 
   const isCurrentSectionReadOnly = currentSection
-    ? isSectionReadOnlyForRole(currentSection, role, readOnly)
+    ? isSectionReadOnlyForRole(
+        currentSection,
+        role,
+        readOnly,
+        allowEditPatientSections,
+      )
     : true;
 
   const visibleQuestions = useMemo(() => {
@@ -202,6 +208,7 @@ export function DynamicFormWizard({
       state.answers,
       role,
       readOnly,
+      allowEditPatientSections,
     );
     if (!validation.isValid) {
       setErrors(prev => ({ ...prev, ...validation.errors }));
@@ -210,6 +217,7 @@ export function DynamicFormWizard({
     setStepIndex(prev => Math.min(prev + 1, visibleSections.length - 1));
     scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
   }, [
+    allowEditPatientSections,
     currentSection,
     questionsById,
     readOnly,
@@ -227,7 +235,13 @@ export function DynamicFormWizard({
     if (readOnly || isOffline) {
       return;
     }
-    const validation = validateForm(template, state.answers, role, readOnly);
+    const validation = validateForm(
+      template,
+      state.answers,
+      role,
+      readOnly,
+      allowEditPatientSections,
+    );
     if (!validation.isValid) {
       setErrors(validation.errors);
       if (validation.firstInvalidSectionIndex !== null) {
@@ -237,7 +251,15 @@ export function DynamicFormWizard({
     }
     const stripped = stripHiddenAnswers(template, role, state.answers);
     await onSubmit(stripped);
-  }, [isOffline, onSubmit, readOnly, role, state.answers, template]);
+  }, [
+    allowEditPatientSections,
+    isOffline,
+    onSubmit,
+    readOnly,
+    role,
+    state.answers,
+    template,
+  ]);
 
   const isEmpty = visibleSections.length === 0 || !currentSection;
   const isFirstStep = safeStepIndex === 0;
@@ -349,7 +371,9 @@ export function DynamicFormWizard({
             {currentSection.description}
           </Text>
         ) : null}
-        {role === 'doctor' && currentSection.filled_by === 'patient' ? (
+        {role === 'doctor' &&
+        currentSection.filled_by === 'patient' &&
+        !allowEditPatientSections ? (
           <StatusBadge
             testID="dynamic-form-readonly-badge"
             tone="info"

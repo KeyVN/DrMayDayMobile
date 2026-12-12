@@ -20,7 +20,9 @@ import { DoctorWhealScreen } from '../../doctor-clinical/screens/DoctorWhealScre
 import { DoctorCaseDetailScreen } from '../cases/screens/DoctorCaseDetailScreen';
 import { DoctorPendingQueueScreen } from '../cases/screens/DoctorPendingQueueScreen';
 import { DoctorHomeScreen } from '../home/screens/DoctorHomeScreen';
+import { DoctorCreateMedicalRecordScreen } from '../patients/screens/DoctorCreateMedicalRecordScreen';
 import { DoctorPatientCreateScreen } from '../patients/screens/DoctorPatientCreateScreen';
+import { DoctorPatientRecordsScreen } from '../patients/screens/DoctorPatientRecordsScreen';
 import { DoctorPatientSearchScreen } from '../patients/screens/DoctorPatientSearchScreen';
 import { DoctorScheduleScreen } from '../schedule/screens/DoctorScheduleScreen';
 import { DoctorPatientsListScreen } from '../patients/screens/DoctorPatientsListScreen';
@@ -64,6 +66,16 @@ export function DoctorWorkspaceNavigator(): React.JSX.Element {
         name="DoctorPatientCreate"
         component={DoctorPatientCreateScreen}
         options={{ title: 'Tạo mới bệnh nhân' }}
+      />
+      <Stack.Screen
+        name="DoctorPatientRecords"
+        component={DoctorPatientRecordsScreen}
+        options={{ title: 'Hồ sơ bệnh nhân' }}
+      />
+      <Stack.Screen
+        name="DoctorCreateMedicalRecord"
+        component={DoctorCreateMedicalRecordScreen}
+        options={{ title: 'Tạo bệnh án mới' }}
       />
       <Stack.Screen
         name="DoctorPendingQueue"
