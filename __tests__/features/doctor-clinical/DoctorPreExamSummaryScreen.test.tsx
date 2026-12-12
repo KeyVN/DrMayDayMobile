@@ -14,7 +14,11 @@ import type { DoctorWorkspaceStackParamList } from '../../../src/core/navigation
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { resetDoctorCaseDetailMockStore } from '../../../src/features/doctor/api/doctorCaseDetailMock';
 import { resetDoctorPendingMockStore } from '../../../src/features/doctor/api/doctorPendingMock';
-import { resetDoctorClinicalMockStore } from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
+import {
+  resetDoctorClinicalMockStore,
+  upsertExamPromsMock,
+} from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
+import * as examRepository from '../../../src/features/doctor-clinical/api/examRepository';
 import { clinicalDraftStore } from '../../../src/features/doctor-clinical/adapters/clinicalDraftStore';
 import { hisSourceAdapter } from '../../../src/features/doctor-clinical/adapters/hisSourceAdapter';
 import { promsLocalAdapter } from '../../../src/features/doctor-clinical/adapters/promsLocalAdapter';
@@ -46,7 +50,12 @@ async function flushPromises(): Promise<void> {
 }
 
 function collectText(node: ReactTestRenderer.ReactTestInstance): string {
-  return node.findAll(n => typeof n.props?.children === 'string' || typeof n.props?.children === 'number')
+  return node
+    .findAll(
+      n =>
+        typeof n.props?.children === 'string' ||
+        typeof n.props?.children === 'number',
+    )
     .map(n => String(n.props.children))
     .join(' ');
 }
@@ -57,7 +66,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -168,6 +178,7 @@ describe('DoctorPreExamSummaryScreen & DoctorDataSourceScreen', () => {
   afterEach(async () => {
     jest.useRealTimers();
     onlineManager.setOnline(true);
+    jest.restoreAllMocks();
     await useSessionStore.getState().clearSessionAndSensitiveCache();
     clearMedicalCache();
     await clearToken();
@@ -196,7 +207,9 @@ describe('DoctorPreExamSummaryScreen & DoctorDataSourceScreen', () => {
     await flushPromises();
     await flushPromises();
 
-    const alertNode = tree.root.findByProps({ testID: 'pre-exam-allergy-alert' });
+    const alertNode = tree.root.findByProps({
+      testID: 'pre-exam-allergy-alert',
+    });
     expect(collectText(alertNode)).toContain('NSAIDs');
 
     expect(
@@ -249,6 +262,44 @@ describe('DoctorPreExamSummaryScreen & DoctorDataSourceScreen', () => {
       expect.objectContaining({
         medicalRecordId: 'mr-active-001',
         patientId: 'pat-001',
+      }),
+    );
+
+    await act(async () => {
+      tree.unmount();
+    });
+    queryClient.clear();
+  });
+
+  it('hydrates UCT metric from backend getExamProms and caches into promsLocalAdapter', async () => {
+    upsertExamPromsMock('1001', {
+      uct_score: 13,
+      aect_score: 11,
+    });
+    const getPromsSpy = jest.spyOn(examRepository, 'getExamProms');
+
+    const { element, queryClient } = renderPreExamSummary(
+      'mr-001',
+      'pat-1',
+      '1001',
+    );
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(element);
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(getPromsSpy).toHaveBeenCalledWith('1001');
+    expect(
+      collectText(tree.root.findByProps({ testID: 'pre-exam-metric-uct' })),
+    ).toContain('13 / 16');
+    expect(promsLocalAdapter.getScores('mr-001', '1001')).toEqual(
+      expect.objectContaining({
+        uct: 13,
+        aect: 11,
+        source: 'backend',
       }),
     );
 

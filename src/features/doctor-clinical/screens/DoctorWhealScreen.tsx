@@ -10,6 +10,8 @@ import type {
   DiseaseCourseManifestation,
   ExamRecord,
   LesionDetailItemInput,
+  UpsertAcuteExamFindingsPayload,
+  UpsertChronicExamFindingsPayload,
 } from '../../../contracts/doctorClinicalV3.contract';
 import type {
   MedicalRecordDetail,
@@ -49,10 +51,7 @@ import {
   listLesionLocationsByEpisode,
   listLesionPhotosByLocation,
 } from '../../lesion/api/lesionRepository';
-import {
-  getUas7History,
-  UAS7_QUERY_KEYS,
-} from '../../uas7/api/uas7Repository';
+import { getUas7History, UAS7_QUERY_KEYS } from '../../uas7/api/uas7Repository';
 import {
   addDaysToScoreDate,
   calculateSevenDayTotal,
@@ -103,9 +102,19 @@ export interface WhealDraftSection {
   photoCount?: number;
 }
 
-const PATTERN_OPTIONS: ReadonlyArray<SegmentedOption<'spontaneous' | 'inducible' | 'equivalent'>> = [
-  { value: 'spontaneous', label: 'Tự phát', testID: 'wheal-pattern-spontaneous' },
-  { value: 'inducible', label: 'Kích thích', testID: 'wheal-pattern-inducible' },
+const PATTERN_OPTIONS: ReadonlyArray<
+  SegmentedOption<'spontaneous' | 'inducible' | 'equivalent'>
+> = [
+  {
+    value: 'spontaneous',
+    label: 'Tự phát',
+    testID: 'wheal-pattern-spontaneous',
+  },
+  {
+    value: 'inducible',
+    label: 'Kích thích',
+    testID: 'wheal-pattern-inducible',
+  },
   { value: 'equivalent', label: 'Cả hai', testID: 'wheal-pattern-equivalent' },
 ];
 
@@ -215,7 +224,9 @@ function computeSevenDayBreakdown(entries: readonly Uas7HistoryEntry[]): {
   };
 }
 
-function extractPatientWhealDescription(detail?: MedicalRecordDetail | null): string {
+function extractPatientWhealDescription(
+  detail?: MedicalRecordDetail | null,
+): string {
   const answers = detail?.answers ?? [];
   const preferred = answers.find(ans => {
     const qid = ans.question_id.toLowerCase();
@@ -236,7 +247,9 @@ function extractPatientWhealDescription(detail?: MedicalRecordDetail | null): st
   return '';
 }
 
-function deriveCompletedSteps(draft?: ClinicalDraftRecord | null): ClinicalStepRouteName[] {
+function deriveCompletedSteps(
+  draft?: ClinicalDraftRecord | null,
+): ClinicalStepRouteName[] {
   const sections = draft?.sections ?? {};
   const set = new Set<ClinicalStepRouteName>();
   for (const [key, routeName] of DRAFT_STEP_MAPPING) {
@@ -277,7 +290,8 @@ export function DoctorWhealScreen({
 
   const [pattern, setPattern] = useState<WhealPatternChoice>('');
   const [triggers, setTriggers] = useState<string[]>([]);
-  const [currentlyHasWheals, setCurrentlyHasWheals] = useState<BinaryChoice>('');
+  const [currentlyHasWheals, setCurrentlyHasWheals] =
+    useState<BinaryChoice>('');
   const [noMedDescription, setNoMedDescription] = useState<string>('');
   const [withMedDescription, setWithMedDescription] = useState<string>('');
   const [selectedCharacteristicId, setSelectedCharacteristicId] = useState<
@@ -326,7 +340,10 @@ export function DoctorWhealScreen({
 
   const exams = useMemo(() => {
     const base = examsQuery.data ?? [];
-    if (createdExam && !base.some(item => item.exam_id === createdExam.exam_id)) {
+    if (
+      createdExam &&
+      !base.some(item => item.exam_id === createdExam.exam_id)
+    ) {
       return [...base, createdExam];
     }
     return base;
@@ -497,7 +514,9 @@ export function DoctorWhealScreen({
     } else if (acute?.has_wheals !== undefined && acute?.has_wheals !== null) {
       nextCurrent = acute.has_wheals ? 'yes' : 'no';
     } else {
-      const rashAns = detail?.answers?.find(a => a.question_id === 'q-has-rash');
+      const rashAns = detail?.answers?.find(
+        a => a.question_id === 'q-has-rash',
+      );
       if (rashAns?.answer_value === 'yes') {
         nextCurrent = 'yes';
       } else if (rashAns?.answer_value === 'no') {
@@ -518,7 +537,10 @@ export function DoctorWhealScreen({
     let nextNoMed = '';
     if (whealDraft?.noMedDescription !== undefined) {
       nextNoMed = whealDraft.noMedDescription;
-    } else if (noMedLesion?.progression || noMedLesion?.special_location_details) {
+    } else if (
+      noMedLesion?.progression ||
+      noMedLesion?.special_location_details
+    ) {
       nextNoMed =
         noMedLesion.progression ?? noMedLesion.special_location_details ?? '';
     } else if (acute?.skin_symptoms) {
@@ -580,7 +602,9 @@ export function DoctorWhealScreen({
     hydratedKey,
   ]);
 
-  const buildDraftPayload = (overrides?: Partial<WhealDraftSection>): WhealDraftSection => {
+  const buildDraftPayload = (
+    overrides?: Partial<WhealDraftSection>,
+  ): WhealDraftSection => {
     const merged = {
       ...formRef.current,
       ...overrides,
@@ -596,13 +620,23 @@ export function DoctorWhealScreen({
     };
     return {
       ...formRef.current,
-      wheal_exacerbating_factors: formRef.current.exacerbatingFactors.join(', '),
+      wheal_exacerbating_factors:
+        formRef.current.exacerbatingFactors.join(', '),
       uas7Total: activityStats.uas7,
       iss7Total: activityStats.iss7,
       hss7Total: activityStats.hss7,
       photoCount: totalPhotoCount,
     };
   };
+
+  useEffect(() => {
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    return clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+  }, [medicalRecordId]);
 
   const persistLocalDraft = (
     overrides?: Partial<WhealDraftSection>,
@@ -634,6 +668,75 @@ export function DoctorWhealScreen({
     },
   });
 
+  const buildFindingsSyncOp = (
+    draftPayload: WhealDraftSection,
+  ):
+    | {
+        type: 'upsert_acute_findings';
+        payload: Omit<UpsertAcuteExamFindingsPayload, 'exam_id'>;
+      }
+    | {
+        type: 'upsert_chronic_findings';
+        payload: Omit<UpsertChronicExamFindingsPayload, 'exam_id'>;
+      } => {
+    const currentBool =
+      draftPayload.currentlyHasWheals === 'yes'
+        ? true
+        : draftPayload.currentlyHasWheals === 'no'
+        ? false
+        : null;
+    const triggersText = (draftPayload.triggers ?? []).join(', ') || null;
+    const exacerbatingText =
+      (draftPayload.exacerbatingFactors ?? []).join(', ') || null;
+
+    if (recordType === 'CAP') {
+      const skinSummaryParts = [
+        draftPayload.noMedDescription?.trim(),
+        draftPayload.withMedDescription?.trim()
+          ? `Khi dùng thuốc: ${draftPayload.withMedDescription.trim()}`
+          : '',
+        triggersText ? `Kích thích: ${triggersText}` : '',
+        exacerbatingText ? `Làm nặng: ${exacerbatingText}` : '',
+      ].filter(Boolean);
+
+      return {
+        type: 'upsert_acute_findings',
+        payload: {
+          has_wheals: currentBool,
+          has_wheal_photos: totalPhotoCount > 0,
+          skin_symptoms: skinSummaryParts.join(' · ') || null,
+        },
+      };
+    }
+
+    return {
+      type: 'upsert_chronic_findings',
+      payload: {
+        currently_has_wheals: currentBool,
+        spontaneous_urticaria_predominant:
+          draftPayload.pattern === 'spontaneous'
+            ? true
+            : draftPayload.pattern
+            ? false
+            : null,
+        inducible_urticaria_predominant:
+          draftPayload.pattern === 'inducible'
+            ? true
+            : draftPayload.pattern
+            ? false
+            : null,
+        equivalent_urticaria_pattern:
+          draftPayload.pattern === 'equivalent'
+            ? true
+            : draftPayload.pattern
+            ? false
+            : null,
+        wheal_occurrence_context: triggersText,
+        wheal_exacerbating_factors: exacerbatingText,
+      },
+    };
+  };
+
   const saveMutation = useMutation({
     mutationFn: async (draftPayload: WhealDraftSection) => {
       let targetExamId = activeExamId;
@@ -643,56 +746,16 @@ export function DoctorWhealScreen({
         targetExamId = created.exam_id;
       }
 
-      const currentBool =
-        draftPayload.currentlyHasWheals === 'yes'
-          ? true
-          : draftPayload.currentlyHasWheals === 'no'
-          ? false
-          : null;
-      const triggersText = (draftPayload.triggers ?? []).join(', ') || null;
-      const exacerbatingText =
-        (draftPayload.exacerbatingFactors ?? []).join(', ') || null;
-
-      if (recordType === 'CAP') {
-        const skinSummaryParts = [
-          draftPayload.noMedDescription?.trim(),
-          draftPayload.withMedDescription?.trim()
-            ? `Khi dùng thuốc: ${draftPayload.withMedDescription.trim()}`
-            : '',
-          triggersText ? `Kích thích: ${triggersText}` : '',
-          exacerbatingText ? `Làm nặng: ${exacerbatingText}` : '',
-        ].filter(Boolean);
-
+      const findingsOp = buildFindingsSyncOp(draftPayload);
+      if (findingsOp.type === 'upsert_acute_findings') {
         await upsertAcuteExamFindings({
           exam_id: targetExamId,
-          has_wheals: currentBool,
-          has_wheal_photos: totalPhotoCount > 0,
-          skin_symptoms: skinSummaryParts.join(' · ') || null,
+          ...findingsOp.payload,
         });
       } else {
         await upsertChronicExamFindings({
           exam_id: targetExamId,
-          currently_has_wheals: currentBool,
-          spontaneous_urticaria_predominant:
-            draftPayload.pattern === 'spontaneous'
-              ? true
-              : draftPayload.pattern
-              ? false
-              : null,
-          inducible_urticaria_predominant:
-            draftPayload.pattern === 'inducible'
-              ? true
-              : draftPayload.pattern
-              ? false
-              : null,
-          equivalent_urticaria_pattern:
-            draftPayload.pattern === 'equivalent'
-              ? true
-              : draftPayload.pattern
-              ? false
-              : null,
-          wheal_occurrence_context: triggersText,
-          wheal_exacerbating_factors: exacerbatingText,
+          ...findingsOp.payload,
         });
       }
 
@@ -714,7 +777,8 @@ export function DoctorWhealScreen({
 
         const primaryItem: LesionDetailItemInput = {
           lesion_type: 'wheal',
-          wheal_characteristic_id: draftPayload.selectedCharacteristicId ?? null,
+          wheal_characteristic_id:
+            draftPayload.selectedCharacteristicId ?? null,
           medication_status: 'Khong dung thuoc',
           progression: trimmedNoMed || null,
           special_location_details: trimmedNoMed || null,
@@ -762,9 +826,12 @@ export function DoctorWhealScreen({
     },
     onSuccess: savedExamId => {
       setActionError(null);
-      persistLocalDraft(undefined, 'synced');
-      const synced = clinicalDraftStore.markDraftSynced(medicalRecordId);
-      setDraftState(synced);
+      const afterRemove = clinicalDraftStore.removePendingOp(
+        medicalRecordId,
+        'wheal:findings',
+      );
+      const remainingOps = afterRemove?.pendingOps?.length ?? 0;
+      persistLocalDraft(undefined, remainingOps > 0 ? 'local_draft' : 'synced');
       setToastMessage('Đã lưu đặc điểm sẩn phù.');
       queryClient.invalidateQueries({
         queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord(medicalRecordId),
@@ -776,10 +843,20 @@ export function DoctorWhealScreen({
         queryKey: DOCTOR_CLINICAL_QUERY_KEYS.lesionDetails(savedExamId),
       });
     },
-    onError: error => {
+    onError: (error, draftPayload) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(medicalRecordId, msg);
+      const findingsOp = buildFindingsSyncOp(draftPayload);
+      const errored = clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'wheal:findings',
+          type: findingsOp.type,
+          examId: activeExamId ?? null,
+          payload: findingsOp.payload as Record<string, unknown>,
+        },
+        { syncState: 'sync_error', errorMessage: msg },
+      );
       setDraftState(errored);
     },
   });
@@ -885,6 +962,14 @@ export function DoctorWhealScreen({
     }
     const draftPayload = persistLocalDraft(undefined, 'local_draft');
     if (isOffline) {
+      const findingsOp = buildFindingsSyncOp(draftPayload);
+      const queued = clinicalDraftStore.enqueuePendingOp(medicalRecordId, {
+        opKey: 'wheal:findings',
+        type: findingsOp.type,
+        examId: activeExamId ?? null,
+        payload: findingsOp.payload as Record<string, unknown>,
+      });
+      setDraftState(queued);
       setToastMessage('Đã lưu nháp cục bộ (ngoại tuyến).');
       return;
     }
@@ -893,9 +978,11 @@ export function DoctorWhealScreen({
 
   const handleNavigateNext = () => {
     if (!isEditBlocked) {
+      const hasPending =
+        clinicalDraftStore.getPendingOps(medicalRecordId).length > 0;
       persistLocalDraft(
         undefined,
-        isOffline
+        isOffline || hasPending
           ? 'local_draft'
           : draftState?.syncState === 'synced'
           ? 'synced'
@@ -916,11 +1003,13 @@ export function DoctorWhealScreen({
       <PatientStrip
         testID="wheal-patient-strip"
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         patientName={patientName}
         patientCode={resolvedPatientId ? `BN-${resolvedPatientId}` : null}
         visitLabel={visitLabel}
         draftRecord={draftState}
         isOffline={isOffline}
+        disableAutoSync={isEditBlocked}
         style={{ marginBottom: theme.spacing.sm }}
       />
 
@@ -1024,7 +1113,9 @@ export function DoctorWhealScreen({
             variant="surface"
             size="compact"
             loading={createExamMutation.isPending}
-            disabled={isEditBlocked || isOffline || createExamMutation.isPending}
+            disabled={
+              isEditBlocked || isOffline || createExamMutation.isPending
+            }
             onPress={() => createExamMutation.mutate()}
           />
         </WarmCard>

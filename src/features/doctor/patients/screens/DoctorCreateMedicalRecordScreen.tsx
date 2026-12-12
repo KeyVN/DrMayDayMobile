@@ -42,6 +42,7 @@ import {
   type ClassifyAnswerInput,
 } from '../../../medical-record/api/patientRecordRepository';
 import { PATIENT_RECORD_QUERY_KEYS } from '../../../medical-record/hooks/usePatientRecordCache';
+import { DOCTOR_CLINICAL_QUERY_KEYS } from '../../../doctor-clinical/api/examRepository';
 import { DOCTOR_CASE_QUERY_KEYS } from '../../api/doctorCaseDetailRepository';
 import { claimDoctorMedicalRecord } from '../../api/doctorPendingRepository';
 import { DOCTOR_PATIENT_RECORDS_QUERY_KEYS } from './DoctorPatientRecordsScreen';
@@ -144,7 +145,13 @@ function DoctorCreateMedicalRecordContent({
         queryKey: ['doctor', 'pending-queue'],
       }),
       queryClient.invalidateQueries({
+        queryKey: ['doctor', 'schedule'],
+      }),
+      queryClient.invalidateQueries({
         queryKey: PATIENT_RECORD_QUERY_KEYS.all,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: DOCTOR_CLINICAL_QUERY_KEYS.all,
       }),
     ];
     if (includeCaseDetail) {
@@ -280,9 +287,10 @@ function DoctorCreateMedicalRecordContent({
       try {
         const claimed = await claimDoctorMedicalRecord(created.id);
         await invalidateDoctorRecordCaches(true);
-        navigation.replace('DoctorCaseDetail', {
+        navigation.replace('DoctorClinicalRecordHub', {
           medicalRecordId: claimed.id,
           patientId,
+          assignedDoctorId: claimed.assigned_doctor_id ?? undefined,
         });
       } catch {
         await invalidateDoctorRecordCaches(false);

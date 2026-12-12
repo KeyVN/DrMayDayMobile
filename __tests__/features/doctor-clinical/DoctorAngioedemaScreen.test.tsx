@@ -17,7 +17,11 @@ import * as doctorCaseDetailRepository from '../../../src/features/doctor/api/do
 import { resetDoctorPendingMockStore } from '../../../src/features/doctor/api/doctorPendingMock';
 import { clinicalDraftStore } from '../../../src/features/doctor-clinical/adapters/clinicalDraftStore';
 import { promsLocalAdapter } from '../../../src/features/doctor-clinical/adapters/promsLocalAdapter';
-import { resetDoctorClinicalMockStore } from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
+import {
+  getExamPromsMock,
+  resetDoctorClinicalMockStore,
+  upsertExamPromsMock,
+} from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
 import * as examRepository from '../../../src/features/doctor-clinical/api/examRepository';
 import { DoctorAngioedemaScreen } from '../../../src/features/doctor-clinical/screens/DoctorAngioedemaScreen';
 
@@ -229,11 +233,19 @@ describe('DoctorAngioedemaScreen', () => {
     queryClient.clear();
   });
 
-  it('saves angioedema sites, frequency, onset order, AAS7 via examRepository, AECT via promsLocalAdapter, draft "angioedema", and navigates to DoctorHistory', async () => {
+  it('hydrates AECT from backend getExamProms, saves angioedema sites, AAS7, partial AECT via upsertExamProms preserving other PROMS, and navigates to DoctorHistory', async () => {
+    upsertExamPromsMock('1001', {
+      uct_score: 10,
+      aect_score: 6,
+      dlqi_score: 8,
+      cu_q2ol_score: 42,
+    });
+    const getPromsSpy = jest.spyOn(examRepository, 'getExamProms');
     const upsertChronicSpy = jest.spyOn(
       examRepository,
       'upsertChronicExamFindings',
     );
+    const upsertPromsSpy = jest.spyOn(examRepository, 'upsertExamProms');
     const saveScoresSpy = jest.spyOn(promsLocalAdapter, 'saveScores');
 
     const { element, navigate, queryClient } = renderAngioedemaScreen({
@@ -248,6 +260,11 @@ describe('DoctorAngioedemaScreen', () => {
     });
     await flushPromises();
     await flushPromises();
+
+    expect(getPromsSpy).toHaveBeenCalledWith('1001');
+    expect(findInputByTestId(tree, 'angioedema-aect-input').props.value).toBe(
+      '6',
+    );
 
     await act(async () => {
       findPressableByTestId(tree, 'angioedema-current-yes').props.onPress();
@@ -294,6 +311,7 @@ describe('DoctorAngioedemaScreen', () => {
       ).props.onPress();
     });
     await flushPromises();
+    await flushPromises();
 
     expect(upsertChronicSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -316,6 +334,15 @@ describe('DoctorAngioedemaScreen', () => {
       }),
     );
 
+    expect(upsertPromsSpy).toHaveBeenCalledWith('1001', { aect_score: 9 });
+    expect(getExamPromsMock('1001')).toEqual(
+      expect.objectContaining({
+        uct_score: 10,
+        aect_score: 9,
+        dlqi_score: 8,
+        cu_q2ol_score: 42,
+      }),
+    );
     expect(saveScoresSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         medicalRecordId: 'mr-001',
@@ -323,7 +350,16 @@ describe('DoctorAngioedemaScreen', () => {
         aect: 9,
       }),
     );
-    expect(promsLocalAdapter.getScores('mr-001', '1001')?.aect).toBe(9);
+    expect(promsLocalAdapter.getScores('mr-001', '1001')).toEqual(
+      expect.objectContaining({
+        uct: 10,
+        aect: 9,
+        dlqi: 8,
+        cuQ2ol: 42,
+        source: 'backend',
+      }),
+    );
+    expect(clinicalDraftStore.getPendingOps('mr-001')).toHaveLength(0);
 
     const draft = clinicalDraftStore.getDraft('mr-001');
     expect(draft?.sections?.angioedema).toBeTruthy();
@@ -346,11 +382,12 @@ describe('DoctorAngioedemaScreen', () => {
     queryClient.clear();
   });
 
-  it('validates AECT range (0..16), supports offline local_draft without API writes, and enforces 1009/1010 guards', async () => {
+  it('validates AECT range (0..16), supports offline local_draft & pendingOps without API writes, and enforces 1009/1010 guards', async () => {
     const upsertChronicSpy = jest.spyOn(
       examRepository,
       'upsertChronicExamFindings',
     );
+    const upsertPromsSpy = jest.spyOn(examRepository, 'upsertExamProms');
 
     const { element, queryClient } = renderAngioedemaScreen({
       medicalRecordId: 'mr-001',
@@ -377,8 +414,9 @@ describe('DoctorAngioedemaScreen', () => {
       ).props.onPress();
     });
     expect(upsertChronicSpy).not.toHaveBeenCalled();
+    expect(upsertPromsSpy).not.toHaveBeenCalled();
 
-    // Fix AECT and go offline -> saves local_draft without API call
+    // Fix AECT and go offline -> saves local_draft & queues pendingOps without API call
     await act(async () => {
       onlineManager.setOnline(false);
     });
@@ -394,10 +432,27 @@ describe('DoctorAngioedemaScreen', () => {
     await flushPromises();
 
     expect(upsertChronicSpy).not.toHaveBeenCalled();
+    expect(upsertPromsSpy).not.toHaveBeenCalled();
     expect(clinicalDraftStore.getDraft('mr-001')?.syncState).toBe(
       'local_draft',
     );
     expect(promsLocalAdapter.getScores('mr-001', '1001')?.aect).toBe(12);
+    const pendingOps = clinicalDraftStore.getPendingOps('mr-001');
+    expect(
+      pendingOps.some(
+        op =>
+          op.opKey === 'angioedema:findings' &&
+          op.type === 'upsert_chronic_findings',
+      ),
+    ).toBe(true);
+    expect(
+      pendingOps.some(
+        op =>
+          op.opKey === 'proms:aect' &&
+          op.type === 'upsert_proms' &&
+          op.payload.aect_score === 12,
+      ),
+    ).toBe(true);
 
     await act(async () => {
       tree.unmount();

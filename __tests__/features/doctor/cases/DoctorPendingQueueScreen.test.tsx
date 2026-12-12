@@ -20,6 +20,7 @@ import {
   getDoctorMedicalRecordSummary,
   listDoctorPendingRecords,
 } from '../../../../src/features/doctor/api/doctorPendingRepository';
+import { DOCTOR_CLINICAL_QUERY_KEYS } from '../../../../src/features/doctor-clinical/api/examRepository';
 import {
   DoctorPendingQueueScreen,
   type DoctorPendingQueueScreenProps,
@@ -91,7 +92,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -228,7 +230,10 @@ describe('doctorPendingRepository & DoctorPendingQueueScreen (EPIC-10b1)', () =>
       findPressableByTestId(tree, 'doctor-pending-limit-10').props.onPress();
     });
     await act(async () => {
-      findPressableByTestId(tree, 'doctor-pending-filter-submit').props.onPress();
+      findPressableByTestId(
+        tree,
+        'doctor-pending-filter-submit',
+      ).props.onPress();
     });
     await flushPromises();
 
@@ -239,12 +244,16 @@ describe('doctorPendingRepository & DoctorPendingQueueScreen (EPIC-10b1)', () =>
     // Filter by patient_id
     await act(async () => {
       findPressableByTestId(tree, 'doctor-pending-status-all').props.onPress();
-      findInputByTestId(tree, 'doctor-pending-filter-patient-id').props.onChangeText(
-        'pat-002',
-      );
+      findInputByTestId(
+        tree,
+        'doctor-pending-filter-patient-id',
+      ).props.onChangeText('pat-002');
     });
     await act(async () => {
-      findPressableByTestId(tree, 'doctor-pending-filter-submit').props.onPress();
+      findPressableByTestId(
+        tree,
+        'doctor-pending-filter-submit',
+      ).props.onPress();
     });
     await flushPromises();
 
@@ -259,7 +268,7 @@ describe('doctorPendingRepository & DoctorPendingQueueScreen (EPIC-10b1)', () =>
     queryClient.clear();
   });
 
-  it('loads medrec06 summary card and claims pending record then navigates to DoctorCaseDetail', async () => {
+  it('loads medrec06 summary card and claims pending record then navigates to DoctorPreExamSummary', async () => {
     const { element, navigation, queryClient } = renderPendingQueueScreen();
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
@@ -282,7 +291,8 @@ describe('doctorPendingRepository & DoctorPendingQueueScreen (EPIC-10b1)', () =>
         .length,
     ).toBeGreaterThan(0);
 
-    // Claim medrec07 and verify navigation to DoctorCaseDetail with medicalRecordId
+    // Claim medrec07 and verify cache invalidations + navigation to DoctorPreExamSummary
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
     await act(async () => {
       findPressableByTestId(
         tree,
@@ -291,9 +301,47 @@ describe('doctorPendingRepository & DoctorPendingQueueScreen (EPIC-10b1)', () =>
     });
     await flushPromises();
 
-    expect(navigation.navigate).toHaveBeenCalledWith('DoctorCaseDetail', {
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['doctor', 'pending-queue'],
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord('mr-101'),
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['doctor', 'schedule'],
+    });
+    expect(navigation.navigate).toHaveBeenCalledWith('DoctorPreExamSummary', {
       medicalRecordId: 'mr-101',
       patientId: 'pat-001',
+      assignedDoctorId: 'doc-001',
+    });
+
+    // Switch to in_progress and open non-pending record -> navigates to DoctorPreExamSummary
+    await act(async () => {
+      findPressableByTestId(
+        tree,
+        'doctor-pending-status-in_progress',
+      ).props.onPress();
+    });
+    await act(async () => {
+      findPressableByTestId(
+        tree,
+        'doctor-pending-filter-submit',
+      ).props.onPress();
+    });
+    await flushPromises();
+
+    await act(async () => {
+      findPressableByTestId(
+        tree,
+        'doctor-pending-detail-btn-mr-201',
+      ).props.onPress();
+    });
+
+    expect(navigation.navigate).toHaveBeenCalledWith('DoctorPreExamSummary', {
+      medicalRecordId: 'mr-201',
+      patientId: 'pat-001',
+      assignedDoctorId: 'doc-001',
     });
 
     await act(async () => {
@@ -385,8 +433,9 @@ describe('doctorPendingRepository & DoctorPendingQueueScreen (EPIC-10b1)', () =>
         .accessibilityState,
     ).toEqual({ selected: true });
     expect(
-      tree.root.findAllByProps({ testID: 'doctor-pending-patient-filter-banner' })
-        .length,
+      tree.root.findAllByProps({
+        testID: 'doctor-pending-patient-filter-banner',
+      }).length,
     ).toBeGreaterThan(0);
     expect(
       tree.root.findAllByProps({ testID: 'doctor-pending-item-mr-101' }).length,
@@ -428,8 +477,9 @@ describe('doctorPendingRepository & DoctorPendingQueueScreen (EPIC-10b1)', () =>
     await flushPromises();
 
     expect(
-      tree.root.findAllByProps({ testID: 'doctor-pending-patient-filter-banner' })
-        .length,
+      tree.root.findAllByProps({
+        testID: 'doctor-pending-patient-filter-banner',
+      }).length,
     ).toBe(0);
     expect(
       findPressableByTestId(tree, 'doctor-pending-status-pending').props

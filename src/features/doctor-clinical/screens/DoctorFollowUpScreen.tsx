@@ -253,6 +253,15 @@ export function DoctorFollowUpScreen({
     assignedDoctorId: resolvedAssignedDoctorId ?? undefined,
   };
 
+  useEffect(() => {
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    return clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+  }, [medicalRecordId]);
+
   const buildPayload = (): UpdateExamPayload => ({
     follow_up_date: followUpDate.trim() || null,
     visit_summary: visitSummary.trim() || null,
@@ -288,7 +297,9 @@ export function DoctorFollowUpScreen({
     },
     onSuccess: (_saved, variables) => {
       setActionError(null);
-      saveDraft('synced');
+      clinicalDraftStore.removePendingOp(medicalRecordId, 'followup:exam');
+      const remaining = clinicalDraftStore.getPendingOps(medicalRecordId);
+      saveDraft(remaining.length > 0 ? 'local_draft' : 'synced');
       setToastMessage('Đã lưu thông tin hẹn khám & tóm tắt.');
       queryClient.invalidateQueries({
         queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord(medicalRecordId),
@@ -303,10 +314,21 @@ export function DoctorFollowUpScreen({
         navigation.navigate('DoctorRecordReviewSign', forwardParams);
       }
     },
-    onError: error => {
+    onError: (error, variables) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
       saveDraft('sync_error');
+      const errored = clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'followup:exam',
+          type: 'update_exam',
+          examId: activeExamId ?? null,
+          payload: variables.payload as Record<string, unknown>,
+        },
+        { syncState: 'sync_error', errorMessage: msg },
+      );
+      setDraftState(errored);
     },
   });
 
@@ -326,9 +348,17 @@ export function DoctorFollowUpScreen({
       return;
     }
 
+    const payload = buildPayload();
     const effectiveOffline = isOffline || isOfflineReadOnlyMode();
     if (effectiveOffline) {
       saveDraft('local_draft');
+      const queued = clinicalDraftStore.enqueuePendingOp(medicalRecordId, {
+        opKey: 'followup:exam',
+        type: 'update_exam',
+        examId: activeExamId ?? null,
+        payload: payload as Record<string, unknown>,
+      });
+      setDraftState(queued);
       setToastMessage(
         'Đang ngoại tuyến — đã lưu nháp hẹn khám cục bộ (local_draft).',
       );
@@ -340,7 +370,7 @@ export function DoctorFollowUpScreen({
 
     saveDraft('local_draft');
     saveMutation.mutate({
-      payload: buildPayload(),
+      payload,
       navigateNext,
     });
   };
@@ -388,11 +418,13 @@ export function DoctorFollowUpScreen({
       <PatientStrip
         testID="followup-patient-strip"
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         patientName={patientName}
         patientCode={resolvedPatientId ? `BN-${resolvedPatientId}` : null}
         visitLabel={visitLabel}
         draftRecord={draftState}
         isOffline={isOffline}
+        disableAutoSync={isEditBlocked}
         style={{ marginBottom: theme.spacing.sm }}
       />
 

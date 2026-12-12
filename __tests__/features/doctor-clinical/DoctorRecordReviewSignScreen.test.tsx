@@ -20,7 +20,10 @@ import { resetDoctorPendingMockStore } from '../../../src/features/doctor/api/do
 import { clinicalDraftStore } from '../../../src/features/doctor-clinical/adapters/clinicalDraftStore';
 import { doctorSignAdapter } from '../../../src/features/doctor-clinical/adapters/doctorSignAdapter';
 import { promsLocalAdapter } from '../../../src/features/doctor-clinical/adapters/promsLocalAdapter';
-import { resetDoctorClinicalMockStore } from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
+import {
+  resetDoctorClinicalMockStore,
+  upsertExamPromsMock,
+} from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
 import * as examRepository from '../../../src/features/doctor-clinical/api/examRepository';
 import { DoctorRecordReviewSignScreen } from '../../../src/features/doctor-clinical/screens/DoctorRecordReviewSignScreen';
 import { resetMockUas7State } from '../../../src/features/uas7/api/uas7Mock';
@@ -314,6 +317,44 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
     });
   });
 
+  it('hydrates UCT from backend getExamProms on summary step and caches into promsLocalAdapter', async () => {
+    upsertExamPromsMock('1001', {
+      uct_score: 14,
+      aect_score: 10,
+    });
+    const getPromsSpy = jest.spyOn(examRepository, 'getExamProms');
+
+    const { element, queryClient } = renderReviewSignScreen(
+      'mr-active-001',
+      'pat-001',
+      '1001',
+    );
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+
+    await act(async () => {
+      tree = ReactTestRenderer.create(element);
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(getPromsSpy).toHaveBeenCalledWith('1001');
+    expect(
+      collectText(tree.root.findByProps({ testID: 'summary-followup-card' })),
+    ).toContain('UCT 14');
+    expect(promsLocalAdapter.getScores('mr-active-001', '1001')).toEqual(
+      expect.objectContaining({
+        uct: 14,
+        aect: 10,
+        source: 'backend',
+      }),
+    );
+
+    await act(async () => {
+      tree.unmount();
+      queryClient.clear();
+    });
+  });
+
   it('rejects wrong PIN and offline sign attempts with clear Vietnamese errors', async () => {
     const signSpy = jest.spyOn(doctorSignAdapter, 'signAndCloseRecord');
 
@@ -556,20 +597,19 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
     await flushPromises();
     await flushPromises();
 
-    clinicalDraftStore.saveDraftSection('mr-cap-003', 'diagnosis', {
-      record_id: 'mr-cap-003',
-      diagnosed_anaphylaxis: true,
-      suspected_trigger_name: 'Tôm biển',
-    });
-    clinicalDraftStore.saveDraftSection('mr-cap-003', 'treatment', {
-      prescription_count: 1,
-      selected_group: 'Corticosteroid toan than',
-      stop_enabled: true,
-      stop_instructions: [{ thuoc_can_ngung: 'Cetirizine' }],
-      is_local_draft: true,
-    });
-
     await act(async () => {
+      clinicalDraftStore.saveDraftSection('mr-cap-003', 'diagnosis', {
+        record_id: 'mr-cap-003',
+        diagnosed_anaphylaxis: true,
+        suspected_trigger_name: 'Tôm biển',
+      });
+      clinicalDraftStore.saveDraftSection('mr-cap-003', 'treatment', {
+        prescription_count: 1,
+        selected_group: 'Corticosteroid toan than',
+        stop_enabled: true,
+        stop_instructions: [{ thuoc_can_ngung: 'Cetirizine' }],
+        is_local_draft: true,
+      });
       triggerFocus();
     });
     await flushPromises();

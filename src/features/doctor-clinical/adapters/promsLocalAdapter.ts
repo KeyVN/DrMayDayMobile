@@ -1,9 +1,11 @@
 import {
   PROMS_SCORE_BOUNDS,
   type PromsLocalScores,
+  type PromsResultRecord,
   type PromsScaleKey,
 } from '../../../contracts/doctorClinicalV3.contract';
 import { getMedicalMmkv } from '../../../core/storage/mmkvStorage';
+import { clinicalDraftStore } from './clinicalDraftStore';
 
 const PROMS_KEY_PREFIX = 'doctor-clinical:v3:proms:';
 
@@ -24,15 +26,36 @@ function validateOptionalScore(
   const { min, max } = PROMS_SCORE_BOUNDS[scale];
   if (!Number.isFinite(value) || value < min || value > max) {
     throw new Error(
-      `Điểm ${scale} phải nằm trong khoảng ${min}–${max} (nhận được ${String(value)}).`,
+      `Điểm ${scale} phải nằm trong khoảng ${min}–${max} (nhận được ${String(
+        value,
+      )}).`,
     );
   }
   return value;
 }
 
+function hasAnyPromsResultScore(result: PromsResultRecord): boolean {
+  return (
+    result.uct_score != null ||
+    result.aect_score != null ||
+    result.dlqi_score != null ||
+    result.cu_q2ol_score != null
+  );
+}
+
+function hasAnyLocalScore(scores: PromsLocalScores): boolean {
+  return (
+    scores.uct != null ||
+    scores.aect != null ||
+    scores.dlqi != null ||
+    scores.cuQ2ol != null
+  );
+}
+
 /**
- * Local MMKV adapter for UCT / AECT / DLQI / CU-Q2oL scores
- * until Backend PromsResult endpoints are available.
+ * Local MMKV cache & adapter for UCT / AECT / DLQI / CU-Q2oL scores.
+ * Supports backend-authoritative caching (`source: 'backend'`) and offline
+ * draft writes (`source: 'local_adapter'`).
  */
 export const promsLocalAdapter = {
   validateScore(scale: PromsScaleKey, value: number): number {
@@ -65,6 +88,8 @@ export const promsLocalAdapter = {
     aect?: number | null;
     dlqi?: number | null;
     cuQ2ol?: number | null;
+    source?: 'backend' | 'local_adapter';
+    updatedAt?: string | null;
   }): PromsLocalScores {
     const uct = validateOptionalScore('UCT', input.uct);
     const aect = validateOptionalScore('AECT', input.aect);
@@ -79,8 +104,8 @@ export const promsLocalAdapter = {
       aect: aect !== undefined ? aect : existing?.aect ?? null,
       dlqi: dlqi !== undefined ? dlqi : existing?.dlqi ?? null,
       cuQ2ol: cuQ2ol !== undefined ? cuQ2ol : existing?.cuQ2ol ?? null,
-      source: 'local_adapter',
-      updatedAt: new Date().toISOString(),
+      source: input.source ?? 'local_adapter',
+      updatedAt: input.updatedAt ?? new Date().toISOString(),
     };
 
     getMedicalMmkv().set(
@@ -88,6 +113,51 @@ export const promsLocalAdapter = {
       JSON.stringify(record),
     );
     return record;
+  },
+
+  fromBackendResult(
+    medicalRecordId: string,
+    result: PromsResultRecord,
+    options?: { force?: boolean },
+  ): PromsLocalScores {
+    const existing = this.getScores(medicalRecordId, result.exam_id);
+    if (!options?.force && existing) {
+      const hasPendingPromsOp = clinicalDraftStore
+        .getPendingOps(medicalRecordId)
+        .some(
+          op =>
+            op.type === 'upsert_proms' &&
+            (!op.examId || op.examId === result.exam_id),
+        );
+      if (hasPendingPromsOp) {
+        return existing;
+      }
+      if (
+        !hasAnyPromsResultScore(result) &&
+        existing.source === 'local_adapter' &&
+        hasAnyLocalScore(existing)
+      ) {
+        return existing;
+      }
+    }
+
+    return this.saveScores({
+      medicalRecordId,
+      examId: result.exam_id,
+      uct: result.uct_score ?? null,
+      aect: result.aect_score ?? null,
+      dlqi: result.dlqi_score ?? null,
+      cuQ2ol: result.cu_q2ol_score ?? null,
+      source: 'backend',
+      updatedAt: result.updated_at ?? new Date().toISOString(),
+    });
+  },
+
+  syncFromBackend(
+    medicalRecordId: string,
+    result: PromsResultRecord,
+  ): PromsLocalScores {
+    return this.fromBackendResult(medicalRecordId, result);
   },
 
   clearScores(medicalRecordId: string, examId?: string | null): void {

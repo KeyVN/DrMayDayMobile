@@ -55,7 +55,7 @@ import {
   DOCTOR_CLINICAL_QUERY_KEYS,
   getRecordAttachments,
 } from '../api/clinicalCatalogRepository';
-import { getExamsByRecord } from '../api/examRepository';
+import { getExamProms, getExamsByRecord } from '../api/examRepository';
 
 function formatAcuteBadgeLabel(diag?: Partial<AcuteDiagnosis>): string | null {
   if (!diag) {
@@ -464,6 +464,13 @@ export function DoctorPreExamSummaryScreen({
   const detail = detailQuery.data;
   const resolvedPatientId = detail?.patient_id ?? routePatientId ?? '';
   const activeExamId = latestExam?.exam_id ?? routeExamId;
+  const recordType = inferRecordType(exams, detail);
+
+  const promsQuery = useQuery({
+    queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examProms(activeExamId ?? ''),
+    queryFn: () => getExamProms(activeExamId!),
+    enabled: Boolean(activeExamId) && recordType === 'MAN',
+  });
 
   const uas7Query = useQuery({
     queryKey: UAS7_QUERY_KEYS.history({
@@ -523,14 +530,33 @@ export function DoctorPreExamSummaryScreen({
   useEffect(() => {
     setDraft(clinicalDraftStore.getDraft(medicalRecordId));
     setPromsScores(promsLocalAdapter.getScores(medicalRecordId, activeExamId));
-    const unsubscribe = navigation.addListener?.('focus', () => {
+    const unsubscribeStore = clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraft(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+    const unsubscribeFocus = navigation.addListener?.('focus', () => {
       setDraft(clinicalDraftStore.getDraft(medicalRecordId));
       setPromsScores(
         promsLocalAdapter.getScores(medicalRecordId, activeExamId),
       );
     });
-    return unsubscribe;
+    return () => {
+      unsubscribeStore();
+      unsubscribeFocus?.();
+    };
   }, [medicalRecordId, activeExamId, navigation]);
+
+  useEffect(() => {
+    if (!promsQuery.data) {
+      return;
+    }
+    const synced = promsLocalAdapter.syncFromBackend(
+      medicalRecordId,
+      promsQuery.data,
+    );
+    setPromsScores(synced);
+  }, [medicalRecordId, promsQuery.data]);
 
   const isLoading =
     (detailQuery.isLoading || examsQuery.isLoading) &&
@@ -587,7 +613,6 @@ export function DoctorPreExamSummaryScreen({
   const patientName =
     detail?.patient_name ??
     (resolvedPatientId ? `Bệnh nhân ${resolvedPatientId}` : 'Bệnh nhân');
-  const recordType = inferRecordType(exams, detail);
   const resolvedStatus: MedicalRecordStatus =
     detail?.status ?? (latestExam ? 'in_progress' : 'pending');
   const resolvedAssignedDoctorId =
@@ -606,8 +631,27 @@ export function DoctorPreExamSummaryScreen({
     uas7Entries.length > 0
       ? `${calculateSevenDayTotal(uas7Entries)} / 42`
       : 'Chưa có';
-  const uctLabel =
-    promsScores?.uct != null ? `${promsScores.uct} / 16` : 'Chưa nhập';
+  const localProms =
+    promsScores ?? promsLocalAdapter.getScores(medicalRecordId, activeExamId);
+  const hasBackendProms = Boolean(
+    promsQuery.data &&
+      (promsQuery.data.uct_score != null ||
+        promsQuery.data.aect_score != null ||
+        promsQuery.data.dlqi_score != null ||
+        promsQuery.data.cu_q2ol_score != null),
+  );
+  const hasPendingPromsOp = clinicalDraftStore
+    .getPendingOps(medicalRecordId)
+    .some(
+      op =>
+        op.type === 'upsert_proms' &&
+        (!op.examId || op.examId === activeExamId),
+    );
+  const effectiveUct =
+    hasBackendProms && !hasPendingPromsOp
+      ? promsQuery.data?.uct_score ?? localProms?.uct ?? null
+      : localProms?.uct ?? null;
+  const uctLabel = effectiveUct != null ? `${effectiveUct} / 16` : 'Chưa nhập';
 
   const totalPhotos =
     (lesionPhotosQuery.data?.length ?? 0) +

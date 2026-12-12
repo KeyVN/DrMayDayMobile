@@ -19,7 +19,10 @@ import { resetDoctorPendingMockStore } from '../../../src/features/doctor/api/do
 import { clinicalDraftStore } from '../../../src/features/doctor-clinical/adapters/clinicalDraftStore';
 import { promsLocalAdapter } from '../../../src/features/doctor-clinical/adapters/promsLocalAdapter';
 import * as clinicalCatalogRepository from '../../../src/features/doctor-clinical/api/clinicalCatalogRepository';
-import { resetDoctorClinicalMockStore } from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
+import {
+  resetDoctorClinicalMockStore,
+  upsertExamPromsMock,
+} from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
 import * as examRepository from '../../../src/features/doctor-clinical/api/examRepository';
 import { DoctorCinduTestScreen } from '../../../src/features/doctor-clinical/screens/DoctorCinduTestScreen';
 
@@ -432,7 +435,15 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
     queryClient.clear();
   });
 
-  it('validates 4 PROMS bounds (UCT, AECT, DLQI, CU-Q2oL), saves via promsLocalAdapter, and updates cindu draft', async () => {
+  it('validates 4 PROMS bounds (UCT, AECT, DLQI, CU-Q2oL), syncs with backend getExamProms/upsertExamProms, and updates cindu draft', async () => {
+    upsertExamPromsMock('1001', {
+      uct_score: 12,
+      aect_score: 14,
+      dlqi_score: 6,
+      cu_q2ol_score: 35,
+    });
+    const getPromsSpy = jest.spyOn(examRepository, 'getExamProms');
+    const upsertPromsSpy = jest.spyOn(examRepository, 'upsertExamProms');
     const savePromsSpy = jest.spyOn(promsLocalAdapter, 'saveScores');
     const { element, navigate, queryClient } = renderCinduScreen(
       'mr-001',
@@ -446,6 +457,16 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
     });
     await flushPromises();
     await flushPromises();
+
+    expect(getPromsSpy).toHaveBeenCalledWith('1001');
+    const initialPromsCardText = collectText(
+      tree.root.findByProps({ testID: 'cindu-proms-card' }),
+    );
+    expect(initialPromsCardText).toContain('12 / 16');
+    expect(initialPromsCardText).toContain('14 / 16');
+    expect(initialPromsCardText).toContain('6 / 30');
+    expect(initialPromsCardText).toContain('35 / 100');
+    savePromsSpy.mockClear();
 
     await act(async () => {
       findPressableByTestId(tree, 'cindu-proms-edit-toggle').props.onPress();
@@ -471,6 +492,7 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
     });
 
     expect(savePromsSpy).not.toHaveBeenCalled();
+    expect(upsertPromsSpy).not.toHaveBeenCalled();
     expect(
       collectText(
         tree.root.findByProps({ testID: 'cindu-proms-uct-input-error' }),
@@ -501,15 +523,30 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
     await act(async () => {
       findPressableByTestId(tree, 'cindu-proms-save-button').props.onPress();
     });
+    await flushPromises();
+    await flushPromises();
 
-    expect(savePromsSpy).toHaveBeenCalledWith({
-      medicalRecordId: 'mr-001',
-      examId: '1001',
-      uct: 7,
-      aect: 9,
-      dlqi: 11,
-      cuQ2ol: 54,
+    expect(savePromsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        medicalRecordId: 'mr-001',
+        examId: '1001',
+        uct: 7,
+        aect: 9,
+        dlqi: 11,
+        cuQ2ol: 54,
+        source: 'local_adapter',
+      }),
+    );
+    expect(upsertPromsSpy).toHaveBeenCalledWith('1001', {
+      uct_score: 7,
+      aect_score: 9,
+      dlqi_score: 11,
+      cu_q2ol_score: 54,
     });
+    expect(promsLocalAdapter.getScores('mr-001', '1001')?.source).toBe(
+      'backend',
+    );
+    expect(clinicalDraftStore.getPendingOps('mr-001')).toHaveLength(0);
 
     const promsCardText = collectText(
       tree.root.findByProps({ testID: 'cindu-proms-card' }),
@@ -537,11 +574,12 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
     queryClient.clear();
   });
 
-  it('blocks API mutations offline while allowing local draft/PROMS, and enforces missing examId + 1009/1010 locks', async () => {
+  it('blocks API mutations offline while queueing pendingOps for session & PROMS, and enforces missing examId + 1009/1010 locks', async () => {
     const upsertSessionSpy = jest.spyOn(
       clinicalCatalogRepository,
       'upsertStimulationTestSession',
     );
+    const upsertPromsSpy = jest.spyOn(examRepository, 'upsertExamProms');
     onlineManager.setOnline(false);
 
     const offlineRender = renderCinduScreen('mr-001', 'pat-1', '1001');
@@ -564,6 +602,55 @@ describe('DoctorCinduTestScreen & DoctorStimulationTestSheet', () => {
     expect(clinicalDraftStore.getDraft('mr-001')?.syncState).toBe(
       'local_draft',
     );
+    expect(
+      clinicalDraftStore
+        .getPendingOps('mr-001')
+        .some(
+          op =>
+            op.opKey === 'cindu:session' &&
+            op.type === 'upsert_stimulation_session',
+        ),
+    ).toBe(true);
+
+    // Save PROMS offline -> local cache + pending op 'proms:all'
+    await act(async () => {
+      findPressableByTestId(tree, 'cindu-proms-edit-toggle').props.onPress();
+    });
+    await act(async () => {
+      findInputByTestId(tree, 'cindu-proms-uct-input').props.onChangeText('8');
+      findInputByTestId(tree, 'cindu-proms-aect-input').props.onChangeText(
+        '10',
+      );
+      findInputByTestId(tree, 'cindu-proms-dlqi-input').props.onChangeText('5');
+      findInputByTestId(tree, 'cindu-proms-cuq2ol-input').props.onChangeText(
+        '40',
+      );
+    });
+    await act(async () => {
+      findPressableByTestId(tree, 'cindu-proms-save-button').props.onPress();
+    });
+    await flushPromises();
+
+    expect(upsertPromsSpy).not.toHaveBeenCalled();
+    expect(promsLocalAdapter.getScores('mr-001', '1001')).toEqual(
+      expect.objectContaining({
+        uct: 8,
+        aect: 10,
+        dlqi: 5,
+        cuQ2ol: 40,
+        source: 'local_adapter',
+      }),
+    );
+    expect(
+      clinicalDraftStore
+        .getPendingOps('mr-001')
+        .some(
+          op =>
+            op.opKey === 'proms:all' &&
+            op.type === 'upsert_proms' &&
+            op.payload.uct_score === 8,
+        ),
+    ).toBe(true);
 
     await act(async () => {
       tree.unmount();

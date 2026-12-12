@@ -13,6 +13,7 @@ import {
   type StimulationTestResultItem,
   type StimulationTestSessionDetail,
   type TestTypeItem,
+  type UpsertPromsPayload,
   type UpsertStimulationTestSessionPayload,
 } from '../../../contracts/doctorClinicalV3.contract';
 import type {
@@ -59,7 +60,9 @@ import {
 } from '../api/clinicalCatalogRepository';
 import {
   getDoctorClinicalErrorMessage,
+  getExamProms,
   getExamsByRecord,
+  upsertExamProms,
 } from '../api/examRepository';
 import {
   CLINICAL_STEPS,
@@ -284,6 +287,12 @@ export function DoctorCinduTestScreen({
   const detail = detailQuery.data;
   const recordType = inferRecordType(exams, detail);
 
+  const promsQuery = useQuery({
+    queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examProms(activeExamId ?? ''),
+    queryFn: () => getExamProms(activeExamId!),
+    enabled: Boolean(activeExamId) && recordType === 'MAN',
+  });
+
   const sessionQuery = useQuery({
     queryKey: DOCTOR_CLINICAL_QUERY_KEYS.stimulationSession(
       medicalRecordId,
@@ -324,6 +333,15 @@ export function DoctorCinduTestScreen({
   };
 
   useEffect(() => {
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    return clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+  }, [medicalRecordId]);
+
+  useEffect(() => {
     const loadedProms = promsLocalAdapter.getScores(
       medicalRecordId,
       activeExamId,
@@ -338,6 +356,21 @@ export function DoctorCinduTestScreen({
       );
     }
   }, [medicalRecordId, activeExamId]);
+
+  useEffect(() => {
+    if (!promsQuery.data || promsEditing) {
+      return;
+    }
+    const synced = promsLocalAdapter.syncFromBackend(
+      medicalRecordId,
+      promsQuery.data,
+    );
+    setPromsScores(synced);
+    setUctInput(synced.uct != null ? String(synced.uct) : '');
+    setAectInput(synced.aect != null ? String(synced.aect) : '');
+    setDlqiInput(synced.dlqi != null ? String(synced.dlqi) : '');
+    setCuQ2olInput(synced.cuQ2ol != null ? String(synced.cuQ2ol) : '');
+  }, [medicalRecordId, promsQuery.data, promsEditing]);
 
   useEffect(() => {
     const session = sessionQuery.data;
@@ -405,7 +438,15 @@ export function DoctorCinduTestScreen({
       upsertStimulationTestSession(medicalRecordId, activeExamId!, payload),
     onSuccess: savedSession => {
       setActionError(null);
-      persistCinduDraft({ session: savedSession }, 'synced');
+      const afterRemove = clinicalDraftStore.removePendingOp(
+        medicalRecordId,
+        'cindu:session',
+      );
+      const remainingOps = afterRemove?.pendingOps?.length ?? 0;
+      persistCinduDraft(
+        { session: savedSession },
+        remainingOps > 0 ? 'local_draft' : 'synced',
+      );
       setToastMessage('Đã lưu điều kiện ngừng thuốc trước test.');
       if (activeExamId) {
         queryClient.invalidateQueries({
@@ -416,12 +457,67 @@ export function DoctorCinduTestScreen({
         });
       }
     },
-    onError: err => {
+    onError: (err, variables) => {
       const msg = getDoctorClinicalErrorMessage(err);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(
+      const errored = clinicalDraftStore.enqueuePendingOp(
         medicalRecordId,
-        msg,
+        {
+          opKey: 'cindu:session',
+          type: 'upsert_stimulation_session',
+          examId: activeExamId ?? null,
+          payload: variables as Record<string, unknown>,
+        },
+        { syncState: 'sync_error', errorMessage: msg },
+      );
+      setDraftState(errored);
+    },
+  });
+
+  const savePromsMutation = useMutation({
+    mutationFn: (payload: UpsertPromsPayload) =>
+      upsertExamProms(activeExamId!, payload),
+    onSuccess: saved => {
+      setActionError(null);
+      const synced = promsLocalAdapter.fromBackendResult(
+        medicalRecordId,
+        saved,
+        { force: true },
+      );
+      setPromsScores(synced);
+      setUctInput(synced.uct != null ? String(synced.uct) : '');
+      setAectInput(synced.aect != null ? String(synced.aect) : '');
+      setDlqiInput(synced.dlqi != null ? String(synced.dlqi) : '');
+      setCuQ2olInput(synced.cuQ2ol != null ? String(synced.cuQ2ol) : '');
+      setPromsEditing(false);
+      const afterRemove = clinicalDraftStore.removePendingOp(
+        medicalRecordId,
+        'proms:all',
+      );
+      const remainingOps = afterRemove?.pendingOps?.length ?? 0;
+      persistCinduDraft(
+        { proms: synced },
+        remainingOps > 0 ? 'local_draft' : 'synced',
+      );
+      setToastMessage('Đã lưu 4 thang điểm PROMS.');
+      if (activeExamId) {
+        queryClient.invalidateQueries({
+          queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examProms(activeExamId),
+        });
+      }
+    },
+    onError: (error, variables) => {
+      const msg = getDoctorClinicalErrorMessage(error);
+      setActionError(msg);
+      const errored = clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'proms:all',
+          type: 'upsert_proms',
+          examId: activeExamId ?? null,
+          payload: variables as Record<string, unknown>,
+        },
+        { syncState: 'sync_error', errorMessage: msg },
       );
       setDraftState(errored);
     },
@@ -608,6 +704,13 @@ export function DoctorCinduTestScreen({
     }
     persistCinduDraft({ session: payload }, 'local_draft');
     if (isOffline) {
+      const queued = clinicalDraftStore.enqueuePendingOp(medicalRecordId, {
+        opKey: 'cindu:session',
+        type: 'upsert_stimulation_session',
+        examId: activeExamId ?? null,
+        payload: payload as Record<string, unknown>,
+      });
+      setDraftState(queued);
       setToastMessage('Đã lưu nháp điều kiện ngừng thuốc (ngoại tuyến).');
       return;
     }
@@ -722,10 +825,43 @@ export function DoctorCinduTestScreen({
         aect: aectCheck.value,
         dlqi: dlqiCheck.value,
         cuQ2ol: cuQ2olCheck.value,
+        source: 'local_adapter',
       });
       setPromsScores(saved);
+      const promsPayload: UpsertPromsPayload = {
+        uct_score: uctCheck.value,
+        aect_score: aectCheck.value,
+        dlqi_score: dlqiCheck.value,
+        cu_q2ol_score: cuQ2olCheck.value,
+      };
+
+      if (isOffline || !activeExamId) {
+        persistCinduDraft({ proms: saved }, 'local_draft');
+        const queued = clinicalDraftStore.enqueuePendingOp(medicalRecordId, {
+          opKey: 'proms:all',
+          type: 'upsert_proms',
+          examId: activeExamId ?? null,
+          payload: promsPayload as Record<string, unknown>,
+        });
+        setDraftState(queued);
+        setPromsEditing(false);
+        setToastMessage('Đã lưu nháp 4 thang điểm PROMS (ngoại tuyến).');
+        return;
+      }
+
+      if (recordType === 'MAN') {
+        setActionError(null);
+        savePromsMutation.mutate(promsPayload);
+        return;
+      }
+
       setPromsEditing(false);
-      persistCinduDraft({ proms: saved }, isOffline ? 'local_draft' : 'synced');
+      const hasPending =
+        clinicalDraftStore.getPendingOps(medicalRecordId).length > 0;
+      persistCinduDraft(
+        { proms: saved },
+        hasPending ? 'local_draft' : 'synced',
+      );
       setToastMessage('Đã lưu 4 thang điểm PROMS.');
     } catch (err) {
       setActionError(
@@ -735,12 +871,14 @@ export function DoctorCinduTestScreen({
   };
 
   const handleNextDiagnosis = () => {
+    const hasPending =
+      clinicalDraftStore.getPendingOps(medicalRecordId).length > 0;
     persistCinduDraft(
       {
         results: selectedResults,
         proms: promsScores,
       },
-      isOffline ? 'local_draft' : 'synced',
+      isOffline || hasPending ? 'local_draft' : 'synced',
     );
     navigation.navigate('DoctorDiagnosis', forwardParams);
   };
@@ -780,11 +918,13 @@ export function DoctorCinduTestScreen({
       <PatientStrip
         testID="cindu-patient-strip"
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         patientName={patientName}
         patientCode={resolvedPatientId ? `BN-${resolvedPatientId}` : null}
         visitLabel={visitLabel}
         draftRecord={draftState}
         isOffline={isOffline}
+        disableAutoSync={isEditBlocked}
         style={{ marginBottom: theme.spacing.sm }}
       />
 
@@ -1294,7 +1434,8 @@ export function DoctorCinduTestScreen({
               label="Lưu điểm PROMS"
               variant="primary"
               size="compact"
-              disabled={isEditBlocked}
+              loading={savePromsMutation.isPending}
+              disabled={isEditBlocked || savePromsMutation.isPending}
               onPress={handleSaveProms}
             />
           </View>

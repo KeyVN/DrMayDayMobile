@@ -463,9 +463,10 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
       queueView.getByTestId('doctor-pending-claim-btn-mr-101'),
     );
     await waitFor(() => {
-      expect(queueNav.navigate).toHaveBeenCalledWith('DoctorCaseDetail', {
+      expect(queueNav.navigate).toHaveBeenCalledWith('DoctorPreExamSummary', {
         medicalRecordId: 'mr-101',
         patientId: 'pat-001',
+        assignedDoctorId: 'doc-001',
       });
     });
 

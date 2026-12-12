@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -275,6 +275,11 @@ export function DoctorClinicalRecordHubScreen({
   const [actionError, setActionError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [hydratedExamId, setHydratedExamId] = useState<string | null>(null);
+  const autoExamAttemptedForRecordRef = useRef<string | null>(null);
+  const autoCreateExamPromiseRef = useRef<Promise<ExamRecord> | null>(null);
+  const createdExamIdRef = useRef<{ recordId: string; examId: string } | null>(
+    null,
+  );
 
   const examsQuery = useQuery({
     queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord(medicalRecordId),
@@ -322,13 +327,30 @@ export function DoctorClinicalRecordHubScreen({
   const resolvedPatientId = detail?.patient_id ?? routePatientId ?? '';
   const activeExamId = activeExam?.exam_id ?? routeExamId;
   const recordType = inferRecordType(exams, detail);
+  const resolvedStatus: MedicalRecordStatus =
+    detail?.status ?? (activeExam ? 'in_progress' : 'pending');
+  const resolvedAssignedDoctorId =
+    detail?.assigned_doctor_id ?? routeAssignedDoctorId ?? null;
+  const isAssignedToCurrentDoctor = Boolean(
+    resolvedAssignedDoctorId &&
+      currentDoctorId &&
+      resolvedAssignedDoctorId === currentDoctorId,
+  );
 
   useEffect(() => {
     setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
-    const unsubscribe = navigation.addListener?.('focus', () => {
+    const unsubscribeFocus = navigation.addListener?.('focus', () => {
       setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
     });
-    return unsubscribe;
+    const unsubscribeDraft = clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+    return () => {
+      unsubscribeFocus?.();
+      unsubscribeDraft();
+    };
   }, [medicalRecordId, navigation]);
 
   useEffect(() => {
@@ -386,13 +408,100 @@ export function DoctorClinicalRecordHubScreen({
     manifestation,
   ]);
 
+  const finalizeHubOpSynced = (opKey: string) => {
+    const afterRemove = clinicalDraftStore.removePendingOp(
+      medicalRecordId,
+      opKey,
+    );
+    if (
+      afterRemove &&
+      (afterRemove.pendingOps?.length ?? 0) === 0 &&
+      afterRemove.syncState !== 'synced'
+    ) {
+      setDraftState(clinicalDraftStore.markDraftSynced(medicalRecordId));
+      return;
+    }
+    setDraftState(afterRemove);
+  };
+
+  const autoCreateExamMutation = useMutation({
+    mutationFn: () => createExam({ record_id: medicalRecordId }),
+    onSuccess: created => {
+      setCreatedExam(created);
+      createdExamIdRef.current = {
+        recordId: medicalRecordId,
+        examId: created.exam_id,
+      };
+      setActionError(null);
+      queryClient.invalidateQueries({
+        queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord(medicalRecordId),
+      });
+    },
+    onError: error => {
+      setActionError(getDoctorClinicalErrorMessage(error));
+    },
+  });
+
+  const { mutateAsync: triggerAutoCreateExam } = autoCreateExamMutation;
+
+  useEffect(() => {
+    if (
+      isOffline ||
+      !detailQuery.isFetched ||
+      detailQuery.isError ||
+      !examsQuery.isFetched ||
+      examsQuery.isError ||
+      resolvedStatus !== 'in_progress' ||
+      !isAssignedToCurrentDoctor ||
+      exams.length > 0 ||
+      Boolean(routeExamId) ||
+      Boolean(createdExam) ||
+      autoExamAttemptedForRecordRef.current === medicalRecordId
+    ) {
+      return;
+    }
+
+    autoExamAttemptedForRecordRef.current = medicalRecordId;
+    const promise = triggerAutoCreateExam();
+    autoCreateExamPromiseRef.current = promise;
+    promise
+      .catch(() => {
+        // Error state is handled by autoCreateExamMutation.onError
+      })
+      .finally(() => {
+        if (autoCreateExamPromiseRef.current === promise) {
+          autoCreateExamPromiseRef.current = null;
+        }
+      });
+  }, [
+    isOffline,
+    detailQuery.isFetched,
+    detailQuery.isError,
+    examsQuery.isFetched,
+    examsQuery.isError,
+    resolvedStatus,
+    isAssignedToCurrentDoctor,
+    exams.length,
+    routeExamId,
+    createdExam,
+    medicalRecordId,
+    triggerAutoCreateExam,
+  ]);
+
   const claimMutation = useMutation({
     mutationFn: () => claimDoctorMedicalRecord(medicalRecordId),
     onSuccess: () => {
+      autoExamAttemptedForRecordRef.current = null;
       setActionError(null);
       setToastMessage('Đã tiếp nhận hồ sơ bệnh án.');
       queryClient.invalidateQueries({
         queryKey: DOCTOR_CASE_QUERY_KEYS.detail(medicalRecordId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord(medicalRecordId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: ['doctor', 'schedule'],
       });
     },
     onError: error => {
@@ -402,22 +511,37 @@ export function DoctorClinicalRecordHubScreen({
 
   const serumMutation = useMutation({
     mutationFn: async (collected: boolean) => {
-      let targetExamId = activeExamId;
+      let targetExamId =
+        activeExamId ??
+        (createdExamIdRef.current?.recordId === medicalRecordId
+          ? createdExamIdRef.current.examId
+          : undefined);
+      if (!targetExamId && autoCreateExamPromiseRef.current) {
+        const created = await autoCreateExamPromiseRef.current;
+        setCreatedExam(created);
+        createdExamIdRef.current = {
+          recordId: medicalRecordId,
+          examId: created.exam_id,
+        };
+        targetExamId = created.exam_id;
+      }
       if (!targetExamId) {
         const created = await createExam({
           record_id: medicalRecordId,
           serum_sample_collected: collected,
         });
         setCreatedExam(created);
-        targetExamId = created.exam_id;
+        createdExamIdRef.current = {
+          recordId: medicalRecordId,
+          examId: created.exam_id,
+        };
         return created;
       }
       return updateExam(targetExamId, { serum_sample_collected: collected });
     },
     onSuccess: updated => {
       setActionError(null);
-      const synced = clinicalDraftStore.markDraftSynced(medicalRecordId);
-      setDraftState(synced);
+      finalizeHubOpSynced('hub:serum');
       setToastMessage(
         updated.serum_sample_collected
           ? 'Đã lưu: Có lưu huyết thanh.'
@@ -427,12 +551,23 @@ export function DoctorClinicalRecordHubScreen({
         queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord(medicalRecordId),
       });
     },
-    onError: error => {
+    onError: (error, collected) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(
+      const fallbackExamId =
+        activeExamId ??
+        (createdExamIdRef.current?.recordId === medicalRecordId
+          ? createdExamIdRef.current.examId
+          : null);
+      const errored = clinicalDraftStore.enqueuePendingOp(
         medicalRecordId,
-        msg,
+        {
+          opKey: 'hub:serum',
+          type: 'update_exam',
+          examId: fallbackExamId,
+          payload: { serum_sample_collected: collected },
+        },
+        { syncState: 'sync_error', errorMessage: msg },
       );
       setDraftState(errored);
     },
@@ -445,16 +580,20 @@ export function DoctorClinicalRecordHubScreen({
       }),
     onSuccess: () => {
       setActionError(null);
-      const synced = clinicalDraftStore.markDraftSynced(medicalRecordId);
-      setDraftState(synced);
+      finalizeHubOpSynced('hub:onset');
       setToastMessage('Đã cập nhật thời gian khởi phát.');
     },
-    onError: error => {
+    onError: (error, weeks) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(
+      const errored = clinicalDraftStore.enqueuePendingOp(
         medicalRecordId,
-        msg,
+        {
+          opKey: 'hub:onset',
+          type: 'update_record_admin',
+          payload: { onset_duration_weeks: weeks },
+        },
+        { syncState: 'sync_error', errorMessage: msg },
       );
       setDraftState(errored);
     },
@@ -468,16 +607,20 @@ export function DoctorClinicalRecordHubScreen({
       }),
     onSuccess: () => {
       setActionError(null);
-      const synced = clinicalDraftStore.markDraftSynced(medicalRecordId);
-      setDraftState(synced);
+      finalizeHubOpSynced('hub:manifestation');
       setToastMessage('Đã lưu định hướng biểu hiện bệnh.');
     },
-    onError: error => {
+    onError: (error, value) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(
+      const errored = clinicalDraftStore.enqueuePendingOp(
         medicalRecordId,
-        msg,
+        {
+          opKey: 'hub:manifestation',
+          type: 'upsert_chronic_diagnosis',
+          payload: { disease_course_manifestation: value },
+        },
+        { syncState: 'sync_error', errorMessage: msg },
       );
       setDraftState(errored);
     },
@@ -538,10 +681,6 @@ export function DoctorClinicalRecordHubScreen({
   const patientName =
     detail?.patient_name ??
     (resolvedPatientId ? `Bệnh nhân ${resolvedPatientId}` : 'Bệnh nhân');
-  const resolvedStatus: MedicalRecordStatus =
-    detail?.status ?? (activeExam ? 'in_progress' : 'pending');
-  const resolvedAssignedDoctorId =
-    detail?.assigned_doctor_id ?? routeAssignedDoctorId ?? null;
   const isOtherDoctorAssigned = Boolean(
     resolvedAssignedDoctorId &&
       currentDoctorId &&
@@ -551,6 +690,19 @@ export function DoctorClinicalRecordHubScreen({
     resolvedStatus === 'completed' || resolvedStatus === 'cancelled';
   const isPending = resolvedStatus === 'pending';
   const isEditBlocked = isLocked || isOtherDoctorAssigned || isPending;
+
+  const showWhealButton =
+    recordType !== 'MAN' || manifestation !== 'Chi phu mach';
+  const showAngioedemaButton =
+    recordType !== 'MAN' || manifestation !== 'Chi san phu';
+  const hiddenSteps: ClinicalStepRouteName[] =
+    recordType === 'MAN'
+      ? manifestation === 'Chi san phu'
+        ? ['DoctorAngioedema']
+        : manifestation === 'Chi phu mach'
+        ? ['DoctorWheal']
+        : []
+      : [];
 
   const visitNumber = activeExam?.visit_number ?? 1;
   const visitLabel =
@@ -587,18 +739,29 @@ export function DoctorClinicalRecordHubScreen({
     }
     setSerumChoice(nextChoice);
     const collected = nextChoice === 'yes';
-    const nextDraft = clinicalDraftStore.saveDraftSection(
+    let nextDraft = clinicalDraftStore.saveDraftSection(
       medicalRecordId,
       'group1_storage',
       { serum_sample_collected: collected },
       { syncState: 'local_draft' },
     );
-    setDraftState(nextDraft);
 
     if (isOffline) {
+      nextDraft = clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'hub:serum',
+          type: 'update_exam',
+          examId: activeExamId ?? null,
+          payload: { serum_sample_collected: collected },
+        },
+        { syncState: 'local_draft' },
+      );
+      setDraftState(nextDraft);
       setToastMessage('Đã lưu nháp cục bộ (ngoại tuyến).');
       return;
     }
+    setDraftState(nextDraft);
     serumMutation.mutate(collected);
   };
 
@@ -613,7 +776,7 @@ export function DoctorClinicalRecordHubScreen({
     }
     setOnsetError(null);
     const rounded = Math.round(parsed);
-    const nextDraft = clinicalDraftStore.saveDraftSection(
+    let nextDraft = clinicalDraftStore.saveDraftSection(
       medicalRecordId,
       'group2_orientation',
       {
@@ -624,12 +787,22 @@ export function DoctorClinicalRecordHubScreen({
       },
       { syncState: 'local_draft' },
     );
-    setDraftState(nextDraft);
 
     if (isOffline) {
+      nextDraft = clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'hub:onset',
+          type: 'update_record_admin',
+          payload: { onset_duration_weeks: rounded },
+        },
+        { syncState: 'local_draft' },
+      );
+      setDraftState(nextDraft);
       setToastMessage('Đã lưu nháp cục bộ (ngoại tuyến).');
       return;
     }
+    setDraftState(nextDraft);
     onsetMutation.mutate(rounded);
   };
 
@@ -638,7 +811,7 @@ export function DoctorClinicalRecordHubScreen({
       return;
     }
     setManifestation(value);
-    const nextDraft = clinicalDraftStore.saveDraftSection(
+    let nextDraft = clinicalDraftStore.saveDraftSection(
       medicalRecordId,
       'group2_orientation',
       {
@@ -649,12 +822,28 @@ export function DoctorClinicalRecordHubScreen({
       },
       { syncState: 'local_draft' },
     );
-    setDraftState(nextDraft);
 
-    if (isOffline || recordType !== 'MAN') {
+    if (recordType !== 'MAN') {
+      setDraftState(nextDraft);
       setToastMessage('Đã lưu nháp cục bộ.');
       return;
     }
+
+    if (isOffline) {
+      nextDraft = clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'hub:manifestation',
+          type: 'upsert_chronic_diagnosis',
+          payload: { disease_course_manifestation: value },
+        },
+        { syncState: 'local_draft' },
+      );
+      setDraftState(nextDraft);
+      setToastMessage('Đã lưu nháp cục bộ (ngoại tuyến).');
+      return;
+    }
+    setDraftState(nextDraft);
     manifestationMutation.mutate(value);
   };
 
@@ -678,11 +867,16 @@ export function DoctorClinicalRecordHubScreen({
       <PatientStrip
         testID="record-hub-patient-strip"
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         patientName={patientName}
         patientCode={resolvedPatientId ? `BN-${resolvedPatientId}` : null}
         visitLabel={visitLabel}
         draftRecord={draftState}
         isOffline={isOffline}
+        disableAutoSync={isEditBlocked}
+        onSyncSuccess={() =>
+          setDraftState(clinicalDraftStore.getDraft(medicalRecordId))
+        }
         style={{ marginBottom: theme.spacing.sm }}
       />
 
@@ -691,6 +885,7 @@ export function DoctorClinicalRecordHubScreen({
         testID="record-hub-step-nav"
         currentStep="DoctorClinicalRecordHub"
         completedSteps={completedSteps}
+        hiddenSteps={hiddenSteps}
         recordType={recordType}
         onSelectStep={step => {
           if (step.routeName !== 'DoctorClinicalRecordHub') {
@@ -786,7 +981,9 @@ export function DoctorClinicalRecordHubScreen({
           value={
             activeExamId
               ? `#${activeExamId} (${visitLabel})`
-              : 'Tự khởi tạo khi lưu Nhóm 1'
+              : autoCreateExamMutation.isPending
+              ? 'Đang khởi tạo phiên khám...'
+              : 'Chưa có phiên khám'
           }
           showDivider={false}
         />
@@ -919,24 +1116,28 @@ export function DoctorClinicalRecordHubScreen({
         )}
 
         <View style={[styles.ctaRow, { gap: theme.spacing.sm }]}>
-          <LargeButton
-            testID="record-hub-open-wheal-button"
-            label="Đặc điểm sẩn phù"
-            variant="surface"
-            size="compact"
-            onPress={() => navigation.navigate('DoctorWheal', forwardParams)}
-            style={styles.ctaCol}
-          />
-          <LargeButton
-            testID="record-hub-open-angioedema-button"
-            label="Đặc điểm phù mạch"
-            variant="surface"
-            size="compact"
-            onPress={() =>
-              navigation.navigate('DoctorAngioedema', forwardParams)
-            }
-            style={styles.ctaCol}
-          />
+          {showWhealButton ? (
+            <LargeButton
+              testID="record-hub-open-wheal-button"
+              label="Đặc điểm sẩn phù"
+              variant="surface"
+              size="compact"
+              onPress={() => navigation.navigate('DoctorWheal', forwardParams)}
+              style={styles.ctaCol}
+            />
+          ) : null}
+          {showAngioedemaButton ? (
+            <LargeButton
+              testID="record-hub-open-angioedema-button"
+              label="Đặc điểm phù mạch"
+              variant="surface"
+              size="compact"
+              onPress={() =>
+                navigation.navigate('DoctorAngioedema', forwardParams)
+              }
+              style={styles.ctaCol}
+            />
+          ) : null}
         </View>
       </WarmCard>
 

@@ -769,10 +769,58 @@ export interface UploadRecordAttachmentPayload {
 }
 
 // ---------------------------------------------------------------------------
+// PROMs API Contracts
+// ---------------------------------------------------------------------------
+
+export interface PromsResultRecord {
+  proms_result_id?: string | null;
+  exam_id: string;
+  uct_score?: number | null;
+  aect_score?: number | null;
+  act_legacy_score?: number | null;
+  dlqi_score?: number | null;
+  cu_q2ol_score?: number | null;
+  updated_at?: string | null;
+}
+
+export interface UpsertPromsPayload {
+  uct_score?: number | null;
+  aect_score?: number | null;
+  act_legacy_score?: number | null;
+  dlqi_score?: number | null;
+  cu_q2ol_score?: number | null;
+}
+
+// ---------------------------------------------------------------------------
 // 4 Local Adapters Contracts (MMKV / Assumption Layer)
 // ---------------------------------------------------------------------------
 
 export type ClinicalDraftSyncState = 'synced' | 'local_draft' | 'sync_error';
+
+export type ClinicalPendingSyncOpType =
+  | 'update_exam'
+  | 'update_record_admin'
+  | 'upsert_chronic_diagnosis'
+  | 'upsert_acute_diagnosis'
+  | 'upsert_chronic_findings'
+  | 'upsert_acute_findings'
+  | 'add_vital_signs'
+  | 'upsert_self_history'
+  | 'upsert_allergy_context'
+  | 'upsert_previous_episodes'
+  | 'upsert_infection_status'
+  | 'upsert_lab_results'
+  | 'upsert_stimulation_session'
+  | 'create_stimulation_results'
+  | 'upsert_proms';
+
+export interface ClinicalPendingSyncOp {
+  opKey: string;
+  type: ClinicalPendingSyncOpType;
+  payload: Record<string, unknown>;
+  examId?: string | null;
+  queuedAt: string;
+}
 
 export interface PriorMedicationEntry {
   id: string;
@@ -789,7 +837,10 @@ export interface ClinicalDraftRecord {
   lastErrorMessage?: string | null;
   sections: Record<string, unknown>;
   priorMedications: PriorMedicationEntry[];
+  pendingOps?: ClinicalPendingSyncOp[];
 }
+
+export type DoctorScheduleFilter = 'today' | 'week' | 'follow_up' | 'all';
 
 export interface DoctorScheduleItem {
   id: string;
@@ -803,7 +854,14 @@ export interface DoctorScheduleItem {
   scheduledTime?: string | null;
   status: string;
   diagnosisSummary?: string | null;
-  source: 'local_adapter';
+  source: 'backend' | 'local_adapter';
+}
+
+export interface DoctorScheduleResponse {
+  reference_date: string;
+  filter: DoctorScheduleFilter;
+  total: number;
+  items: DoctorScheduleItem[];
 }
 
 export const PROMS_SCORE_BOUNDS = {
@@ -822,7 +880,7 @@ export interface PromsLocalScores {
   aect?: number | null;
   dlqi?: number | null;
   cuQ2ol?: number | null;
-  source: 'local_adapter';
+  source: 'backend' | 'local_adapter';
   updatedAt: string;
 }
 

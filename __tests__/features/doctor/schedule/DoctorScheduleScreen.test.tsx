@@ -6,13 +6,18 @@ import {
   onlineManager,
 } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { apiClient } from '../../../../src/core/api/apiClient';
+import * as mockConfig from '../../../../src/core/config/mockConfig';
 import { clearMedicalCache } from '../../../../src/core/storage/mmkvStorage';
 import { ThemeProvider } from '../../../../src/core/theme/ThemeProvider';
 import { hisSourceAdapter } from '../../../../src/features/doctor-clinical/adapters/hisSourceAdapter';
-import { resetDoctorClinicalMockStore } from '../../../../src/features/doctor-clinical/api/doctorClinicalMock';
+import {
+  createExamMock,
+  resetDoctorClinicalMockStore,
+} from '../../../../src/features/doctor-clinical/api/doctorClinicalMock';
 import * as examRepository from '../../../../src/features/doctor-clinical/api/examRepository';
 import { resetDoctorPendingMockStore } from '../../../../src/features/doctor/api/doctorPendingMock';
-import * as doctorPendingRepository from '../../../../src/features/doctor/api/doctorPendingRepository';
+import * as doctorScheduleRepository from '../../../../src/features/doctor/api/doctorScheduleRepository';
 import {
   DoctorScheduleScreen,
   SCHEDULE_HIS_SYNC_KEY,
@@ -96,25 +101,20 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
     clearMedicalCache();
   });
 
-  it('renders schedule timeline for today, switches to follow_up with ExamController follow_up_date, and opens case summary', async () => {
-    jest
-      .spyOn(examRepository, 'getExamsByRecord')
-      .mockImplementation(async recordId => {
-        if (recordId === 'mr-201') {
-          return [
-            {
-              exam_id: 'ex-201',
-              record_id: 'mr-201',
-              record_type: 'MAN',
-              visit_number: 2,
-              exam_date: '2026-03-01',
-              follow_up_date: '2026-03-08',
-              visit_summary: 'Tái khám #2 · CSU + CIndU',
-            },
-          ];
-        }
-        return [];
-      });
+  it('calls getDoctorSchedule once without N+1 examRepository calls, switches filters (today -> follow_up -> all), and opens DoctorPreExamSummary', async () => {
+    const seededFollowUpExam = createExamMock({
+      record_id: 'mr-201',
+      visit_number: 2,
+      exam_date: '2026-03-01',
+      follow_up_date: '2026-03-08',
+      visit_summary: 'Tái khám #2 · CSU + CIndU',
+    });
+
+    const getScheduleSpy = jest.spyOn(
+      doctorScheduleRepository,
+      'getDoctorSchedule',
+    );
+    const getExamsSpy = jest.spyOn(examRepository, 'getExamsByRecord');
 
     const { element, navigation, queryClient } = renderScheduleScreen();
     let tree!: ReactTestRenderer.ReactTestRenderer;
@@ -123,6 +123,13 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
       tree = ReactTestRenderer.create(element);
     });
     await flushPromises();
+
+    expect(getScheduleSpy).toHaveBeenCalledTimes(1);
+    expect(getScheduleSpy).toHaveBeenCalledWith({
+      filter: 'today',
+      date: '2026-03-01',
+    });
+    expect(getExamsSpy).not.toHaveBeenCalled();
 
     expect(
       tree.root.findAllByProps({ testID: 'doctor-schedule-timeline' }).length,
@@ -139,6 +146,13 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
         'doctor-schedule-filter-follow_up',
       ).props.onPress();
     });
+    await flushPromises();
+
+    expect(getScheduleSpy).toHaveBeenCalledWith({
+      filter: 'follow_up',
+      date: '2026-03-01',
+    });
+    expect(getExamsSpy).not.toHaveBeenCalled();
 
     expect(
       tree.root.findAllByProps({ testID: 'doctor-schedule-item-mr-201' })
@@ -155,8 +169,28 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('DoctorPreExamSummary', {
       medicalRecordId: 'mr-201',
       patientId: 'pat-001',
-      examId: 'ex-201',
+      examId: seededFollowUpExam.exam_id,
     });
+
+    // Filter to all
+    await act(async () => {
+      findPressableByTestId(tree, 'doctor-schedule-filter-all').props.onPress();
+    });
+    await flushPromises();
+
+    expect(getScheduleSpy).toHaveBeenCalledWith({
+      filter: 'all',
+      date: '2026-03-01',
+    });
+    expect(getExamsSpy).not.toHaveBeenCalled();
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-schedule-item-mr-101' })
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'doctor-schedule-item-mr-201' })
+        .length,
+    ).toBeGreaterThan(0);
 
     await act(async () => {
       tree.unmount();
@@ -186,6 +220,7 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
         'doctor-schedule-show-all-btn',
       ).props.onPress();
     });
+    await flushPromises();
 
     expect(
       tree.root.findAllByProps({ testID: 'doctor-schedule-timeline' }).length,
@@ -197,9 +232,9 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
     queryClient.clear();
   });
 
-  it('renders #error HIS sync failure view with AlertBox and recovers on Retry', async () => {
-    const listSpy = jest
-      .spyOn(doctorPendingRepository, 'listDoctorPendingRecords')
+  it('renders #error HIS sync failure view with AlertBox and recovers on Retry when getDoctorSchedule rejects once', async () => {
+    const scheduleSpy = jest
+      .spyOn(doctorScheduleRepository, 'getDoctorSchedule')
       .mockRejectedValueOnce(new Error('HIS timeout'));
 
     const { element, navigation, queryClient } = renderScheduleScreen();
@@ -218,7 +253,7 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
     ).toBeGreaterThan(0);
 
     // Retry restores normal timeline
-    listSpy.mockRestore();
+    scheduleSpy.mockRestore();
     await act(async () => {
       findPressableByTestId(tree, 'doctor-schedule-retry-btn').props.onPress();
     });
@@ -279,5 +314,65 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
       tree.unmount();
     });
     queryClient.clear();
+  });
+
+  it('parses live backend snake_case /api/v1/doctor/schedule response into camelCase items with source=backend', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        message: 'OK',
+        data: {
+          reference_date: '2026-03-01',
+          filter: 'follow_up',
+          total: 1,
+          items: [
+            {
+              id: 'sched-99',
+              medical_record_id: 201,
+              exam_id: 5001,
+              patient_id: 88,
+              patient_name: 'Nguyễn Thị Hoa',
+              visit_type: 'follow_up',
+              visit_number: 3,
+              scheduled_date: '2026-03-08',
+              scheduled_time: '09:30',
+              status: 'in_progress',
+              diagnosis_summary: 'CSU + CIndU',
+            },
+          ],
+        },
+      },
+    } as never);
+
+    const response = await doctorScheduleRepository.getDoctorSchedule({
+      filter: 'follow_up',
+      date: '2026-03-01',
+    });
+
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/doctor/schedule', {
+      params: { filter: 'follow_up', date: '2026-03-01' },
+    });
+    expect(response).toEqual({
+      reference_date: '2026-03-01',
+      filter: 'follow_up',
+      total: 1,
+      items: [
+        {
+          id: 'sched-99',
+          medicalRecordId: '201',
+          examId: '5001',
+          patientId: '88',
+          patientName: 'Nguyễn Thị Hoa',
+          visitType: 'follow_up',
+          visitNumber: 3,
+          scheduledDate: '2026-03-08',
+          scheduledTime: '09:30',
+          status: 'in_progress',
+          diagnosisSummary: 'CSU + CIndU',
+          source: 'backend',
+        },
+      ],
+    });
   });
 });

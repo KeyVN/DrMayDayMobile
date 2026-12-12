@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -62,6 +62,7 @@ import {
 } from '../api/clinicalCatalogRepository';
 import {
   getDoctorClinicalErrorMessage,
+  getExamProms,
   getExamsByRecord,
   upsertAcuteDiagnosis,
   upsertChronicDiagnosis,
@@ -306,12 +307,19 @@ export function DoctorDiagnosisScreen({
   const [csuSubtype, setCsuSubtype] = useState<CsuSubtype | ''>('');
   const [cinduFlags, setCinduFlags] =
     useState<CinduFlagsState>(DEFAULT_CINDU_FLAGS);
+  const cinduFlagsRef = useRef<CinduFlagsState>(DEFAULT_CINDU_FLAGS);
   const [otherCinduDetails, setOtherCinduDetails] = useState('');
 
   // Acute (CAP) state
   const [acuteFlags, setAcuteFlags] = useState<
     Record<AcuteSeverityFlagKey, boolean>
   >({
+    diagnosed_anaphylactic_shock: false,
+    diagnosed_anaphylaxis: false,
+    diagnosed_severe_acute_urticaria: false,
+    diagnosed_common_acute_urticaria: false,
+  });
+  const acuteFlagsRef = useRef<Record<AcuteSeverityFlagKey, boolean>>({
     diagnosed_anaphylactic_shock: false,
     diagnosed_anaphylaxis: false,
     diagnosed_severe_acute_urticaria: false,
@@ -416,6 +424,28 @@ export function DoctorDiagnosisScreen({
     enabled: Boolean(activeExamId) && recordType === 'MAN',
   });
 
+  const promsQuery = useQuery({
+    queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examProms(activeExamId ?? ''),
+    queryFn: () => getExamProms(activeExamId!),
+    enabled: Boolean(activeExamId) && recordType === 'MAN',
+  });
+
+  useEffect(() => {
+    if (!promsQuery.data) {
+      return;
+    }
+    promsLocalAdapter.syncFromBackend(medicalRecordId, promsQuery.data);
+  }, [medicalRecordId, promsQuery.data]);
+
+  useEffect(() => {
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    return clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+  }, [medicalRecordId]);
+
   // Hydrate initial form state from clinicalDraftStore
   useEffect(() => {
     if (hydratedDraft) {
@@ -444,12 +474,13 @@ export function DoctorDiagnosisScreen({
       for (const key of CINDU_FLAG_KEYS) {
         nextFlags[key] = Boolean(diagSection[key]);
       }
+      cinduFlagsRef.current = nextFlags;
       setCinduFlags(nextFlags);
       if (diagSection.other_inducible_urticaria_details) {
         setOtherCinduDetails(diagSection.other_inducible_urticaria_details);
       }
 
-      setAcuteFlags({
+      const nextAcuteFlags = {
         diagnosed_anaphylactic_shock: Boolean(
           diagSection.diagnosed_anaphylactic_shock,
         ),
@@ -460,7 +491,9 @@ export function DoctorDiagnosisScreen({
         diagnosed_common_acute_urticaria: Boolean(
           diagSection.diagnosed_common_acute_urticaria,
         ),
-      });
+      };
+      acuteFlagsRef.current = nextAcuteFlags;
+      setAcuteFlags(nextAcuteFlags);
       if (diagSection.hospitalized != null) {
         setHospitalized(diagSection.hospitalized ? 'yes' : 'no');
       }
@@ -493,21 +526,34 @@ export function DoctorDiagnosisScreen({
       upsertChronicDiagnosis(payload),
     onSuccess: saved => {
       setActionError(null);
+      const afterRemove = clinicalDraftStore.removePendingOp(
+        medicalRecordId,
+        'diagnosis:main',
+      );
+      const remainingOps = afterRemove?.pendingOps?.length ?? 0;
       const nextDraft = clinicalDraftStore.saveDraftSection(
         medicalRecordId,
         'diagnosis',
         saved,
-        { syncState: 'synced' },
+        { syncState: remainingOps > 0 ? 'local_draft' : 'synced' },
       );
       setDraftState(nextDraft);
       setToastMessage('Đã lưu chẩn đoán xác định (MAN).');
     },
-    onError: error => {
+    onError: (error, variables) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(
+      const opPayload: Record<string, unknown> = { ...variables };
+      delete opPayload.record_id;
+      const errored = clinicalDraftStore.enqueuePendingOp(
         medicalRecordId,
-        msg,
+        {
+          opKey: 'diagnosis:main',
+          type: 'upsert_chronic_diagnosis',
+          examId: activeExamId ?? null,
+          payload: opPayload,
+        },
+        { syncState: 'sync_error', errorMessage: msg },
       );
       setDraftState(errored);
     },
@@ -518,21 +564,34 @@ export function DoctorDiagnosisScreen({
       upsertAcuteDiagnosis(payload),
     onSuccess: saved => {
       setActionError(null);
+      const afterRemove = clinicalDraftStore.removePendingOp(
+        medicalRecordId,
+        'diagnosis:main',
+      );
+      const remainingOps = afterRemove?.pendingOps?.length ?? 0;
       const nextDraft = clinicalDraftStore.saveDraftSection(
         medicalRecordId,
         'diagnosis',
         saved,
-        { syncState: 'synced' },
+        { syncState: remainingOps > 0 ? 'local_draft' : 'synced' },
       );
       setDraftState(nextDraft);
       setToastMessage('Đã lưu chẩn đoán xác định (CAP).');
     },
-    onError: error => {
+    onError: (error, variables) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(
+      const opPayload: Record<string, unknown> = { ...variables };
+      delete opPayload.record_id;
+      const errored = clinicalDraftStore.enqueuePendingOp(
         medicalRecordId,
-        msg,
+        {
+          opKey: 'diagnosis:main',
+          type: 'upsert_acute_diagnosis',
+          examId: activeExamId ?? null,
+          payload: opPayload,
+        },
+        { syncState: 'sync_error', errorMessage: msg },
       );
       setDraftState(errored);
     },
@@ -626,11 +685,25 @@ export function DoctorDiagnosisScreen({
   const uas7Entries = uas7Query.data ?? [];
   const uas7Total =
     uas7Entries.length > 0 ? calculateSevenDayTotal(uas7Entries) : null;
-  const promsScores = promsLocalAdapter.getScores(
-    medicalRecordId,
-    activeExamId,
+  const localProms = promsLocalAdapter.getScores(medicalRecordId, activeExamId);
+  const hasBackendProms = Boolean(
+    promsQuery.data &&
+      (promsQuery.data.uct_score != null ||
+        promsQuery.data.aect_score != null ||
+        promsQuery.data.dlqi_score != null ||
+        promsQuery.data.cu_q2ol_score != null),
   );
-  const uctScore = promsScores?.uct ?? null;
+  const hasPendingPromsOp = clinicalDraftStore
+    .getPendingOps(medicalRecordId)
+    .some(
+      op =>
+        op.type === 'upsert_proms' &&
+        (!op.examId || op.examId === activeExamId),
+    );
+  const uctScore =
+    hasBackendProms && !hasPendingPromsOp
+      ? promsQuery.data?.uct_score ?? localProms?.uct ?? null
+      : localProms?.uct ?? null;
   const uas7UctText =
     uas7Total !== null || uctScore !== null
       ? `${uas7Total ?? '—'} / ${uctScore ?? '—'}`
@@ -772,22 +845,26 @@ export function DoctorDiagnosisScreen({
     if (isEditBlocked) {
       return;
     }
-    setCinduFlags(prev => {
-      const nextFlags = { ...prev, [key]: !prev[key] };
-      persistLocalDiagnosisDraft(buildChronicPayload({ flags: nextFlags }));
-      return nextFlags;
-    });
+    const nextFlags = {
+      ...cinduFlagsRef.current,
+      [key]: !cinduFlagsRef.current[key],
+    };
+    cinduFlagsRef.current = nextFlags;
+    setCinduFlags(nextFlags);
+    persistLocalDiagnosisDraft(buildChronicPayload({ flags: nextFlags }));
   };
 
   const handleToggleAcuteFlag = (key: AcuteSeverityFlagKey) => {
     if (isEditBlocked) {
       return;
     }
-    setAcuteFlags(prev => {
-      const nextFlags = { ...prev, [key]: !prev[key] };
-      persistLocalDiagnosisDraft(buildAcutePayload({ flags: nextFlags }));
-      return nextFlags;
-    });
+    const nextFlags = {
+      ...acuteFlagsRef.current,
+      [key]: !acuteFlagsRef.current[key],
+    };
+    acuteFlagsRef.current = nextFlags;
+    setAcuteFlags(nextFlags);
+    persistLocalDiagnosisDraft(buildAcutePayload({ flags: nextFlags }));
   };
 
   const handleSaveDiagnosis = () => {
@@ -800,6 +877,15 @@ export function DoctorDiagnosisScreen({
       const payload = buildAcutePayload();
       persistLocalDiagnosisDraft(payload);
       if (isOffline) {
+        const opPayload: Record<string, unknown> = { ...payload };
+        delete opPayload.record_id;
+        const queued = clinicalDraftStore.enqueuePendingOp(medicalRecordId, {
+          opKey: 'diagnosis:main',
+          type: 'upsert_acute_diagnosis',
+          examId: activeExamId ?? null,
+          payload: opPayload,
+        });
+        setDraftState(queued);
         setToastMessage('Đã lưu nháp cục bộ (ngoại tuyến).');
         return;
       }
@@ -814,6 +900,15 @@ export function DoctorDiagnosisScreen({
     const payload = buildChronicPayload();
     persistLocalDiagnosisDraft(payload);
     if (isOffline) {
+      const opPayload: Record<string, unknown> = { ...payload };
+      delete opPayload.record_id;
+      const queued = clinicalDraftStore.enqueuePendingOp(medicalRecordId, {
+        opKey: 'diagnosis:main',
+        type: 'upsert_chronic_diagnosis',
+        examId: activeExamId ?? null,
+        payload: opPayload,
+      });
+      setDraftState(queued);
       setToastMessage('Đã lưu nháp cục bộ (ngoại tuyến).');
       return;
     }
@@ -835,11 +930,13 @@ export function DoctorDiagnosisScreen({
       <PatientStrip
         testID="diagnosis-patient-strip"
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         patientName={patientName}
         patientCode={resolvedPatientId ? `BN-${resolvedPatientId}` : null}
         visitLabel={visitLabel}
         draftRecord={draftState}
         isOffline={isOffline}
+        disableAutoSync={isEditBlocked}
         style={{ marginBottom: theme.spacing.sm }}
       />
 

@@ -31,6 +31,7 @@ import {
   WarmCard,
   type StatusBadgeTone,
 } from '../../../../core/ui/V3Primitives';
+import { DOCTOR_CLINICAL_QUERY_KEYS } from '../../../doctor-clinical/api/examRepository';
 import {
   claimDoctorMedicalRecord,
   getDoctorMedicalRecordSummary,
@@ -280,12 +281,21 @@ function DoctorPendingQueueContent({
     setClaimingId(item.id);
     try {
       const claimed = await claimMutation.mutateAsync(item.id);
-      await queryClient.invalidateQueries({
-        queryKey: ['doctor', 'pending-queue'],
-      });
-      navigation.navigate('DoctorCaseDetail', {
+      await Promise.allSettled([
+        queryClient.invalidateQueries({
+          queryKey: ['doctor', 'pending-queue'],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord(claimed.id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['doctor', 'schedule'],
+        }),
+      ]);
+      navigation.navigate('DoctorPreExamSummary', {
         medicalRecordId: claimed.id,
         patientId: claimed.patient_id,
+        assignedDoctorId: claimed.assigned_doctor_id ?? undefined,
       });
     } catch (error) {
       setActionError(formatActionError(error));
@@ -295,9 +305,10 @@ function DoctorPendingQueueContent({
   };
 
   const handleOpenCaseDetail = (item: MedicalRecordSummary): void => {
-    navigation.navigate('DoctorCaseDetail', {
+    navigation.navigate('DoctorPreExamSummary', {
       medicalRecordId: item.id,
       patientId: item.patient_id,
+      assignedDoctorId: item.assigned_doctor_id ?? undefined,
     });
   };
 

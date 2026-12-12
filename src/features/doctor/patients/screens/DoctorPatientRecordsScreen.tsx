@@ -33,6 +33,7 @@ import {
   WarmCard,
   type StatusBadgeTone,
 } from '../../../../core/ui';
+import { DOCTOR_CLINICAL_QUERY_KEYS } from '../../../doctor-clinical/api/examRepository';
 import { DOCTOR_CASE_QUERY_KEYS } from '../../api/doctorCaseDetailRepository';
 import {
   claimDoctorMedicalRecord,
@@ -339,10 +340,17 @@ function DoctorPatientRecordsContent({
         queryClient.invalidateQueries({
           queryKey: DOCTOR_CASE_QUERY_KEYS.all,
         }),
+        queryClient.invalidateQueries({
+          queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord(claimed.id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['doctor', 'schedule'],
+        }),
       ]);
-      navigation.navigate('DoctorCaseDetail', {
+      navigation.navigate('DoctorPreExamSummary', {
         medicalRecordId: claimed.id,
         patientId: claimed.patient_id,
+        assignedDoctorId: claimed.assigned_doctor_id ?? undefined,
       });
     } catch (error) {
       setActionError(formatActionError(error));
@@ -353,9 +361,10 @@ function DoctorPatientRecordsContent({
   };
 
   const handleOpenCaseDetail = (item: MedicalRecordSummary): void => {
-    navigation.navigate('DoctorCaseDetail', {
+    navigation.navigate('DoctorPreExamSummary', {
       medicalRecordId: item.id,
       patientId: item.patient_id,
+      assignedDoctorId: item.assigned_doctor_id ?? undefined,
     });
   };
 

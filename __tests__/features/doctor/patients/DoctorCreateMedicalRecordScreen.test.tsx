@@ -20,6 +20,7 @@ import {
   resetDoctorPendingMockStore,
 } from '../../../../src/features/doctor/api/doctorPendingMock';
 import * as doctorPendingRepository from '../../../../src/features/doctor/api/doctorPendingRepository';
+import { DOCTOR_CLINICAL_QUERY_KEYS } from '../../../../src/features/doctor-clinical/api/examRepository';
 import {
   DoctorCreateMedicalRecordScreen,
   type DoctorCreateMedicalRecordScreenProps,
@@ -123,7 +124,7 @@ describe('DoctorCreateMedicalRecordScreen', () => {
     onlineManager.setOnline(true);
   });
 
-  it('classifies template (medrec01 -> medrec02), lets doctor edit patient sections, links draft images, and auto-claims to DoctorCaseDetail', async () => {
+  it('classifies template (medrec01 -> medrec02), lets doctor edit patient sections, links draft images, and auto-claims to DoctorClinicalRecordHub', async () => {
     (launchImageLibrary as jest.Mock).mockResolvedValueOnce({
       didCancel: false,
       assets: [
@@ -147,6 +148,7 @@ describe('DoctorCreateMedicalRecordScreen', () => {
     );
 
     const view = await renderCreateMedicalRecordScreen();
+    const invalidateSpy = jest.spyOn(view.queryClient, 'invalidateQueries');
 
     // Quick classify step (medrec01)
     expect(
@@ -229,10 +231,20 @@ describe('DoctorCreateMedicalRecordScreen', () => {
       }),
     );
     expect(claimSpy).toHaveBeenCalledWith(createdRecord.id);
-    expect(view.navigation.replace).toHaveBeenCalledWith('DoctorCaseDetail', {
-      medicalRecordId: createdRecord.id,
-      patientId: 'pat-008',
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['doctor', 'schedule'],
     });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: DOCTOR_CLINICAL_QUERY_KEYS.all,
+    });
+    expect(view.navigation.replace).toHaveBeenCalledWith(
+      'DoctorClinicalRecordHub',
+      {
+        medicalRecordId: createdRecord.id,
+        patientId: 'pat-008',
+        assignedDoctorId: 'doc-001',
+      },
+    );
 
     await view.unmount();
     view.queryClient.clear();

@@ -18,6 +18,7 @@ import {
   type MedicalRecordAdministrativeUpdatePayload,
   type PatientExamHistoryItem,
   type PreviousEpisodesRecord,
+  type PromsResultRecord,
   type SelfHistoryRecord,
   type UpdateExamPayload,
   type UpdateLesionDetailPayload,
@@ -28,6 +29,7 @@ import {
   type UpsertChronicExamFindingsPayload,
   type UpsertInfectionStatusPayload,
   type UpsertPreviousEpisodesPayload,
+  type UpsertPromsPayload,
   type UpsertSelfHistoryPayload,
   type VitalSignsEntry,
 } from '../../../contracts/doctorClinicalV3.contract';
@@ -41,6 +43,7 @@ import {
   createExamMock,
   deleteLesionDetailMock,
   getExamDetailMock,
+  getExamPromsMock,
   getExamsByRecordMock,
   getLesionDetailsMock,
   getPatientExamHistoryMock,
@@ -53,6 +56,7 @@ import {
   upsertAllergyContextMock,
   upsertChronicDiagnosisMock,
   upsertChronicExamFindingsMock,
+  upsertExamPromsMock,
   upsertInfectionStatusMock,
   upsertPreviousEpisodesMock,
   upsertSelfHistoryMock,
@@ -64,6 +68,8 @@ export const DOCTOR_CLINICAL_QUERY_KEYS = {
     ['doctor-clinical', 'exams', recordId] as const,
   examDetail: (examId: string) =>
     ['doctor-clinical', 'exam-detail', examId] as const,
+  examProms: (examId: string) =>
+    ['doctor-clinical', 'exam-proms', examId] as const,
   patientExamHistory: (patientId: string) =>
     ['doctor-clinical', 'patient-history', patientId] as const,
   vitalSigns: (examId: string) =>
@@ -424,6 +430,21 @@ const infectionStatusSchema: z.ZodType<InfectionStatusRecord> = z.object({
   other_infection_details: optionalNullableString,
   other_symptom_duration: optionalNullableNumber,
   other_symptom_interval: optionalNullableNumber,
+});
+
+const promsNullableNumber = zodOptionalStringNumber
+  .optional()
+  .transform(value => (value === undefined ? null : value));
+
+const promsResultSchema: z.ZodType<PromsResultRecord> = z.object({
+  proms_result_id: optionalIdSchema,
+  exam_id: idSchema,
+  uct_score: promsNullableNumber,
+  aect_score: promsNullableNumber,
+  act_legacy_score: promsNullableNumber,
+  dlqi_score: promsNullableNumber,
+  cu_q2ol_score: promsNullableNumber,
+  updated_at: optionalNullableString,
 });
 
 export function toNumericIdIfPossible(id: string): number | string {
@@ -793,4 +814,29 @@ export async function upsertInfectionStatus(
     },
   );
   return infectionStatusSchema.parse(response.data.data);
+}
+
+export async function getExamProms(examId: string): Promise<PromsResultRecord> {
+  if (isMockEnabled('doctorClinical')) {
+    return promsResultSchema.parse(getExamPromsMock(examId));
+  }
+  const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+    `/api/v1/exams/${encodeURIComponent(examId)}/proms`,
+  );
+  return promsResultSchema.parse(response.data.data);
+}
+
+export async function upsertExamProms(
+  examId: string,
+  payload: UpsertPromsPayload,
+): Promise<PromsResultRecord> {
+  assertOnlineForClinicalV3Write();
+  if (isMockEnabled('doctorClinical')) {
+    return promsResultSchema.parse(upsertExamPromsMock(examId, payload));
+  }
+  const response = await apiClient.put<SlideApiEnvelope<unknown>>(
+    `/api/v1/exams/${encodeURIComponent(examId)}/proms`,
+    payload,
+  );
+  return promsResultSchema.parse(response.data.data);
 }

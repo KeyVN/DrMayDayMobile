@@ -12,19 +12,26 @@ import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { clearToken } from '../../../src/core/storage/keychainTokenStore';
 import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
-import { resetDoctorCaseDetailMockStore, seedDoctorCaseDetailMockRecord } from '../../../src/features/doctor/api/doctorCaseDetailMock';
+import {
+  resetDoctorCaseDetailMockStore,
+  seedDoctorCaseDetailMockRecord,
+} from '../../../src/features/doctor/api/doctorCaseDetailMock';
 import { resetDoctorPendingMockStore } from '../../../src/features/doctor/api/doctorPendingMock';
 import { clinicalDraftStore } from '../../../src/features/doctor-clinical/adapters/clinicalDraftStore';
 import { promsLocalAdapter } from '../../../src/features/doctor-clinical/adapters/promsLocalAdapter';
 import {
   resetDoctorClinicalMockStore,
+  upsertExamPromsMock,
   upsertLabResultsMock,
   upsertStimulationTestSessionMock,
   createStimulationTestResultsMock,
 } from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
 import * as examRepository from '../../../src/features/doctor-clinical/api/examRepository';
 import { DoctorDiagnosisScreen } from '../../../src/features/doctor-clinical/screens/DoctorDiagnosisScreen';
-import { resetMockUas7State, setMockUas7History } from '../../../src/features/uas7/api/uas7Mock';
+import {
+  resetMockUas7State,
+  setMockUas7History,
+} from '../../../src/features/uas7/api/uas7Mock';
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -65,7 +72,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -211,7 +219,11 @@ describe('DoctorDiagnosisScreen', () => {
       ],
     });
 
-    const { element, queryClient } = renderDiagnosisScreen('mr-001', 'pat-1', '1001');
+    const { element, queryClient } = renderDiagnosisScreen(
+      'mr-001',
+      'pat-1',
+      '1001',
+    );
     let tree!: ReactTestRenderer.ReactTestRenderer;
     try {
       await act(async () => {
@@ -237,6 +249,47 @@ describe('DoctorDiagnosisScreen', () => {
         testID: 'clinical-step-DoctorDiagnosis',
       });
       expect(stepDiag.props.accessibilityState.selected).toBe(true);
+    } finally {
+      await act(async () => {
+        tree?.unmount();
+      });
+      queryClient.clear();
+    }
+  });
+
+  it('hydrates UCT from backend getExamProms in decision-support summary and caches locally', async () => {
+    upsertExamPromsMock('1001', {
+      uct_score: 11,
+      aect_score: 12,
+    });
+    const getPromsSpy = jest.spyOn(examRepository, 'getExamProms');
+
+    const { element, queryClient } = renderDiagnosisScreen(
+      'mr-001',
+      'pat-1',
+      '1001',
+    );
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        tree = ReactTestRenderer.create(element);
+      });
+      await flushPromises();
+      await flushPromises();
+
+      expect(getPromsSpy).toHaveBeenCalledWith('1001');
+      expect(
+        collectText(
+          tree.root.findByProps({ testID: 'diagnosis-summary-card' }),
+        ),
+      ).toContain('/ 11');
+      expect(promsLocalAdapter.getScores('mr-001', '1001')).toEqual(
+        expect.objectContaining({
+          uct: 11,
+          aect: 12,
+          source: 'backend',
+        }),
+      );
     } finally {
       await act(async () => {
         tree?.unmount();
@@ -285,8 +338,14 @@ describe('DoctorDiagnosisScreen', () => {
           tree,
           'diagnosis-subtype-Chong lap Type I + Type IIb',
         ).props.onPress();
-        findPressableByTestId(tree, 'diagnosis-cindu-dermographism').props.onPress();
-        findPressableByTestId(tree, 'diagnosis-cindu-cold_urticaria').props.onPress();
+        findPressableByTestId(
+          tree,
+          'diagnosis-cindu-dermographism',
+        ).props.onPress();
+        findPressableByTestId(
+          tree,
+          'diagnosis-cindu-cold_urticaria',
+        ).props.onPress();
         findPressableByTestId(
           tree,
           'diagnosis-cindu-other_inducible_urticaria',
@@ -294,9 +353,10 @@ describe('DoctorDiagnosisScreen', () => {
       });
 
       await act(async () => {
-        findInputByTestId(tree, 'diagnosis-other-cindu-input').props.onChangeText(
-          'Áp lực muộn vùng thắt lưng',
-        );
+        findInputByTestId(
+          tree,
+          'diagnosis-other-cindu-input',
+        ).props.onChangeText('Áp lực muộn vùng thắt lưng');
       });
 
       await act(async () => {
@@ -399,7 +459,10 @@ describe('DoctorDiagnosisScreen', () => {
           tree,
           'diagnosis-cap-hospitalized-yes',
         ).props.onPress();
-        findPressableByTestId(tree, 'diagnosis-cap-trigger-yes').props.onPress();
+        findPressableByTestId(
+          tree,
+          'diagnosis-cap-trigger-yes',
+        ).props.onPress();
         findPressableByTestId(
           tree,
           'diagnosis-cap-trigger-group-Thuốc',
@@ -481,6 +544,16 @@ describe('DoctorDiagnosisScreen', () => {
           csu_subtype: 'CSU Type I',
         }),
       );
+      expect(
+        clinicalDraftStore
+          .getPendingOps('mr-001')
+          .some(
+            op =>
+              op.opKey === 'diagnosis:main' &&
+              op.type === 'upsert_chronic_diagnosis' &&
+              op.payload.primary_diagnosis === 'CSU',
+          ),
+      ).toBe(true);
       expect(collectText(tree.root)).toContain('ngoại tuyến');
     } finally {
       await act(async () => {
@@ -524,7 +597,9 @@ describe('DoctorDiagnosisScreen', () => {
     });
     await flushPromises();
 
-    expect(collectText(tree2.root)).toContain('Không có quyền chỉnh sửa (1009)');
+    expect(collectText(tree2.root)).toContain(
+      'Không có quyền chỉnh sửa (1009)',
+    );
     expect(
       findPressableByTestId(tree2, 'diagnosis-save-button').props.disabled,
     ).toBe(true);

@@ -1,6 +1,7 @@
 import type {
   ClinicalDraftRecord,
   ClinicalDraftSyncState,
+  ClinicalPendingSyncOp,
   DoctorScheduleItem,
   ExamRecord,
   PriorMedicationEntry,
@@ -9,6 +10,19 @@ import type { MedicalRecordSummary } from '../../../contracts/medicalRecord.cont
 import { getMedicalMmkv } from '../../../core/storage/mmkvStorage';
 
 const DRAFT_KEY_PREFIX = 'doctor_clinical_v3:draft:';
+
+type DraftStoreListener = (medicalRecordId: string) => void;
+const draftListeners = new Set<DraftStoreListener>();
+
+function notifyDraftListeners(medicalRecordId: string): void {
+  for (const listener of draftListeners) {
+    try {
+      listener(medicalRecordId);
+    } catch {
+      // Keep storage mutations resilient if a UI listener throws.
+    }
+  }
+}
 
 function getDraftStorageKey(medicalRecordId: string): string {
   return `${DRAFT_KEY_PREFIX}${medicalRecordId}`;
@@ -32,6 +46,7 @@ function writeDraftRecord(record: ClinicalDraftRecord): ClinicalDraftRecord {
     getDraftStorageKey(record.medicalRecordId),
     JSON.stringify(record),
   );
+  notifyDraftListeners(record.medicalRecordId);
   return record;
 }
 
@@ -43,12 +58,89 @@ function createEmptyDraft(medicalRecordId: string): ClinicalDraftRecord {
     lastErrorMessage: null,
     sections: {},
     priorMedications: [],
+    pendingOps: [],
   };
 }
 
 export const clinicalDraftStore = {
+  subscribe(listener: (medicalRecordId: string) => void): () => void {
+    draftListeners.add(listener);
+    return () => {
+      draftListeners.delete(listener);
+    };
+  },
+
   getDraft(medicalRecordId: string): ClinicalDraftRecord | null {
     return readDraftRecord(medicalRecordId);
+  },
+
+  getPendingOps(medicalRecordId: string): ClinicalPendingSyncOp[] {
+    return readDraftRecord(medicalRecordId)?.pendingOps ?? [];
+  },
+
+  enqueuePendingOp(
+    medicalRecordId: string,
+    op: Omit<ClinicalPendingSyncOp, 'queuedAt'> & { queuedAt?: string },
+    options?: {
+      syncState?: ClinicalDraftSyncState;
+      errorMessage?: string | null;
+    },
+  ): ClinicalDraftRecord {
+    const existing =
+      readDraftRecord(medicalRecordId) ?? createEmptyDraft(medicalRecordId);
+    const now = new Date().toISOString();
+    const nextOp: ClinicalPendingSyncOp = {
+      opKey: op.opKey,
+      type: op.type,
+      payload: op.payload,
+      examId: op.examId ?? null,
+      queuedAt: op.queuedAt ?? now,
+    };
+    const currentOps = existing.pendingOps ?? [];
+    const existingIndex = currentOps.findIndex(
+      item => item.opKey === nextOp.opKey,
+    );
+    const nextOps =
+      existingIndex >= 0
+        ? currentOps.map((item, index) =>
+            index === existingIndex ? nextOp : item,
+          )
+        : [...currentOps, nextOp];
+
+    return writeDraftRecord({
+      ...existing,
+      lastSavedAt: now,
+      syncState: options?.syncState ?? 'local_draft',
+      lastErrorMessage:
+        options?.errorMessage !== undefined ? options.errorMessage : null,
+      pendingOps: nextOps,
+    });
+  },
+
+  removePendingOp(
+    medicalRecordId: string,
+    opKey: string,
+  ): ClinicalDraftRecord | null {
+    const existing = readDraftRecord(medicalRecordId);
+    if (!existing) {
+      return null;
+    }
+    const prevOps = existing.pendingOps ?? [];
+    const nextOps = prevOps.filter(item => item.opKey !== opKey);
+    const removed = nextOps.length !== prevOps.length;
+    const shouldMarkSynced =
+      removed && nextOps.length === 0 && existing.syncState !== 'synced';
+    return writeDraftRecord({
+      ...existing,
+      lastSavedAt: new Date().toISOString(),
+      pendingOps: nextOps,
+      ...(shouldMarkSynced
+        ? {
+            syncState: 'synced' as const,
+            lastErrorMessage: null,
+          }
+        : {}),
+    });
   },
 
   saveDraftSection(
@@ -86,6 +178,7 @@ export const clinicalDraftStore = {
       lastSavedAt: new Date().toISOString(),
       syncState: 'synced',
       lastErrorMessage: null,
+      pendingOps: [],
     });
   },
 
@@ -105,6 +198,7 @@ export const clinicalDraftStore = {
 
   clearDraft(medicalRecordId: string): void {
     getMedicalMmkv().remove(getDraftStorageKey(medicalRecordId));
+    notifyDraftListeners(medicalRecordId);
   },
 
   getPriorMedications(medicalRecordId: string): PriorMedicationEntry[] {
@@ -220,9 +314,7 @@ export const doctorScheduleAdapter = {
     filter?: 'today' | 'week' | 'follow_up' | 'all';
     referenceDate?: string;
   }): DoctorScheduleItem[] {
-    const refDate = toDateOnly(
-      input.referenceDate ?? new Date().toISOString(),
-    );
+    const refDate = toDateOnly(input.referenceDate ?? new Date().toISOString());
     const weekEnd = addDays(refDate, 7);
     const filter = input.filter ?? 'all';
     const items: DoctorScheduleItem[] = [];

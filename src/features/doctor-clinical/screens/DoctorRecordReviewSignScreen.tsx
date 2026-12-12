@@ -66,6 +66,7 @@ import { promsLocalAdapter } from '../adapters/promsLocalAdapter';
 import { DOCTOR_CLINICAL_QUERY_KEYS } from '../api/clinicalCatalogRepository';
 import {
   getDoctorClinicalErrorMessage,
+  getExamProms,
   getExamsByRecord,
 } from '../api/examRepository';
 import {
@@ -419,8 +420,16 @@ export function DoctorRecordReviewSignScreen({
       setDraftRecord(clinicalDraftStore.getDraft(medicalRecordId));
     };
     syncLocalState();
-    const unsubscribe = navigation.addListener?.('focus', syncLocalState);
-    return unsubscribe;
+    const unsubscribeStore = clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraftRecord(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+    const unsubscribeFocus = navigation.addListener?.('focus', syncLocalState);
+    return () => {
+      unsubscribeStore();
+      unsubscribeFocus?.();
+    };
   }, [medicalRecordId, navigation]);
 
   const [step, setStep] = useState<SignWorkflowStep>('summary');
@@ -533,6 +542,20 @@ export function DoctorRecordReviewSignScreen({
   const recordType: ClinicalRecordType =
     activeExam?.record_type ??
     (detail?.template_name?.toLowerCase().includes('cấp') ? 'CAP' : 'MAN');
+
+  const promsQuery = useQuery({
+    queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examProms(activeExamId ?? ''),
+    queryFn: () => getExamProms(activeExamId!),
+    enabled: Boolean(activeExamId) && recordType === 'MAN',
+  });
+
+  useEffect(() => {
+    if (!promsQuery.data) {
+      return;
+    }
+    promsLocalAdapter.syncFromBackend(medicalRecordId, promsQuery.data);
+  }, [medicalRecordId, promsQuery.data]);
+
   const resolvedStatus: MedicalRecordStatus =
     detail?.status ?? (activeExam ? 'in_progress' : 'pending');
   const resolvedAssignedDoctorId =
@@ -557,10 +580,30 @@ export function DoctorRecordReviewSignScreen({
     null;
 
   const prescriptions = prescriptionsQuery.data ?? [];
-  const promsScores = promsLocalAdapter.getScores(
-    medicalRecordId,
-    activeExamId,
+  const localProms = promsLocalAdapter.getScores(medicalRecordId, activeExamId);
+  const hasBackendProms = Boolean(
+    promsQuery.data &&
+      (promsQuery.data.uct_score != null ||
+        promsQuery.data.aect_score != null ||
+        promsQuery.data.dlqi_score != null ||
+        promsQuery.data.cu_q2ol_score != null),
   );
+  const hasPendingPromsOp = clinicalDraftStore
+    .getPendingOps(medicalRecordId)
+    .some(
+      op =>
+        op.type === 'upsert_proms' &&
+        (!op.examId || op.examId === activeExamId),
+    );
+  const promsScores =
+    hasBackendProms && !hasPendingPromsOp
+      ? {
+          uct: promsQuery.data?.uct_score ?? localProms?.uct ?? null,
+          aect: promsQuery.data?.aect_score ?? localProms?.aect ?? null,
+          dlqi: promsQuery.data?.dlqi_score ?? localProms?.dlqi ?? null,
+          cuQ2ol: promsQuery.data?.cu_q2ol_score ?? localProms?.cuQ2ol ?? null,
+        }
+      : localProms;
   const uas7Score = useMemo(() => {
     const entries = uas7Query.data ?? [];
     if (entries.length === 0) {
@@ -674,11 +717,15 @@ export function DoctorRecordReviewSignScreen({
       <PatientStrip
         testID="review-sign-patient-strip"
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         patientName={patientName}
         patientCode={resolvedPatientId ? `BN-${resolvedPatientId}` : null}
         visitLabel={visitLabel}
         draftRecord={draftRecord}
         isOffline={isOffline}
+        disableAutoSync={
+          isLocked || isOtherDoctorAssigned || resolvedStatus === 'pending'
+        }
         rightAccessory={
           <StatusBadge
             testID="review-sign-status-badge"

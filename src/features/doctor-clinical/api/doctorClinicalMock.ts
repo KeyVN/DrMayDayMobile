@@ -1,47 +1,50 @@
-import type {
-  AcuteDiagnosis,
-  AcuteExamFindings,
-  AddLesionDetailsBulkPayload,
-  AddVitalSignsPayload,
-  AllergyContextRecord,
-  ChronicDiagnosis,
-  ChronicExamFindings,
-  ClinicalRecordType,
-  CreateExamPayload,
-  CreateStimulationTestResultsPayload,
-  ExamRecord,
-  InfectionStatusRecord,
-  LabResultRecord,
-  LegacyPrescriptionRecord,
-  LesionDetailRecord,
-  MedicalRecordAdministrativeRecord,
-  MedicalRecordAdministrativeUpdatePayload,
-  PatientExamHistoryItem,
-  PreviousEpisodesRecord,
-  RecordAttachmentItem,
-  SelfHistoryRecord,
-  StimulationTestResultItem,
-  StimulationTestSession,
-  StimulationTestSessionDetail,
-  StopMedicationPlan,
-  TestTypeItem,
-  UpdateExamPayload,
-  UpdateLesionDetailPayload,
-  UpdateStimulationTestResultPayload,
-  UploadRecordAttachmentPayload,
-  UpsertAcuteDiagnosisPayload,
-  UpsertAcuteExamFindingsPayload,
-  UpsertAllergyContextPayload,
-  UpsertChronicDiagnosisPayload,
-  UpsertChronicExamFindingsPayload,
-  UpsertInfectionStatusPayload,
-  UpsertLabResultsPayload,
-  UpsertPreviousEpisodesPayload,
-  UpsertSelfHistoryPayload,
-  UpsertStimulationTestSessionPayload,
-  UpsertStopMedicationPayload,
-  VitalSignsEntry,
-  WhealCharacteristicItem,
+import {
+  PROMS_SCORE_BOUNDS,
+  type AcuteDiagnosis,
+  type AcuteExamFindings,
+  type AddLesionDetailsBulkPayload,
+  type AddVitalSignsPayload,
+  type AllergyContextRecord,
+  type ChronicDiagnosis,
+  type ChronicExamFindings,
+  type ClinicalRecordType,
+  type CreateExamPayload,
+  type CreateStimulationTestResultsPayload,
+  type ExamRecord,
+  type InfectionStatusRecord,
+  type LabResultRecord,
+  type LegacyPrescriptionRecord,
+  type LesionDetailRecord,
+  type MedicalRecordAdministrativeRecord,
+  type MedicalRecordAdministrativeUpdatePayload,
+  type PatientExamHistoryItem,
+  type PreviousEpisodesRecord,
+  type PromsResultRecord,
+  type RecordAttachmentItem,
+  type SelfHistoryRecord,
+  type StimulationTestResultItem,
+  type StimulationTestSession,
+  type StimulationTestSessionDetail,
+  type StopMedicationPlan,
+  type TestTypeItem,
+  type UpdateExamPayload,
+  type UpdateLesionDetailPayload,
+  type UpdateStimulationTestResultPayload,
+  type UploadRecordAttachmentPayload,
+  type UpsertAcuteDiagnosisPayload,
+  type UpsertAcuteExamFindingsPayload,
+  type UpsertAllergyContextPayload,
+  type UpsertChronicDiagnosisPayload,
+  type UpsertChronicExamFindingsPayload,
+  type UpsertInfectionStatusPayload,
+  type UpsertLabResultsPayload,
+  type UpsertPreviousEpisodesPayload,
+  type UpsertPromsPayload,
+  type UpsertSelfHistoryPayload,
+  type UpsertStimulationTestSessionPayload,
+  type UpsertStopMedicationPayload,
+  type VitalSignsEntry,
+  type WhealCharacteristicItem,
 } from '../../../contracts/doctorClinicalV3.contract';
 import { ApiError } from '../../../core/api/apiClient';
 
@@ -66,6 +69,7 @@ interface MockClinicalState {
   prescriptions: Map<string, LegacyPrescriptionRecord>;
   stopPlans: Map<string, StopMedicationPlan>;
   attachments: Map<string, RecordAttachmentItem[]>;
+  promsByExamId: Map<string, PromsResultRecord>;
 }
 
 const DEFAULT_WHEAL_CHARACTERISTICS: WhealCharacteristicItem[] = [
@@ -244,6 +248,7 @@ function createInitialState(): MockClinicalState {
     prescriptions,
     stopPlans: new Map(),
     attachments: new Map(),
+    promsByExamId: new Map(),
   };
 }
 
@@ -512,7 +517,9 @@ export function updateLesionDetailMock(
   _recordType?: ClinicalRecordType,
 ): LesionDetailRecord {
   for (const [examId, list] of state.lesionDetails.entries()) {
-    const idx = list.findIndex(item => item.lesion_detail_id === lesionDetailId);
+    const idx = list.findIndex(
+      item => item.lesion_detail_id === lesionDetailId,
+    );
     if (idx >= 0) {
       const updated: LesionDetailRecord = {
         ...list[idx],
@@ -888,9 +895,7 @@ export function uploadRecordAttachmentMock(
 
 export function deleteRecordAttachmentMock(attachmentId: string): void {
   for (const [recordId, list] of state.attachments.entries()) {
-    const filtered = list.filter(
-      item => item.attachment_id !== attachmentId,
-    );
+    const filtered = list.filter(item => item.attachment_id !== attachmentId);
     if (filtered.length !== list.length) {
       state.attachments.set(recordId, filtered);
       return;
@@ -900,4 +905,110 @@ export function deleteRecordAttachmentMock(attachmentId: string): void {
     code: '9994',
     status: 404,
   });
+}
+
+function validatePromsScoreBound(
+  label: string,
+  value: number | null | undefined,
+  min: number,
+  max: number,
+): void {
+  if (value === undefined || value === null) {
+    return;
+  }
+  if (!Number.isFinite(value) || value < min || value > max) {
+    throw new ApiError(
+      `Điểm ${label} phải nằm trong khoảng ${min}–${max} (nhận được ${String(
+        value,
+      )}).`,
+      { code: '1002', status: 400 },
+    );
+  }
+}
+
+export function getExamPromsMock(examId: string): PromsResultRecord {
+  const existing = state.promsByExamId.get(examId);
+  if (existing) {
+    return { ...existing };
+  }
+  return {
+    proms_result_id: null,
+    exam_id: examId,
+    uct_score: null,
+    aect_score: null,
+    act_legacy_score: null,
+    dlqi_score: null,
+    cu_q2ol_score: null,
+    updated_at: null,
+  };
+}
+
+export function upsertExamPromsMock(
+  examId: string,
+  payload: UpsertPromsPayload,
+): PromsResultRecord {
+  const hasOwn = (key: keyof UpsertPromsPayload): boolean =>
+    Object.prototype.hasOwnProperty.call(payload, key) &&
+    payload[key] !== undefined;
+
+  if (hasOwn('uct_score')) {
+    validatePromsScoreBound(
+      'UCT',
+      payload.uct_score,
+      PROMS_SCORE_BOUNDS.UCT.min,
+      PROMS_SCORE_BOUNDS.UCT.max,
+    );
+  }
+  if (hasOwn('aect_score')) {
+    validatePromsScoreBound(
+      'AECT',
+      payload.aect_score,
+      PROMS_SCORE_BOUNDS.AECT.min,
+      PROMS_SCORE_BOUNDS.AECT.max,
+    );
+  }
+  if (hasOwn('act_legacy_score')) {
+    validatePromsScoreBound('ACT', payload.act_legacy_score, 0, 16);
+  }
+  if (hasOwn('dlqi_score')) {
+    validatePromsScoreBound(
+      'DLQI',
+      payload.dlqi_score,
+      PROMS_SCORE_BOUNDS.DLQI.min,
+      PROMS_SCORE_BOUNDS.DLQI.max,
+    );
+  }
+  if (hasOwn('cu_q2ol_score')) {
+    validatePromsScoreBound(
+      'CU-Q2oL',
+      payload.cu_q2ol_score,
+      PROMS_SCORE_BOUNDS['CU-Q2oL'].min,
+      PROMS_SCORE_BOUNDS['CU-Q2oL'].max,
+    );
+  }
+
+  const existing = state.promsByExamId.get(examId);
+  const saved: PromsResultRecord = {
+    proms_result_id: existing?.proms_result_id ?? nextStringId(),
+    exam_id: examId,
+    uct_score: hasOwn('uct_score')
+      ? payload.uct_score ?? null
+      : existing?.uct_score ?? null,
+    aect_score: hasOwn('aect_score')
+      ? payload.aect_score ?? null
+      : existing?.aect_score ?? null,
+    act_legacy_score: hasOwn('act_legacy_score')
+      ? payload.act_legacy_score ?? null
+      : existing?.act_legacy_score ?? null,
+    dlqi_score: hasOwn('dlqi_score')
+      ? payload.dlqi_score ?? null
+      : existing?.dlqi_score ?? null,
+    cu_q2ol_score: hasOwn('cu_q2ol_score')
+      ? payload.cu_q2ol_score ?? null
+      : existing?.cu_q2ol_score ?? null,
+    updated_at: new Date().toISOString(),
+  };
+
+  state.promsByExamId.set(examId, saved);
+  return { ...saved };
 }

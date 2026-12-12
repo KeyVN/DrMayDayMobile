@@ -17,6 +17,7 @@ import {
   upsertDoctorPendingRecordMock,
 } from '../../../../src/features/doctor/api/doctorPendingMock';
 import * as doctorPendingRepository from '../../../../src/features/doctor/api/doctorPendingRepository';
+import { DOCTOR_CLINICAL_QUERY_KEYS } from '../../../../src/features/doctor-clinical/api/examRepository';
 import {
   DoctorPatientRecordsScreen,
   type DoctorPatientRecordsScreenProps,
@@ -393,19 +394,21 @@ describe('DoctorPatientRecordsScreen', () => {
       }).length,
     ).toBe(0);
 
-    // Non-pending record opens DoctorCaseDetail directly
+    // Non-pending record opens DoctorPreExamSummary directly
     await act(async () => {
       findPressableByTestId(
         tree,
         'doctor-patient-record-detail-btn-mr-301',
       ).props.onPress();
     });
-    expect(navigation.navigate).toHaveBeenCalledWith('DoctorCaseDetail', {
+    expect(navigation.navigate).toHaveBeenCalledWith('DoctorPreExamSummary', {
       medicalRecordId: 'mr-301',
       patientId: 'pat-002',
+      assignedDoctorId: 'doc-001',
     });
 
-    // Pending record claims via medrec07 and navigates to DoctorCaseDetail
+    // Pending record claims via medrec07, invalidates caches, and navigates to DoctorPreExamSummary
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
     await act(async () => {
       findPressableByTestId(
         tree,
@@ -414,9 +417,16 @@ describe('DoctorPatientRecordsScreen', () => {
     });
     await flushPromises();
 
-    expect(navigation.navigate).toHaveBeenCalledWith('DoctorCaseDetail', {
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord('mr-102'),
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['doctor', 'schedule'],
+    });
+    expect(navigation.navigate).toHaveBeenCalledWith('DoctorPreExamSummary', {
       medicalRecordId: 'mr-102',
       patientId: 'pat-002',
+      assignedDoctorId: 'doc-001',
     });
 
     await act(async () => {

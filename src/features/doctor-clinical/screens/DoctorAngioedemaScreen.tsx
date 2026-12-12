@@ -9,6 +9,8 @@ import {
   type ClinicalDraftSyncState,
   type ClinicalRecordType,
   type ExamRecord,
+  type UpsertAcuteExamFindingsPayload,
+  type UpsertChronicExamFindingsPayload,
 } from '../../../contracts/doctorClinicalV3.contract';
 import type {
   MedicalRecordDetail,
@@ -48,9 +50,11 @@ import {
   createExam,
   getDoctorClinicalErrorMessage,
   getExamDetail,
+  getExamProms,
   getExamsByRecord,
   upsertAcuteExamFindings,
   upsertChronicExamFindings,
+  upsertExamProms,
 } from '../api/examRepository';
 import {
   ClinicalStepNavBar,
@@ -373,12 +377,28 @@ export function DoctorAngioedemaScreen({
     enabled: Boolean(activeExamId),
   });
 
+  const promsQuery = useQuery({
+    queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examProms(activeExamId ?? ''),
+    queryFn: () => getExamProms(activeExamId!),
+    enabled: Boolean(activeExamId) && recordType === 'MAN',
+  });
+
+  useEffect(() => {
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    return clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+  }, [medicalRecordId]);
+
   useEffect(() => {
     const syncToken = [
       medicalRecordId,
       activeExamId ?? 'no-exam',
       examDetailQuery.dataUpdatedAt,
       detailQuery.dataUpdatedAt,
+      promsQuery.dataUpdatedAt,
     ].join(':');
 
     if (hydratedKey === syncToken) {
@@ -397,10 +417,9 @@ export function DoctorAngioedemaScreen({
       findings && findings.record_type === 'MAN'
         ? (findings as ChronicExamFindings)
         : undefined;
-    const storedProms = promsLocalAdapter.getScores(
-      medicalRecordId,
-      activeExamId,
-    );
+    const storedProms = promsQuery.data
+      ? promsLocalAdapter.syncFromBackend(medicalRecordId, promsQuery.data)
+      : promsLocalAdapter.getScores(medicalRecordId, activeExamId);
 
     const nextCurrent =
       angioDraft?.currentlyHasAngioedema ??
@@ -504,6 +523,8 @@ export function DoctorAngioedemaScreen({
         ? angioDraft.aectScore
         : storedProms?.aect != null
         ? String(storedProms.aect)
+        : promsQuery.data?.aect_score != null
+        ? String(promsQuery.data.aect_score)
         : '';
     setAectScore(nextAect);
 
@@ -532,6 +553,8 @@ export function DoctorAngioedemaScreen({
     examDetailQuery.data,
     examDetailQuery.dataUpdatedAt,
     detailQuery.dataUpdatedAt,
+    promsQuery.data,
+    promsQuery.dataUpdatedAt,
     hydratedKey,
   ]);
 
@@ -577,6 +600,129 @@ export function DoctorAngioedemaScreen({
     },
   });
 
+  const buildAcuteFindingsFields = (
+    draftPayload: AngioedemaDraftSection,
+  ): Omit<UpsertAcuteExamFindingsPayload, 'exam_id'> => {
+    const siteFlags = draftPayload.sites ?? INITIAL_SITE_FLAGS;
+    const selectedSiteLabels = SITE_OPTIONS.filter(
+      opt => siteFlags[opt.key],
+    ).map(opt => opt.label);
+    const airwayDanger =
+      siteFlags.tongue_swelling || siteFlags.laryngeal_swelling;
+    return {
+      respiratory_symptoms: airwayDanger
+        ? 'Phù lưỡi / thanh quản (nguy cơ tắc nghẽn đường thở)'
+        : null,
+      skin_symptoms:
+        selectedSiteLabels.length > 0
+          ? `Phù mạch vị trí: ${selectedSiteLabels.join(', ')}`
+          : null,
+    };
+  };
+
+  const buildChronicFindingsFields = (
+    draftPayload: AngioedemaDraftSection,
+    parsedAas7: number | null,
+  ): Omit<UpsertChronicExamFindingsPayload, 'exam_id'> => {
+    const siteFlags = draftPayload.sites ?? INITIAL_SITE_FLAGS;
+    const parsedEpisodeCount = parseOptionalNonNegNumber(
+      draftPayload.episodeCount ?? '',
+    );
+    const parsedHospCount = parseOptionalNonNegNumber(
+      draftPayload.hospitalizationCount ?? '',
+    );
+    return {
+      currently_has_angioedema: fromBinaryChoice(
+        draftPayload.currentlyHasAngioedema,
+      ),
+      angioedema_during_episode: fromBinaryChoice(draftPayload.duringEpisode),
+      angioedema_within_last_week: fromBinaryChoice(
+        draftPayload.withinLastWeek,
+      ),
+      lip_swelling: siteFlags.lip_swelling,
+      eyelid_swelling: siteFlags.eyelid_swelling,
+      tongue_swelling: siteFlags.tongue_swelling,
+      laryngeal_swelling: siteFlags.laryngeal_swelling,
+      hand_swelling: siteFlags.hand_swelling,
+      foot_swelling: siteFlags.foot_swelling,
+      genital_swelling: siteFlags.genital_swelling,
+      other_facial_swelling: siteFlags.other_facial_swelling,
+      swelling_at_other_sites: siteFlags.swelling_at_other_sites,
+      other_swelling_site_details: siteFlags.swelling_at_other_sites
+        ? draftPayload.otherSiteDetails?.trim() || null
+        : null,
+      angioedema_side: draftPayload.side || null,
+      angioedema_episode_count:
+        parsedEpisodeCount !== null && !Number.isNaN(parsedEpisodeCount)
+          ? Math.round(parsedEpisodeCount)
+          : null,
+      severe_angioedema_hospitalization_count:
+        parsedHospCount !== null && !Number.isNaN(parsedHospCount)
+          ? Math.round(parsedHospCount)
+          : null,
+      angioedema_duration_without_medication:
+        draftPayload.durationWithoutMedication?.trim() || null,
+      angioedema_duration_with_medication:
+        draftPayload.durationWithMedication?.trim() || null,
+      onset_order_relative_to_wheals: draftPayload.onsetOrder || null,
+      occurrence_interval: draftPayload.occurrenceInterval?.trim() || null,
+      aas7_score: parsedAas7,
+    };
+  };
+
+  const enqueueAngioedemaPendingOps = (
+    draftPayload: AngioedemaDraftSection,
+    parsedAas7: number | null,
+    parsedAect: number | null,
+    options?: {
+      syncState?: ClinicalDraftSyncState;
+      errorMessage?: string | null;
+    },
+  ) => {
+    if (recordType === 'CAP') {
+      clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'angioedema:findings',
+          type: 'upsert_acute_findings',
+          examId: activeExamId ?? null,
+          payload: buildAcuteFindingsFields(draftPayload) as Record<
+            string,
+            unknown
+          >,
+        },
+        options,
+      );
+    } else {
+      clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'angioedema:findings',
+          type: 'upsert_chronic_findings',
+          examId: activeExamId ?? null,
+          payload: buildChronicFindingsFields(
+            draftPayload,
+            parsedAas7,
+          ) as Record<string, unknown>,
+        },
+        options,
+      );
+      if (parsedAect !== null) {
+        clinicalDraftStore.enqueuePendingOp(
+          medicalRecordId,
+          {
+            opKey: 'proms:aect',
+            type: 'upsert_proms',
+            examId: activeExamId ?? null,
+            payload: { aect_score: parsedAect },
+          },
+          options,
+        );
+      }
+    }
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+  };
+
   const saveMutation = useMutation({
     mutationFn: async (input: {
       draftPayload: AngioedemaDraftSection;
@@ -591,86 +737,52 @@ export function DoctorAngioedemaScreen({
         targetExamId = created.exam_id;
       }
 
-      const siteFlags = draftPayload.sites ?? INITIAL_SITE_FLAGS;
-      const parsedEpisodeCount = parseOptionalNonNegNumber(
-        draftPayload.episodeCount ?? '',
-      );
-      const parsedHospCount = parseOptionalNonNegNumber(
-        draftPayload.hospitalizationCount ?? '',
-      );
-
       if (recordType === 'CAP') {
-        const selectedSiteLabels = SITE_OPTIONS.filter(
-          opt => siteFlags[opt.key],
-        ).map(opt => opt.label);
-        const airwayDanger =
-          siteFlags.tongue_swelling || siteFlags.laryngeal_swelling;
         await upsertAcuteExamFindings({
           exam_id: targetExamId,
-          respiratory_symptoms: airwayDanger
-            ? 'Phù lưỡi / thanh quản (nguy cơ tắc nghẽn đường thở)'
-            : null,
-          skin_symptoms:
-            selectedSiteLabels.length > 0
-              ? `Phù mạch vị trí: ${selectedSiteLabels.join(', ')}`
-              : null,
+          ...buildAcuteFindingsFields(draftPayload),
+        });
+        promsLocalAdapter.saveScores({
+          medicalRecordId,
+          examId: targetExamId,
+          aect: parsedAect,
         });
       } else {
         await upsertChronicExamFindings({
           exam_id: targetExamId,
-          currently_has_angioedema: fromBinaryChoice(
-            draftPayload.currentlyHasAngioedema,
-          ),
-          angioedema_during_episode: fromBinaryChoice(
-            draftPayload.duringEpisode,
-          ),
-          angioedema_within_last_week: fromBinaryChoice(
-            draftPayload.withinLastWeek,
-          ),
-          lip_swelling: siteFlags.lip_swelling,
-          eyelid_swelling: siteFlags.eyelid_swelling,
-          tongue_swelling: siteFlags.tongue_swelling,
-          laryngeal_swelling: siteFlags.laryngeal_swelling,
-          hand_swelling: siteFlags.hand_swelling,
-          foot_swelling: siteFlags.foot_swelling,
-          genital_swelling: siteFlags.genital_swelling,
-          other_facial_swelling: siteFlags.other_facial_swelling,
-          swelling_at_other_sites: siteFlags.swelling_at_other_sites,
-          other_swelling_site_details: siteFlags.swelling_at_other_sites
-            ? draftPayload.otherSiteDetails?.trim() || null
-            : null,
-          angioedema_side: draftPayload.side || null,
-          angioedema_episode_count:
-            parsedEpisodeCount !== null && !Number.isNaN(parsedEpisodeCount)
-              ? Math.round(parsedEpisodeCount)
-              : null,
-          severe_angioedema_hospitalization_count:
-            parsedHospCount !== null && !Number.isNaN(parsedHospCount)
-              ? Math.round(parsedHospCount)
-              : null,
-          angioedema_duration_without_medication:
-            draftPayload.durationWithoutMedication?.trim() || null,
-          angioedema_duration_with_medication:
-            draftPayload.durationWithMedication?.trim() || null,
-          onset_order_relative_to_wheals: draftPayload.onsetOrder || null,
-          occurrence_interval: draftPayload.occurrenceInterval?.trim() || null,
-          aas7_score: parsedAas7,
+          ...buildChronicFindingsFields(draftPayload, parsedAas7),
         });
-      }
 
-      promsLocalAdapter.saveScores({
-        medicalRecordId,
-        examId: targetExamId,
-        aect: parsedAect,
-      });
+        if (parsedAect !== null || promsQuery.data?.aect_score != null) {
+          const savedProms = await upsertExamProms(targetExamId, {
+            aect_score: parsedAect,
+          });
+          promsLocalAdapter.fromBackendResult(medicalRecordId, savedProms, {
+            force: true,
+          });
+        } else {
+          promsLocalAdapter.saveScores({
+            medicalRecordId,
+            examId: targetExamId,
+            aect: parsedAect,
+          });
+        }
+      }
 
       return targetExamId;
     },
     onSuccess: savedExamId => {
       setActionError(null);
-      persistLocalDraft(undefined, 'synced');
-      const synced = clinicalDraftStore.markDraftSynced(medicalRecordId);
-      setDraftState(synced);
+      clinicalDraftStore.removePendingOp(
+        medicalRecordId,
+        'angioedema:findings',
+      );
+      const afterRemove = clinicalDraftStore.removePendingOp(
+        medicalRecordId,
+        'proms:aect',
+      );
+      const remainingOps = afterRemove?.pendingOps?.length ?? 0;
+      persistLocalDraft(undefined, remainingOps > 0 ? 'local_draft' : 'synced');
       setToastMessage('Đã lưu đặc điểm phù mạch & thang điểm.');
       queryClient.invalidateQueries({
         queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examsByRecord(medicalRecordId),
@@ -678,15 +790,19 @@ export function DoctorAngioedemaScreen({
       queryClient.invalidateQueries({
         queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examDetail(savedExamId),
       });
+      queryClient.invalidateQueries({
+        queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examProms(savedExamId),
+      });
     },
-    onError: error => {
+    onError: (error, variables) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(
-        medicalRecordId,
-        msg,
+      enqueueAngioedemaPendingOps(
+        variables.draftPayload,
+        variables.parsedAas7,
+        variables.parsedAect,
+        { syncState: 'sync_error', errorMessage: msg },
       );
-      setDraftState(errored);
     },
   });
 
@@ -802,9 +918,13 @@ export function DoctorAngioedemaScreen({
       medicalRecordId,
       examId: activeExamId ?? null,
       aect: parsedAect,
+      source: 'local_adapter',
     });
 
     if (isOffline) {
+      enqueueAngioedemaPendingOps(draftPayload, parsedAas7, parsedAect, {
+        syncState: 'local_draft',
+      });
       setToastMessage('Đã lưu nháp cục bộ (ngoại tuyến).');
       return;
     }
@@ -818,9 +938,11 @@ export function DoctorAngioedemaScreen({
 
   const handleNavigateNext = () => {
     if (!isEditBlocked) {
+      const hasPending =
+        clinicalDraftStore.getPendingOps(medicalRecordId).length > 0;
       persistLocalDraft(
         undefined,
-        isOffline
+        isOffline || hasPending
           ? 'local_draft'
           : draftState?.syncState === 'synced'
           ? 'synced'
@@ -842,11 +964,13 @@ export function DoctorAngioedemaScreen({
       <PatientStrip
         testID="angioedema-patient-strip"
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         patientName={patientName}
         patientCode={resolvedPatientId ? `BN-${resolvedPatientId}` : null}
         visitLabel={visitLabel}
         draftRecord={draftState}
         isOffline={isOffline}
+        disableAutoSync={isEditBlocked}
         style={{ marginBottom: theme.spacing.sm }}
       />
 

@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   QueryClientContext,
@@ -7,7 +7,6 @@ import {
 } from '@tanstack/react-query';
 import type {
   DoctorScheduleItem,
-  ExamRecord,
   HisSourceSummary,
 } from '../../../../contracts/doctorClinicalV3.contract';
 import type { MedicalRecordStatus } from '../../../../contracts/medicalRecord.contract';
@@ -27,10 +26,11 @@ import {
   StatusBadge,
   type StatusBadgeTone,
 } from '../../../../core/ui/V3Primitives';
-import { doctorScheduleAdapter } from '../../../doctor-clinical/adapters/clinicalDraftStore';
 import { hisSourceAdapter } from '../../../doctor-clinical/adapters/hisSourceAdapter';
-import { getExamsByRecord } from '../../../doctor-clinical/api/examRepository';
-import { listDoctorPendingRecords } from '../../api/doctorPendingRepository';
+import {
+  DOCTOR_SCHEDULE_QUERY_KEYS,
+  getDoctorSchedule,
+} from '../../api/doctorScheduleRepository';
 
 export type ScheduleFilterKey = 'today' | 'week' | 'follow_up' | 'all';
 
@@ -198,42 +198,15 @@ function DoctorScheduleContent({
 
   const scheduleQuery = useQuery({
     networkMode: 'offlineFirst',
-    queryKey: ['doctor', 'schedule', referenceDate],
-    queryFn: async () => {
-      const page = await listDoctorPendingRecords({ page: 1, limit: 50 });
-      const activeRecords = page.items.filter(
-        record => record.status !== 'cancelled',
-      );
-      const examResults = await Promise.allSettled(
-        activeRecords.map(async record => ({
-          recordId: record.id,
-          exams: await getExamsByRecord(record.id),
-        })),
-      );
-      const examsByRecordId: Record<string, ExamRecord[]> = {};
-      for (const result of examResults) {
-        if (result.status === 'fulfilled') {
-          examsByRecordId[result.value.recordId] = result.value.exams;
-        }
-      }
-      return {
-        records: page.items,
-        examsByRecordId,
-      };
-    },
+    queryKey: DOCTOR_SCHEDULE_QUERY_KEYS.list(filter, referenceDate),
+    queryFn: () =>
+      getDoctorSchedule({
+        filter,
+        date: referenceDate,
+      }),
   });
 
-  const scheduleItems = useMemo(() => {
-    if (!scheduleQuery.data) {
-      return [];
-    }
-    return doctorScheduleAdapter.buildDoctorSchedule({
-      records: scheduleQuery.data.records,
-      examsByRecordId: scheduleQuery.data.examsByRecordId,
-      filter,
-      referenceDate,
-    });
-  }, [scheduleQuery.data, filter, referenceDate]);
+  const scheduleItems: DoctorScheduleItem[] = scheduleQuery.data?.items ?? [];
 
   const hasHisSyncError =
     manualHisErrorView ||

@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -13,10 +14,11 @@ import type {
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import { AvatarBadge } from '../../../core/ui/V3Badges';
-import { clinicalDraftStore } from '../adapters/clinicalDraftStore';
+import { useClinicalDraftSync } from '../adapters/clinicalDraftSyncEngine';
 
 export interface PatientStripProps {
   medicalRecordId?: string;
+  examId?: string | null;
   patientName: string;
   patientCode?: string | null;
   age?: number | string | null;
@@ -27,6 +29,8 @@ export interface PatientStripProps {
   syncState?: ClinicalDraftSyncState;
   lastSavedAt?: string | null;
   isOffline?: boolean;
+  disableAutoSync?: boolean;
+  onSyncSuccess?: () => void;
   statusTextOverride?: string | null;
   rightAccessory?: React.ReactNode;
   testID?: string;
@@ -70,7 +74,11 @@ function buildPatientSubtitle(props: {
   if (props.patientCode && props.patientCode.trim().length > 0) {
     parts.push(props.patientCode.trim());
   }
-  if (props.age !== undefined && props.age !== null && String(props.age).trim().length > 0) {
+  if (
+    props.age !== undefined &&
+    props.age !== null &&
+    String(props.age).trim().length > 0
+  ) {
     parts.push(`${props.age} tuổi`);
   }
   if (props.genderLabel && props.genderLabel.trim().length > 0) {
@@ -88,6 +96,7 @@ function buildPatientSubtitle(props: {
  */
 export function PatientStrip({
   medicalRecordId,
+  examId,
   patientName,
   patientCode,
   age,
@@ -98,6 +107,8 @@ export function PatientStrip({
   syncState,
   lastSavedAt,
   isOffline,
+  disableAutoSync = false,
+  onSyncSuccess,
   statusTextOverride,
   rightAccessory,
   testID = 'patient-strip',
@@ -107,12 +118,36 @@ export function PatientStrip({
   const { isOffline: networkOffline } = useNetworkStatus();
   const effectiveOffline = isOffline ?? networkOffline;
 
-  const resolvedDraft =
-    draftRecord !== undefined
-      ? draftRecord
-      : medicalRecordId
-      ? clinicalDraftStore.getDraft(medicalRecordId)
-      : null;
+  const {
+    draft: liveDraft,
+    isSyncing,
+    pendingCount,
+    syncFeedback,
+    triggerSync,
+  } = useClinicalDraftSync({
+    medicalRecordId,
+    examId,
+    disabled: disableAutoSync,
+    onSyncSuccess: onSyncSuccess ? () => onSyncSuccess() : undefined,
+  });
+
+  const resolvedDraft: ClinicalDraftRecord | null = (() => {
+    if (!medicalRecordId) {
+      return draftRecord ?? null;
+    }
+    if (draftRecord === undefined || draftRecord === null) {
+      return liveDraft;
+    }
+    if (!liveDraft) {
+      return draftRecord;
+    }
+    return liveDraft.lastSavedAt >= draftRecord.lastSavedAt
+      ? liveDraft
+      : draftRecord;
+  })();
+
+  const effectivePendingCount =
+    resolvedDraft?.pendingOps?.length ?? pendingCount;
 
   const effectiveSyncState: ClinicalDraftSyncState = effectiveOffline
     ? 'local_draft'
@@ -125,6 +160,9 @@ export function PatientStrip({
   if (statusTextOverride) {
     statusLabel = statusTextOverride;
     statusColor = theme.colors.textMuted;
+  } else if (isSyncing) {
+    statusLabel = '↻ Đang đồng bộ...';
+    statusColor = theme.colors.primary;
   } else if (effectiveOffline || effectiveSyncState === 'local_draft') {
     statusLabel = savedTime ? `⚠ Nháp cục bộ ${savedTime}` : '⚠ Nháp cục bộ';
     statusColor = theme.colors.warning;
@@ -136,6 +174,21 @@ export function PatientStrip({
     statusColor = theme.colors.success;
   }
 
+  const showSyncBar =
+    Boolean(medicalRecordId) &&
+    !disableAutoSync &&
+    !effectiveOffline &&
+    !syncState &&
+    ((effectiveSyncState === 'local_draft' && effectivePendingCount > 0) ||
+      effectiveSyncState === 'sync_error');
+
+  const isErrorSyncBar = effectiveSyncState === 'sync_error';
+  const syncBarMessage = isErrorSyncBar
+    ? resolvedDraft?.lastErrorMessage
+      ? `Lỗi đồng bộ: ${resolvedDraft.lastErrorMessage}`
+      : syncFeedback ?? 'Lỗi đồng bộ dữ liệu nháp.'
+    : `Có ${effectivePendingCount} thay đổi nháp chờ đồng bộ`;
+
   const resolvedSubtitle = buildPatientSubtitle({
     subtitle,
     patientCode,
@@ -145,62 +198,130 @@ export function PatientStrip({
   });
 
   return (
-    <View
-      testID={testID}
-      style={[
-        styles.container,
-        {
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-          borderRadius: theme.radii.md,
-        },
-        style,
-      ]}
-    >
-      <AvatarBadge name={patientName} variant="patient" size={38} />
-      <View style={styles.identity}>
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.name,
-            {
-              color: theme.colors.text,
-              fontFamily: theme.typography.fontFamily.extrabold,
-              fontWeight: theme.typography.fontWeight.extrabold,
-            },
-          ]}
-        >
-          {patientName}
-        </Text>
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.meta,
-            {
-              color: theme.colors.textMuted,
-              fontFamily: theme.typography.fontFamily.regular,
-            },
-          ]}
-        >
-          {resolvedSubtitle}
-        </Text>
+    <View testID={testID} style={style}>
+      <View
+        style={[
+          styles.container,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.border,
+            borderRadius: theme.radii.md,
+          },
+        ]}
+      >
+        <AvatarBadge name={patientName} variant="patient" size={38} />
+        <View style={styles.identity}>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.name,
+              {
+                color: theme.colors.text,
+                fontFamily: theme.typography.fontFamily.extrabold,
+                fontWeight: theme.typography.fontWeight.extrabold,
+              },
+            ]}
+          >
+            {patientName}
+          </Text>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.meta,
+              {
+                color: theme.colors.textMuted,
+                fontFamily: theme.typography.fontFamily.regular,
+              },
+            ]}
+          >
+            {resolvedSubtitle}
+          </Text>
+        </View>
+        {rightAccessory ?? (
+          <Text
+            testID="patient-strip-autosave"
+            numberOfLines={1}
+            style={[
+              styles.autosave,
+              {
+                color: statusColor,
+                fontFamily: theme.typography.fontFamily.bold,
+                fontWeight: theme.typography.fontWeight.bold,
+              },
+            ]}
+          >
+            {statusLabel}
+          </Text>
+        )}
       </View>
-      {rightAccessory ?? (
-        <Text
-          testID="patient-strip-autosave"
-          numberOfLines={1}
+
+      {showSyncBar ? (
+        <View
+          testID="patient-strip-sync-bar"
           style={[
-            styles.autosave,
+            styles.syncBar,
             {
-              color: statusColor,
-              fontFamily: theme.typography.fontFamily.bold,
-              fontWeight: theme.typography.fontWeight.bold,
+              backgroundColor: isErrorSyncBar
+                ? theme.colors.dangerSurface
+                : theme.colors.warningSurface,
+              borderColor: isErrorSyncBar
+                ? theme.colors.dangerBorder
+                : theme.colors.warningBorder,
+              borderRadius: theme.radii.sm,
             },
           ]}
         >
-          {statusLabel}
-        </Text>
-      )}
+          <Text
+            numberOfLines={2}
+            style={[
+              styles.syncBarText,
+              {
+                color: isErrorSyncBar
+                  ? theme.colors.dangerText
+                  : theme.colors.warningText,
+                fontFamily: theme.typography.fontFamily.medium,
+                fontWeight: theme.typography.fontWeight.medium,
+              },
+            ]}
+          >
+            {syncBarMessage}
+          </Text>
+          <Pressable
+            testID="patient-strip-sync-button"
+            accessibilityRole="button"
+            accessibilityLabel={isSyncing ? 'Đang đồng bộ' : 'Đồng bộ ngay'}
+            disabled={isSyncing}
+            onPress={() => {
+              triggerSync().catch(() => {});
+            }}
+            style={({ pressed }) => [
+              styles.syncButton,
+              {
+                backgroundColor: isErrorSyncBar
+                  ? theme.colors.danger
+                  : theme.colors.primary,
+                borderRadius: theme.radii.sm,
+                opacity: isSyncing ? 0.65 : pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.syncButtonText,
+                {
+                  color: isErrorSyncBar
+                    ? theme.colors.onDanger
+                    : theme.colors.onPrimary,
+                  fontFamily: theme.typography.fontFamily.bold,
+                  fontWeight: theme.typography.fontWeight.bold,
+                },
+              ]}
+            >
+              {isSyncing ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -231,5 +352,32 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 15,
     flexShrink: 0,
+  },
+  syncBar: {
+    marginTop: 6,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  syncBarText: {
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  syncButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    minHeight: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  syncButtonText: {
+    fontSize: 11,
+    lineHeight: 15,
   },
 });

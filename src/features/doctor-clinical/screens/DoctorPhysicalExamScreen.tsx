@@ -584,6 +584,99 @@ export function DoctorPhysicalExamScreen({
     },
   });
 
+  useEffect(() => {
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    return clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+  }, [medicalRecordId]);
+
+  const markOpsSynced = (opKeys: string[]) => {
+    for (const opKey of opKeys) {
+      clinicalDraftStore.removePendingOp(medicalRecordId, opKey);
+    }
+    const remaining = clinicalDraftStore.getPendingOps(medicalRecordId);
+    if (remaining.length === 0) {
+      setDraftState(clinicalDraftStore.markDraftSynced(medicalRecordId));
+    } else {
+      setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    }
+  };
+
+  const enqueueVitalsPendingOps = (
+    vitalPayload: Omit<AddVitalSignsPayload, 'exam_id'>,
+    options?: {
+      syncState?: 'local_draft' | 'sync_error';
+      errorMessage?: string | null;
+    },
+  ) => {
+    clinicalDraftStore.enqueuePendingOp(
+      medicalRecordId,
+      {
+        opKey: 'physical:vitals',
+        type: 'add_vital_signs',
+        examId: activeExamId ?? null,
+        payload: vitalPayload as Record<string, unknown>,
+      },
+      options,
+    );
+    if (vitalPayload.temperature != null) {
+      const isFever = vitalPayload.temperature >= 38;
+      clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'physical:fever',
+          type: 'update_exam',
+          examId: activeExamId ?? null,
+          payload: {
+            has_fever: isFever,
+            fever_temperature_c: isFever ? vitalPayload.temperature : null,
+          },
+        },
+        options,
+      );
+    }
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+  };
+
+  const enqueueFindingsPendingOp = (
+    input: {
+      chronic?: Omit<UpsertChronicExamFindingsPayload, 'exam_id'>;
+      acute?: Omit<UpsertAcuteExamFindingsPayload, 'exam_id'>;
+    },
+    options?: {
+      syncState?: 'local_draft' | 'sync_error';
+      errorMessage?: string | null;
+    },
+  ) => {
+    if (input.chronic) {
+      clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'physical:findings',
+          type: 'upsert_chronic_findings',
+          examId: activeExamId ?? null,
+          payload: input.chronic as Record<string, unknown>,
+        },
+        options,
+      );
+    } else if (input.acute) {
+      clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'physical:findings',
+          type: 'upsert_acute_findings',
+          examId: activeExamId ?? null,
+          payload: input.acute as Record<string, unknown>,
+        },
+        options,
+      );
+    }
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+  };
+
   const persistPhysicalDraft = () => {
     const next = clinicalDraftStore.saveDraftSection(
       medicalRecordId,
@@ -624,7 +717,7 @@ export function DoctorPhysicalExamScreen({
     },
     onSuccess: ({ targetExamId }) => {
       setActionError(null);
-      setDraftState(clinicalDraftStore.markDraftSynced(medicalRecordId));
+      markOpsSynced(['physical:vitals', 'physical:fever']);
       setToastMessage('Đã lưu dấu hiệu sinh tồn.');
       queryClient.invalidateQueries({
         queryKey: DOCTOR_CLINICAL_QUERY_KEYS.vitalSigns(targetExamId),
@@ -633,12 +726,13 @@ export function DoctorPhysicalExamScreen({
         queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examDetail(targetExamId),
       });
     },
-    onError: error => {
+    onError: (error, variables) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      setDraftState(
-        clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
-      );
+      enqueueVitalsPendingOps(variables, {
+        syncState: 'sync_error',
+        errorMessage: msg,
+      });
     },
   });
 
@@ -663,18 +757,19 @@ export function DoctorPhysicalExamScreen({
     },
     onSuccess: targetExamId => {
       setActionError(null);
-      setDraftState(clinicalDraftStore.markDraftSynced(medicalRecordId));
+      markOpsSynced(['physical:findings']);
       setToastMessage('Đã lưu kết quả khám da & cơ quan.');
       queryClient.invalidateQueries({
         queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examDetail(targetExamId),
       });
     },
-    onError: error => {
+    onError: (error, variables) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      setDraftState(
-        clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
-      );
+      enqueueFindingsPendingOp(variables, {
+        syncState: 'sync_error',
+        errorMessage: msg,
+      });
     },
   });
 
@@ -760,6 +855,7 @@ export function DoctorPhysicalExamScreen({
     }
     persistPhysicalDraft();
     if (isOffline) {
+      enqueueVitalsPendingOps(payload, { syncState: 'local_draft' });
       setToastMessage('Đã lưu nháp cục bộ sinh hiệu (ngoại tuyến).');
       return;
     }
@@ -832,6 +928,10 @@ export function DoctorPhysicalExamScreen({
     }
     persistPhysicalDraft();
     if (isOffline) {
+      enqueueFindingsPendingOp(
+        { chronic: built.chronic, acute: built.acute },
+        { syncState: 'local_draft' },
+      );
       setToastMessage('Đã lưu nháp cục bộ khám da & cơ quan.');
       return;
     }
@@ -848,7 +948,12 @@ export function DoctorPhysicalExamScreen({
       return;
     }
     persistPhysicalDraft();
-    if (!isOffline) {
+    if (isOffline) {
+      enqueueFindingsPendingOp(
+        { chronic: built.chronic, acute: built.acute },
+        { syncState: 'local_draft' },
+      );
+    } else {
       try {
         const targetExamId = await ensureExamId();
         if (built.chronic) {
@@ -862,12 +967,13 @@ export function DoctorPhysicalExamScreen({
             ...built.acute,
           });
         }
-        setDraftState(clinicalDraftStore.markDraftSynced(medicalRecordId));
+        markOpsSynced(['physical:findings']);
       } catch (err) {
         const msg = getDoctorClinicalErrorMessage(err);
         setActionError(msg);
-        setDraftState(
-          clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
+        enqueueFindingsPendingOp(
+          { chronic: built.chronic, acute: built.acute },
+          { syncState: 'sync_error', errorMessage: msg },
         );
         return;
       }
@@ -889,11 +995,13 @@ export function DoctorPhysicalExamScreen({
       <PatientStrip
         testID="exam-patient-strip"
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         patientName={patientName}
         patientCode={resolvedPatientId ? `BN-${resolvedPatientId}` : null}
         visitLabel={visitLabel}
         draftRecord={draftState}
         isOffline={isOffline}
+        disableAutoSync={isEditBlocked}
         style={{ marginBottom: theme.spacing.sm }}
       />
 

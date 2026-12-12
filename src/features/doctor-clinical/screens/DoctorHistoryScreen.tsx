@@ -638,6 +638,85 @@ export function DoctorHistoryScreen({
         p.other_infection_details,
     );
 
+  useEffect(() => {
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    return clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+  }, [medicalRecordId]);
+
+  const markOpsSynced = (opKeys: string[]) => {
+    for (const opKey of opKeys) {
+      clinicalDraftStore.removePendingOp(medicalRecordId, opKey);
+    }
+    const remaining = clinicalDraftStore.getPendingOps(medicalRecordId);
+    if (remaining.length === 0) {
+      setDraftState(clinicalDraftStore.markDraftSynced(medicalRecordId));
+    } else {
+      setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    }
+  };
+
+  const enqueueSelfAndContextOps = (
+    input: {
+      selfHistory: UpsertSelfHistoryPayload;
+      allergyContext: UpsertAllergyContextPayload;
+      infectionStatus: UpsertInfectionStatusPayload;
+    },
+    options?: {
+      syncState?: 'local_draft' | 'sync_error';
+      errorMessage?: string | null;
+    },
+  ) => {
+    const selfPayload: Record<string, unknown> = { ...input.selfHistory };
+    delete selfPayload.record_id;
+    clinicalDraftStore.enqueuePendingOp(
+      medicalRecordId,
+      {
+        opKey: 'history:self',
+        type: 'upsert_self_history',
+        examId: activeExamId ?? null,
+        payload: selfPayload,
+      },
+      options,
+    );
+    if (hasAnyAllergyContextData(input.allergyContext)) {
+      const allergyPayload: Record<string, unknown> = {
+        ...input.allergyContext,
+      };
+      delete allergyPayload.record_id;
+      clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'history:allergy',
+          type: 'upsert_allergy_context',
+          examId: activeExamId ?? null,
+          payload: allergyPayload,
+        },
+        options,
+      );
+    }
+    if (hasAnyInfectionData(input.infectionStatus)) {
+      const infectionPayload: Record<string, unknown> = {
+        ...input.infectionStatus,
+      };
+      delete infectionPayload.record_id;
+      clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'history:infection',
+          type: 'upsert_infection_status',
+          examId: activeExamId ?? null,
+          payload: infectionPayload,
+        },
+        options,
+      );
+    }
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+  };
+
   const persistHistoryDraftBundle = (
     overrides?: Partial<HistoryDraftSnapshot>,
   ) => {
@@ -679,14 +758,25 @@ export function DoctorHistoryScreen({
       upsertPreviousEpisodes(payload),
     onSuccess: () => {
       setActionError(null);
-      setDraftState(clinicalDraftStore.markDraftSynced(medicalRecordId));
+      markOpsSynced(['history:previous_episodes']);
       setToastMessage('Đã lưu thông tin các đợt bệnh trước.');
     },
-    onError: error => {
+    onError: (error, variables) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
+      const opPayload: Record<string, unknown> = { ...variables };
+      delete opPayload.record_id;
       setDraftState(
-        clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
+        clinicalDraftStore.enqueuePendingOp(
+          medicalRecordId,
+          {
+            opKey: 'history:previous_episodes',
+            type: 'upsert_previous_episodes',
+            examId: activeExamId ?? null,
+            payload: opPayload,
+          },
+          { syncState: 'sync_error', errorMessage: msg },
+        ),
       );
     },
   });
@@ -697,16 +787,37 @@ export function DoctorHistoryScreen({
       family_history?: MedicalRecordFamilyHistoryValue | null;
       family_history_details?: string | null;
     }) => updateMedicalRecordAdministrative(medicalRecordId, patch),
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       setActionError(null);
-      setDraftState(clinicalDraftStore.markDraftSynced(medicalRecordId));
+      const isTreatedBefore = Object.prototype.hasOwnProperty.call(
+        variables,
+        'treated_before_first_visit',
+      );
+      markOpsSynced([
+        isTreatedBefore ? 'history:treated_before' : 'history:family',
+      ]);
       setToastMessage('Đã cập nhật thông tin tiền sử.');
     },
-    onError: error => {
+    onError: (error, variables) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
+      const isTreatedBefore = Object.prototype.hasOwnProperty.call(
+        variables,
+        'treated_before_first_visit',
+      );
       setDraftState(
-        clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
+        clinicalDraftStore.enqueuePendingOp(
+          medicalRecordId,
+          {
+            opKey: isTreatedBefore
+              ? 'history:treated_before'
+              : 'history:family',
+            type: 'update_record_admin',
+            examId: activeExamId ?? null,
+            payload: variables as Record<string, unknown>,
+          },
+          { syncState: 'sync_error', errorMessage: msg },
+        ),
       );
     },
   });
@@ -727,15 +838,16 @@ export function DoctorHistoryScreen({
     },
     onSuccess: () => {
       setActionError(null);
-      setDraftState(clinicalDraftStore.markDraftSynced(medicalRecordId));
+      markOpsSynced(['history:self', 'history:allergy', 'history:infection']);
       setToastMessage('Đã lưu tiền sử bản thân & bối cảnh dị ứng.');
     },
-    onError: error => {
+    onError: (error, variables) => {
       const msg = getDoctorClinicalErrorMessage(error);
       setActionError(msg);
-      setDraftState(
-        clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
-      );
+      enqueueSelfAndContextOps(variables, {
+        syncState: 'sync_error',
+        errorMessage: msg,
+      });
     },
   });
 
@@ -820,6 +932,16 @@ export function DoctorHistoryScreen({
     }
     persistHistoryDraftBundle({ previousEpisodes: payload });
     if (isOffline) {
+      const opPayload: Record<string, unknown> = { ...payload };
+      delete opPayload.record_id;
+      setDraftState(
+        clinicalDraftStore.enqueuePendingOp(medicalRecordId, {
+          opKey: 'history:previous_episodes',
+          type: 'upsert_previous_episodes',
+          examId: activeExamId ?? null,
+          payload: opPayload,
+        }),
+      );
       setToastMessage('Đã lưu nháp cục bộ các đợt bệnh trước.');
       return;
     }
@@ -834,6 +956,14 @@ export function DoctorHistoryScreen({
     const treatedBool = choice === 'yes';
     persistHistoryDraftBundle({ treatedBeforeFirstVisit: treatedBool });
     if (isOffline) {
+      setDraftState(
+        clinicalDraftStore.enqueuePendingOp(medicalRecordId, {
+          opKey: 'history:treated_before',
+          type: 'update_record_admin',
+          examId: activeExamId ?? null,
+          payload: { treated_before_first_visit: treatedBool },
+        }),
+      );
       setToastMessage('Đã lưu nháp cục bộ điều trị trước đó.');
       return;
     }
@@ -905,15 +1035,17 @@ export function DoctorHistoryScreen({
       return;
     }
     persistHistoryDraftBundle();
-    if (isOffline) {
-      setToastMessage('Đã lưu nháp cục bộ tiền sử bản thân.');
-      return;
-    }
-    selfHistoryMutation.mutate({
+    const bundle = {
       selfHistory: buildSelfHistoryPayload(),
       allergyContext: buildAllergyContextPayload(),
       infectionStatus: buildInfectionStatusPayload(),
-    });
+    };
+    if (isOffline) {
+      enqueueSelfAndContextOps(bundle, { syncState: 'local_draft' });
+      setToastMessage('Đã lưu nháp cục bộ tiền sử bản thân.');
+      return;
+    }
+    selfHistoryMutation.mutate(bundle);
   };
 
   const handleSaveFamilyHistory = () => {
@@ -921,14 +1053,23 @@ export function DoctorHistoryScreen({
       return;
     }
     persistHistoryDraftBundle();
+    const familyPayload = {
+      family_history: familyHistory || null,
+      family_history_details: familyHistoryDetails.trim() || null,
+    };
     if (isOffline) {
+      setDraftState(
+        clinicalDraftStore.enqueuePendingOp(medicalRecordId, {
+          opKey: 'history:family',
+          type: 'update_record_admin',
+          examId: activeExamId ?? null,
+          payload: familyPayload,
+        }),
+      );
       setToastMessage('Đã lưu nháp cục bộ tiền sử gia đình.');
       return;
     }
-    adminMutation.mutate({
-      family_history: familyHistory || null,
-      family_history_details: familyHistoryDetails.trim() || null,
-    });
+    adminMutation.mutate(familyPayload);
   };
 
   const handleNextToPhysicalExam = async () => {
@@ -942,35 +1083,99 @@ export function DoctorHistoryScreen({
     }
     persistHistoryDraftBundle({ previousEpisodes: episodesPayload });
 
-    if (!isOffline) {
+    const selfPayload = buildSelfHistoryPayload();
+    const allergyPayload = buildAllergyContextPayload();
+    const infectionPayload = buildInfectionStatusPayload();
+    const treatedValue =
+      treatedBefore === 'yes'
+        ? true
+        : treatedBefore === 'no'
+        ? false
+        : undefined;
+    const familyPatch = {
+      family_history: familyHistory || undefined,
+      family_history_details: familyHistoryDetails.trim() || null,
+    };
+
+    const enqueueAllHistoryOps = (options?: {
+      syncState?: 'local_draft' | 'sync_error';
+      errorMessage?: string | null;
+    }) => {
+      const epOp: Record<string, unknown> = { ...episodesPayload };
+      delete epOp.record_id;
+      clinicalDraftStore.enqueuePendingOp(
+        medicalRecordId,
+        {
+          opKey: 'history:previous_episodes',
+          type: 'upsert_previous_episodes',
+          examId: activeExamId ?? null,
+          payload: epOp,
+        },
+        options,
+      );
+      enqueueSelfAndContextOps(
+        {
+          selfHistory: selfPayload,
+          allergyContext: allergyPayload,
+          infectionStatus: infectionPayload,
+        },
+        options,
+      );
+      if (treatedValue !== undefined) {
+        clinicalDraftStore.enqueuePendingOp(
+          medicalRecordId,
+          {
+            opKey: 'history:treated_before',
+            type: 'update_record_admin',
+            examId: activeExamId ?? null,
+            payload: { treated_before_first_visit: treatedValue },
+          },
+          options,
+        );
+      }
+      if (familyPatch.family_history || familyPatch.family_history_details) {
+        clinicalDraftStore.enqueuePendingOp(
+          medicalRecordId,
+          {
+            opKey: 'history:family',
+            type: 'update_record_admin',
+            examId: activeExamId ?? null,
+            payload: familyPatch as Record<string, unknown>,
+          },
+          options,
+        );
+      }
+      setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    };
+
+    if (isOffline) {
+      enqueueAllHistoryOps({ syncState: 'local_draft' });
+    } else {
       try {
         await upsertPreviousEpisodes(episodesPayload);
-        await upsertSelfHistory(buildSelfHistoryPayload());
-        const allergyPayload = buildAllergyContextPayload();
+        await upsertSelfHistory(selfPayload);
         if (hasAnyAllergyContextData(allergyPayload)) {
           await upsertAllergyContext(allergyPayload);
         }
-        const infectionPayload = buildInfectionStatusPayload();
         if (hasAnyInfectionData(infectionPayload)) {
           await upsertInfectionStatus(infectionPayload);
         }
         await updateMedicalRecordAdministrative(medicalRecordId, {
-          treated_before_first_visit:
-            treatedBefore === 'yes'
-              ? true
-              : treatedBefore === 'no'
-              ? false
-              : undefined,
-          family_history: familyHistory || undefined,
-          family_history_details: familyHistoryDetails.trim() || null,
+          treated_before_first_visit: treatedValue,
+          ...familyPatch,
         });
-        setDraftState(clinicalDraftStore.markDraftSynced(medicalRecordId));
+        markOpsSynced([
+          'history:previous_episodes',
+          'history:treated_before',
+          'history:self',
+          'history:allergy',
+          'history:infection',
+          'history:family',
+        ]);
       } catch (err) {
         const msg = getDoctorClinicalErrorMessage(err);
         setActionError(msg);
-        setDraftState(
-          clinicalDraftStore.markDraftSyncError(medicalRecordId, msg),
-        );
+        enqueueAllHistoryOps({ syncState: 'sync_error', errorMessage: msg });
         return;
       }
     }
@@ -987,11 +1192,13 @@ export function DoctorHistoryScreen({
       <PatientStrip
         testID="history-patient-strip"
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         patientName={patientName}
         patientCode={resolvedPatientId ? `BN-${resolvedPatientId}` : null}
         visitLabel={visitLabel}
         draftRecord={draftState}
         isOffline={isOffline}
+        disableAutoSync={isEditBlocked}
         style={{ marginBottom: theme.spacing.sm }}
       />
 

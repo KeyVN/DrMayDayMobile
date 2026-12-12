@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -257,15 +257,28 @@ export function DoctorLabsScreen({
     },
   });
 
+  useEffect(() => {
+    setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+    return clinicalDraftStore.subscribe(changedId => {
+      if (changedId === medicalRecordId) {
+        setDraftState(clinicalDraftStore.getDraft(medicalRecordId));
+      }
+    });
+  }, [medicalRecordId]);
+
   const upsertLabMutation = useMutation({
     mutationFn: (payload: UpsertLabResultsPayload) => upsertLabResults(payload),
     onSuccess: saved => {
       setSheetError(null);
       setActionError(null);
-      clinicalDraftStore.saveDraftSection(medicalRecordId, 'labs', saved, {
-        syncState: 'synced',
-      });
-      const synced = clinicalDraftStore.markDraftSynced(medicalRecordId);
+      clinicalDraftStore.removePendingOp(medicalRecordId, 'labs:results');
+      const remaining = clinicalDraftStore.getPendingOps(medicalRecordId);
+      const synced = clinicalDraftStore.saveDraftSection(
+        medicalRecordId,
+        'labs',
+        saved,
+        { syncState: remaining.length > 0 ? 'local_draft' : 'synced' },
+      );
       setDraftState(synced);
       setSheetVisible(false);
       setToastMessage('Đã lưu kết quả cận lâm sàng.');
@@ -276,12 +289,21 @@ export function DoctorLabsScreen({
         );
       }
     },
-    onError: err => {
+    onError: (err, variables) => {
       const msg = getDoctorClinicalErrorMessage(err);
       setSheetError(msg);
-      const errored = clinicalDraftStore.markDraftSyncError(
+      const opPayload: Record<string, unknown> = { ...variables };
+      delete opPayload.record_id;
+      delete opPayload.phien_kham_id;
+      const errored = clinicalDraftStore.enqueuePendingOp(
         medicalRecordId,
-        msg,
+        {
+          opKey: 'labs:results',
+          type: 'upsert_lab_results',
+          examId: activeExamId ?? null,
+          payload: opPayload,
+        },
+        { syncState: 'sync_error', errorMessage: msg },
       );
       setDraftState(errored);
     },
@@ -405,6 +427,16 @@ export function DoctorLabsScreen({
     setDraftState(savedDraft);
 
     if (isOffline) {
+      const opPayload: Record<string, unknown> = { ...mergedPayload };
+      delete opPayload.record_id;
+      delete opPayload.phien_kham_id;
+      const queued = clinicalDraftStore.enqueuePendingOp(medicalRecordId, {
+        opKey: 'labs:results',
+        type: 'upsert_lab_results',
+        examId: activeExamId ?? null,
+        payload: opPayload,
+      });
+      setDraftState(queued);
       setSheetVisible(false);
       setToastMessage('Đã lưu nháp CLS cục bộ (ngoại tuyến).');
       return;
@@ -451,11 +483,13 @@ export function DoctorLabsScreen({
 
   const handleNextStep = () => {
     if (resolvedLab && !draftState?.sections?.labs) {
+      const hasPending =
+        clinicalDraftStore.getPendingOps(medicalRecordId).length > 0;
       const saved = clinicalDraftStore.saveDraftSection(
         medicalRecordId,
         'labs',
         resolvedLab,
-        { syncState: isOffline ? 'local_draft' : 'synced' },
+        { syncState: isOffline || hasPending ? 'local_draft' : 'synced' },
       );
       setDraftState(saved);
     }
@@ -505,11 +539,13 @@ export function DoctorLabsScreen({
       <PatientStrip
         testID="labs-patient-strip"
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         patientName={patientName}
         patientCode={resolvedPatientId ? `BN-${resolvedPatientId}` : null}
         visitLabel={visitLabel}
         draftRecord={draftState}
         isOffline={isOffline}
+        disableAutoSync={isEditBlocked}
         style={{ marginBottom: theme.spacing.sm }}
       />
 
