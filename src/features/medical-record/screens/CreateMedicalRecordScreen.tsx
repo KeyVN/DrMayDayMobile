@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { RecordAnswerInput } from '../../../contracts/medicalRecord.contract';
 import type { DynamicFormAnswerValue } from '../../../contracts/template.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
+import { useSessionStore } from '../../../core/session/sessionStore';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
   ErrorBanner,
@@ -15,6 +16,12 @@ import {
 import { DynamicFormWizard } from '../../dynamic-form/components/DynamicFormWizard';
 import { TemplatePickerView } from '../../dynamic-form/components/TemplatePickerView';
 import { useTemplateCache } from '../../dynamic-form/hooks/useTemplateCache';
+import {
+  clearFormDraft,
+  loadFormDraft,
+  saveFormDraft,
+  type FormDraftRecord,
+} from '../../dynamic-form/storage/formDraftStore';
 import { patientRecordRepository } from '../api/patientRecordRepository';
 import {
   PATIENT_RECORD_QUERY_KEYS,
@@ -58,12 +65,61 @@ export function CreateMedicalRecordScreen({
 }: CreateMedicalRecordScreenProps): React.JSX.Element {
   const theme = useTheme();
   const queryClient = useQueryClient();
+  const userId = useSessionStore(state => state.user?.id ?? '');
 
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(
     route.params?.templateId ?? '',
   );
   const [submitStatus, setSubmitStatus] = useState<SubmissionStatus>('pending');
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [initialDraft, setInitialDraft] = useState<FormDraftRecord | null>(() =>
+    userId && route.params?.templateId
+      ? loadFormDraft(userId, route.params.templateId)
+      : null,
+  );
+  const [draftUpdatedAt, setDraftUpdatedAt] = useState<string | null>(
+    () => initialDraft?.updatedAt ?? null,
+  );
+  const [draftResetKey, setDraftResetKey] = useState(0);
+
+  useEffect(() => {
+    if (!userId || !selectedTemplateId) {
+      setInitialDraft(null);
+      setDraftUpdatedAt(null);
+      return;
+    }
+    const restored = loadFormDraft(userId, selectedTemplateId);
+    setInitialDraft(restored);
+    setDraftUpdatedAt(restored?.updatedAt ?? null);
+  }, [selectedTemplateId, userId]);
+
+  const handleDraftSave = useCallback(
+    (draft: {
+      answers: Record<string, DynamicFormAnswerValue>;
+      currentStep: number;
+    }) => {
+      if (!userId || !selectedTemplateId) {
+        return;
+      }
+      const saved = saveFormDraft({
+        userId,
+        templateId: selectedTemplateId,
+        answers: draft.answers,
+        currentStep: draft.currentStep,
+      });
+      setDraftUpdatedAt(saved.updatedAt);
+    },
+    [selectedTemplateId, userId],
+  );
+
+  const handleClearDraft = useCallback(() => {
+    if (userId && selectedTemplateId) {
+      clearFormDraft(userId, selectedTemplateId);
+    }
+    setInitialDraft(null);
+    setDraftUpdatedAt(null);
+    setDraftResetKey(prev => prev + 1);
+  }, [selectedTemplateId, userId]);
 
   const { template, isLoading, isError, error, isOffline, refetch } =
     useTemplateCache(selectedTemplateId);
@@ -80,6 +136,11 @@ export function CreateMedicalRecordScreen({
       });
     },
     onSuccess: created => {
+      if (userId && template?.id) {
+        clearFormDraft(userId, template.id);
+      }
+      setInitialDraft(null);
+      setDraftUpdatedAt(null);
       saveRecordDetailToMmkvCache(created);
       queryClient
         .invalidateQueries({
@@ -178,13 +239,18 @@ export function CreateMedicalRecordScreen({
         </>
       ) : (
         <DynamicFormWizard
+          key={`${template.id}:${draftResetKey}`}
           template={template}
           role="patient"
+          initialDraft={initialDraft}
+          draftUpdatedAt={draftUpdatedAt}
           isSubmitting={createMutation.isPending}
           submitLabel={
             submitStatus === 'draft' ? 'Lưu bản nháp' : 'Nộp bệnh án'
           }
           headerContent={headerContent}
+          onDraftSave={handleDraftSave}
+          onClearDraft={handleClearDraft}
           onSubmit={handleSubmit}
         />
       )}

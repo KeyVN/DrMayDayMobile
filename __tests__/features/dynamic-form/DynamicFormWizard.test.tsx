@@ -466,4 +466,82 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     ).toBe('2026-12-01');
     await docEditView.unmount();
   });
+
+  it('restores initialDraft, shows saved draft timestamp, debounces autosave, and clears draft on button press', async () => {
+    const onDraftSave = jest.fn();
+    const onClearDraft = jest.fn();
+    const updatedAt = '2026-12-20T09:05:00.000Z';
+    const expectedDate = new Date(updatedAt);
+    const expectedTime = `${String(expectedDate.getHours()).padStart(2, '0')}:${String(expectedDate.getMinutes()).padStart(2, '0')}`;
+
+    const screen = await renderWizard({
+      template: standardTemplate,
+      role: 'patient',
+      initialDraft: {
+        answers: {
+          'q-onset-date': {
+            question_id: 'q-onset-date',
+            answer_text: '2026-12-18',
+            answer_value: '2026-12-18',
+          },
+          'q-itch-days': {
+            question_id: 'q-itch-days',
+            answer_text: '5',
+            answer_value: '5',
+          },
+        },
+        currentStep: 0,
+        updatedAt,
+      },
+      draftDebounceMs: 80,
+      onDraftSave,
+      onClearDraft,
+      onSubmit: jest.fn(),
+    });
+
+    expect(
+      screen.getByTestId('dynamic-form-draft-saved-label'),
+    ).toHaveTextContent(`Đã lưu nháp ${expectedTime}`);
+    expect(screen.getByTestId('question-input-q-itch-days').props.value).toBe(
+      '5',
+    );
+    expect(onDraftSave).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(
+      screen.getByTestId('question-input-q-itch-days'),
+      '7',
+    );
+    expect(onDraftSave).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(onDraftSave).toHaveBeenCalledTimes(1);
+    });
+    expect(onDraftSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentStep: 0,
+        answers: expect.objectContaining({
+          'q-itch-days': expect.objectContaining({ answer_value: '7' }),
+        }),
+      }),
+    );
+
+    await fireEvent.press(screen.getByTestId('dynamic-form-clear-draft-btn'));
+    expect(onClearDraft).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('question-input-q-itch-days').props.value).toBe(
+      '',
+    );
+    await screen.unmount();
+  });
+
+  it('keeps draft indicator and clear button hidden when no draft props are passed', async () => {
+    const screen = await renderWizard({
+      template: standardTemplate,
+      role: 'doctor',
+      onSubmit: jest.fn(),
+    });
+
+    expect(screen.queryByTestId('dynamic-form-draft-saved-label')).toBeNull();
+    expect(screen.queryByTestId('dynamic-form-clear-draft-btn')).toBeNull();
+    await screen.unmount();
+  });
 });
