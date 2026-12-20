@@ -349,7 +349,10 @@ export function DoctorDiagnosisScreen({
       try {
         return await getDoctorCaseDetail(medicalRecordId);
       } catch (err) {
-        if (err instanceof ApiError && err.code === '9994') {
+        if (
+          err instanceof ApiError &&
+          (err.code === '1004' || err.code === '9994' || err.status === 404)
+        ) {
           return null;
         }
         throw err;
@@ -397,7 +400,10 @@ export function DoctorDiagnosisScreen({
       try {
         return await getLabResults(activeExamId!);
       } catch (err) {
-        if (err instanceof ApiError && err.code === '9994') {
+        if (
+          err instanceof ApiError &&
+          (err.code === '1004' || err.code === '9994' || err.status === 404)
+        ) {
           return null;
         }
         throw err;
@@ -415,7 +421,10 @@ export function DoctorDiagnosisScreen({
       try {
         return await getStimulationTestSession(medicalRecordId, activeExamId!);
       } catch (err) {
-        if (err instanceof ApiError && err.code === '9994') {
+        if (
+          err instanceof ApiError &&
+          (err.code === '1004' || err.code === '9994' || err.status === 404)
+        ) {
           return null;
         }
         throw err;

@@ -172,7 +172,7 @@ describe('clinicalDraftStore, PROMs API, clinicalDraftSyncEngine & PatientStrip 
       // Bounds check rejects invalid values
       await expect(
         examRepository.upsertExamProms('1001', { uct_score: 20 }),
-      ).rejects.toMatchObject({ code: '1002' });
+      ).rejects.toMatchObject({ code: '1001' });
 
       // Cache backend result into MMKV
       const cached = promsLocalAdapter.fromBackendResult('mr-001', second);

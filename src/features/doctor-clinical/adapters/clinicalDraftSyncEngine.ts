@@ -406,7 +406,9 @@ async function runSyncClinicalDraft(
           } catch (sessionErr) {
             if (
               sessionErr instanceof ApiError &&
-              (sessionErr.status === 404 || sessionErr.code === '9994')
+              (sessionErr.status === 404 ||
+                sessionErr.code === '1004' ||
+                sessionErr.code === '9994')
             ) {
               await upsertStimulationTestSession(medicalRecordId, examId, {});
             } else {

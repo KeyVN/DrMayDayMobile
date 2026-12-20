@@ -388,7 +388,7 @@ describe('DoctorCaseDetailScreen (EPIC-10b2)', () => {
     const errorBanner = tree.root.findByProps({
       testID: 'doctor-case-action-error',
     });
-    expect(JSON.stringify(errorBanner.props)).toContain('1009');
+    expect(JSON.stringify(errorBanner.props)).toContain('1003');
 
     await act(async () => {
       tree.unmount();

@@ -193,7 +193,10 @@ export function DoctorPhotosScreen({
       try {
         return await getDoctorCaseDetail(medicalRecordId);
       } catch (err) {
-        if (err instanceof ApiError && err.code === '9994') {
+        if (
+          err instanceof ApiError &&
+          (err.code === '1004' || err.code === '9994' || err.status === 404)
+        ) {
           return null;
         }
         throw err;

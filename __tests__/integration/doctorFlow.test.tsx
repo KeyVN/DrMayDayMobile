@@ -711,7 +711,7 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     const originalAdapter = apiClient.defaults.adapter;
 
     try {
-      // 1. Verify 401, 9998, and 3003 each wipe Keychain, MMKV, and sessionStore
+      // 1. Verify 401, 1002 (legacy 9998), and 3003 each wipe Keychain, MMKV, and sessionStore
       const authErrorScenarios: Array<{
         label: string;
         status: number;
@@ -723,9 +723,9 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
           data: { message: 'Unauthorized' },
         },
         {
-          label: 'Slide 9998',
+          label: 'Slide 1002',
           status: 200,
-          data: { code: '9998', message: 'Token hết hạn' },
+          data: { code: '1002', message: 'Token hết hạn' },
         },
         {
           label: 'Backend 3003',
@@ -781,7 +781,7 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
         }
 
         expect(caughtError).toBeInstanceOf(ApiError);
-        expect((caughtError as ApiError).code).toBe('9998');
+        expect((caughtError as ApiError).code).toBe('1002');
         expect(useSessionStore.getState().token).toBeNull();
         expect(useSessionStore.getState().role).toBeNull();
         expect(await getToken()).toBeNull();
@@ -838,7 +838,7 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     expect(
       await unassignedCaseView.findByTestId('doctor-case-action-error'),
     ).toBeTruthy();
-    expect(unassignedCaseView.getByText(/1009/)).toBeTruthy();
+    expect(unassignedCaseView.getByText(/1003/)).toBeTruthy();
     await unassignedCaseView.unmount();
 
     const clinicalNav = { navigate: jest.fn(), goBack: jest.fn() };

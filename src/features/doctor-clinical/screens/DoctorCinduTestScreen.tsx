@@ -248,7 +248,7 @@ export function DoctorCinduTestScreen({
       } catch (err) {
         if (
           err instanceof ApiError &&
-          (err.code === '9994' || err.status === 404)
+          (err.code === '1004' || err.code === '9994' || err.status === 404)
         ) {
           return null;
         }
@@ -305,7 +305,7 @@ export function DoctorCinduTestScreen({
       } catch (err) {
         if (
           err instanceof ApiError &&
-          (err.code === '9994' || err.status === 404)
+          (err.code === '1004' || err.code === '9994' || err.status === 404)
         ) {
           return null;
         }
