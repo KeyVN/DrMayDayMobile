@@ -34,6 +34,11 @@ export type PatientRecordStackParamList = {
   MedicalRecordDetail: { medicalRecordId: string };
   PatientLabResult: { medicalRecordId: string; labRequestId?: string };
   PatientPrescription: { medicalRecordId: string };
+  PreVisitReport: {
+    examId: string;
+    medicalRecordId?: string;
+    followUpDate?: string | null;
+  };
 };
 
 export type Uas7StackParamList = {

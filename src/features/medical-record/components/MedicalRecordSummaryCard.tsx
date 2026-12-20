@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { MedicalRecordSummary } from '../../../contracts/medicalRecord.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { AppIcon, WarmCard } from '../../../core/ui';
+import { AppIcon, WarmCard, formatDisplayDate } from '../../../core/ui';
 import {
   formatMedicalRecordDate,
   getMedicalRecordStatusMeta,
@@ -87,6 +87,44 @@ export function MedicalRecordSummaryCard({
               : 'Chưa có bác sĩ tiếp nhận'}
           </Text>
 
+          {record.follow_up_date ? (
+            <View
+              testID={testID ? `${testID}-follow-up` : undefined}
+              style={[
+                styles.followUpBadge,
+                {
+                  backgroundColor: theme.colors.primarySoft,
+                  borderColor: theme.colors.infoTealBorder,
+                  borderRadius: theme.radii.sm,
+                  paddingHorizontal: theme.spacing.sm,
+                  paddingVertical: theme.spacing.xs,
+                  marginTop: theme.spacing.sm,
+                  gap: theme.spacing.xs,
+                },
+              ]}
+            >
+              <AppIcon
+                name="calendar"
+                size={theme.icon.sm}
+                color={theme.colors.infoTealText}
+              />
+              <Text
+                style={[
+                  styles.tabularNums,
+                  {
+                    color: theme.colors.infoTealText,
+                    fontSize: theme.typography.caption,
+                    lineHeight: theme.typography.lineHeight.caption,
+                    fontFamily: theme.typography.fontFamily.bold,
+                    fontWeight: theme.typography.fontWeight.bold,
+                  },
+                ]}
+              >
+                {`Hẹn tái khám: ${formatDisplayDate(record.follow_up_date)}`}
+              </Text>
+            </View>
+          ) : null}
+
           {record.instructions ? (
             <View
               style={[
@@ -147,6 +185,12 @@ const styles = StyleSheet.create({
   },
   tabularNums: {
     fontVariant: ['tabular-nums'],
+  },
+  followUpBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    borderWidth: 1,
   },
   instructionPill: {},
 });
