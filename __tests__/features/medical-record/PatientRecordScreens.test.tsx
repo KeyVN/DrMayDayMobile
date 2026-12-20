@@ -19,7 +19,12 @@ import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { resetDynamicFormMocks } from '../../../src/features/dynamic-form/api/templateMock';
-import { clearTemplateMmkvCache } from '../../../src/features/dynamic-form/hooks/useTemplateCache';
+import { saveFormDraft } from '../../../src/features/dynamic-form/storage/formDraftStore';
+import {
+  clearTemplateMmkvCache,
+  saveTemplateToMmkvCache,
+} from '../../../src/features/dynamic-form/hooks/useTemplateCache';
+import { templateRepository } from '../../../src/features/dynamic-form/api/templateRepository';
 import { resetPatientRecordMockStore } from '../../../src/features/medical-record/api/patientRecordMock';
 import { patientRecordRepository } from '../../../src/features/medical-record/api/patientRecordRepository';
 import { clearPatientRecordMmkvCache } from '../../../src/features/medical-record/hooks/usePatientRecordCache';
@@ -276,6 +281,58 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
         expect.objectContaining({ medicalRecordId: expect.any(String) }),
       );
     });
+
+    it('synchronously restores MMKV draft when selecting an already-cached template via TemplatePickerView', async () => {
+      const cachedTemplate = await templateRepository.getTemplateById(
+        'tmpl-urticaria-v1',
+      );
+      saveTemplateToMmkvCache(cachedTemplate);
+      saveFormDraft({
+        userId: 'pat-1',
+        templateId: 'tmpl-urticaria-v1',
+        currentStep: 0,
+        answers: {
+          'q-itch-days': {
+            question_id: 'q-itch-days',
+            answer_text: '9',
+            answer_value: '9',
+          },
+        },
+      });
+
+      const pickerRoute: CreateMedicalRecordScreenProps['route'] = {
+        key: 'CreateMedicalRecord-picker',
+        name: 'CreateMedicalRecord',
+        params: undefined,
+      };
+
+      await render(
+        wrapWithProviders(
+          <CreateMedicalRecordScreen
+            navigation={mockNavigation}
+            route={pickerRoute}
+          />,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('template-option-tmpl-urticaria-v1'),
+        ).toBeTruthy();
+      });
+
+      await fireEvent.press(
+        screen.getByTestId('template-option-tmpl-urticaria-v1'),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('dynamic-form-wizard')).toBeTruthy();
+        expect(
+          screen.getByTestId('question-input-q-itch-days').props.value,
+        ).toBe('9');
+      });
+    });
   });
 
   describe('MedicalRecordHistoryScreen', () => {
@@ -320,7 +377,10 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
 
       // Offline with fresh QueryClient -> reads MMKV cache without network call
       onlineManager.setOnline(false);
-      const listSpy = jest.spyOn(patientRecordRepository, 'getMyMedicalRecords');
+      const listSpy = jest.spyOn(
+        patientRecordRepository,
+        'getMyMedicalRecords',
+      );
       const freshClient = createTestQueryClient();
 
       await render(
@@ -415,7 +475,7 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       });
     });
 
-    it('locks editing on completed record and handles 1010 error clearly', async () => {
+    it('locks editing on completed record and handles 1005 error clearly', async () => {
       const route: MedicalRecordDetailScreenProps['route'] = {
         key: 'Detail-2',
         name: 'MedicalRecordDetail',
@@ -436,11 +496,11 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
         expect(screen.getByTestId('detail-locked-banner')).toBeTruthy();
       });
 
-      // Also verify 1010 error handling if an active record becomes completed on server
+      // Also verify 1005 error handling if an active record becomes completed on server
       jest
         .spyOn(patientRecordRepository, 'upsertMedicalRecordAnswers')
         .mockRejectedValueOnce(
-          new ApiError('Conflict', { code: '1010', status: 409 }),
+          new ApiError('Conflict', { code: '1005', status: 409 }),
         );
 
       const activeRoute: MedicalRecordDetailScreenProps['route'] = {
@@ -471,7 +531,7 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('detail-error-banner')).toBeTruthy();
-        expect(screen.getByText(/Mã 1010/)).toBeTruthy();
+        expect(screen.getByText(/Mã 1005/)).toBeTruthy();
       });
       freshClient.clear();
     });
@@ -530,7 +590,9 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       expect(screen.getByTestId('prescription-note-rx-1')).toBeTruthy();
       expect(screen.getByText(/Cetirizine 10mg/)).toBeTruthy();
       expect(
-        screen.getByText(/Liều dùng: 1 viên • Tần suất: 1 lần\/ngày • Thời gian: 14 ngày/),
+        screen.getByText(
+          /Liều dùng: 1 viên • Tần suất: 1 lần\/ngày • Thời gian: 14 ngày/,
+        ),
       ).toBeTruthy();
       expect(
         screen.getByText(/Hướng dẫn: Uống vào buổi tối sau ăn/),

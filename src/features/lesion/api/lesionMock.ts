@@ -55,7 +55,8 @@ const INITIAL_PHOTOS: LesionPhoto[] = [
     burn_score: 4,
     hives_count: 14,
     local_auas: 3.5,
-    annotated_url: 'https://mock.drmayday.local/ai/att-lesion-001-annotated.jpg',
+    annotated_url:
+      'https://mock.drmayday.local/ai/att-lesion-001-annotated.jpg',
     created_at: '2026-11-24T20:41:00Z',
   },
   {
@@ -86,9 +87,9 @@ let recordStatusMap: Record<string, MockMedicalRecordStatus> = {
   'mr-active-001': 'active',
   'mr-completed-001': 'completed',
 };
-let forcedErrorCode: '1004' | '1010' | null = null;
+let forcedErrorCode: '1004' | '1005' | null = null;
 
-function createMockError(code: '1004' | '1010'): ApiError {
+function createMockError(code: '1004' | '1005'): ApiError {
   if (code === '1004') {
     const message = 'Bạn chưa có hồ sơ bệnh án đang hoạt động.';
     return new ApiError(message, {
@@ -104,14 +105,13 @@ function createMockError(code: '1004' | '1010'): ApiError {
       },
     });
   }
-  const message =
-    'Hồ sơ bệnh án đã hoàn tất, không thể chỉnh sửa tổn thương.';
+  const message = 'Hồ sơ bệnh án đã hoàn tất, không thể chỉnh sửa tổn thương.';
   return new ApiError(message, {
-    code: '1010',
+    code: '1005',
     status: 409,
     normalized: {
-      code: '1010',
-      rawCode: '1010',
+      code: '1005',
+      rawCode: '1005',
       httpStatus: 409,
       message,
       isAuthExpired: false,
@@ -130,7 +130,7 @@ function assertMockWritable(medicalRecordId?: string): void {
       throw createMockError('1004');
     }
     if (status === 'completed') {
-      throw createMockError('1010');
+      throw createMockError('1005');
     }
   }
 }
@@ -156,7 +156,7 @@ export function resetMockLesionState(): void {
   forcedErrorCode = null;
 }
 
-export function setMockLesionForcedError(code: '1004' | '1010' | null): void {
+export function setMockLesionForcedError(code: '1004' | '1005' | null): void {
   forcedErrorCode = code;
 }
 
@@ -246,7 +246,9 @@ export async function mockUpdateLesionEpisode(
   return updated;
 }
 
-export async function mockDeleteLesionEpisode(episodeId: string): Promise<void> {
+export async function mockDeleteLesionEpisode(
+  episodeId: string,
+): Promise<void> {
   const existing = await mockGetLesionEpisode(episodeId);
   assertMockWritable(existing.medical_record_id);
   episodesStore = episodesStore.filter(ep => ep.id !== episodeId);

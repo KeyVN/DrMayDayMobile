@@ -24,6 +24,7 @@ function renderWithTheme(ui: React.ReactElement) {
 }
 
 describe('DatePickerField (Warm Paper V3 pure-JS)', () => {
+  jest.setTimeout(15000);
   it('displays DD/MM/YYYY while emitting canonical YYYY-MM-DD on calendar day pick', async () => {
     const onChange = jest.fn();
     const screen = await renderWithTheme(

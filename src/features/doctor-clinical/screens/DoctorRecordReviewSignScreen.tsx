@@ -26,7 +26,7 @@ import type {
   ExamRecord,
 } from '../../../contracts/doctorClinicalV3.contract';
 import type { MedicalRecordStatus } from '../../../contracts/medicalRecord.contract';
-import { ApiError } from '../../../core/api/apiClient';
+import { isNotFoundApiError } from '../../../core/api/errorCodes';
 import type {
   DoctorClinicalRouteParams,
   DoctorWorkspaceStackParamList,
@@ -464,10 +464,7 @@ export function DoctorRecordReviewSignScreen({
       try {
         return await getDoctorCaseDetail(medicalRecordId);
       } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.code === '1004' || err.code === '9994' || err.status === 404)
-        ) {
+        if (isNotFoundApiError(err)) {
           return null;
         }
         throw err;

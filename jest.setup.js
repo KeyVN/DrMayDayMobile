@@ -57,7 +57,7 @@ jest.mock('react-native-mmkv', () => {
 });
 
 jest.mock('react-native-keychain', () => {
-  let storedCredentials = null;
+  const credentialsByService = new Map();
   return {
     ACCESSIBLE: {
       AFTER_FIRST_UNLOCK: 'AccessibleAfterFirstUnlock',
@@ -67,17 +67,22 @@ jest.mock('react-native-keychain', () => {
       SECURE_HARDWARE: 'SECURE_HARDWARE',
       SECURE_SOFTWARE: 'SECURE_SOFTWARE',
     },
-    setGenericPassword: jest.fn(async (username, password) => {
-      storedCredentials = { username, password };
-      return { service: 'default', storage: 'mock' };
+    setGenericPassword: jest.fn(async (username, password, options) => {
+      const service = options?.service ?? 'default';
+      credentialsByService.set(service, { username, password });
+      return { service, storage: 'mock' };
     }),
-    getGenericPassword: jest.fn(async () => storedCredentials ?? false),
-    resetGenericPassword: jest.fn(async () => {
-      storedCredentials = null;
+    getGenericPassword: jest.fn(async options => {
+      const service = options?.service ?? 'default';
+      return credentialsByService.get(service) ?? false;
+    }),
+    resetGenericPassword: jest.fn(async options => {
+      const service = options?.service ?? 'default';
+      credentialsByService.delete(service);
       return true;
     }),
     __resetMockKeychain: () => {
-      storedCredentials = null;
+      credentialsByService.clear();
     },
   };
 });

@@ -6,6 +6,27 @@ const TOKEN_KEYCHAIN_USERNAME = 'drmayday-jwt';
 export const REFRESH_TOKEN_KEYCHAIN_SERVICE = 'drmayday.auth.refresh_token';
 const REFRESH_TOKEN_KEYCHAIN_USERNAME = 'drmayday-refresh-jwt';
 
+export const MEDICAL_MMKV_KEYCHAIN_SERVICE =
+  'drmayday.storage.medical_mmkv_key';
+const MEDICAL_MMKV_KEYCHAIN_USERNAME = 'drmayday-mmkv-aes';
+
+function generateRandomHexKey(byteLength = 16): string {
+  const bytes = new Uint8Array(byteLength);
+  const cryptoObj = (
+    globalThis as {
+      crypto?: { getRandomValues?: (arr: Uint8Array) => Uint8Array };
+    }
+  ).crypto;
+  if (typeof cryptoObj?.getRandomValues === 'function') {
+    cryptoObj.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < byteLength; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function saveKeychainSecret(
   service: string,
   username: string,
@@ -81,4 +102,21 @@ export async function getRefreshToken(): Promise<string | null> {
  */
 export async function clearRefreshToken(): Promise<void> {
   await clearKeychainSecret(REFRESH_TOKEN_KEYCHAIN_SERVICE);
+}
+
+/**
+ * Retrieves or generates a device-unique 32-char hex encryption key stored in
+ * OS Keychain / Keystore for the encrypted MMKV medical cache (ADR-0004).
+ */
+export async function getOrCreateMedicalEncryptionKey(): Promise<string> {
+  const existing = await getKeychainSecret(MEDICAL_MMKV_KEYCHAIN_SERVICE);
+  if (existing && existing.trim().length >= 16) {
+    return existing.trim();
+  }
+  const generated = generateRandomHexKey(16);
+  await Keychain.setGenericPassword(MEDICAL_MMKV_KEYCHAIN_USERNAME, generated, {
+    service: MEDICAL_MMKV_KEYCHAIN_SERVICE,
+    accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED,
+  });
+  return generated;
 }

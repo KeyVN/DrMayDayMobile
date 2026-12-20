@@ -44,8 +44,7 @@ export const LESION_QUERY_KEYS = {
   episodes: (params?: LesionEpisodeListParams) =>
     ['lesion', 'episodes', params ?? {}] as const,
   episode: (episodeId: string) => ['lesion', 'episode', episodeId] as const,
-  locations: (episodeId: string) =>
-    ['lesion', 'locations', episodeId] as const,
+  locations: (episodeId: string) => ['lesion', 'locations', episodeId] as const,
   photos: (locationId: string) => ['lesion', 'photos', locationId] as const,
 };
 
@@ -82,16 +81,16 @@ const lesionEpisodeSchema: z.ZodType<LesionEpisode> = z
       durationRaw === undefined
         ? undefined
         : durationRaw === null
-          ? null
-          : zodOptionalStringNumber.parse(durationRaw);
+        ? null
+        : zodOptionalStringNumber.parse(durationRaw);
 
     const unitRaw = raw.time_unit ?? raw.medication_unit;
     const medicationUnit =
       unitRaw === undefined
         ? undefined
         : unitRaw === null
-          ? null
-          : lesionMedicationUnitSchema.parse(unitRaw);
+        ? null
+        : lesionMedicationUnitSchema.parse(unitRaw);
 
     return {
       id: String(idRaw),
@@ -149,16 +148,16 @@ const lesionLocationSchema: z.ZodType<LesionLocation> = z
       durationRaw === undefined
         ? undefined
         : durationRaw === null
-          ? null
-          : zodOptionalStringNumber.parse(durationRaw);
+        ? null
+        : zodOptionalStringNumber.parse(durationRaw);
 
     const unitRaw = raw.time_unit ?? raw.medication_unit;
     const medicationUnit =
       unitRaw === undefined
         ? undefined
         : unitRaw === null
-          ? null
-          : lesionMedicationUnitSchema.parse(unitRaw);
+        ? null
+        : lesionMedicationUnitSchema.parse(unitRaw);
 
     const rawContext = raw.occurrence_context ?? raw.context_tags;
 
@@ -225,14 +224,16 @@ const lesionPhotoSchema: z.ZodType<LesionPhoto> = z
       typeof raw.photo_url === 'string' && raw.photo_url.length > 0
         ? raw.photo_url
         : typeof rawAttachment?.file_url === 'string' &&
-            rawAttachment.file_url.length > 0
-          ? rawAttachment.file_url
-          : undefined;
+          rawAttachment.file_url.length > 0
+        ? rawAttachment.file_url
+        : undefined;
 
     const attachment = resolvedPhotoUrl
       ? {
           id: String(
-            rawAttachment?.attachment_id ?? rawAttachment?.id ?? attachmentIdRaw,
+            rawAttachment?.attachment_id ??
+              rawAttachment?.id ??
+              attachmentIdRaw,
           ),
           file_url: resolvedPhotoUrl,
         }
@@ -243,16 +244,16 @@ const lesionPhotoSchema: z.ZodType<LesionPhoto> = z
       hivesRaw === undefined
         ? undefined
         : hivesRaw === null
-          ? null
-          : zodOptionalStringNumber.parse(hivesRaw);
+        ? null
+        : zodOptionalStringNumber.parse(hivesRaw);
 
     const localAuasRaw = raw.local_auas_index ?? raw.local_auas;
     const localAuas =
       localAuasRaw === undefined
         ? undefined
         : localAuasRaw === null
-          ? null
-          : zodOptionalStringNumber.parse(localAuasRaw);
+        ? null
+        : zodOptionalStringNumber.parse(localAuasRaw);
 
     return {
       id: String(idRaw),
@@ -315,7 +316,7 @@ export function isNoActiveMedicalRecordError(error: unknown): boolean {
 }
 
 export function isCompletedMedicalRecordError(error: unknown): boolean {
-  return hasErrorCode(error, '1010');
+  return hasErrorCode(error, '1005');
 }
 
 function assertOnlineForWrite(): void {
@@ -507,7 +508,9 @@ export async function getLesionEpisode(
     return mockGetLesionEpisode(episodeId);
   }
 
-  const response = await apiClient.get(`/api/v1/lesion-episodes/${episodeId}`);
+  const response = await apiClient.get(
+    `/api/v1/lesion-episodes/${encodeURIComponent(episodeId)}`,
+  );
   return lesionEpisodeSchema.parse(unwrapEnvelopeData(response.data));
 }
 
@@ -524,7 +527,7 @@ export async function updateLesionEpisode(
 
   const wirePayload = toEpisodeWirePayload(payload);
   const response = await apiClient.put(
-    `/api/v1/lesion-episodes/${episodeId}`,
+    `/api/v1/lesion-episodes/${encodeURIComponent(episodeId)}`,
     wirePayload,
   );
   return lesionEpisodeSchema.parse(unwrapEnvelopeData(response.data));
@@ -540,7 +543,9 @@ export async function deleteLesionEpisode(
     return mockDeleteLesionEpisode(episodeId);
   }
 
-  await apiClient.delete(`/api/v1/lesion-episodes/${episodeId}`);
+  await apiClient.delete(
+    `/api/v1/lesion-episodes/${encodeURIComponent(episodeId)}`,
+  );
 }
 
 export async function listLesionLocationsByEpisode(
@@ -591,7 +596,7 @@ export async function updateLesionLocation(
 
   const wirePayload = toLocationWirePayload(payload);
   const response = await apiClient.put(
-    `/api/v1/lesion-locations/${locationId}`,
+    `/api/v1/lesion-locations/${encodeURIComponent(locationId)}`,
     wirePayload,
   );
   return lesionLocationSchema.parse(unwrapEnvelopeData(response.data));
@@ -607,7 +612,9 @@ export async function deleteLesionLocation(
     return mockDeleteLesionLocation(locationId);
   }
 
-  await apiClient.delete(`/api/v1/lesion-locations/${locationId}`);
+  await apiClient.delete(
+    `/api/v1/lesion-locations/${encodeURIComponent(locationId)}`,
+  );
 }
 
 /**
@@ -662,7 +669,7 @@ export async function updateLesionPhoto(
   }
 
   const response = await apiClient.put(
-    `/api/v1/lesion-photos/${photoId}`,
+    `/api/v1/lesion-photos/${encodeURIComponent(photoId)}`,
     toPhotoWirePayload(payload),
   );
   return lesionPhotoSchema.parse(unwrapEnvelopeData(response.data));
@@ -678,5 +685,7 @@ export async function deleteLesionPhoto(
     return mockDeleteLesionPhoto(photoId);
   }
 
-  await apiClient.delete(`/api/v1/lesion-photos/${photoId}`);
+  await apiClient.delete(
+    `/api/v1/lesion-photos/${encodeURIComponent(photoId)}`,
+  );
 }

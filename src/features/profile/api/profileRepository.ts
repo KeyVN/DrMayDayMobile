@@ -7,8 +7,17 @@ import type {
   UpdateProfilePayload,
 } from '../../../contracts/profile.contract';
 import { apiClient, ApiError } from '../../../core/api/apiClient';
+import { isNotFoundApiError } from '../../../core/api/errorCodes';
 import { isMockEnabled } from '../../../core/config/mockConfig';
-import { getSessionState } from '../../../core/session/sessionStore';
+import {
+  getSessionState,
+  registerSensitiveCacheClearer,
+} from '../../../core/session/sessionStore';
+import {
+  normalizeLocalMediaUri,
+  normalizeMediaMimeType,
+  validateMediaFile,
+} from '../../media/services/imageValidator';
 import {
   mapAvatarResponse,
   mapBranchListResponse,
@@ -44,6 +53,8 @@ export function resetProfileRepositoryCache(): void {
   cachedPersonDobById.clear();
 }
 
+registerSensitiveCacheClearer(resetProfileRepositoryCache);
+
 function unwrapDto<T extends object>(body: SlideApiEnvelope<T> | T): T {
   if (
     body &&
@@ -69,16 +80,12 @@ function rememberPersonDob(dto: RawProfileDto): void {
 }
 
 function isSubProfileMissingError(error: unknown): boolean {
+  if (isNotFoundApiError(error)) {
+    return true;
+  }
   if (error instanceof ApiError) {
     const rawCode = error.normalized?.rawCode;
-    return (
-      error.code === '1004' ||
-      error.code === '9994' ||
-      rawCode === '3007' ||
-      rawCode === '3009' ||
-      rawCode === 3009 ||
-      error.status === 404
-    );
+    return rawCode === '3007' || rawCode === '3009' || rawCode === 3009;
   }
   return false;
 }
@@ -95,23 +102,49 @@ export async function getPersonProfile(
   >('/api/v1/profile/person');
   const personDto = unwrapDto(personRes.data);
   rememberPersonDob(personDto);
-  return mapDtoToPatientProfile(personDto, options.previousProfile ?? undefined);
+  return mapDtoToPatientProfile(
+    personDto,
+    options.previousProfile ?? undefined,
+  );
 }
 
 export async function uploadProfileAvatar(
   file: AvatarUploadFile,
   options: Pick<ProfileRepositoryOptions, 'useMock'> = {},
 ): Promise<AvatarResponse> {
+  const normalizedUri = normalizeLocalMediaUri(file.uri ?? '');
+  const fileName = file.name?.trim() || 'avatar.jpg';
+  const normalizedMime =
+    normalizeMediaMimeType(file.type, fileName || normalizedUri) ||
+    'image/jpeg';
+
+  const validation = validateMediaFile({
+    uri: normalizedUri,
+    fileName,
+    mimeType: normalizedMime,
+  });
+  if (!validation.valid) {
+    const canonicalCode = validation.error.code === '1006' ? '1009' : '1010';
+    throw new ApiError(validation.error.message, {
+      code: canonicalCode,
+      status: canonicalCode === '1009' ? 413 : 415,
+    });
+  }
+
   const useMock = options.useMock ?? isMockEnabled('profile');
   if (useMock) {
-    return uploadMockProfileAvatar(file);
+    return uploadMockProfileAvatar({
+      uri: normalizedUri,
+      name: fileName,
+      type: normalizedMime,
+    });
   }
 
   const formData = new FormData();
   formData.append('file', {
-    uri: file.uri,
-    name: file.name?.trim() || 'avatar.jpg',
-    type: file.type?.trim() || 'image/jpeg',
+    uri: normalizedUri,
+    name: fileName,
+    type: normalizedMime,
   } as unknown as Blob);
 
   const res = await apiClient.put<

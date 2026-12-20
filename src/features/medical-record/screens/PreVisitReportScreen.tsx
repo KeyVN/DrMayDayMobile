@@ -3,7 +3,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
-import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
+import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
   AlertBox,
@@ -45,7 +45,7 @@ export function PreVisitReportScreen({
   const theme = useTheme();
   const queryClient = useQueryClient();
   const { examId, followUpDate: routeFollowUpDate } = route.params;
-  const isOffline = isOfflineReadOnlyMode();
+  const { isOffline } = useNetworkStatus();
 
   const [medicationAdherence, setMedicationAdherence] = useState<string>('');
   const [nonAdherenceReasons, setNonAdherenceReasons] = useState<string[]>([]);
@@ -139,7 +139,9 @@ export function PreVisitReportScreen({
       return;
     }
     setNonAdherenceReasons(prev =>
-      prev.includes(value) ? prev.filter(item => item !== value) : [...prev, value],
+      prev.includes(value)
+        ? prev.filter(item => item !== value)
+        : [...prev, value],
     );
   };
 
@@ -254,11 +256,7 @@ export function PreVisitReportScreen({
           <StatusBadge
             testID="previsit-status-badge"
             label={
-              isLocked
-                ? 'Đã khóa'
-                : existingReport
-                  ? 'Đã gửi'
-                  : 'Chưa gửi'
+              isLocked ? 'Đã khóa' : existingReport ? 'Đã gửi' : 'Chưa gửi'
             }
             tone={isLocked ? 'warning' : existingReport ? 'success' : 'neutral'}
           />
@@ -409,7 +407,8 @@ export function PreVisitReportScreen({
                 marginTop: theme.spacing.xxs,
               }}
             >
-              Bật nếu bạn thấy buồn ngủ, chóng mặt, đau dạ dày hoặc triệu chứng bất thường.
+              Bật nếu bạn thấy buồn ngủ, chóng mặt, đau dạ dày hoặc triệu chứng
+              bất thường.
             </Text>
           </View>
           <Switch
@@ -492,8 +491,8 @@ export function PreVisitReportScreen({
           isLocked
             ? 'Báo cáo đã bị khóa'
             : existingReport
-              ? 'Cập nhật báo cáo trước tái khám'
-              : 'Gửi báo cáo trước tái khám'
+            ? 'Cập nhật báo cáo trước tái khám'
+            : 'Gửi báo cáo trước tái khám'
         }
         variant="primary"
         loading={upsertMutation.isPending}

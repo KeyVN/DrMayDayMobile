@@ -1,4 +1,5 @@
 import type { AxiosProgressEvent } from 'axios';
+import { z } from 'zod';
 import type { SlideApiEnvelope } from '../../../contracts/api.contract';
 import {
   MEDIA_UPLOAD_CONSTRAINTS,
@@ -6,6 +7,7 @@ import {
   type MediaUploadParams,
 } from '../../../contracts/media.contract';
 import { apiClient } from '../../../core/api/apiClient';
+import { zodOptionalStringNumber } from '../../../core/api/zodCoercion';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import {
   normalizeLocalMediaUri,
@@ -45,7 +47,32 @@ interface RawMediaAttachment {
   created_at?: string | null;
 }
 
-function normalizeMediaAttachment(raw: RawMediaAttachment): MediaAttachment {
+const rawMediaAttachmentSchema = z.object({
+  id: z.union([z.string(), z.number()]).optional(),
+  attachment_id: z.union([z.string(), z.number()]).optional(),
+  record_id: z.union([z.string(), z.number()]).nullable().optional(),
+  original_file_name: z.string().nullable().optional(),
+  file_url: z.string().min(1),
+  file_format: z.string().nullable().optional(),
+  media_type: z.string().nullable().optional(),
+  file_size_bytes: zodOptionalStringNumber.nullable().optional(),
+  purpose_category: z.string().nullable().optional(),
+  file_description: z.string().nullable().optional(),
+  category: z.string().optional(),
+  description: z.string().nullable().optional(),
+  size_bytes: zodOptionalStringNumber.optional(),
+  mime_type: z.string().optional(),
+  created_at: z.string().nullable().optional(),
+});
+
+function normalizeMediaAttachment(input: unknown): MediaAttachment {
+  const parsed = rawMediaAttachmentSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new Error(
+      'Phản hồi tải ảnh lên không hợp lệ (thiếu id hoặc file_url).',
+    );
+  }
+  const raw = parsed.data;
   const id = raw.attachment_id ?? raw.id;
   if (id === undefined || id === null || id === '' || !raw.file_url) {
     throw new Error(
@@ -78,9 +105,7 @@ function normalizeMediaAttachment(raw: RawMediaAttachment): MediaAttachment {
     ...(raw.media_type !== undefined && raw.media_type !== null
       ? { media_type: raw.media_type }
       : {}),
-    ...(category !== undefined
-      ? { purpose_category: category, category }
-      : {}),
+    ...(category !== undefined ? { purpose_category: category, category } : {}),
     ...(description !== undefined
       ? { file_description: description, description }
       : {}),

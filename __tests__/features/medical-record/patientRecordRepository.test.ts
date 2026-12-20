@@ -102,7 +102,7 @@ describe('patientRecordRepository (EPIC-06)', () => {
     expect(summary.status).toBe('in_progress');
   });
 
-  it('upserts answers (medrec10) when active and rejects with 1010 when completed', async () => {
+  it('upserts answers (medrec10) when active and rejects with 1005 when completed', async () => {
     const updated = await patientRecordRepository.upsertMedicalRecordAnswers(
       'mr-001',
       {
@@ -142,7 +142,7 @@ describe('patientRecordRepository (EPIC-06)', () => {
           },
         ],
       }),
-    ).rejects.toMatchObject({ code: '1010' });
+    ).rejects.toMatchObject({ code: '1005' });
   });
 
   it('fetches lab requests (lab02) and prescriptions for a medical record', async () => {
@@ -375,10 +375,16 @@ describe('patientRecordRepository (EPIC-06)', () => {
     });
     const upserted = await patientRecordRepository.upsertMedicalRecordAnswers(
       '701',
-      { answers: [{ question_id: 'q-1', answer_text: 'yes', answer_value: 'yes' }] },
+      {
+        answers: [
+          { question_id: 'q-1', answer_text: 'yes', answer_value: 'yes' },
+        ],
+      },
     );
     expect(putSpy).toHaveBeenCalledWith('/api/v1/medical_records/701/answers', {
-      answers: [{ question_id: 'q-1', answer_text: 'yes', answer_value: 'yes' }],
+      answers: [
+        { question_id: 'q-1', answer_text: 'yes', answer_value: 'yes' },
+      ],
     });
     expect(upserted.answers[0].answer_value).toBe('yes');
 
@@ -407,5 +413,89 @@ describe('patientRecordRepository (EPIC-06)', () => {
     expect(getPatientRecordErrorMessage(err1005)).toContain('1005');
     expect(getPatientRecordErrorMessage(err1003)).toContain('1003');
     expect(getPatientRecordErrorMessage(err1001)).toContain('1001');
+  });
+
+  it('hydrates follow-up/exam fields via GET /api/v1/exams and normalizes OpenAPI LabResultResponse & paginated prescriptions', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest.spyOn(apiClient, 'get');
+
+    getSpy
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            record_id: 709,
+            patient_id: 'pat-1',
+            template_id: 'tmpl-1',
+            status: 'in_progress',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [
+            {
+              exam_id: 809,
+              record_id: 709,
+              visit_number: 2,
+              follow_up_date: '2027-01-10',
+              instructions: 'Uống thuốc sau ăn tối',
+              next_visit_plan: 'Tái khám kiểm tra AAS7',
+            },
+          ],
+        },
+      });
+
+    const detail = await patientRecordRepository.getMedicalRecordDetail('709');
+    expect(detail.exam_id).toBe('809');
+    expect(detail.follow_up_date).toBe('2027-01-10');
+    expect(detail.instructions).toBe('Uống thuốc sau ăn tối');
+    expect(detail.next_visit_plan).toBe('Tái khám kiểm tra AAS7');
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          lab_result_id: 99,
+          record_id: 709,
+          exam_id: 809,
+          wbc: 7.2,
+          total_ige: 210,
+          performed_at: '2026-12-20T09:00:00Z',
+        },
+      },
+    });
+    const labs = await patientRecordRepository.getLabRequestsByMedicalRecord(
+      '709',
+      { examId: '809' },
+    );
+    expect(labs).toHaveLength(1);
+    expect(labs[0].items.map(i => i.test_name)).toEqual([
+      'WBC',
+      'IgE toàn phần',
+    ]);
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          items: [
+            {
+              id: 'rx-9',
+              medical_record_id: '709',
+              note: 'Uống sáng tối',
+              created_at: '2026-12-20',
+              items: [],
+            },
+          ],
+        },
+      },
+    });
+    const rxs = await patientRecordRepository.getPrescriptionsByMedicalRecord(
+      '709',
+    );
+    expect(rxs).toHaveLength(1);
+    expect(rxs[0].id).toBe('rx-9');
   });
 });

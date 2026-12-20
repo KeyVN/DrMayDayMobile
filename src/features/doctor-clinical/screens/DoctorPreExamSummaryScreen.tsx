@@ -17,7 +17,7 @@ import type {
   MedicalRecordDetail,
   MedicalRecordStatus,
 } from '../../../contracts/medicalRecord.contract';
-import { ApiError } from '../../../core/api/apiClient';
+import { isNotFoundApiError } from '../../../core/api/errorCodes';
 import type {
   DoctorClinicalRouteParams,
   DoctorWorkspaceStackParamList,
@@ -31,7 +31,7 @@ import {
   AvatarBadge,
   ErrorBanner,
   formatDisplayDate,
-  formatLocalYmd,
+  isBhytExpired,
   KeyValueRow,
   LargeButton,
   MetricTile,
@@ -59,22 +59,6 @@ import {
   getRecordAttachments,
 } from '../api/clinicalCatalogRepository';
 import { getExamProms, getExamsByRecord } from '../api/examRepository';
-
-function isBhytExpired(rawDate?: string | null): boolean {
-  if (!rawDate) {
-    return false;
-  }
-  const trimmed = rawDate.trim();
-  const ymdMatch = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
-  if (ymdMatch) {
-    return ymdMatch[1] < formatLocalYmd(new Date());
-  }
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) {
-    return false;
-  }
-  return formatLocalYmd(parsed) < formatLocalYmd(new Date());
-}
 
 function formatAcuteBadgeLabel(diag?: Partial<AcuteDiagnosis>): string | null {
   if (!diag) {
@@ -456,10 +440,7 @@ export function DoctorPreExamSummaryScreen({
       try {
         return await getDoctorCaseDetail(medicalRecordId);
       } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.code === '9994' || err.code === '1004' || err.status === 404)
-        ) {
+        if (isNotFoundApiError(err)) {
           return null;
         }
         throw err;
@@ -494,10 +475,7 @@ export function DoctorPreExamSummaryScreen({
       try {
         return await getDoctorPatientDetail(resolvedPatientId);
       } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.code === '1004' || err.code === '9994' || err.status === 404)
-        ) {
+        if (isNotFoundApiError(err)) {
           return null;
         }
         throw err;
@@ -514,9 +492,9 @@ export function DoctorPreExamSummaryScreen({
     ? formatDisplayDate(bhytValidUntil)
     : null;
   const bhytValueText = bhytNumber
-    ? `${bhytNumber}${
-        bhytDateLabel ? ` · Hạn ${bhytDateLabel}` : ''
-      }${bhytExpired ? ' (Hết hạn)' : ''}`
+    ? `${bhytNumber}${bhytDateLabel ? ` · Hạn ${bhytDateLabel}` : ''}${
+        bhytExpired ? ' (Hết hạn)' : ''
+      }`
     : 'Chưa có BHYT';
 
   const promsQuery = useQuery({

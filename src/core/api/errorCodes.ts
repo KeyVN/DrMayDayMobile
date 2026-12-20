@@ -181,7 +181,11 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
       message:
         serverMessage ??
         DEFAULT_ERROR_MESSAGES[
-          mappedCode as StandardSlideErrorCode | 'NETWORK_ERROR' | 'TIMEOUT' | 'UNKNOWN'
+          mappedCode as
+            | StandardSlideErrorCode
+            | 'NETWORK_ERROR'
+            | 'TIMEOUT'
+            | 'UNKNOWN'
         ] ??
         DEFAULT_ERROR_MESSAGES.UNKNOWN,
       isAuthExpired:
@@ -227,4 +231,26 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
     isAuthExpired: false,
     retryable: false,
   };
+}
+
+/**
+ * Shared predicate identifying canonical Not-Found (`1004` / HTTP `404`) errors.
+ */
+export function isNotFoundApiError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const err = error as {
+    code?: string | number;
+    status?: number;
+    normalized?: { code?: string; httpStatus?: number };
+    response?: { status?: number };
+  };
+  return (
+    err.status === 404 ||
+    err.response?.status === 404 ||
+    String(err.code ?? '') === '1004' ||
+    err.normalized?.code === '1004' ||
+    err.normalized?.httpStatus === 404
+  );
 }

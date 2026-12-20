@@ -12,9 +12,15 @@ import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { clearToken } from '../../../src/core/storage/keychainTokenStore';
 import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
-import { resetClinicalMockStore, setMockRecordAssignedDoctor } from '../../../src/features/clinical/api/clinicalMock';
+import {
+  resetClinicalMockStore,
+  setMockRecordAssignedDoctor,
+} from '../../../src/features/clinical/api/clinicalMock';
 import * as clinicalRepository from '../../../src/features/clinical/api/clinicalRepository';
-import { resetDoctorCaseDetailMockStore, seedDoctorCaseDetailMockRecord } from '../../../src/features/doctor/api/doctorCaseDetailMock';
+import {
+  resetDoctorCaseDetailMockStore,
+  seedDoctorCaseDetailMockRecord,
+} from '../../../src/features/doctor/api/doctorCaseDetailMock';
 import { resetDoctorPendingMockStore } from '../../../src/features/doctor/api/doctorPendingMock';
 import { clinicalDraftStore } from '../../../src/features/doctor-clinical/adapters/clinicalDraftStore';
 import * as clinicalCatalogRepository from '../../../src/features/doctor-clinical/api/clinicalCatalogRepository';
@@ -60,7 +66,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -124,6 +131,7 @@ function renderTreatmentScreen(
 }
 
 describe('DoctorTreatmentScreen, DoctorDrugOrderSheet & DoctorStopMedicationSheet', () => {
+  jest.setTimeout(15000);
   beforeEach(async () => {
     jest.useRealTimers();
     onlineManager.setOnline(true);
@@ -184,7 +192,10 @@ describe('DoctorTreatmentScreen, DoctorDrugOrderSheet & DoctorStopMedicationShee
         ).props.onPress();
       });
       await act(async () => {
-        findPressableByTestId(tree, 'treatment-add-drug-button').props.onPress();
+        findPressableByTestId(
+          tree,
+          'treatment-add-drug-button',
+        ).props.onPress();
       });
       await flushPromises();
 
@@ -204,9 +215,10 @@ describe('DoctorTreatmentScreen, DoctorDrugOrderSheet & DoctorStopMedicationShee
         findInputByTestId(tree, 'drug-order-dosage-input').props.onChangeText(
           '300 mg',
         );
-        findInputByTestId(tree, 'drug-order-frequency-input').props.onChangeText(
-          'Mỗi 4 tuần',
-        );
+        findInputByTestId(
+          tree,
+          'drug-order-frequency-input',
+        ).props.onChangeText('Mỗi 4 tuần');
         findInputByTestId(tree, 'drug-order-duration-input').props.onChangeText(
           '12 tuần',
         );

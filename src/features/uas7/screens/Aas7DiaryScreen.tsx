@@ -40,12 +40,14 @@ interface ScoreOption {
   description: string;
 }
 
-const DISCOMFORT_OPTIONS: readonly ScoreOption[] = [
+const STANDARD_SEVERITY_OPTIONS: readonly ScoreOption[] = [
   { value: 0, label: '0', description: 'Không' },
   { value: 1, label: '1', description: 'Nhẹ' },
   { value: 2, label: '2', description: 'Vừa' },
   { value: 3, label: '3', description: 'Nặng' },
 ];
+
+const DISCOMFORT_OPTIONS = STANDARD_SEVERITY_OPTIONS;
 
 const ACTIVITY_OPTIONS: readonly ScoreOption[] = [
   { value: 0, label: '0', description: 'Không ảnh hưởng' },
@@ -54,19 +56,9 @@ const ACTIVITY_OPTIONS: readonly ScoreOption[] = [
   { value: 3, label: '3', description: 'Nghiêm trọng' },
 ];
 
-const APPEARANCE_OPTIONS: readonly ScoreOption[] = [
-  { value: 0, label: '0', description: 'Không' },
-  { value: 1, label: '1', description: 'Nhẹ' },
-  { value: 2, label: '2', description: 'Vừa' },
-  { value: 3, label: '3', description: 'Nặng' },
-];
+const APPEARANCE_OPTIONS = STANDARD_SEVERITY_OPTIONS;
 
-const OVERALL_OPTIONS: readonly ScoreOption[] = [
-  { value: 0, label: '0', description: 'Không' },
-  { value: 1, label: '1', description: 'Nhẹ' },
-  { value: 2, label: '2', description: 'Vừa' },
-  { value: 3, label: '3', description: 'Nặng' },
-];
+const OVERALL_OPTIONS = STANDARD_SEVERITY_OPTIONS;
 
 const ONSET_PRESETS = ['06:00', '09:00', '12:00', '18:00', '21:00'] as const;
 
@@ -156,7 +148,9 @@ function AasScoreSelector({
                 styles.optionButton,
                 {
                   borderRadius: theme.radii.md,
-                  borderColor: isSelected ? palette.accent : theme.colors.border,
+                  borderColor: isSelected
+                    ? palette.accent
+                    : theme.colors.border,
                   backgroundColor: disabled
                     ? theme.colors.disabledBackground
                     : isSelected
@@ -386,12 +380,14 @@ export function Aas7DiaryScreen({
               Tổng điểm phù mạch (AAS7)
             </Text>
             <Text
-              style={{
-                color: theme.colors.textMuted,
-                fontSize: theme.typography.caption,
-                fontFamily: theme.typography.fontFamily.regular,
-                marginTop: 2,
-              }}
+              style={[
+                styles.metaCaption,
+                {
+                  color: theme.colors.textMuted,
+                  fontSize: theme.typography.caption,
+                  fontFamily: theme.typography.fontFamily.regular,
+                },
+              ]}
             >
               {hasSwelling
                 ? `Có đợt phù mạch · Ngày ${formattedDate}`
@@ -466,12 +462,14 @@ export function Aas7DiaryScreen({
               Có đợt phù mạch hôm nay không?
             </Text>
             <Text
-              style={{
-                color: theme.colors.textMuted,
-                fontSize: theme.typography.caption,
-                fontFamily: theme.typography.fontFamily.regular,
-                marginTop: 2,
-              }}
+              style={[
+                styles.metaCaption,
+                {
+                  color: theme.colors.textMuted,
+                  fontSize: theme.typography.caption,
+                  fontFamily: theme.typography.fontFamily.regular,
+                },
+              ]}
             >
               Nếu không có đợt phù mạch, tổng điểm AAS7 trong ngày sẽ là 0.
             </Text>
@@ -510,7 +508,9 @@ export function Aas7DiaryScreen({
             >
               Thời điểm khởi phát
             </Text>
-            <View style={[styles.presetRow, { marginBottom: theme.spacing.sm }]}>
+            <View
+              style={[styles.presetRow, { marginBottom: theme.spacing.sm }]}
+            >
               {ONSET_PRESETS.map(preset => {
                 const selected = onsetAt === preset;
                 return (
@@ -688,7 +688,9 @@ export function Aas7DiaryScreen({
               >
                 {entry.has_swelling_episode
                   ? `Có đợt phù mạch${
-                      entry.onset_time ? ` · Khởi phát: ${entry.onset_time}` : ''
+                      entry.onset_time
+                        ? ` · Khởi phát: ${entry.onset_time}`
+                        : ''
                     }`
                   : 'Không có đợt phù mạch'}
               </Text>
@@ -719,6 +721,9 @@ const styles = StyleSheet.create({
   tabularNums: {
     fontVariant: ['tabular-nums'],
   },
+  metaCaption: {
+    marginTop: 2,
+  },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -737,9 +742,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   presetChip: {
+    minHeight: 48,
+    justifyContent: 'center',
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   optionRow: {
     flexDirection: 'row',

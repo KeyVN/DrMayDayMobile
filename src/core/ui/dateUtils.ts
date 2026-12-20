@@ -189,3 +189,22 @@ export function isYmdWithinBounds(
   }
   return true;
 }
+
+/**
+ * Checks whether a BHYT expiration date (`YYYY-MM-DD` or ISO) is strictly before today (local).
+ */
+export function isBhytExpired(rawDate?: string | null): boolean {
+  if (!rawDate) {
+    return false;
+  }
+  const trimmed = rawDate.trim();
+  const ymdMatch = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
+  if (ymdMatch) {
+    return ymdMatch[1] < formatLocalYmd(new Date());
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
+  }
+  return formatLocalYmd(parsed) < formatLocalYmd(new Date());
+}

@@ -1,6 +1,7 @@
 import { apiClient } from '../../../../src/core/api/apiClient';
 import * as mockConfig from '../../../../src/core/config/mockConfig';
 import {
+  closeDoctorCase,
   getDoctorCaseDetail,
   upsertDoctorCaseAnswers,
 } from '../../../../src/features/doctor/api/doctorCaseDetailRepository';
@@ -138,5 +139,34 @@ describe('doctorCaseDetailRepository', () => {
       '/api/v1/medical_records/9001/answers',
       { answers: [{ question_id: 'q1', answer_text: 'Có' }] },
     );
+
+    putSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          id: 9001,
+          patient_id: 101,
+          template_id: 12,
+          status: 'completed',
+          created_at: '2026-12-01T08:00:00Z',
+          template: {
+            id: 12,
+            name: 'Phiếu khám Mề đay',
+            is_active: true,
+            sections: [],
+          },
+          answers: [],
+        },
+      },
+    });
+    const closed = await closeDoctorCase('9001', {
+      status: 'completed',
+      instructions: 'Tái khám 2 tuần',
+    });
+    expect(putSpy).toHaveBeenLastCalledWith('/api/v1/medical-records/9001', {
+      instructions: 'Tái khám 2 tuần',
+      status: 'completed',
+    });
+    expect(closed.status).toBe('completed');
   });
 });

@@ -3,6 +3,7 @@ import type {
   PersistedClient,
   Persister,
 } from '@tanstack/react-query-persist-client';
+import { getOrCreateMedicalEncryptionKey } from './keychainTokenStore';
 
 export const MEDICAL_CACHE_STORAGE_ID = 'drmayday-medical-cache';
 export const PREFERENCES_STORAGE_ID = 'drmayday-preferences';
@@ -24,6 +25,19 @@ export function configureMedicalEncryptionKey(key: string): void {
   }
   customEncryptionKey = key;
   medicalMmkvInstance = null;
+}
+
+/**
+ * Loads or generates a device-unique Keychain-backed AES key and binds it to
+ * the encrypted MMKV medical cache before reading persisted medical data.
+ */
+export async function initializeMedicalEncryptionKey(): Promise<string> {
+  if (customEncryptionKey) {
+    return customEncryptionKey;
+  }
+  const key = await getOrCreateMedicalEncryptionKey();
+  configureMedicalEncryptionKey(key);
+  return key;
 }
 
 function getMedicalEncryptionKey(): string {

@@ -377,8 +377,7 @@ export function DynamicFormWizard({
   const formattedDraftTime = formatDraftTime(
     draftUpdatedAt ?? initialDraft?.updatedAt,
   );
-  const showDraftBar =
-    !readOnly && Boolean(formattedDraftTime || onClearDraft);
+  const showDraftBar = !readOnly && Boolean(formattedDraftTime || onClearDraft);
 
   const handleFooterLayout = (event: LayoutChangeEvent) => {
     const nextHeight = Math.round(event.nativeEvent.layout.height);
@@ -455,7 +454,7 @@ export function DynamicFormWizard({
                   accessibilityRole="button"
                   accessibilityLabel="Xóa nháp làm lại"
                   onPress={handleClearDraft}
-                  hitSlop={8}
+                  style={styles.clearDraftButton}
                 >
                   <Text
                     style={{
@@ -661,6 +660,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  clearDraftButton: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 6,
   },
   tabularNums: {
     fontVariant: ['tabular-nums'],

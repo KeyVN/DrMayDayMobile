@@ -104,9 +104,9 @@ interface ActionFeedbackError {
 
 function formatActionError(error: unknown): ActionFeedbackError {
   if (error instanceof ApiError) {
-    if (error.code === '1010') {
+    if (error.code === '1005' || error.status === 409) {
       return {
-        title: 'Không thể tiếp nhận ca (Mã 1010)',
+        title: 'Không thể tiếp nhận ca (Mã 1005)',
         message:
           'Hồ sơ này đã được bác sĩ khác tiếp nhận hoặc không còn ở trạng thái chờ. Vui lòng tải lại hàng đợi.',
         canRefreshQueue: true,

@@ -24,12 +24,8 @@ export const STANDARD_ERROR_CODES = SLIDE_ERROR_CODES;
 
 export type StandardSlideErrorCode = (typeof SLIDE_ERROR_CODES)[number];
 
-/** @deprecated Kept for compile compatibility until Wave 2 migrates feature mocks. */
-export type LegacySlideErrorCode = '9992' | '9994' | '9995' | '9996' | '9998';
-
 export type StandardErrorCode =
   | StandardSlideErrorCode
-  | LegacySlideErrorCode
   | 'NETWORK_ERROR'
   | 'TIMEOUT'
   | 'UNKNOWN';

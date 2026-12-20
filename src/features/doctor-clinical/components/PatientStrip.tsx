@@ -13,7 +13,7 @@ import type {
 } from '../../../contracts/doctorClinicalV3.contract';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import { formatDisplayDate, formatLocalYmd } from '../../../core/ui/dateUtils';
+import { formatDisplayDate, isBhytExpired } from '../../../core/ui/dateUtils';
 import { AvatarBadge } from '../../../core/ui/V3Badges';
 import { useClinicalDraftSync } from '../adapters/clinicalDraftSyncEngine';
 
@@ -91,22 +91,6 @@ function buildPatientSubtitle(props: {
     parts.push(props.visitLabel.trim());
   }
   return parts.join(' · ') || 'Hồ sơ bệnh án';
-}
-
-function isBhytExpired(rawDate?: string | null): boolean {
-  if (!rawDate) {
-    return false;
-  }
-  const trimmed = rawDate.trim();
-  const ymdMatch = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
-  if (ymdMatch) {
-    return ymdMatch[1] < formatLocalYmd(new Date());
-  }
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) {
-    return false;
-  }
-  return formatLocalYmd(parsed) < formatLocalYmd(new Date());
 }
 
 /**

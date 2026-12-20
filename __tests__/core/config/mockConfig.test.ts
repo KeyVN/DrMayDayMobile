@@ -24,6 +24,7 @@ describe('mockConfig API configuration', () => {
     );
     expect(USE_MOCK.auth).toBe(false);
     expect(USE_MOCK.profile).toBe(false);
+    expect(isMockEnabled('triage')).toBe(true);
     expect(isMockEnabled('aiPredict')).toBe(true);
   });
 });

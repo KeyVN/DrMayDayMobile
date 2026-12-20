@@ -82,8 +82,8 @@ function mapAnswersToPayload(
 
 function formatCreateError(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === '1010') {
-      return 'Mã lỗi 1010: Bệnh nhân đang có hồ sơ chưa hoàn tất, không thể tạo hồ sơ mới.';
+    if (error.code === '1005' || error.status === 409) {
+      return 'Mã lỗi 1005: Bệnh nhân đang có hồ sơ chưa hoàn tất, không thể tạo hồ sơ mới.';
     }
     return `Mã lỗi ${error.code}: ${error.message}`;
   }

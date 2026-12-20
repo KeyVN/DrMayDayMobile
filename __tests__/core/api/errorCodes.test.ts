@@ -6,6 +6,7 @@ import {
 } from '../../../src/contracts/api.contract';
 import {
   isAuthExpiredError,
+  isNotFoundApiError,
   mapBackendErrorCode,
   normalizeApiError,
 } from '../../../src/core/api/errorCodes';
@@ -361,6 +362,22 @@ describe('errorCodes', () => {
       expect(isAuthExpiredError({ status: 401, code: 3008 })).toBe(false);
       expect(isAuthExpiredError({ status: 401, code: ' 3021 ' })).toBe(false);
       expect(isAuthExpiredError({ status: 400, code: 1001 })).toBe(false);
+    });
+  });
+
+  describe('isNotFoundApiError', () => {
+    it('detects canonical 1004 and HTTP 404 while rejecting non-404 errors', () => {
+      expect(isNotFoundApiError({ code: '1004' })).toBe(true);
+      expect(isNotFoundApiError({ code: 1004 })).toBe(true);
+      expect(isNotFoundApiError({ status: 404 })).toBe(true);
+      expect(isNotFoundApiError({ response: { status: 404 } })).toBe(true);
+      expect(isNotFoundApiError({ normalized: { code: '1004' } })).toBe(true);
+      expect(isNotFoundApiError({ normalized: { httpStatus: 404 } })).toBe(
+        true,
+      );
+      expect(isNotFoundApiError({ code: '1005', status: 409 })).toBe(false);
+      expect(isNotFoundApiError(null)).toBe(false);
+      expect(isNotFoundApiError('not-an-object')).toBe(false);
     });
   });
 });

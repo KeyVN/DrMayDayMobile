@@ -7,8 +7,35 @@ import {
   saveRefreshToken,
   saveToken,
 } from '../storage/keychainTokenStore';
-import { clearMedicalCache, getMedicalMmkv } from '../storage/mmkvStorage';
+import {
+  clearMedicalCache,
+  getMedicalMmkv,
+  initializeMedicalEncryptionKey,
+} from '../storage/mmkvStorage';
 import { queryClient } from '../storage/QueryPersistProvider';
+
+const sensitiveCacheClearers = new Set<() => void>();
+
+/**
+ * Registers an in-memory PII cache reset hook invoked whenever sensitive
+ * session state is cleared or switched between users.
+ */
+export function registerSensitiveCacheClearer(clearer: () => void): () => void {
+  sensitiveCacheClearers.add(clearer);
+  return () => {
+    sensitiveCacheClearers.delete(clearer);
+  };
+}
+
+function runSensitiveCacheClearers(): void {
+  sensitiveCacheClearers.forEach(clearer => {
+    try {
+      clearer();
+    } catch {
+      // Never block logout/session wipe if a feature cache hook throws.
+    }
+  });
+}
 
 export type UserRole = 'PATIENT' | 'DOCTOR';
 
@@ -98,6 +125,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   sessionExpiredMessage: null,
   sessionNoticeType: 'error',
   hydrateSession: async () => {
+    try {
+      await initializeMedicalEncryptionKey();
+    } catch {
+      // Fallback safely when Keychain is unavailable in constrained environments.
+    }
     const token = await getToken();
     const refreshToken = await getRefreshToken();
     if (!token) {
@@ -105,6 +137,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         await clearRefreshToken();
       }
       clearMedicalCache();
+      runSensitiveCacheClearers();
       queryClient.clear();
       set({
         token: null,
@@ -121,6 +154,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       await clearToken();
       await clearRefreshToken();
       clearMedicalCache();
+      runSensitiveCacheClearers();
       queryClient.clear();
       set({
         token: null,
@@ -151,6 +185,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       (previousRole !== null && previousRole !== role)
     ) {
       clearMedicalCache();
+      runSensitiveCacheClearers();
       queryClient.clear();
     }
     await saveToken(token);
@@ -194,6 +229,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     await clearToken();
     await clearRefreshToken();
     clearMedicalCache();
+    runSensitiveCacheClearers();
     queryClient.clear();
     set({
       token: null,

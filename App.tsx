@@ -19,7 +19,9 @@ function App(): React.JSX.Element {
     usePushNotificationListener();
 
   useEffect(() => {
-    void useSessionStore.getState().hydrateSession();
+    Promise.resolve(useSessionStore.getState().hydrateSession()).catch(
+      () => undefined,
+    );
   }, []);
 
   return (

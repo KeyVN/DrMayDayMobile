@@ -59,7 +59,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -217,7 +218,9 @@ describe('DoctorFollowUpScreen', () => {
     });
     expect(updateSpy).not.toHaveBeenCalled();
     expect(
-      collectText(tree.root.findByProps({ testID: 'followup-date-input-error' })),
+      collectText(
+        tree.root.findByProps({ testID: 'followup-date-input-error' }),
+      ),
     ).toContain('YYYY-MM-DD');
 
     // Valid YYYY-MM-DD saves and navigates
@@ -337,7 +340,7 @@ describe('DoctorFollowUpScreen', () => {
     ]);
     jest.spyOn(examRepository, 'updateExam').mockRejectedValue(
       new ApiError('Forbidden', {
-        code: '1009',
+        code: '1003',
         status: 403,
       }),
     );
@@ -365,7 +368,7 @@ describe('DoctorFollowUpScreen', () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(
       collectText(tree.root.findByProps({ testID: 'followup-error-banner' })),
-    ).toContain('1009');
+    ).toContain('1003');
 
     await act(async () => {
       tree.unmount();

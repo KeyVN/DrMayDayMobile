@@ -17,6 +17,7 @@ import {
   type UpdateEmergencyCallRequest,
 } from '../../../contracts/triage.contract';
 import { ApiError, apiClient } from '../../../core/api/apiClient';
+import { zodStringBoolean } from '../../../core/api/zodCoercion';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
 import {
@@ -28,6 +29,22 @@ import {
 } from './triageMock';
 
 const symptomKeySet = new Set<string>(RED_ALERT_SYMPTOM_KEYS);
+const SAFE_EMERGENCY_PHONE_PATTERN = /^\+?[0-9]{3,15}$/;
+
+/**
+ * Validates server-supplied emergency phone numbers against strict numeric/E.164
+ * syntax to prevent `tel:` URI injection or USSD/DTMF redirection.
+ */
+export function sanitizeEmergencyPhone(raw?: string | null): string {
+  if (typeof raw !== 'string') {
+    return DEFAULT_RED_ALERT_EMERGENCY_PHONE;
+  }
+  const compact = raw.trim().replace(/[\s-]/g, '');
+  if (!SAFE_EMERGENCY_PHONE_PATTERN.test(compact)) {
+    return DEFAULT_RED_ALERT_EMERGENCY_PHONE;
+  }
+  return compact;
+}
 
 const rawQuestionSchema = z.object({
   key: z.string().optional(),
@@ -98,8 +115,9 @@ const redAlertConfigSchema = z
 
     return {
       questionnaire_version: raw.questionnaire_version,
-      default_emergency_phone:
-        raw.default_emergency_phone ?? DEFAULT_RED_ALERT_EMERGENCY_PHONE,
+      default_emergency_phone: sanitizeEmergencyPhone(
+        raw.default_emergency_phone,
+      ),
       emergency_warning_message:
         raw.emergency_warning_message ??
         DEFAULT_RED_ALERT_CONFIG.emergency_warning_message,
@@ -125,52 +143,50 @@ const nullableNumericIdSchema = z
     return Number.isFinite(parsed) ? parsed : null;
   });
 
-const redAlertScreeningSchema: z.ZodType<RedAlertScreeningResponse> = z.object(
-  {
-    screening_id: numericIdSchema,
-    application_session_id: z.string(),
-    patient_id: nullableNumericIdSchema,
-    questionnaire_version: z.string().default('v1.0'),
-    has_breathing_difficulty: z.boolean(),
-    has_dizziness_or_chest_tightness: z.boolean(),
-    has_lip_tongue_or_throat_swelling: z.boolean(),
-    has_abdominal_pain_or_persistent_vomiting: z.boolean(),
-    has_anaphylaxis_risk: z.boolean(),
-    routing_result: z.string().default(''),
-    confirmed_emergency_call: z.boolean().optional().default(false),
-    emergency_call_button_pressed: z.boolean().optional().default(false),
-    emergency_phone_number: z
-      .string()
-      .nullable()
-      .optional()
-      .transform(v => v ?? null),
-    emergency_call_pressed_at: z
-      .string()
-      .nullable()
-      .optional()
-      .transform(v => v ?? null),
-    started_at: z
-      .string()
-      .nullable()
-      .optional()
-      .transform(v => v ?? null),
-    completed_at: z
-      .string()
-      .nullable()
-      .optional()
-      .transform(v => v ?? null),
-    updated_at: z
-      .string()
-      .nullable()
-      .optional()
-      .transform(v => v ?? null),
-    recommended_emergency_phone: z
-      .string()
-      .nullable()
-      .optional()
-      .transform(v => v ?? DEFAULT_RED_ALERT_EMERGENCY_PHONE),
-  },
-);
+const redAlertScreeningSchema: z.ZodType<RedAlertScreeningResponse> = z.object({
+  screening_id: numericIdSchema,
+  application_session_id: z.string(),
+  patient_id: nullableNumericIdSchema,
+  questionnaire_version: z.string().default('v1.0'),
+  has_breathing_difficulty: zodStringBoolean,
+  has_dizziness_or_chest_tightness: zodStringBoolean,
+  has_lip_tongue_or_throat_swelling: zodStringBoolean,
+  has_abdominal_pain_or_persistent_vomiting: zodStringBoolean,
+  has_anaphylaxis_risk: zodStringBoolean,
+  routing_result: z.string().default(''),
+  confirmed_emergency_call: zodStringBoolean.optional().default(false),
+  emergency_call_button_pressed: zodStringBoolean.optional().default(false),
+  emergency_phone_number: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(v => v ?? null),
+  emergency_call_pressed_at: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(v => v ?? null),
+  started_at: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(v => v ?? null),
+  completed_at: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(v => v ?? null),
+  updated_at: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(v => v ?? null),
+  recommended_emergency_phone: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(v => sanitizeEmergencyPhone(v)),
+});
 
 const redAlertScreeningListSchema = z.array(redAlertScreeningSchema);
 
@@ -196,7 +212,7 @@ function unwrapEnvelope<T>(
 }
 
 export async function getRedAlertConfig(): Promise<RedAlertConfigResponse> {
-  if (isMockEnabled('medicalRecord')) {
+  if (isMockEnabled('triage')) {
     return redAlertConfigSchema.parse(getRedAlertConfigMock());
   }
 
@@ -205,9 +221,9 @@ export async function getRedAlertConfig(): Promise<RedAlertConfigResponse> {
   }
 
   try {
-    const response = await apiClient.get<
-      SlideApiEnvelope<unknown> | unknown
-    >('/api/v1/triage/red-alert/config');
+    const response = await apiClient.get<SlideApiEnvelope<unknown> | unknown>(
+      '/api/v1/triage/red-alert/config',
+    );
     const data = unwrapEnvelope(
       response.data,
       'Không thể tải cấu hình sàng lọc báo động đỏ.',
@@ -222,7 +238,7 @@ export async function getRedAlertConfig(): Promise<RedAlertConfigResponse> {
 export async function submitRedAlert(
   payload: SubmitRedAlertRequest,
 ): Promise<RedAlertScreeningResponse> {
-  if (isMockEnabled('medicalRecord')) {
+  if (isMockEnabled('triage')) {
     return redAlertScreeningSchema.parse(submitRedAlertMock(payload));
   }
 
@@ -240,7 +256,7 @@ export async function submitRedAlert(
 export async function listRedAlerts(
   params?: ListRedAlertsParams,
 ): Promise<RedAlertScreeningResponse[]> {
-  if (isMockEnabled('medicalRecord')) {
+  if (isMockEnabled('triage')) {
     return redAlertScreeningListSchema.parse(listRedAlertsMock(params));
   }
 
@@ -267,7 +283,7 @@ export async function attachRedAlertPatient(
   sessionId: string,
 ): Promise<RedAlertScreeningResponse> {
   const encodedId = encodeURIComponent(sessionId);
-  if (isMockEnabled('medicalRecord')) {
+  if (isMockEnabled('triage')) {
     return redAlertScreeningSchema.parse(attachRedAlertPatientMock(sessionId));
   }
 
@@ -286,7 +302,7 @@ export async function recordEmergencyCall(
   payload: UpdateEmergencyCallRequest,
 ): Promise<RedAlertScreeningResponse> {
   const encodedId = encodeURIComponent(sessionId);
-  if (isMockEnabled('medicalRecord')) {
+  if (isMockEnabled('triage')) {
     return redAlertScreeningSchema.parse(
       recordEmergencyCallMock(sessionId, payload),
     );

@@ -88,9 +88,12 @@ export function MedicalRecordDetailScreen({
     },
     onError: err => {
       setSaveSuccessMessage(null);
-      if (err instanceof ApiError && err.code === '1010') {
+      if (
+        err instanceof ApiError &&
+        (err.code === '1005' || err.status === 409)
+      ) {
         setActionError(
-          'Hồ sơ đã hoàn tất hoặc đã hủy, không thể chỉnh sửa câu trả lời (Mã 1010).',
+          'Hồ sơ đã hoàn tất hoặc đã hủy, không thể chỉnh sửa câu trả lời (Mã 1005).',
         );
         return;
       }
@@ -111,7 +114,7 @@ export function MedicalRecordDetailScreen({
     }
     if (detail && isMedicalRecordLockedForPatientEdit(detail.status)) {
       setActionError(
-        'Hồ sơ đã hoàn tất hoặc đã hủy, không thể chỉnh sửa câu trả lời (Mã 1010).',
+        'Hồ sơ đã hoàn tất hoặc đã hủy, không thể chỉnh sửa câu trả lời (Mã 1005).',
       );
       return;
     }

@@ -276,7 +276,7 @@ describe('clinicalDraftStore, PROMs API, clinicalDraftSyncEngine & PatientStrip 
       queryClient.clear();
     });
 
-    it('stops immediately on ApiError 1009 or 1010, marks sync_error, and preserves remaining pendingOps', async () => {
+    it('stops immediately on ApiError 1003 or 1005, marks sync_error, and preserves remaining pendingOps', async () => {
       clinicalDraftStore.enqueuePendingOp('mr-001', {
         opKey: 'op-1',
         type: 'update_exam',
@@ -293,32 +293,32 @@ describe('clinicalDraftStore, PROMs API, clinicalDraftSyncEngine & PatientStrip 
       jest
         .spyOn(examRepository, 'updateExam')
         .mockRejectedValueOnce(
-          new ApiError('Forbidden', { code: '1009', status: 403 }),
+          new ApiError('Forbidden', { code: '1003', status: 403 }),
         );
       const upsertPromsSpy = jest.spyOn(examRepository, 'upsertExamProms');
 
-      const res1009 = await syncClinicalDraft('mr-001');
-      expect(res1009.status).toBe('error');
-      expect(res1009.syncedCount).toBe(0);
-      expect(res1009.remainingCount).toBe(2);
-      expect(res1009.errorMessage).toContain('1009');
+      const res1003 = await syncClinicalDraft('mr-001');
+      expect(res1003.status).toBe('error');
+      expect(res1003.syncedCount).toBe(0);
+      expect(res1003.remainingCount).toBe(2);
+      expect(res1003.errorMessage).toContain('1003');
       expect(upsertPromsSpy).not.toHaveBeenCalled();
       expect(clinicalDraftStore.getDraft('mr-001')?.syncState).toBe(
         'sync_error',
       );
       expect(clinicalDraftStore.getPendingOps('mr-001')).toHaveLength(2);
 
-      // Verify code 1010 also halts immediately
+      // Verify code 1005 (locked/conflict) also halts immediately
       jest
         .spyOn(examRepository, 'updateExam')
         .mockRejectedValueOnce(
-          new ApiError('Locked', { code: '1010', status: 409 }),
+          new ApiError('Locked', { code: '1005', status: 409 }),
         );
 
-      const res1010 = await syncClinicalDraft('mr-001');
-      expect(res1010.status).toBe('error');
-      expect(res1010.remainingCount).toBe(2);
-      expect(res1010.errorMessage).toContain('1010');
+      const res1005 = await syncClinicalDraft('mr-001');
+      expect(res1005.status).toBe('error');
+      expect(res1005.remainingCount).toBe(2);
+      expect(res1005.errorMessage).toContain('1005');
       expect(upsertPromsSpy).not.toHaveBeenCalled();
     });
 

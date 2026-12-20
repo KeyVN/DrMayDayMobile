@@ -463,7 +463,7 @@ export async function createMedicalRecordMock(
       throw new ApiError(
         'Bệnh nhân đang có hồ sơ bệnh án chưa hoàn tất, không thể tạo hồ sơ mới.',
         {
-          code: '1010',
+          code: '1005',
           status: 409,
         },
       );
@@ -542,7 +542,7 @@ export function getMedicalRecordSummaryMock(
   const found = recordStore.find(item => item.id === medicalRecordId);
   if (!found) {
     throw new ApiError('Không tìm thấy hồ sơ bệnh án.', {
-      code: '9994',
+      code: '1004',
       status: 404,
     });
   }
@@ -555,7 +555,7 @@ export async function getMedicalRecordDetailMock(
   const found = recordStore.find(item => item.id === medicalRecordId);
   if (!found) {
     throw new ApiError('Không tìm thấy hồ sơ bệnh án.', {
-      code: '9994',
+      code: '1004',
       status: 404,
     });
   }
@@ -570,7 +570,7 @@ export async function upsertMedicalRecordAnswersMock(
   const index = recordStore.findIndex(item => item.id === medicalRecordId);
   if (index === -1) {
     throw new ApiError('Không tìm thấy hồ sơ bệnh án.', {
-      code: '9994',
+      code: '1004',
       status: 404,
     });
   }
@@ -580,7 +580,7 @@ export async function upsertMedicalRecordAnswersMock(
     throw new ApiError(
       'Hồ sơ đã hoàn tất hoặc đã hủy, không thể chỉnh sửa câu trả lời.',
       {
-        code: '1010',
+        code: '1005',
         status: 409,
       },
     );

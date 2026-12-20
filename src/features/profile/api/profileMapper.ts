@@ -93,8 +93,8 @@ export interface BackendPatientUpdateDto {
   work_place?: string;
   health_insurance_number?: string;
   health_insurance_valid_until?: string;
-  emergency_contact_name_address?: string;
-  emergency_contact_phone?: string;
+  emergency_contact_name_and_address?: string;
+  emergency_contact_phone_number?: string;
 }
 
 function normalizeNullableString(value: unknown): string | null {
@@ -710,13 +710,13 @@ export function mapProfileToPatientUpdateDto(
 
   const emergencyName = normalizeNullableString(payload.nextOfKinName);
   if (emergencyName) {
-    dto.emergency_contact_name_address = emergencyName;
+    dto.emergency_contact_name_and_address = emergencyName;
     hasField = true;
   }
 
   const emergencyPhone = normalizeNullableString(payload.nextOfKinPhone);
   if (emergencyPhone && /^\d{10}$/.test(emergencyPhone)) {
-    dto.emergency_contact_phone = emergencyPhone;
+    dto.emergency_contact_phone_number = emergencyPhone;
     hasField = true;
   }
 
@@ -732,11 +732,7 @@ export function mapProfileToEmployeeUpdateDto(
   personId: number,
 ): BackendEmployeeUpdateDto | null {
   const branchId = parseOptionalPositiveInt(payload.branchId);
-  if (
-    !Number.isInteger(personId) ||
-    personId <= 0 ||
-    branchId === null
-  ) {
+  if (!Number.isInteger(personId) || personId <= 0 || branchId === null) {
     return null;
   }
   return {

@@ -34,7 +34,9 @@ describe('lesionRepository', () => {
   });
 
   it('supports CRUD for episodes (lesion01/02/03/04/06), locations (loc01/03/05), and photos (lphoto01/02/04)', async () => {
-    const list = await listLesionEpisodes({ medical_record_id: 'mr-active-001' });
+    const list = await listLesionEpisodes({
+      medical_record_id: 'mr-active-001',
+    });
     expect(list.items.length).toBeGreaterThan(0);
 
     const createdEp = await createLesionEpisode({
@@ -191,7 +193,7 @@ describe('lesionRepository', () => {
     });
   });
 
-  it('detects 1004 (no active record) and 1010 (completed record) errors', async () => {
+  it('detects 1004 (no active record) and 1005 (completed record) errors', async () => {
     setMockMedicalRecordStatus('mr-none', 'none');
     let err1004: unknown;
     try {
@@ -201,8 +203,8 @@ describe('lesionRepository', () => {
     }
     expect(isNoActiveMedicalRecordError(err1004)).toBe(true);
 
-    setMockLesionForcedError('1010');
-    let err1010: unknown;
+    setMockLesionForcedError('1005');
+    let err1005: unknown;
     try {
       await createLesionEpisode({
         medical_record_id: 'mr-active-001',
@@ -211,9 +213,9 @@ describe('lesionRepository', () => {
         context_tags: [],
       });
     } catch (err) {
-      err1010 = err;
+      err1005 = err;
     }
-    expect(isCompletedMedicalRecordError(err1010)).toBe(true);
+    expect(isCompletedMedicalRecordError(err1005)).toBe(true);
   });
 
   it('blocks writes when offline per ADR-0004', async () => {

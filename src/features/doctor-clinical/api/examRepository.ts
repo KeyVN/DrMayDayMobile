@@ -471,8 +471,8 @@ const promsResultSchema: z.ZodType<PromsResultRecord> = z.preprocess(
   }),
 );
 
-const activityAssessmentSchema: z.ZodType<ActivityAssessmentResponse> = z.object(
-  {
+const activityAssessmentSchema: z.ZodType<ActivityAssessmentResponse> =
+  z.object({
     assessment_id: optionalIdSchema,
     exam_id: idSchema,
     record_id: optionalIdSchema,
@@ -491,8 +491,7 @@ const activityAssessmentSchema: z.ZodType<ActivityAssessmentResponse> = z.object
     uas7_total_with_regular_medication: promsNullableNumber,
     uas7_total_with_irregular_medication: promsNullableNumber,
     notes: optionalNullableString,
-  },
-);
+  });
 
 export function toNumericIdIfPossible(id: string): number | string {
   const trimmed = id.trim();
@@ -510,11 +509,13 @@ export function assertOnlineForClinicalV3Write(): void {
 
 export function getDoctorClinicalErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === '1003' || error.code === '1009') {
+    if (error.code === '1003') {
       return `Không có quyền (mã ${error.code}): Chỉ bác sĩ phụ trách hồ sơ mới được phép thực hiện thao tác này.`;
     }
-    if (error.code === '1005' || error.code === '1010') {
-      return `Hồ sơ đã hoàn tất hoặc đã hủy (mã ${error.code}), không thể chỉnh sửa.`;
+    if (error.code === '1005' || error.status === 409) {
+      return `Hồ sơ đã hoàn tất hoặc đã hủy (mã ${
+        error.code ?? '1005'
+      }), không thể chỉnh sửa.`;
     }
     if (error.status === 403) {
       return 'Không có quyền truy cập chức năng lâm sàng này (mã 403).';

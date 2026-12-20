@@ -58,7 +58,10 @@ const labRequestItemResultSchema = z.object({
   id: idSchema,
   test_name: z.string(),
   description: optionalNullableString,
-  result_id: z.union([idSchema, z.null()]).optional().transform(v => v ?? null),
+  result_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
   result_value: optionalNullableString,
   result_note: optionalNullableString,
   updated_at: z.string().optional(),
@@ -196,24 +199,113 @@ function assertDoctorPermissionIfProvided(
   return currentDoctorId;
 }
 
+const upsertLabResultsRequestSchema = z
+  .object({
+    record_id: z
+      .union([z.string().min(1), z.number().int().positive()])
+      .optional(),
+    exam_id: z.union([z.string().min(1), z.number().int().positive()]),
+  })
+  .passthrough();
+
+const updatePrescriptionRequestSchema = z
+  .object({
+    prescribed_date: z.string().nullable().optional(),
+    prescription_status: z.string().nullable().optional(),
+    treatment_notes: z.string().nullable().optional(),
+    stop_medication_next_time: z.boolean().optional(),
+    medications_to_stop_before_follow_up: z.string().nullable().optional(),
+    items: z.array(z.record(z.string(), z.unknown())).optional(),
+  })
+  .passthrough();
+
+function mapSingleLabResultToLegacyRequest(
+  raw: Record<string, unknown>,
+  fallbackRecordId: string,
+): LabRequestRecord {
+  const labResultId = String(raw.lab_result_id ?? raw.id ?? fallbackRecordId);
+  const recordId = String(
+    raw.record_id ?? raw.medical_record_id ?? fallbackRecordId,
+  );
+  const performedAt =
+    typeof raw.performed_at === 'string'
+      ? raw.performed_at
+      : typeof raw.updated_at === 'string'
+      ? raw.updated_at
+      : '';
+  const summaryFields: Array<[string, unknown, string]> = [
+    ['WBC', raw.wbc, 'G/L'],
+    ['CRP', raw.crp, 'mg/L'],
+    ['IgE toàn phần', raw.total_ige, 'IU/mL'],
+    ['ASST', raw.autologous_serum_skin_test_result, ''],
+    ['Anti-TPO IgE', raw.anti_tpo_ige_result, ''],
+    ['BAT', raw.basophil_activation_test_result, ''],
+  ];
+  const items = summaryFields
+    .filter(
+      ([, val]) =>
+        val !== undefined && val !== null && String(val).trim() !== '',
+    )
+    .map(([label, val, unit], idx) => ({
+      id: `${labResultId}-item-${idx + 1}`,
+      test_name: label,
+      description: null,
+      result_id: labResultId,
+      result_value: unit ? `${String(val)} ${unit}` : String(val),
+      result_note:
+        typeof raw.other_lab_notes === 'string' ? raw.other_lab_notes : null,
+      updated_at: performedAt || undefined,
+    }));
+
+  return {
+    id: labResultId,
+    medical_record_id: recordId,
+    note: typeof raw.other_lab_notes === 'string' ? raw.other_lab_notes : null,
+    created_at: performedAt,
+    items,
+  };
+}
+
+function normalizeLabRequestsData(
+  rawData: unknown,
+  fallbackRecordId: string,
+): LabRequestRecord[] {
+  if (Array.isArray(rawData)) {
+    return z.array(labRequestRecordSchema).parse(rawData);
+  }
+  if (rawData && typeof rawData === 'object') {
+    const record = rawData as Record<string, unknown>;
+    if (Array.isArray(record.items)) {
+      return z.array(labRequestRecordSchema).parse(record.items);
+    }
+    if ('lab_result_id' in record || 'exam_id' in record) {
+      return [mapSingleLabResultToLegacyRequest(record, fallbackRecordId)];
+    }
+  }
+  return [];
+}
+
 /**
- * `lab02`: Fetch Lab Requests and nested results for a Medical Record.
+ * Fetch lab results/requests via OpenAPI `GET /api/v1/lab-results?exam_id=`.
  */
 export async function getLabRequests(
   medicalRecordId: string,
 ): Promise<LabRequestRecord[]> {
   if (isMockEnabled('clinical')) {
-    return z.array(labRequestRecordSchema).parse(getLabRequestsMock(medicalRecordId));
+    return z
+      .array(labRequestRecordSchema)
+      .parse(getLabRequestsMock(medicalRecordId));
   }
 
-  const response = await apiClient.get<SlideApiEnvelope<LabRequestRecord[]>>(
-    `/api/v1/lab-requests/medical-record/${medicalRecordId}`,
+  const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+    '/api/v1/lab-results',
+    { params: { exam_id: medicalRecordId } },
   );
-  return z.array(labRequestRecordSchema).parse(response.data.data);
+  return normalizeLabRequestsData(response.data.data, medicalRecordId);
 }
 
 /**
- * `lab01`: Create a Lab Request with one or more `items[]`.
+ * Create/upsert lab orders via OpenAPI `PUT /api/v1/lab-results`.
  */
 export async function createLabRequest(
   payload: LabRequestCreatePayload,
@@ -240,15 +332,27 @@ export async function createLabRequest(
     );
   }
 
-  const response = await apiClient.post<SlideApiEnvelope<LabRequestRecord>>(
-    '/api/v1/lab-requests',
-    parsedPayload.data,
+  const response = await apiClient.put<SlideApiEnvelope<unknown>>(
+    '/api/v1/lab-results',
+    {
+      record_id: parsedPayload.data.medical_record_id,
+      exam_id: parsedPayload.data.medical_record_id,
+      other_tests: parsedPayload.data.items.map(i => i.test_name).join(', '),
+      other_lab_notes: parsedPayload.data.note ?? null,
+    },
   );
-  return labRequestRecordSchema.parse(response.data.data);
+  const raw = response.data.data;
+  if (raw && typeof raw === 'object' && 'items' in raw) {
+    return labRequestRecordSchema.parse(raw);
+  }
+  return mapSingleLabResultToLegacyRequest(
+    (raw ?? {}) as Record<string, unknown>,
+    parsedPayload.data.medical_record_id,
+  );
 }
 
 /**
- * Internal contract (ADR-0002): Enter or update lab result for a Lab Request item.
+ * Update lab result via OpenAPI `PUT /api/v1/lab-results`.
  */
 export async function updateLabResult(
   payload: LabResultUpdatePayload,
@@ -276,8 +380,9 @@ export async function updateLabResult(
   }
 
   const response = await apiClient.put<SlideApiEnvelope<LabRequestItemResult>>(
-    `/api/v1/lab-requests/items/${parsedPayload.data.lab_request_item_id}/result`,
+    '/api/v1/lab-results',
     {
+      lab_request_item_id: parsedPayload.data.lab_request_item_id,
       result_value: parsedPayload.data.result_value,
       result_note: parsedPayload.data.result_note ?? null,
     },
@@ -302,14 +407,13 @@ export async function getPrescriptions(
     { params: { record_id: medicalRecordId } },
   );
   const rawData = response.data.data;
-  const list =
-    Array.isArray(rawData)
-      ? rawData
-      : rawData &&
-          typeof rawData === 'object' &&
-          Array.isArray((rawData as { items?: unknown }).items)
-        ? (rawData as { items: unknown[] }).items
-        : [];
+  const list = Array.isArray(rawData)
+    ? rawData
+    : rawData &&
+      typeof rawData === 'object' &&
+      Array.isArray((rawData as { items?: unknown }).items)
+    ? (rawData as { items: unknown[] }).items
+    : [];
   return z.array(prescriptionRecordSchema).parse(list);
 }
 
@@ -401,6 +505,14 @@ export async function upsertLabResultsByExam(
   assertOnlineForClinicalWrite();
   assertDoctorPermissionIfProvided(options);
 
+  const parsedPayload = upsertLabResultsRequestSchema.safeParse(payload);
+  if (!parsedPayload.success) {
+    throw new ApiError('Dữ liệu kết quả cận lâm sàng không hợp lệ.', {
+      code: '1001',
+      status: 400,
+    });
+  }
+
   if (isMockEnabled('clinical')) {
     return labResultResponseSchema.parse(
       upsertLabResultsByExamMock(payload),
@@ -425,14 +537,23 @@ export async function updatePrescription(
   assertOnlineForClinicalWrite();
   assertDoctorPermissionIfProvided(options);
 
+  const trimmedId = prescriptionId.trim();
+  const parsedPayload = updatePrescriptionRequestSchema.safeParse(payload);
+  if (!trimmedId || !parsedPayload.success) {
+    throw new ApiError('Dữ liệu cập nhật đơn thuốc không hợp lệ.', {
+      code: '1001',
+      status: 400,
+    });
+  }
+
   if (isMockEnabled('clinical')) {
     return prescriptionResponseSchema.parse(
-      updatePrescriptionMock(prescriptionId, payload),
+      updatePrescriptionMock(trimmedId, payload),
     ) as PrescriptionResponse;
   }
 
   const response = await apiClient.put<SlideApiEnvelope<unknown>>(
-    `/api/v1/prescriptions/${encodeURIComponent(prescriptionId)}`,
+    `/api/v1/prescriptions/${encodeURIComponent(trimmedId)}`,
     payload,
   );
   return prescriptionResponseSchema.parse(

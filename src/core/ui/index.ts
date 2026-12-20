@@ -7,7 +7,7 @@ export {
 } from './LargeButton';
 export { FormField, type FormFieldProps } from './FormField';
 export { DatePickerField, type DatePickerFieldProps } from './DatePickerField';
-export { formatDisplayDate, formatLocalYmd } from './dateUtils';
+export { formatDisplayDate, formatLocalYmd, isBhytExpired } from './dateUtils';
 export { ErrorBanner, type ErrorBannerProps } from './ErrorBanner';
 export { SuccessBanner, type SuccessBannerProps } from './SuccessBanner';
 export { OfflineBanner, type OfflineBannerProps } from './OfflineBanner';

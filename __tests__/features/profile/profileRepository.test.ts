@@ -160,61 +160,63 @@ describe('profileRepository', () => {
         user: { id: '3', role: 'DOCTOR', fullName: 'Bác sĩ C' },
         isHydrated: true,
       });
-      const getSpy = jest.spyOn(apiClient, 'get').mockImplementation(async url => {
-        if (url === '/api/v1/profile/person') {
-          return {
-            data: {
-              code: '1000',
+      const getSpy = jest
+        .spyOn(apiClient, 'get')
+        .mockImplementation(async url => {
+          if (url === '/api/v1/profile/person') {
+            return {
               data: {
-                person_id: 3,
-                full_name: 'Bác sĩ C',
-                date_of_birth: '1985-04-15',
-                gender: 'Nam',
-                province_city: 'Hà Nội',
-                ward_commune: 'Bạch Mai',
-                address_line: 'Số 10 phố Huế',
+                code: '1000',
+                data: {
+                  person_id: 3,
+                  full_name: 'Bác sĩ C',
+                  date_of_birth: '1985-04-15',
+                  gender: 'Nam',
+                  province_city: 'Hà Nội',
+                  ward_commune: 'Bạch Mai',
+                  address_line: 'Số 10 phố Huế',
+                },
               },
-            },
-          };
-        }
-        if (url === '/api/v1/profile/employee') {
-          return {
-            data: {
-              code: '1000',
+            };
+          }
+          if (url === '/api/v1/profile/employee') {
+            return {
               data: {
-                person_id: 3,
-                branch_id: 2,
+                code: '1000',
+                data: {
+                  person_id: 3,
+                  branch_id: 2,
+                },
               },
-            },
-          };
-        }
-        if (url === '/api/v1/branches') {
-          return {
-            data: {
-              code: '1000',
+            };
+          }
+          if (url === '/api/v1/branches') {
+            return {
               data: {
-                items: [
-                  {
-                    branch_id: 1,
-                    branch_name: 'Cơ sở 1 - Hai Bà Trưng',
-                    is_active: true,
-                  },
-                  {
-                    branch_id: 2,
-                    branch_name: 'Cơ sở 2 - Cầu Giấy',
-                    is_active: true,
-                  },
-                ],
-                page: 1,
-                page_size: 20,
-                total_items: 2,
-                total_pages: 1,
+                code: '1000',
+                data: {
+                  items: [
+                    {
+                      branch_id: 1,
+                      branch_name: 'Cơ sở 1 - Hai Bà Trưng',
+                      is_active: true,
+                    },
+                    {
+                      branch_id: 2,
+                      branch_name: 'Cơ sở 2 - Cầu Giấy',
+                      is_active: true,
+                    },
+                  ],
+                  page: 1,
+                  page_size: 20,
+                  total_items: 2,
+                  total_pages: 1,
+                },
               },
-            },
-          };
-        }
-        throw new Error(`Unexpected GET ${url}`);
-      });
+            };
+          }
+          throw new Error(`Unexpected GET ${url}`);
+        });
 
       const profile = await getProfile({ useMock: false });
       expect(getSpy).toHaveBeenCalledWith('/api/v1/profile/person');
@@ -497,8 +499,8 @@ describe('profileRepository', () => {
         work_place: 'ĐH Bách Khoa',
         health_insurance_number: 'GD4010123456789',
         health_insurance_valid_until: '2027-12-31',
-        emergency_contact_name_address: 'Nguyễn Thị B',
-        emergency_contact_phone: '0909123456',
+        emergency_contact_name_and_address: 'Nguyễn Thị B',
+        emergency_contact_phone_number: '0909123456',
       });
       expect(updated.workPlace).toBe('ĐH Bách Khoa');
       expect(updated.healthInsuranceValidate).toBe('2027-12-31');
@@ -619,7 +621,11 @@ describe('profileRepository', () => {
       });
 
       const uploaded = await uploadProfileAvatar(
-        { uri: 'file:///tmp/avatar.jpg', name: 'avatar.jpg', type: 'image/jpeg' },
+        {
+          uri: 'file:///tmp/avatar.jpg',
+          name: 'avatar.jpg',
+          type: 'image/jpeg',
+        },
         { useMock: false },
       );
       expect(putSpy).toHaveBeenCalledWith(
@@ -633,6 +639,76 @@ describe('profileRepository', () => {
 
       await deleteProfileAvatar({ useMock: false });
       expect(deleteSpy).toHaveBeenCalledWith('/api/v1/profile/avatar');
+    });
+
+    it('rejects invalid avatar MIME type before uploading and clears DOB cache on session clear', async () => {
+      await expect(
+        uploadProfileAvatar(
+          {
+            uri: 'file:///tmp/evil.pdf',
+            name: 'evil.pdf',
+            type: 'application/pdf',
+          },
+          { useMock: false },
+        ),
+      ).rejects.toMatchObject({ code: '1010', status: 415 });
+
+      const getSpy = jest
+        .spyOn(apiClient, 'get')
+        .mockImplementation(async url => {
+          if (url === '/api/v1/profile/person') {
+            return {
+              data: {
+                code: '1000',
+                data: {
+                  person_id: 77,
+                  full_name: 'Lê Minh',
+                  date_of_birth: '1990-07-19',
+                  gender: 'Nam',
+                },
+              },
+            };
+          }
+          return { data: { code: '1000', data: { person_id: 77 } } };
+        });
+      await getProfile({ useMock: false });
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/profile/person');
+
+      await useSessionStore.getState().clearSessionAndSensitiveCache();
+      const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: { person_id: 77, date_of_birth: '1990-01-01' },
+        },
+      });
+      await updateProfile(
+        { yearOfBirth: 1990 },
+        {
+          useMock: false,
+          previousProfile: {
+            id: '77',
+            fullName: 'Lê Minh',
+            gender: 'male',
+            yearOfBirth: 1990,
+            career: null,
+            ethnic: null,
+            hamletAddress: null,
+            communeAddress: null,
+            cityAddress: null,
+            fullAddress: null,
+            workPlace: null,
+            healthInsuranceNumber: null,
+            healthInsuranceValidate: null,
+            nextOfKinName: null,
+            nextOfKinPhone: null,
+            firstVisit: false,
+          },
+        },
+      );
+      // Since cached DOB '1990-07-19' was cleared on logout, fallback is '1990-01-01'.
+      expect(putSpy).toHaveBeenCalledWith('/api/v1/profile/person', {
+        date_of_birth: '1990-01-01',
+      });
     });
   });
 });

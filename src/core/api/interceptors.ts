@@ -24,9 +24,7 @@ interface RefreshableRequestConfig extends InternalAxiosRequestConfig {
 const AUTH_REFRESH_EXCLUDED_PATHS = [
   '/auth/login',
   '/auth/register',
-  '/auth/signup',
   '/auth/refresh-token',
-  '/auth/refresh',
   '/auth/logout',
   '/auth/forgot-password',
   '/auth/reset-password',
@@ -183,7 +181,8 @@ export function attachApiInterceptors(client: AxiosInstance): AxiosInstance {
                 status: 401,
                 data: {
                   code: '1002',
-                  message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+                  message:
+                    'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
                 },
               },
             }),
@@ -192,18 +191,28 @@ export function attachApiInterceptors(client: AxiosInstance): AxiosInstance {
         }
 
         try {
+          const prevSession = getSessionState();
           const response = await client.post<SlideApiEnvelope<unknown>>(
             '/api/v1/auth/refresh-token',
             { refresh_token: refreshToken },
             { _skipAuthRefresh: true } as RefreshableRequestConfig,
           );
-          const refreshed = mapAuthResponseToSession(response.data);
+          const refreshed = mapAuthResponseToSession(response.data, {
+            role: prevSession.role,
+            user: prevSession.user,
+          });
+          const nextRefreshToken =
+            refreshed.refresh_token ?? refreshed.refreshToken;
           await updateSessionTokens({
             token: refreshed.token,
-            refreshToken:
-              refreshed.refresh_token ?? refreshed.refreshToken ?? null,
+            ...(nextRefreshToken !== undefined
+              ? { refreshToken: nextRefreshToken }
+              : {}),
             role: refreshed.role,
-            user: refreshed.user,
+            user:
+              refreshed.user.id !== 'unknown'
+                ? refreshed.user
+                : prevSession.user ?? refreshed.user,
           });
           return refreshed.token;
         } catch (refreshError) {
@@ -211,7 +220,13 @@ export function attachApiInterceptors(client: AxiosInstance): AxiosInstance {
             refreshError instanceof ApiError
               ? refreshError
               : toApiError(normalizeApiError(refreshError), refreshError);
-          await clearSessionAndSensitiveCache(apiErr.message);
+          const isTransientNetworkFailure =
+            apiErr.code === 'NETWORK_ERROR' ||
+            apiErr.code === 'TIMEOUT' ||
+            apiErr.code === '1011';
+          if (!isTransientNetworkFailure) {
+            await clearSessionAndSensitiveCache(apiErr.message);
+          }
           throw apiErr;
         }
       })().finally(() => {

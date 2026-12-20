@@ -1,9 +1,11 @@
 import * as Keychain from 'react-native-keychain';
 import {
+  MEDICAL_MMKV_KEYCHAIN_SERVICE,
   REFRESH_TOKEN_KEYCHAIN_SERVICE,
   TOKEN_KEYCHAIN_SERVICE,
   clearRefreshToken,
   clearToken,
+  getOrCreateMedicalEncryptionKey,
   getRefreshToken,
   getToken,
   saveRefreshToken,
@@ -111,5 +113,21 @@ describe('keychainTokenStore', () => {
       new Error('Keychain locked'),
     );
     expect(await getRefreshToken()).toBeNull();
+  });
+
+  it('generates and persists a device-unique MMKV encryption key in Keychain', async () => {
+    await Keychain.resetGenericPassword({
+      service: MEDICAL_MMKV_KEYCHAIN_SERVICE,
+    });
+    const firstKey = await getOrCreateMedicalEncryptionKey();
+    expect(firstKey.length).toBeGreaterThanOrEqual(16);
+    expect(Keychain.setGenericPassword).toHaveBeenCalledWith(
+      expect.any(String),
+      firstKey,
+      expect.objectContaining({ service: MEDICAL_MMKV_KEYCHAIN_SERVICE }),
+    );
+
+    const secondKey = await getOrCreateMedicalEncryptionKey();
+    expect(secondKey).toBe(firstKey);
   });
 });

@@ -125,13 +125,28 @@ android {
             manifestPlaceholders = [usesCleartextTraffic: "true"]
         }
         release {
-            // Production builds use android/keystore.properties (or DRMAYDAY_UPLOAD_* env vars).
-            // Falls back to debug signing only when local release keystore config is absent.
-            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
+            // Production builds MUST provide android/keystore.properties or DRMAYDAY_UPLOAD_* env vars.
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             manifestPlaceholders = [usesCleartextTraffic: "false"]
         }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    def isReleasePackageTask = taskGraph.allTasks.any { task ->
+        def lower = task.name.toLowerCase()
+        (lower.contains("assemblerelease") || lower.contains("bundlerelease") || lower.contains("packagerelease")) &&
+            !lower.contains("test") &&
+            !lower.contains("lint")
+    }
+    if (isReleasePackageTask && !hasReleaseKeystore) {
+        throw new GradleException(
+            "Release build blocked: missing android/keystore.properties or DRMAYDAY_UPLOAD_* signing credentials (fail-closed; refusing debug.keystore fallback)."
+        )
     }
 }
 

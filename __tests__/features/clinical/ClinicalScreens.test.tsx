@@ -342,11 +342,11 @@ describe('Clinical screens (EPIC-11)', () => {
       ).toBe(true);
     });
 
-    it('handles server 1009 error when mutation rejects with 1009', async () => {
+    it('handles server 1003 error when mutation rejects with 1003', async () => {
       jest
         .spyOn(clinicalRepository, 'createPrescription')
         .mockRejectedValueOnce(
-          new ApiError('Forbidden', { code: '1009', status: 403 }),
+          new ApiError('Forbidden', { code: '1003', status: 403 }),
         );
 
       await render(

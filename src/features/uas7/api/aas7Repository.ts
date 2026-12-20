@@ -66,126 +66,86 @@ export function calculateDailyAasScore(
     return 0;
   }
   return (
-    discomfortLevel +
-    activityLimitation +
-    appearanceImpact +
-    overallSeverity
+    discomfortLevel + activityLimitation + appearanceImpact + overallSeverity
   );
 }
 
-const aasScoreResponseSchema: z.ZodType<AasScoreResponse> = z
-  .object({
-    aas_id: stringIdSchema.optional(),
-    aas7_score_id: stringIdSchema.optional(),
-    record_id: stringIdSchema.optional(),
-    chronic_record_id: stringIdSchema.optional(),
-    patient_id: stringIdSchema.optional(),
-    tracking_date: z.string(),
-    has_swelling_episode: zodStringBoolean,
-    onset_at: z.string().nullable().optional(),
-    onset_time: z.string().nullable().optional(),
-    discomfort_level: optionalScoreLevelSchema,
-    activity_limitation: optionalScoreLevelSchema,
-    appearance_impact: optionalScoreLevelSchema,
-    overall_severity: optionalScoreLevelSchema,
-    daily_aas_score: zodOptionalStringNumber.optional(),
-    updated_at: z.string().nullable().optional(),
-  })
-  .transform(parsed => {
-    const discomfort = parsed.has_swelling_episode
-      ? parsed.discomfort_level
-      : (0 as Aas7ScoreLevel);
-    const activity = parsed.has_swelling_episode
-      ? parsed.activity_limitation
-      : (0 as Aas7ScoreLevel);
-    const appearance = parsed.has_swelling_episode
-      ? parsed.appearance_impact
-      : (0 as Aas7ScoreLevel);
-    const overall = parsed.has_swelling_episode
-      ? parsed.overall_severity
-      : (0 as Aas7ScoreLevel);
-    return {
-      aas_id: parsed.aas_id ?? parsed.aas7_score_id ?? '',
-      record_id: parsed.record_id ?? parsed.chronic_record_id ?? '',
-      patient_id: parsed.patient_id ?? '',
-      tracking_date: parsed.tracking_date,
-      has_swelling_episode: parsed.has_swelling_episode,
-      onset_at: parsed.has_swelling_episode
-        ? parsed.onset_at ?? parsed.onset_time ?? null
-        : null,
-      discomfort_level: discomfort,
-      activity_limitation: activity,
-      appearance_impact: appearance,
-      overall_severity: overall,
-      daily_aas_score:
-        parsed.daily_aas_score ??
-        calculateDailyAasScore(
-          parsed.has_swelling_episode,
-          discomfort,
-          activity,
-          appearance,
-          overall,
-        ),
-      updated_at: parsed.updated_at ?? null,
-    };
-  });
+const rawAasScoreBaseSchema = z.object({
+  aas_id: stringIdSchema.optional(),
+  aas7_score_id: stringIdSchema.optional(),
+  record_id: stringIdSchema.optional(),
+  chronic_record_id: stringIdSchema.optional(),
+  patient_id: stringIdSchema.optional(),
+  tracking_date: z.string(),
+  has_swelling_episode: zodStringBoolean,
+  onset_at: z.string().nullable().optional(),
+  onset_time: z.string().nullable().optional(),
+  discomfort_level: optionalScoreLevelSchema,
+  activity_limitation: optionalScoreLevelSchema,
+  appearance_impact: optionalScoreLevelSchema,
+  overall_severity: optionalScoreLevelSchema,
+  daily_aas_score: zodOptionalStringNumber.optional(),
+  updated_at: z.string().nullable().optional(),
+});
 
-const aas7DailyScoreResponseSchema: z.ZodType<Aas7DailyScoreResponse> = z
-  .object({
-    aas7_score_id: stringIdSchema.optional(),
-    aas_id: stringIdSchema.optional(),
-    patient_id: stringIdSchema.optional(),
-    chronic_record_id: stringIdSchema.optional(),
-    record_id: stringIdSchema.optional(),
-    tracking_date: z.string(),
-    has_swelling_episode: zodStringBoolean,
-    onset_time: z.string().nullable().optional(),
-    onset_at: z.string().nullable().optional(),
-    discomfort_level: optionalScoreLevelSchema,
-    activity_limitation: optionalScoreLevelSchema,
-    appearance_impact: optionalScoreLevelSchema,
-    overall_severity: optionalScoreLevelSchema,
-    daily_aas_score: zodOptionalStringNumber.optional(),
-    updated_at: z.string().nullable().optional(),
-  })
-  .transform(parsed => {
-    const discomfort = parsed.has_swelling_episode
-      ? parsed.discomfort_level
-      : (0 as Aas7ScoreLevel);
-    const activity = parsed.has_swelling_episode
-      ? parsed.activity_limitation
-      : (0 as Aas7ScoreLevel);
-    const appearance = parsed.has_swelling_episode
-      ? parsed.appearance_impact
-      : (0 as Aas7ScoreLevel);
-    const overall = parsed.has_swelling_episode
-      ? parsed.overall_severity
-      : (0 as Aas7ScoreLevel);
-    return {
-      aas7_score_id: parsed.aas7_score_id ?? parsed.aas_id ?? '',
-      patient_id: parsed.patient_id ?? '',
-      chronic_record_id: parsed.chronic_record_id ?? parsed.record_id ?? '',
-      tracking_date: parsed.tracking_date,
-      has_swelling_episode: parsed.has_swelling_episode,
-      onset_time: parsed.has_swelling_episode
-        ? parsed.onset_time ?? parsed.onset_at ?? null
-        : null,
-      discomfort_level: discomfort,
-      activity_limitation: activity,
-      appearance_impact: appearance,
-      overall_severity: overall,
-      daily_aas_score:
-        parsed.daily_aas_score ??
-        calculateDailyAasScore(
-          parsed.has_swelling_episode,
-          discomfort,
-          activity,
-          appearance,
-          overall,
-        ),
-      updated_at: parsed.updated_at ?? null,
-    };
-  });
+type RawAasScoreParsed = z.infer<typeof rawAasScoreBaseSchema>;
+
+function normalizeAasCoreFields(parsed: RawAasScoreParsed) {
+  const discomfort: Aas7ScoreLevel = parsed.has_swelling_episode
+    ? parsed.discomfort_level
+    : 0;
+  const activity: Aas7ScoreLevel = parsed.has_swelling_episode
+    ? parsed.activity_limitation
+    : 0;
+  const appearance: Aas7ScoreLevel = parsed.has_swelling_episode
+    ? parsed.appearance_impact
+    : 0;
+  const overall: Aas7ScoreLevel = parsed.has_swelling_episode
+    ? parsed.overall_severity
+    : 0;
+  return {
+    discomfort_level: discomfort,
+    activity_limitation: activity,
+    appearance_impact: appearance,
+    overall_severity: overall,
+    daily_aas_score:
+      parsed.daily_aas_score ??
+      calculateDailyAasScore(
+        parsed.has_swelling_episode,
+        discomfort,
+        activity,
+        appearance,
+        overall,
+      ),
+    updated_at: parsed.updated_at ?? null,
+  };
+}
+
+const aasScoreResponseSchema: z.ZodType<AasScoreResponse> =
+  rawAasScoreBaseSchema.transform(parsed => ({
+    aas_id: parsed.aas_id ?? parsed.aas7_score_id ?? '',
+    record_id: parsed.record_id ?? parsed.chronic_record_id ?? '',
+    patient_id: parsed.patient_id ?? '',
+    tracking_date: parsed.tracking_date,
+    has_swelling_episode: parsed.has_swelling_episode,
+    onset_at: parsed.has_swelling_episode
+      ? parsed.onset_at ?? parsed.onset_time ?? null
+      : null,
+    ...normalizeAasCoreFields(parsed),
+  }));
+
+const aas7DailyScoreResponseSchema: z.ZodType<Aas7DailyScoreResponse> =
+  rawAasScoreBaseSchema.transform(parsed => ({
+    aas7_score_id: parsed.aas7_score_id ?? parsed.aas_id ?? '',
+    patient_id: parsed.patient_id ?? '',
+    chronic_record_id: parsed.chronic_record_id ?? parsed.record_id ?? '',
+    tracking_date: parsed.tracking_date,
+    has_swelling_episode: parsed.has_swelling_episode,
+    onset_time: parsed.has_swelling_episode
+      ? parsed.onset_time ?? parsed.onset_at ?? null
+      : null,
+    ...normalizeAasCoreFields(parsed),
+  }));
 
 function toNumericIdIfPossible(id: string | number): number | string {
   if (typeof id === 'number') {

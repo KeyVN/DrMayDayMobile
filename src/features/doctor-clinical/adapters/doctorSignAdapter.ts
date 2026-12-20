@@ -16,7 +16,7 @@ function buildSignReceiptKey(medicalRecordId: string): string {
 /**
  * Local electronic sign / 4-digit PIN adapter (mockup Assumption)
  * that verifies practitioner credentials locally, stores an MMKV audit receipt,
- * and invokes the live `POST /api/v1/medical-records/{id}/close` endpoint.
+ * and invokes the live `PUT /api/v1/medical-records/{id}` endpoint (`status: 'completed'`).
  */
 export const doctorSignAdapter = {
   validatePin(pin: string, expectedPin?: string): void {

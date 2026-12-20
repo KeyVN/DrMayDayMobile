@@ -219,9 +219,7 @@ function normalizeRecordStatus(
   rawStatus: string | null | undefined,
 ): MedicalRecordStatus {
   const normalized = (rawStatus ?? '').toLowerCase();
-  if (
-    (MEDICAL_RECORD_STATUSES as readonly string[]).includes(normalized)
-  ) {
+  if ((MEDICAL_RECORD_STATUSES as readonly string[]).includes(normalized)) {
     return normalized as MedicalRecordStatus;
   }
   return 'in_progress';
@@ -233,15 +231,27 @@ function resolvePatientId(explicitPatientId?: string): string | undefined {
     return explicit;
   }
   const user = getSessionState().user as
-    | ({ id?: string; patient_id?: string | number; person_id?: string | number } | null)
+    | ({
+        id?: string;
+        patient_id?: string | number;
+        person_id?: string | number;
+      } | null)
     | undefined;
   if (!user) {
     return undefined;
   }
-  if (user.patient_id !== undefined && user.patient_id !== null && String(user.patient_id).trim()) {
+  if (
+    user.patient_id !== undefined &&
+    user.patient_id !== null &&
+    String(user.patient_id).trim()
+  ) {
     return String(user.patient_id).trim();
   }
-  if (user.person_id !== undefined && user.person_id !== null && String(user.person_id).trim()) {
+  if (
+    user.person_id !== undefined &&
+    user.person_id !== null &&
+    String(user.person_id).trim()
+  ) {
     return String(user.person_id).trim();
   }
   return user.id?.trim() || undefined;
@@ -304,7 +314,10 @@ function normalizeDetailPayload(raw: unknown): unknown {
 }
 
 export function isMedicalRecordConflictError(error: unknown): boolean {
-  return error instanceof ApiError && (error.code === '1005' || error.code === '1010');
+  return (
+    error instanceof ApiError &&
+    (error.code === '1005' || error.code === '1010')
+  );
 }
 
 export function getPatientRecordErrorMessage(error: unknown): string | null {
@@ -312,16 +325,27 @@ export function getPatientRecordErrorMessage(error: unknown): string | null {
     return null;
   }
   if (error.code === '1005') {
-    return error.message || 'Bệnh nhân đã có hồ sơ đang hoạt động hoặc hồ sơ đã hoàn tất (Mã 1005).';
+    return (
+      error.message ||
+      'Bệnh nhân đã có hồ sơ đang hoạt động hoặc hồ sơ đã hoàn tất (Mã 1005).'
+    );
   }
   if (error.code === '1003') {
-    return error.message || 'Mục biểu mẫu này không dành cho bệnh nhân (Mã 1003).';
+    return (
+      error.message || 'Mục biểu mẫu này không dành cho bệnh nhân (Mã 1003).'
+    );
   }
   if (error.code === '1001') {
-    return error.message || 'Dữ liệu câu trả lời hoặc loại bệnh án không hợp lệ (Mã 1001).';
+    return (
+      error.message ||
+      'Dữ liệu câu trả lời hoặc loại bệnh án không hợp lệ (Mã 1001).'
+    );
   }
   if (error.code === '1010') {
-    return error.message || 'Hồ sơ đã hoàn tất hoặc bị khóa, không thể chỉnh sửa (Mã 1010).';
+    return (
+      error.message ||
+      'Hồ sơ đã hoàn tất hoặc bị khóa, không thể chỉnh sửa (Mã 1010).'
+    );
   }
   return error.message || null;
 }
@@ -467,8 +491,10 @@ export const patientRecordRepository = {
 
     const patientId = resolvePatientId(params?.patient_id);
     const path = patientId
-      ? `/api/v1/patients/${encodeURIComponent(patientId)}/medical-records/history`
-      : '/api/v1/medical-records/my-records';
+      ? `/api/v1/patients/${encodeURIComponent(
+          patientId,
+        )}/medical-records/history`
+      : '/api/v1/medical-records';
     const queryParams = params?.status ? { status: params.status } : undefined;
 
     const response = await apiClient.get<SlideApiEnvelope<unknown>>(
@@ -554,13 +580,14 @@ export const patientRecordRepository = {
 
     const response = await apiClient.get<
       SlideApiEnvelope<MedicalRecordSummary>
-    >(`/api/v1/medical-records/${medicalRecordId}/summary`);
+    >(`/api/v1/medical-records/${encodeURIComponent(medicalRecordId)}/summary`);
     return medicalRecordSummarySchema.parse(response.data.data);
   },
 
   /**
    * `GET /api/v1/medical-records/{id}` (hyphen — Medical Record CRUD):
-   * Fetch full Medical Record detail and answers.
+   * Fetch full Medical Record detail and answers, enriching follow-up/exam fields
+   * from `GET /api/v1/exams?record_id=` when omitted by the record endpoint.
    */
   async getMedicalRecordDetail(
     medicalRecordId: string,
@@ -573,9 +600,44 @@ export const patientRecordRepository = {
     const response = await apiClient.get<SlideApiEnvelope<unknown>>(
       `/api/v1/medical-records/${encodeURIComponent(medicalRecordId)}`,
     );
-    return medicalRecordDetailSchema.parse(
+    const detail = medicalRecordDetailSchema.parse(
       normalizeDetailPayload(response.data.data),
     );
+
+    const needsExamHydration =
+      !detail.exam_id ||
+      (!detail.follow_up_date &&
+        !detail.instructions &&
+        !detail.next_visit_plan);
+    if (!needsExamHydration) {
+      return detail;
+    }
+
+    try {
+      const exams = await patientRecordRepository.getExamsByRecord(
+        medicalRecordId,
+      );
+      const latestExam = exams[exams.length - 1];
+      if (!latestExam) {
+        return detail;
+      }
+      return {
+        ...detail,
+        exam_id: detail.exam_id ?? latestExam.exam_id,
+        exam_date: detail.exam_date ?? latestExam.exam_date ?? null,
+        visit_number: detail.visit_number ?? latestExam.visit_number ?? null,
+        exam_session_type:
+          detail.exam_session_type ?? latestExam.exam_session_type ?? null,
+        follow_up_date:
+          detail.follow_up_date ?? latestExam.follow_up_date ?? null,
+        visit_summary: detail.visit_summary ?? latestExam.visit_summary ?? null,
+        next_visit_plan:
+          detail.next_visit_plan ?? latestExam.next_visit_plan ?? null,
+        instructions: detail.instructions ?? latestExam.instructions ?? null,
+      };
+    } catch {
+      return detail;
+    }
   },
 
   /**
@@ -618,6 +680,7 @@ export const patientRecordRepository = {
 
   /**
    * `GET /api/v1/lab-results?exam_id=`: Fetch lab results for an exam/record.
+   * Supports both array payloads and OpenAPI single `LabResultResponse` objects.
    */
   async getLabRequestsByMedicalRecord(
     medicalRecordId: string,
@@ -629,16 +692,85 @@ export const patientRecordRepository = {
         .parse(getLabRequestsByMedicalRecordMock(medicalRecordId));
     }
 
-    const examId = options?.examId ?? medicalRecordId;
-    const response = await apiClient.get<SlideApiEnvelope<LabRequestRecord[]>>(
+    let examId = options?.examId;
+    if (!examId) {
+      try {
+        const exams = await patientRecordRepository.getExamsByRecord(
+          medicalRecordId,
+        );
+        examId = exams[exams.length - 1]?.exam_id ?? medicalRecordId;
+      } catch {
+        examId = medicalRecordId;
+      }
+    }
+
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
       '/api/v1/lab-results',
       { params: { exam_id: examId } },
     );
-    return z.array(patientLabRequestRecordSchema).parse(response.data.data);
+    const rawData = response.data.data;
+    if (Array.isArray(rawData)) {
+      return z.array(patientLabRequestRecordSchema).parse(rawData);
+    }
+    if (rawData && typeof rawData === 'object') {
+      const record = rawData as Record<string, unknown>;
+      if (Array.isArray(record.items)) {
+        return z.array(patientLabRequestRecordSchema).parse(record.items);
+      }
+      if ('lab_result_id' in record || 'exam_id' in record) {
+        const labResultId = String(record.lab_result_id ?? record.id ?? examId);
+        const performedAt =
+          typeof record.performed_at === 'string'
+            ? record.performed_at
+            : typeof record.updated_at === 'string'
+            ? record.updated_at
+            : '';
+        const fields: Array<[string, unknown, string]> = [
+          ['WBC', record.wbc, 'G/L'],
+          ['CRP', record.crp, 'mg/L'],
+          ['IgE toàn phần', record.total_ige, 'IU/mL'],
+          ['ASST', record.autologous_serum_skin_test_result, ''],
+          ['Anti-TPO IgE', record.anti_tpo_ige_result, ''],
+          ['BAT', record.basophil_activation_test_result, ''],
+          ['Xét nghiệm khác', record.other_tests, ''],
+        ];
+        const items = fields
+          .filter(
+            ([, val]) =>
+              val !== undefined && val !== null && String(val).trim() !== '',
+          )
+          .map(([label, val, unit], idx) => ({
+            id: `${labResultId}-item-${idx + 1}`,
+            test_name: label,
+            description: null,
+            result_id: labResultId,
+            result_value: unit ? `${String(val)} ${unit}` : String(val),
+            result_note:
+              typeof record.other_lab_notes === 'string'
+                ? record.other_lab_notes
+                : null,
+            updated_at: performedAt || undefined,
+          }));
+        return [
+          {
+            id: labResultId,
+            medical_record_id: String(record.record_id ?? medicalRecordId),
+            note:
+              typeof record.other_lab_notes === 'string'
+                ? record.other_lab_notes
+                : null,
+            created_at: performedAt,
+            items,
+          },
+        ];
+      }
+    }
+    return [];
   },
 
   /**
    * `GET /api/v1/prescriptions?record_id=`: Fetch Prescriptions for a Medical Record.
+   * Supports both raw arrays and `{ items }` paginated envelopes.
    */
   async getPrescriptionsByMedicalRecord(
     medicalRecordId: string,
@@ -649,9 +781,18 @@ export const patientRecordRepository = {
         .parse(getPrescriptionsByMedicalRecordMock(medicalRecordId));
     }
 
-    const response = await apiClient.get<
-      SlideApiEnvelope<PrescriptionRecord[]>
-    >('/api/v1/prescriptions', { params: { record_id: medicalRecordId } });
-    return z.array(patientPrescriptionRecordSchema).parse(response.data.data);
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      '/api/v1/prescriptions',
+      { params: { record_id: medicalRecordId } },
+    );
+    const rawData = response.data.data;
+    const list = Array.isArray(rawData)
+      ? rawData
+      : rawData &&
+        typeof rawData === 'object' &&
+        Array.isArray((rawData as { items?: unknown }).items)
+      ? (rawData as { items: unknown[] }).items
+      : [];
+    return z.array(patientPrescriptionRecordSchema).parse(list);
   },
 };

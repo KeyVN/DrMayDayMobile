@@ -4,7 +4,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   DEFAULT_RED_ALERT_CONFIG,
-  DEFAULT_RED_ALERT_EMERGENCY_PHONE,
   type RedAlertConfigResponse,
   type RedAlertScreeningResponse,
   type RedAlertSymptomKey,
@@ -23,7 +22,10 @@ import {
   StatusBadge,
   WarmCard,
 } from '../../../core/ui';
-import { triageRepository } from '../api/triageRepository';
+import {
+  sanitizeEmergencyPhone,
+  triageRepository,
+} from '../api/triageRepository';
 
 export type RedAlertScreeningScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
@@ -68,10 +70,10 @@ export function RedAlertScreeningScreen({
   });
 
   const activeConfig = configQuery.data ?? DEFAULT_RED_ALERT_CONFIG;
-  const emergencyPhone =
+  const emergencyPhone = sanitizeEmergencyPhone(
     screeningResult?.recommended_emergency_phone ||
-    activeConfig.default_emergency_phone ||
-    DEFAULT_RED_ALERT_EMERGENCY_PHONE;
+      activeConfig.default_emergency_phone,
+  );
 
   const selectedCount = useMemo(
     () => Object.values(symptoms).filter(Boolean).length,
@@ -129,7 +131,7 @@ export function RedAlertScreeningScreen({
 
   const emergencyCallMutation = useMutation({
     mutationFn: async () => {
-      const targetPhone = emergencyPhone || DEFAULT_RED_ALERT_EMERGENCY_PHONE;
+      const targetPhone = sanitizeEmergencyPhone(emergencyPhone);
       const pressedAt = new Date().toISOString();
 
       try {
@@ -304,10 +306,7 @@ export function RedAlertScreeningScreen({
           />
         </View>
       ) : screeningResult && !screeningResult.has_anaphylaxis_risk ? (
-        <View
-          testID="red-alert-safe-result"
-          style={{ gap: theme.spacing.md }}
-        >
+        <View testID="red-alert-safe-result" style={{ gap: theme.spacing.md }}>
           <AlertBox
             tone="success"
             title="Chưa ghi nhận dấu hiệu phản vệ khẩn cấp"

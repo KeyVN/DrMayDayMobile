@@ -78,7 +78,9 @@ describe('triageRepository', () => {
     });
 
     it('attaches patient and rejects 1004 not found / 1005 already attached', async () => {
-      await expect(attachRedAlertPatient('missing-session')).rejects.toMatchObject({
+      await expect(
+        attachRedAlertPatient('missing-session'),
+      ).rejects.toMatchObject({
         code: '1004',
       });
 
@@ -94,7 +96,9 @@ describe('triageRepository', () => {
       const attached = await attachRedAlertPatient('sess-attach-1');
       expect(attached.patient_id).toBe(42);
 
-      await expect(attachRedAlertPatient('sess-attach-1')).rejects.toMatchObject({
+      await expect(
+        attachRedAlertPatient('sess-attach-1'),
+      ).rejects.toMatchObject({
         code: '1005',
       });
     });
@@ -220,7 +224,10 @@ describe('triageRepository', () => {
       const config = await getRedAlertConfig();
       expect(config.questionnaire_version).toBe('v2');
       expect(config.questions).toHaveLength(4);
-      expect(getSpy).toHaveBeenNthCalledWith(1, '/api/v1/triage/red-alert/config');
+      expect(getSpy).toHaveBeenNthCalledWith(
+        1,
+        '/api/v1/triage/red-alert/config',
+      );
 
       const submitPayload: SubmitRedAlertRequest = {
         application_session_id: 'sess-live-7',
@@ -273,6 +280,50 @@ describe('triageRepository', () => {
       await expect(attachRedAlertPatient('not-found')).rejects.toBeInstanceOf(
         ApiError,
       );
+    });
+
+    it('sanitizes malicious or non-numeric emergency phone numbers to fallback 115', async () => {
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: 1000,
+          data: {
+            questionnaire_version: 'v1.0',
+            default_emergency_phone: '*21*0909123456#',
+          },
+        },
+      });
+      const cfg = await getRedAlertConfig();
+      expect(cfg.default_emergency_phone).toBe('115');
+
+      jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+        data: {
+          code: 1000,
+          data: {
+            screening_id: 99,
+            application_session_id: 'sess-inject',
+            patient_id: null,
+            questionnaire_version: 'v1.0',
+            has_breathing_difficulty: '1',
+            has_dizziness_or_chest_tightness: '0',
+            has_lip_tongue_or_throat_swelling: false,
+            has_abdominal_pain_or_persistent_vomiting: false,
+            has_anaphylaxis_risk: 'true',
+            routing_result: 'EMERGENCY_CALL',
+            recommended_emergency_phone: '115,9999#',
+          },
+        },
+      });
+      const res = await submitRedAlert({
+        application_session_id: 'sess-inject',
+        questionnaire_version: 'v1.0',
+        has_breathing_difficulty: true,
+        has_dizziness_or_chest_tightness: false,
+        has_lip_tongue_or_throat_swelling: false,
+        has_abdominal_pain_or_persistent_vomiting: false,
+      });
+      expect(res.has_breathing_difficulty).toBe(true);
+      expect(res.has_anaphylaxis_risk).toBe(true);
+      expect(res.recommended_emergency_phone).toBe('115');
     });
   });
 });

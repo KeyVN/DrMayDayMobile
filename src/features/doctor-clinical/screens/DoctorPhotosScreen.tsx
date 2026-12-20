@@ -12,7 +12,7 @@ import type {
   LesionPhoto,
 } from '../../../contracts/lesion.contract';
 import type { MedicalRecordStatus } from '../../../contracts/medicalRecord.contract';
-import { ApiError } from '../../../core/api/apiClient';
+import { isNotFoundApiError } from '../../../core/api/errorCodes';
 import type {
   DoctorClinicalRouteParams,
   DoctorWorkspaceStackParamList,
@@ -193,10 +193,7 @@ export function DoctorPhotosScreen({
       try {
         return await getDoctorCaseDetail(medicalRecordId);
       } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.code === '1004' || err.code === '9994' || err.status === 404)
-        ) {
+        if (isNotFoundApiError(err)) {
           return null;
         }
         throw err;

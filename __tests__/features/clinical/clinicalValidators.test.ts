@@ -148,7 +148,7 @@ describe('clinicalValidators', () => {
     });
   });
 
-  describe('assigned_doctor_id & 1009 error helpers', () => {
+  describe('assigned_doctor_id & 1003 error helpers', () => {
     it('allows matching DOCTOR assigned_doctor_id', () => {
       expect(
         isAssignedDoctor({
@@ -166,7 +166,7 @@ describe('clinicalValidators', () => {
       ).not.toThrow();
     });
 
-    it('blocks mismatched doctor, non-DOCTOR role, or missing IDs with 1009', () => {
+    it('blocks mismatched doctor, non-DOCTOR role, or missing IDs with 1003', () => {
       expect(
         isAssignedDoctor({
           assignedDoctorId: 'doc-1',
@@ -197,19 +197,21 @@ describe('clinicalValidators', () => {
         fail('Expected assertAssignedDoctor to throw');
       } catch (err) {
         expect(err).toBeInstanceOf(ApiError);
-        expect((err as ApiError).code).toBe('1009');
+        expect((err as ApiError).code).toBe('1003');
         expect((err as ApiError).status).toBe(403);
         expect(isUnauthorizedClinicalError(err)).toBe(true);
-        expect(getClinicalErrorMessage(err)).toBe(UNAUTHORIZED_CLINICAL_MESSAGE);
+        expect(getClinicalErrorMessage(err)).toBe(
+          UNAUTHORIZED_CLINICAL_MESSAGE,
+        );
       }
     });
 
-    it('recognizes backend 3006 / HTTP 403 and normalizes other ApiErrors', () => {
+    it('recognizes canonical 1003 / HTTP 403 and does not misclassify 1009 (HTTP 413)', () => {
       const backendAuthErr = {
         isAxiosError: true,
         response: {
           status: 403,
-          data: { code: '3006', message: 'Forbidden' },
+          data: { code: '3102', message: 'Forbidden' },
         },
       };
       expect(isUnauthorizedClinicalError(backendAuthErr)).toBe(true);
@@ -217,7 +219,22 @@ describe('clinicalValidators', () => {
         UNAUTHORIZED_CLINICAL_MESSAGE,
       );
 
-      const otherApiErr = new ApiError('Lỗi khác', { code: '1002', status: 400 });
+      const envelope1003Err = new ApiError('DOCTOR_NOT_ASSIGNED', {
+        code: '1003',
+        status: 200,
+      });
+      expect(isUnauthorizedClinicalError(envelope1003Err)).toBe(true);
+
+      const fileTooLargeErr = new ApiError('File too large', {
+        code: '1009',
+        status: 413,
+      });
+      expect(isUnauthorizedClinicalError(fileTooLargeErr)).toBe(false);
+
+      const otherApiErr = new ApiError('Lỗi khác', {
+        code: '1001',
+        status: 400,
+      });
       expect(isUnauthorizedClinicalError(otherApiErr)).toBe(false);
       expect(getClinicalErrorMessage(otherApiErr)).toBe('Lỗi khác');
 

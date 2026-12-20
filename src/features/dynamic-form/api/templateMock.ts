@@ -370,7 +370,8 @@ export async function getTemplatesMock(
     return MOCK_TEMPLATES_RAW;
   }
   return MOCK_TEMPLATES_RAW.filter(item => {
-    const active = item.is_active === true || item.is_active === '1' || item.is_active === 1;
+    const active =
+      item.is_active === true || item.is_active === '1' || item.is_active === 1;
     return active === params.is_active;
   });
 }
@@ -386,10 +387,10 @@ export async function createFormRecordMock(
       rec.status !== 'cancelled',
   );
   if (existing) {
-    throw new ApiError(
-      'Bệnh nhân đang có hồ sơ bệnh án chưa hoàn tất.',
-      { code: '1005', status: 409 },
-    );
+    throw new ApiError('Bệnh nhân đang có hồ sơ bệnh án chưa hoàn tất.', {
+      code: '1005',
+      status: 409,
+    });
   }
 
   formRecordCounter += 1;
@@ -445,10 +446,10 @@ export async function upsertFormRecordAnswersMock(
 ): Promise<AnswerResponse[]> {
   const rec = formRecordStore.get(medicalRecordId);
   if (rec && (rec.status === 'completed' || rec.status === 'cancelled')) {
-    throw new ApiError(
-      'Hồ sơ đã hoàn tất, không thể chỉnh sửa câu trả lời.',
-      { code: '1005', status: 409 },
-    );
+    throw new ApiError('Hồ sơ đã hoàn tất, không thể chỉnh sửa câu trả lời.', {
+      code: '1005',
+      status: 409,
+    });
   }
 
   const now = new Date().toISOString();
@@ -486,7 +487,8 @@ export async function getTemplateByIdMock(
   );
   if (!found) {
     throw new ApiError('Không tìm thấy mẫu phiếu khám.', {
-      code: '9994',
+      code: '1004',
+      status: 404,
     });
   }
   return found;

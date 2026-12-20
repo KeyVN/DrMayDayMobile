@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { RecordAnswerInput } from '../../../contracts/medicalRecord.contract';
@@ -72,26 +72,27 @@ export function CreateMedicalRecordScreen({
   );
   const [submitStatus, setSubmitStatus] = useState<SubmissionStatus>('pending');
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [initialDraft, setInitialDraft] = useState<FormDraftRecord | null>(() =>
-    userId && route.params?.templateId
-      ? loadFormDraft(userId, route.params.templateId)
-      : null,
-  );
-  const [draftUpdatedAt, setDraftUpdatedAt] = useState<string | null>(
-    () => initialDraft?.updatedAt ?? null,
-  );
   const [draftResetKey, setDraftResetKey] = useState(0);
+  const [savedDraftMeta, setSavedDraftMeta] = useState<{
+    templateId: string;
+    updatedAt: string;
+  } | null>(null);
 
-  useEffect(() => {
-    if (!userId || !selectedTemplateId) {
-      setInitialDraft(null);
-      setDraftUpdatedAt(null);
-      return;
-    }
-    const restored = loadFormDraft(userId, selectedTemplateId);
-    setInitialDraft(restored);
-    setDraftUpdatedAt(restored?.updatedAt ?? null);
-  }, [selectedTemplateId, userId]);
+  // Synchronous MMKV load eliminates mount race when TemplatePickerView selects an already-cached template.
+  const initialDraft: FormDraftRecord | null = useMemo(
+    () =>
+      userId && selectedTemplateId
+        ? loadFormDraft(userId, selectedTemplateId)
+        : null,
+    // draftResetKey intentionally forces re-read after explicit clear/submit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedTemplateId, userId, draftResetKey],
+  );
+
+  const draftUpdatedAt =
+    savedDraftMeta && savedDraftMeta.templateId === selectedTemplateId
+      ? savedDraftMeta.updatedAt
+      : initialDraft?.updatedAt ?? null;
 
   const handleDraftSave = useCallback(
     (draft: {
@@ -107,7 +108,10 @@ export function CreateMedicalRecordScreen({
         answers: draft.answers,
         currentStep: draft.currentStep,
       });
-      setDraftUpdatedAt(saved.updatedAt);
+      setSavedDraftMeta({
+        templateId: selectedTemplateId,
+        updatedAt: saved.updatedAt,
+      });
     },
     [selectedTemplateId, userId],
   );
@@ -116,8 +120,7 @@ export function CreateMedicalRecordScreen({
     if (userId && selectedTemplateId) {
       clearFormDraft(userId, selectedTemplateId);
     }
-    setInitialDraft(null);
-    setDraftUpdatedAt(null);
+    setSavedDraftMeta(null);
     setDraftResetKey(prev => prev + 1);
   }, [selectedTemplateId, userId]);
 
@@ -139,8 +142,8 @@ export function CreateMedicalRecordScreen({
       if (userId && template?.id) {
         clearFormDraft(userId, template.id);
       }
-      setInitialDraft(null);
-      setDraftUpdatedAt(null);
+      setSavedDraftMeta(null);
+      setDraftResetKey(prev => prev + 1);
       saveRecordDetailToMmkvCache(created);
       queryClient
         .invalidateQueries({
@@ -239,7 +242,7 @@ export function CreateMedicalRecordScreen({
         </>
       ) : (
         <DynamicFormWizard
-          key={`${template.id}:${draftResetKey}`}
+          key={`${template.id}:${userId}:${draftResetKey}`}
           template={template}
           role="patient"
           initialDraft={initialDraft}

@@ -371,8 +371,8 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
         work_place: 'Nhà máy Dệt 8/3',
         health_insurance_number: 'GD4010123456789',
         health_insurance_valid_until: '2027-12-31',
-        emergency_contact_name_address: 'Nguyễn Thị B',
-        emergency_contact_phone: '0909123456',
+        emergency_contact_name_and_address: 'Nguyễn Thị B',
+        emergency_contact_phone_number: '0909123456',
       });
 
       expect(
@@ -437,15 +437,16 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
     });
 
     it('maps UpdateProfilePayload to PUT /api/v1/profile/employee only when valid branchId is present', () => {
-      expect(
-        mapProfileToEmployeeUpdateDto({ branchId: 2 }, 3),
-      ).toEqual({
+      expect(mapProfileToEmployeeUpdateDto({ branchId: 2 }, 3)).toEqual({
         person_id: 3,
         branch_id: 2,
       });
 
       expect(
-        mapProfileToEmployeeUpdateDto({ fullName: 'BS. Minh', branchId: null }, 3),
+        mapProfileToEmployeeUpdateDto(
+          { fullName: 'BS. Minh', branchId: null },
+          3,
+        ),
       ).toBeNull();
 
       expect(
@@ -515,7 +516,9 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
       });
 
       expect(profile.yearOfBirth).toBe(1994);
-      expect(profile.avatarUrl).toBe('http://160.191.46.107:8090/avatars/10.jpg');
+      expect(profile.avatarUrl).toBe(
+        'http://160.191.46.107:8090/avatars/10.jpg',
+      );
       expect(
         mapAvatarResponse({
           code: '1000',

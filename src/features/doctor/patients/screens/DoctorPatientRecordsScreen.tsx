@@ -14,6 +14,7 @@ import type {
 } from '../../../../contracts/medicalRecord.contract';
 import type { SlideGender } from '../../../../contracts/profile.contract';
 import { ApiError } from '../../../../core/api/apiClient';
+import { isNotFoundApiError } from '../../../../core/api/errorCodes';
 import type { DoctorWorkspaceStackParamList } from '../../../../core/navigation/routeTypes';
 import {
   queryClient as sharedQueryClient,
@@ -26,7 +27,7 @@ import {
   ErrorBanner,
   FilterChip,
   formatDisplayDate,
-  formatLocalYmd,
+  isBhytExpired,
   LargeButton,
   OfflineBanner,
   ScreenContainer,
@@ -63,22 +64,6 @@ export const DOCTOR_PATIENT_RECORDS_QUERY_KEYS = {
   list: (patientId: string, status: StatusFilterOption, page: number) =>
     ['doctor', 'patient-records', 'list', patientId, status, page] as const,
 };
-
-function isBhytExpired(rawDate?: string | null): boolean {
-  if (!rawDate) {
-    return false;
-  }
-  const trimmed = rawDate.trim();
-  const ymdMatch = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
-  if (ymdMatch) {
-    return ymdMatch[1] < formatLocalYmd(new Date());
-  }
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) {
-    return false;
-  }
-  return formatLocalYmd(parsed) < formatLocalYmd(new Date());
-}
 
 const STATUS_FILTER_OPTIONS: ReadonlyArray<{
   value: StatusFilterOption;
@@ -224,10 +209,7 @@ function DoctorPatientRecordsContent({
       try {
         return await getDoctorPatientDetail(patientId);
       } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.code === '1004' || err.code === '9994' || err.status === 404)
-        ) {
+        if (isNotFoundApiError(err)) {
           return null;
         }
         throw err;

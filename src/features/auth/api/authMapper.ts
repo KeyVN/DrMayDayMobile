@@ -342,7 +342,13 @@ function unwrapEnvelopeData(raw: unknown): RawAuthData {
  * Maps either DrMayDayBackend (`user_info` + `role_id`) or Slide API (`user` + `role`)
  * login/signup response into canonical `AuthSessionPayload`.
  */
-export function mapAuthResponseToSession(raw: unknown): AuthSessionPayload {
+export function mapAuthResponseToSession(
+  raw: unknown,
+  fallback?: {
+    role?: UserRole | null;
+    user?: AuthSessionPayload['user'] | null;
+  },
+): AuthSessionPayload {
   const data = unwrapEnvelopeData(raw);
   const token = data.token ?? data.access_token;
 
@@ -351,20 +357,37 @@ export function mapAuthResponseToSession(raw: unknown): AuthSessionPayload {
   }
 
   const rawUser = data.user ?? data.user_info ?? {};
-  const role = normalizeAuthRole(
-    data.role ?? rawUser.role ?? rawUser.role_name,
-    rawUser.role_id ?? data.role_id,
-    token,
-  );
+  const hasExplicitRole =
+    data.role !== undefined ||
+    rawUser.role !== undefined ||
+    rawUser.role_name !== undefined ||
+    rawUser.role_id !== undefined ||
+    data.role_id !== undefined;
+  let role: UserRole;
+  try {
+    role = normalizeAuthRole(
+      data.role ?? rawUser.role ?? rawUser.role_name,
+      rawUser.role_id ?? data.role_id,
+      token,
+    );
+  } catch (err) {
+    if (!hasExplicitRole && fallback?.role) {
+      role = fallback.role;
+    } else {
+      throw err;
+    }
+  }
 
   const rawId = rawUser.id ?? rawUser.user_id;
   const userId =
-    rawId !== undefined && rawId !== null ? String(rawId) : 'unknown';
+    rawId !== undefined && rawId !== null
+      ? String(rawId)
+      : fallback?.user?.id ?? 'unknown';
 
   const rawEmail =
     typeof rawUser.email === 'string' && rawUser.email.trim().length > 0
       ? rawUser.email.trim()
-      : undefined;
+      : fallback?.user?.email;
 
   const session: AuthSessionPayload = {
     token,
@@ -372,8 +395,9 @@ export function mapAuthResponseToSession(raw: unknown): AuthSessionPayload {
     user: {
       id: userId,
       role,
-      fullName: rawUser.full_name ?? rawUser.fullName,
-      phone: rawUser.phone ?? rawUser.phone_number,
+      fullName:
+        rawUser.full_name ?? rawUser.fullName ?? fallback?.user?.fullName,
+      phone: rawUser.phone ?? rawUser.phone_number ?? fallback?.user?.phone,
       email: rawEmail,
     },
   };

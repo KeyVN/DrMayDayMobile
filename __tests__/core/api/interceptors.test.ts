@@ -505,33 +505,112 @@ describe('apiClient interceptors', () => {
   it.each([
     '/api/v1/auth/login',
     '/api/v1/auth/register',
-    '/api/v1/auth/signup',
     '/api/v1/auth/refresh-token',
-    '/api/v1/auth/refresh',
     '/api/v1/auth/logout',
     '/api/v1/auth/forgot-password',
     '/api/v1/auth/reset-password',
-  ])('does not attempt silent refresh on excluded auth endpoint %s', async url => {
+  ])(
+    'does not attempt silent refresh on excluded auth endpoint %s',
+    async url => {
+      await useSessionStore.getState().setSession({
+        token: 'old-token',
+        refreshToken: 'refresh-1',
+        role: 'PATIENT',
+        user: { id: 'u1', role: 'PATIENT' },
+      });
+
+      let refreshCalls = 0;
+      apiClient.defaults.adapter = mockAxiosAdapter(async config => {
+        if (
+          config.url === '/api/v1/auth/refresh-token' &&
+          url !== '/api/v1/auth/refresh-token'
+        ) {
+          refreshCalls += 1;
+        }
+        return { status: 401, data: { code: '1002', message: 'Unauthorized' } };
+      });
+
+      await expect(apiClient.post(url, {})).rejects.toBeInstanceOf(ApiError);
+      expect(refreshCalls).toBe(0);
+      expect(clearSpy).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('preserves existing user.id and Keychain refresh token when /auth/refresh-token returns minimal payload', async () => {
     await useSessionStore.getState().setSession({
-      token: 'old-token',
-      refreshToken: 'refresh-1',
+      token: 'expired-token',
+      refreshToken: 'persisted-refresh-token',
       role: 'PATIENT',
-      user: { id: 'u1', role: 'PATIENT' },
+      user: {
+        id: 'pat-42',
+        role: 'PATIENT',
+        fullName: 'Nguyễn Thị Hoa',
+        phone: '0912345678',
+      },
     });
 
-    let refreshCalls = 0;
     apiClient.defaults.adapter = mockAxiosAdapter(async config => {
-      if (
-        config.url === '/api/v1/auth/refresh-token' &&
-        url !== '/api/v1/auth/refresh-token'
-      ) {
-        refreshCalls += 1;
+      if (config.url === '/api/v1/auth/refresh-token') {
+        return {
+          status: 200,
+          data: {
+            code: 1000,
+            data: {
+              access_token: 'rotated-access-only',
+            },
+          },
+        };
       }
-      return { status: 401, data: { code: '1002', message: 'Unauthorized' } };
+      if (config.headers?.Authorization === 'Bearer rotated-access-only') {
+        return { status: 200, data: { code: 1000, data: { ok: true } } };
+      }
+      return { status: 401, data: { code: '1002', message: 'Expired' } };
     });
 
-    await expect(apiClient.post(url, {})).rejects.toBeInstanceOf(ApiError);
-    expect(refreshCalls).toBe(0);
-    expect(clearSpy).toHaveBeenCalledTimes(1);
+    const res = await apiClient.get('/api/v1/profile/person');
+    expect(res.data.data).toEqual({ ok: true });
+    expect(useSessionStore.getState().token).toBe('rotated-access-only');
+    expect(useSessionStore.getState().refreshToken).toBe(
+      'persisted-refresh-token',
+    );
+    expect(useSessionStore.getState().user).toMatchObject({
+      id: 'pat-42',
+      role: 'PATIENT',
+      fullName: 'Nguyễn Thị Hoa',
+    });
+    expect(clearSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not clear session or offline MMKV drafts when /auth/refresh-token fails with NETWORK_ERROR or TIMEOUT', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'expired-token',
+      refreshToken: 'valid-refresh-token',
+      role: 'PATIENT',
+      user: { id: 'pat-99', role: 'PATIENT' },
+    });
+
+    apiClient.defaults.adapter = mockAxiosAdapter(async config => {
+      if (config.url === '/api/v1/auth/refresh-token') {
+        const timeoutErr = Object.assign(
+          new Error('timeout of 15000ms exceeded'),
+          {
+            isAxiosError: true,
+            code: 'ECONNABORTED',
+            config,
+          },
+        );
+        throw timeoutErr;
+      }
+      return { status: 401, data: { code: '1002', message: 'Expired' } };
+    });
+
+    await expect(apiClient.get('/api/v1/profile/person')).rejects.toMatchObject(
+      {
+        code: 'TIMEOUT',
+      },
+    );
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().user?.id).toBe('pat-99');
+    expect(useSessionStore.getState().refreshToken).toBe('valid-refresh-token');
   });
 });

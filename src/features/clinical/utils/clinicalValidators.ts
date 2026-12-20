@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { ApiError } from '../../../core/api/apiClient';
-import { mapBackendErrorCode, normalizeApiError } from '../../../core/api/errorCodes';
+import {
+  mapBackendErrorCode,
+  normalizeApiError,
+} from '../../../core/api/errorCodes';
 import type { UserRole } from '../../../core/session/sessionStore';
 import type {
   LabRequestCreatePayload,
@@ -139,8 +142,7 @@ export function validateLabResultPayload(
 
   return {
     success: false,
-    error:
-      parsed.error.issues[0]?.message ?? 'Giá trị kết quả không hợp lệ.',
+    error: parsed.error.issues[0]?.message ?? 'Giá trị kết quả không hợp lệ.',
   };
 }
 
@@ -202,7 +204,11 @@ export function isAssignedDoctor({
   currentDoctorId,
   currentRole,
 }: AssignedDoctorCheckInput): boolean {
-  if (currentRole !== undefined && currentRole !== null && currentRole !== 'DOCTOR') {
+  if (
+    currentRole !== undefined &&
+    currentRole !== null &&
+    currentRole !== 'DOCTOR'
+  ) {
     return false;
   }
   const assigned = assignedDoctorId?.trim();
@@ -214,35 +220,35 @@ export function isAssignedDoctor({
 }
 
 /**
- * Client-side guard throwing canonical Slide APIs code `1009` when caller is not assigned doctor.
+ * Client-side guard throwing canonical code `1003` (Forbidden) when caller is not assigned doctor.
  */
 export function assertAssignedDoctor(input: AssignedDoctorCheckInput): void {
   if (!isAssignedDoctor(input)) {
     throw new ApiError(UNAUTHORIZED_CLINICAL_MESSAGE, {
-      code: '1009',
+      code: '1003',
       status: 403,
     });
   }
 }
 
 /**
- * Detects canonical Slide `1009` (including mapped backend `3006` and HTTP 403).
+ * Detects canonical `1003` (including mapped backend `3102/3103/3106` and HTTP 403).
  */
 export function isUnauthorizedClinicalError(error: unknown): boolean {
   if (error instanceof ApiError) {
-    if (mapBackendErrorCode(error.code) === '1009' || error.status === 403) {
+    if (mapBackendErrorCode(error.code) === '1003' || error.status === 403) {
       return true;
     }
-    if (error.normalized?.code === '1009') {
+    if (error.normalized?.code === '1003') {
       return true;
     }
   }
   const normalized = normalizeApiError(error);
-  return normalized.code === '1009' || normalized.httpStatus === 403;
+  return normalized.code === '1003' || normalized.httpStatus === 403;
 }
 
 /**
- * Maps clinical API/validation errors to clear Vietnamese messages, highlighting `1009`.
+ * Maps clinical API/validation errors to clear Vietnamese messages, highlighting `1003`.
  */
 export function getClinicalErrorMessage(error: unknown): string {
   if (isUnauthorizedClinicalError(error)) {

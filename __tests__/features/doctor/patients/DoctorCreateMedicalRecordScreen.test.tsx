@@ -324,7 +324,7 @@ describe('DoctorCreateMedicalRecordScreen', () => {
     view.queryClient.clear();
   });
 
-  it('shows ErrorBanner on 1010 error when creating for a patient with an active record without calling claim', async () => {
+  it('shows ErrorBanner on 1005 error when creating for a patient with an active record without calling claim', async () => {
     const claimSpy = jest.spyOn(
       doctorPendingRepository,
       'claimDoctorMedicalRecord',
@@ -359,7 +359,7 @@ describe('DoctorCreateMedicalRecordScreen', () => {
     await fireEvent.press(view.getByTestId('dynamic-form-submit-btn'));
 
     const banner = await view.findByTestId('doctor-create-record-error-banner');
-    expect(banner).toHaveTextContent(/1010/);
+    expect(banner).toHaveTextContent(/1005/);
     expect(claimSpy).not.toHaveBeenCalled();
     expect(view.navigation.replace).not.toHaveBeenCalled();
 

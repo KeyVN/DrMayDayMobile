@@ -113,7 +113,7 @@ describe('clinicalRepository', () => {
     expect(after[0].id).toBe(created.id);
   });
 
-  it('blocks writes with 1009 when caller is not assigned_doctor_id', async () => {
+  it('blocks writes with 1003 when caller is not assigned_doctor_id', async () => {
     useSessionStore.setState({
       token: 'mock-jwt',
       role: 'DOCTOR',
@@ -131,7 +131,7 @@ describe('clinicalRepository', () => {
         },
         { assignedDoctorId: 'doc-1' },
       ),
-    ).rejects.toMatchObject({ code: '1009', status: 403 });
+    ).rejects.toMatchObject({ code: '1003', status: 403 });
 
     await expect(
       createPrescription(
@@ -148,7 +148,7 @@ describe('clinicalRepository', () => {
         },
         { assignedDoctorId: 'doc-1' },
       ),
-    ).rejects.toMatchObject({ code: '1009', status: 403 });
+    ).rejects.toMatchObject({ code: '1003', status: 403 });
   });
 
   it('blocks writes when offline per ADR-0004', async () => {
@@ -220,9 +220,7 @@ describe('clinicalRepository', () => {
     expect(formatMedicineTreatmentGroup('Khang histamine H1 TH2')).toBe(
       'Kháng histamine H1 TH2',
     );
-    expect(formatMedicineTreatmentGroup('Sinh hoc/dich')).toBe(
-      'Sinh học/đích',
-    );
+    expect(formatMedicineTreatmentGroup('Sinh hoc/dich')).toBe('Sinh học/đích');
     expect(formatMedicineTreatmentGroup('Uc che mien dich')).toBe(
       'Ức chế miễn dịch',
     );
@@ -317,5 +315,12 @@ describe('clinicalRepository', () => {
       treatment_notes: 'Đã cập nhật',
     });
     expect(updatedRx.treatment_notes).toBe('Đã cập nhật');
+
+    await expect(
+      upsertLabResultsByExam({ record_id: 501, exam_id: '' }),
+    ).rejects.toMatchObject({ code: '1001', status: 400 });
+    await expect(
+      updatePrescription('   ', { treatment_notes: 'Invalid ID' }),
+    ).rejects.toMatchObject({ code: '1001', status: 400 });
   });
 });

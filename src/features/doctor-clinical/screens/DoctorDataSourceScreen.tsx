@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQuery } from '@tanstack/react-query';
-import { ApiError } from '../../../core/api/apiClient';
+import { isNotFoundApiError } from '../../../core/api/errorCodes';
 import type { DoctorWorkspaceStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
@@ -20,10 +20,7 @@ import {
   getCaseLesionPhotos,
   getDoctorCaseDetail,
 } from '../../doctor/api/doctorCaseDetailRepository';
-import {
-  getUas7History,
-  UAS7_QUERY_KEYS,
-} from '../../uas7/api/uas7Repository';
+import { getUas7History, UAS7_QUERY_KEYS } from '../../uas7/api/uas7Repository';
 import { hisSourceAdapter } from '../adapters/hisSourceAdapter';
 import { DOCTOR_CLINICAL_QUERY_KEYS } from '../api/clinicalCatalogRepository';
 import { getExamsByRecord } from '../api/examRepository';
@@ -43,8 +40,12 @@ export function DoctorDataSourceScreen({
 }: DoctorDataSourceScreenProps): React.JSX.Element {
   const theme = useTheme();
   const { isOffline } = useNetworkStatus();
-  const { medicalRecordId, patientId: routePatientId, examId, assignedDoctorId } =
-    route.params;
+  const {
+    medicalRecordId,
+    patientId: routePatientId,
+    examId,
+    assignedDoctorId,
+  } = route.params;
 
   const detailQuery = useQuery({
     queryKey: DOCTOR_CASE_QUERY_KEYS.detail(medicalRecordId),
@@ -52,10 +53,7 @@ export function DoctorDataSourceScreen({
       try {
         return await getDoctorCaseDetail(medicalRecordId);
       } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.code === '1004' || err.code === '9994' || err.status === 404)
-        ) {
+        if (isNotFoundApiError(err)) {
           return null;
         }
         throw err;
@@ -338,8 +336,7 @@ export function DoctorDataSourceScreen({
               medicalRecordId,
               patientId: resolvedPatientId || undefined,
               examId: examId ?? exams[0]?.exam_id,
-              assignedDoctorId:
-                detail?.assigned_doctor_id ?? assignedDoctorId,
+              assignedDoctorId: detail?.assigned_doctor_id ?? assignedDoctorId,
             })
           }
           style={styles.ctaCol}

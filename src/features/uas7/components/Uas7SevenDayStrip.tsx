@@ -141,7 +141,11 @@ export function Uas7SevenDayStrip({
     const byDate = new Map<string, (typeof sourceItems)[number]>();
 
     for (const item of sourceItems) {
-      if (item.cycleDayNumber && item.cycleDayNumber >= 1 && item.cycleDayNumber <= 7) {
+      if (
+        item.cycleDayNumber &&
+        item.cycleDayNumber >= 1 &&
+        item.cycleDayNumber <= 7
+      ) {
         byDayNumber.set(item.cycleDayNumber, item);
       }
       byDate.set(item.scoreDate, item);
@@ -195,11 +199,11 @@ export function Uas7SevenDayStrip({
           <Text
             style={[
               styles.tabularNums,
+              styles.subtitleMeta,
               {
                 color: theme.colors.textMuted,
                 fontSize: theme.typography.caption,
                 fontFamily: theme.typography.fontFamily.regular,
-                marginTop: 2,
               },
             ]}
           >
@@ -261,12 +265,14 @@ export function Uas7SevenDayStrip({
               }${slot.isToday ? ', hôm nay' : ''}`}
               style={[
                 styles.dayCell,
+                slot.isToday ? styles.dayCellToday : styles.dayCellDefault,
+                isScored || slot.isToday
+                  ? styles.dayCellSolid
+                  : styles.dayCellDashed,
                 {
                   borderColor,
                   backgroundColor,
                   borderRadius: theme.radii.sm,
-                  borderWidth: slot.isToday ? 2 : 1,
-                  borderStyle: isScored || slot.isToday ? 'solid' : 'dashed',
                 },
               ]}
             >
@@ -342,6 +348,9 @@ const styles = StyleSheet.create({
   tabularNums: {
     fontVariant: ['tabular-nums'],
   },
+  subtitleMeta: {
+    marginTop: 2,
+  },
   stripRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -355,6 +364,18 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 2,
     position: 'relative',
+  },
+  dayCellToday: {
+    borderWidth: 2,
+  },
+  dayCellDefault: {
+    borderWidth: 1,
+  },
+  dayCellSolid: {
+    borderStyle: 'solid',
+  },
+  dayCellDashed: {
+    borderStyle: 'dashed',
   },
   dayLabel: {
     fontWeight: '600',

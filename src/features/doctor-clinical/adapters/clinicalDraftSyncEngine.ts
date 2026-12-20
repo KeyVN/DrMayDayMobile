@@ -20,6 +20,7 @@ import type {
   UpsertStimulationTestSessionPayload,
 } from '../../../contracts/doctorClinicalV3.contract';
 import { ApiError } from '../../../core/api/apiClient';
+import { isNotFoundApiError } from '../../../core/api/errorCodes';
 import {
   isOfflineReadOnlyMode,
   useNetworkStatus,
@@ -404,12 +405,7 @@ async function runSyncClinicalDraft(
           try {
             await getStimulationTestSession(medicalRecordId, examId);
           } catch (sessionErr) {
-            if (
-              sessionErr instanceof ApiError &&
-              (sessionErr.status === 404 ||
-                sessionErr.code === '1004' ||
-                sessionErr.code === '9994')
-            ) {
+            if (isNotFoundApiError(sessionErr)) {
               await upsertStimulationTestSession(medicalRecordId, examId, {});
             } else {
               throw sessionErr;
@@ -445,7 +441,10 @@ async function runSyncClinicalDraft(
       clinicalDraftStore.markDraftSyncError(medicalRecordId, errorMessage);
       if (
         error instanceof ApiError &&
-        (error.code === '1009' || error.code === '1010')
+        (error.code === '1003' ||
+          error.code === '1005' ||
+          error.status === 403 ||
+          error.status === 409)
       ) {
         break;
       }

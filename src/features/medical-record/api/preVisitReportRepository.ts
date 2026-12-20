@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import type { SlideApiEnvelope } from '../../../contracts/api.contract';
+import type {
+  PreVisitReportResponse,
+  UpsertPreVisitReportRequest,
+} from '../../../contracts/preVisitReport.contract';
 import { ApiError, apiClient } from '../../../core/api/apiClient';
+import { zodStringBoolean } from '../../../core/api/zodCoercion';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
 import {
@@ -8,32 +13,7 @@ import {
   upsertPreVisitReportMock,
 } from './preVisitReportMock';
 
-export interface PreVisitReportResponse {
-  report_id: string;
-  exam_id: string;
-  record_id?: string | null;
-  follow_up_date?: string | null;
-  medication_adherence: string;
-  non_adherence_reasons: string[];
-  non_adherence_other_reason?: string | null;
-  has_side_effects: boolean;
-  side_effects_description?: string | null;
-  treatment_response: string;
-  question_for_doctor?: string | null;
-  locked: boolean;
-  created_at?: string | null;
-  updated_at?: string | null;
-}
-
-export interface UpsertPreVisitReportRequest {
-  medication_adherence: string;
-  non_adherence_reasons?: string[];
-  non_adherence_other_reason?: string | null;
-  has_side_effects: boolean;
-  side_effects_description?: string | null;
-  treatment_response: string;
-  question_for_doctor?: string | null;
-}
+export type { PreVisitReportResponse, UpsertPreVisitReportRequest };
 
 export const MEDICATION_ADHERENCE_OPTIONS = [
   { value: 'regular', label: 'Dùng đều đặn' },
@@ -82,11 +62,11 @@ export const preVisitReportResponseSchema: z.ZodType<PreVisitReportResponse> =
       .optional()
       .transform(value => value ?? []),
     non_adherence_other_reason: optionalNullableString,
-    has_side_effects: z.boolean().default(false),
+    has_side_effects: zodStringBoolean.optional().default(false),
     side_effects_description: optionalNullableString,
     treatment_response: z.string(),
     question_for_doctor: optionalNullableString,
-    locked: z.boolean().default(false),
+    locked: zodStringBoolean.optional().default(false),
     created_at: optionalNullableString,
     updated_at: optionalNullableString,
   });

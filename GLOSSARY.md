@@ -106,19 +106,31 @@ _Avoid_: Stage, phase, status
 Dịch vụ trí tuệ nhân tạo độc lập do bên thứ ba cung cấp, nhận ảnh tổn thương da và trả về số lượng nốt sẩn (`hives_count`), chỉ số AUAS cục bộ (`local_auas`) cùng ảnh khoanh vùng, kèm cơ chế fallback nhập tay khi quá hạn hoặc không khả dụng.
 _Avoid_: Backend AI, ML model
 
-### Thang điểm UAS7
+### Thang điểm UAS7, AAS7 & Sàng lọc Báo động đỏ
 
 **UAS7**:
-Thang điểm đánh giá mức độ hoạt động của bệnh mề đay theo chu kỳ 7 ngày (tổng điểm ngày `0–6`, tổng 7 ngày `0–42`), tổng hợp từ điểm hằng ngày gồm `HSS7` và `ISS7`; mỗi ngày chỉ tạo 1 bản ghi (chặn tạo trùng `1010`), đồng thời hỗ trợ chọn ngày quá khứ và chỉnh sửa lại điểm `HSS7`/`ISS7` đã chấm (giữ nguyên ghi chú).
+Thang điểm đánh giá mức độ hoạt động của bệnh mề đay theo chu kỳ 7 ngày (tổng điểm ngày `0–6`, tổng 7 ngày `0–42`), tổng hợp từ điểm hằng ngày gồm `HSS7` và `ISS7` kèm dải 7 ngày chu kỳ (`N1–N7`); mỗi ngày chỉ tạo 1 bản ghi (chặn tạo trùng `1005`), đồng thời hỗ trợ chọn ngày quá khứ và chỉnh sửa lại điểm đã chấm.
 _Avoid_: Daily score, allergy score
 
 **HSS7**:
-Điểm đánh giá mức độ ngứa trong ngày (thang điểm từ 0 đến 3) dùng trong `UAS7` theo quy ước đồng bộ giữa Mobile và `DrMayDayBackend`.
-_Avoid_: Itch rating
+Điểm đánh giá số lượng mảng sẩn phù trong ngày (Hives Severity Score, thang `0–3`, ánh xạ `hss7_wheal_*` trong OpenAPI `160.191.46.107:8090`).
+_Avoid_: Hives score, rash count
 
 **ISS7**:
-Điểm đánh giá số lượng mảng sẩn phù trong ngày (thang điểm từ 0 đến 3) dùng trong `UAS7` theo quy ước đồng bộ giữa Mobile và `DrMayDayBackend`.
-_Avoid_: Hives score
+Điểm đánh giá mức độ ngứa trong ngày (Itch Severity Score, thang `0–3`, ánh xạ `iss7_itch_*` trong OpenAPI `160.191.46.107:8090`).
+_Avoid_: Itch rating
+
+**AAS7**:
+Nhật ký đánh giá hoạt động phù mạch hằng ngày (Angioedema Activity Score, tổng ngày `0–12` từ 4 tiêu chí `0–3`: khó chịu, hạn chế sinh hoạt, ảnh hưởng thẩm mỹ, mức độ chung) qua `/api/v1/aas7-scores*`.
+_Avoid_: Swelling diary score
+
+**Triage Red-Alert**:
+Luồng sàng lọc báo động đỏ nguy cơ phản vệ gồm 4 câu hỏi triệu chứng cấp cứu (`/api/v1/triage/red-alert*`), kích hoạt nút gọi cấp cứu `115` đã được kiểm tra chặt định dạng số `tel:` và tự động gắn kết quả vào hồ sơ bệnh nhân nếu đã đăng nhập.
+_Avoid_: Emergency popup
+
+**Pre-Visit Report (B.9)**:
+Báo cáo trước tái khám do `Patient` điền trước ngày hẹn tái khám (`GET/PUT /api/v1/exams/{exam_id}/pre-visit-report`) gồm mức độ tuân thủ thuốc, tác dụng phụ, đáp ứng điều trị và câu hỏi gửi `Doctor`; tự khóa chỉnh sửa (`1005`) khi bác sĩ đã mở phiên tái khám.
+_Avoid_: Follow-up form
 
 ### Cận lâm sàng & Điều trị
 

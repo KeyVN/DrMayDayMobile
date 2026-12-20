@@ -415,10 +415,10 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
     jest
       .spyOn(doctorSignAdapter, 'signAndCloseRecord')
       .mockRejectedValueOnce(
-        new ApiError('Forbidden', { code: '1009', status: 403 }),
+        new ApiError('Forbidden', { code: '1003', status: 403 }),
       )
       .mockRejectedValueOnce(
-        new ApiError('Already closed', { code: '1010', status: 409 }),
+        new ApiError('Already closed', { code: '1005', status: 409 }),
       );
 
     const { element, queryClient } = renderReviewSignScreen();
@@ -447,7 +447,7 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
     await flushPromises();
     expect(
       collectText(tree.root.findByProps({ testID: 'sign-error-banner' })),
-    ).toContain('1009');
+    ).toContain('1003');
 
     await act(async () => {
       await findPressableByTestId(tree, 'sign-submit-button').props.onPress();
@@ -455,7 +455,7 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
     await flushPromises();
     expect(
       collectText(tree.root.findByProps({ testID: 'sign-error-banner' })),
-    ).toContain('1010');
+    ).toContain('1005');
 
     await act(async () => {
       tree.unmount();

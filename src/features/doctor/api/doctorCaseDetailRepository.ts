@@ -137,7 +137,7 @@ export async function getDoctorCaseDetail(
     rawDetail = getDoctorCaseDetailMock(medicalRecordId);
   } else {
     const response = await apiClient.get<SlideApiEnvelope<MedicalRecordDetail>>(
-      `/api/v1/medical-records/${medicalRecordId}`,
+      `/api/v1/medical-records/${encodeURIComponent(medicalRecordId)}`,
     );
     rawDetail = response.data.data;
   }
@@ -251,7 +251,7 @@ export async function upsertDoctorCaseAnswers(
     );
   } else {
     const response = await apiClient.put<SlideApiEnvelope<MedicalRecordDetail>>(
-      `/api/v1/medical_records/${medicalRecordId}/answers`,
+      `/api/v1/medical_records/${encodeURIComponent(medicalRecordId)}/answers`,
       payload,
     );
     rawDetail = response.data.data;
@@ -291,9 +291,13 @@ export async function closeDoctorCase(
   if (shouldUseDoctorCaseMock()) {
     rawDetail = closeDoctorCaseMock(medicalRecordId, payload, resolvedDoctorId);
   } else {
-    const response = await apiClient.post<
-      SlideApiEnvelope<MedicalRecordDetail>
-    >(`/api/v1/medical-records/${medicalRecordId}/close`, payload);
+    const response = await apiClient.put<SlideApiEnvelope<MedicalRecordDetail>>(
+      `/api/v1/medical-records/${encodeURIComponent(medicalRecordId)}`,
+      {
+        ...payload,
+        status: 'completed',
+      },
+    );
     rawDetail = response.data.data;
   }
 
@@ -312,11 +316,15 @@ export async function closeDoctorCase(
 
 export function getDoctorCaseErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === '1003' || error.code === '1009') {
-      return `Không có quyền (mã ${error.code}): Chỉ bác sĩ phụ trách hồ sơ mới được phép thực hiện thao tác này.`;
+    if (error.code === '1003' || error.status === 403) {
+      return `Không có quyền (mã ${
+        error.code ?? '1003'
+      }): Chỉ bác sĩ phụ trách hồ sơ mới được phép thực hiện thao tác này.`;
     }
-    if (error.code === '1005' || error.code === '1010') {
-      return `Hồ sơ đã hoàn tất hoặc đã hủy (mã ${error.code}), không thể chỉnh sửa.`;
+    if (error.code === '1005' || error.status === 409) {
+      return `Hồ sơ đã hoàn tất hoặc đã hủy (mã ${
+        error.code ?? '1005'
+      }), không thể chỉnh sửa.`;
     }
     return error.message;
   }

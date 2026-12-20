@@ -16,7 +16,7 @@ import { ScreenContainer } from '../../../../core/ui/ScreenContainer';
 import { StateView } from '../../../../core/ui/StateView';
 import {
   formatDisplayDate,
-  formatLocalYmd,
+  isBhytExpired,
 } from '../../../../core/ui/dateUtils';
 import { AvatarBadge, WarmCard } from '../../../../core/ui/V3Primitives';
 import { searchDoctorPatients } from '../../api/doctorPatientRepository';
@@ -39,22 +39,6 @@ const GENDER_LABELS: Record<SlideGender, string> = {
 
 interface AppliedSearchState extends PatientSearchCriteria {
   page: number;
-}
-
-function isBhytExpired(rawDate?: string | null): boolean {
-  if (!rawDate) {
-    return false;
-  }
-  const trimmed = rawDate.trim();
-  const ymdMatch = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
-  if (ymdMatch) {
-    return ymdMatch[1] < formatLocalYmd(new Date());
-  }
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) {
-    return false;
-  }
-  return formatLocalYmd(parsed) < formatLocalYmd(new Date());
 }
 
 const DEFAULT_CRITERIA: PatientSearchCriteria = {

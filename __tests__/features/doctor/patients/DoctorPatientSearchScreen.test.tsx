@@ -386,7 +386,7 @@ describe('DoctorPatientSearchScreen', () => {
     queryClient.clear();
   });
 
-  it('renders strictly 5 compact patient fields (ID, fullName, phone, gender, yearOfBirth) without BHYT, address, age, or badge', async () => {
+  it('renders compact patient fields (ID, fullName, phone, gender, yearOfBirth, BHYT tag) without address, age, or visit badge', async () => {
     const { element, queryClient } = renderListScreen();
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
@@ -406,8 +406,8 @@ describe('DoctorPatientSearchScreen', () => {
     expect(cardText).toContain('0901234501');
     expect(cardText).toContain('Nam');
     expect(cardText).toContain('1985');
+    expect(cardText).toContain('BHYT: DN4012345678901 (31/12/2027)');
 
-    expect(cardText).not.toContain('BHYT');
     expect(cardText).not.toContain('Địa chỉ');
     expect(cardText).not.toContain('tuổi');
     expect(cardText).not.toContain('Khám mới');

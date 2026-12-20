@@ -7,8 +7,8 @@ const IS_TEST_RUNTIME = Boolean(
 
 /**
  * Per-module USE_MOCK flags (ADR-0002).
- * Runtime connects 12/13 modules to live Backend (`auth`/`profile`: `false`,
- * other 10 modules: `IS_TEST_RUNTIME` so Jest suites keep mock defaults);
+ * Runtime connects 14/15 modules to live Backend (`auth`/`profile`: `false`,
+ * other 12 modules: `IS_TEST_RUNTIME` so Jest suites keep mock defaults);
  * only `aiPredict` stays mocked until the AI service is deployed.
  */
 export const USE_MOCK = {
@@ -19,6 +19,7 @@ export const USE_MOCK = {
   media: IS_TEST_RUNTIME,
   template: IS_TEST_RUNTIME,
   medicalRecord: IS_TEST_RUNTIME,
+  triage: IS_TEST_RUNTIME,
   uas7: IS_TEST_RUNTIME,
   lesion: IS_TEST_RUNTIME,
   aiPredict: true,

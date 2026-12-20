@@ -122,7 +122,8 @@ const labResultSchema: z.ZodType<LabResultRecord> = z.preprocess(
       tryptase_nen: obj.tryptase_nen ?? obj.baseline_tryptase,
       test_huyet_thanh_tu_than:
         obj.test_huyet_thanh_tu_than ?? obj.autologous_serum_skin_test_result,
-      ige_khang_tpo_ket_qua: obj.ige_khang_tpo_ket_qua ?? obj.anti_tpo_ige_result,
+      ige_khang_tpo_ket_qua:
+        obj.ige_khang_tpo_ket_qua ?? obj.anti_tpo_ige_result,
       bat_ket_qua: obj.bat_ket_qua ?? obj.basophil_activation_test_result,
       ige_khang_il24_ket_qua:
         obj.ige_khang_il24_ket_qua ?? obj.anti_il24_ige_result,
@@ -180,33 +181,34 @@ const legacyPrescriptionItemSchema = z.object({
   ma_ke_hoach_dieu_tri: optionalIdSchema,
 });
 
-const legacyPrescriptionSchema: z.ZodType<LegacyPrescriptionRecord> = z.preprocess(
-  raw => {
-    if (!raw || typeof raw !== 'object') {
-      return raw;
-    }
-    const obj = raw as Record<string, unknown>;
-    return {
-      ...obj,
-      phien_kham_id: obj.phien_kham_id ?? obj.exam_id ?? '',
-      ngay_ke_don: obj.ngay_ke_don ?? obj.prescribed_date,
-      trang_thai_don: obj.trang_thai_don ?? obj.prescription_status,
-      ghi_chu_dieu_tri: obj.ghi_chu_dieu_tri ?? obj.treatment_notes,
-      ngung_thuoc_lan_sau:
-        obj.ngung_thuoc_lan_sau ?? obj.stop_medication_next_time ?? false,
-    };
-  },
-  z.object({
-    prescription_id: idSchema,
-    record_id: idSchema,
-    phien_kham_id: idSchema,
-    ngay_ke_don: optionalNullableString,
-    trang_thai_don: optionalNullableString,
-    ghi_chu_dieu_tri: optionalNullableString,
-    ngung_thuoc_lan_sau: z.boolean().default(false),
-    items: z.array(legacyPrescriptionItemSchema).default([]),
-  }),
-);
+const legacyPrescriptionSchema: z.ZodType<LegacyPrescriptionRecord> =
+  z.preprocess(
+    raw => {
+      if (!raw || typeof raw !== 'object') {
+        return raw;
+      }
+      const obj = raw as Record<string, unknown>;
+      return {
+        ...obj,
+        phien_kham_id: obj.phien_kham_id ?? obj.exam_id ?? '',
+        ngay_ke_don: obj.ngay_ke_don ?? obj.prescribed_date,
+        trang_thai_don: obj.trang_thai_don ?? obj.prescription_status,
+        ghi_chu_dieu_tri: obj.ghi_chu_dieu_tri ?? obj.treatment_notes,
+        ngung_thuoc_lan_sau:
+          obj.ngung_thuoc_lan_sau ?? obj.stop_medication_next_time ?? false,
+      };
+    },
+    z.object({
+      prescription_id: idSchema,
+      record_id: idSchema,
+      phien_kham_id: idSchema,
+      ngay_ke_don: optionalNullableString,
+      trang_thai_don: optionalNullableString,
+      ghi_chu_dieu_tri: optionalNullableString,
+      ngung_thuoc_lan_sau: z.boolean().default(false),
+      items: z.array(legacyPrescriptionItemSchema).default([]),
+    }),
+  );
 
 const stopInstructionSchema = z.object({
   chi_dan_id: optionalIdSchema,
@@ -502,7 +504,15 @@ export async function getLegacyPrescriptions(params: {
       },
     },
   );
-  return z.array(legacyPrescriptionSchema).parse(response.data.data);
+  const rawData = response.data.data;
+  const list = Array.isArray(rawData)
+    ? rawData
+    : rawData &&
+      typeof rawData === 'object' &&
+      Array.isArray((rawData as { items?: unknown }).items)
+    ? (rawData as { items: unknown[] }).items
+    : [];
+  return z.array(legacyPrescriptionSchema).parse(list);
 }
 
 export async function upsertStopMedicationInstructions(

@@ -6,6 +6,7 @@ import {
   clearMedicalCache,
   getMedicalMmkv,
   getPreferencesMmkv,
+  initializeMedicalEncryptionKey,
   medicalCachePersister,
 } from '../../../src/core/storage/mmkvStorage';
 
@@ -109,5 +110,12 @@ describe('mmkvStorage (ADR-0004 encrypted Read-only cache)', () => {
 
     expect(medical.getString('cached_template')).toBeUndefined();
     expect(prefs.getString('theme_mode')).toBe('light');
+  });
+
+  it('initializeMedicalEncryptionKey loads a Keychain-backed key >= 16 chars', async () => {
+    const key = await initializeMedicalEncryptionKey();
+    expect(key.length).toBeGreaterThanOrEqual(16);
+    const sameKey = await initializeMedicalEncryptionKey();
+    expect(sameKey).toBe(key);
   });
 });
