@@ -25,6 +25,8 @@ import {
   AvatarBadge,
   ErrorBanner,
   FilterChip,
+  formatDisplayDate,
+  formatLocalYmd,
   LargeButton,
   OfflineBanner,
   ScreenContainer,
@@ -35,6 +37,7 @@ import {
 } from '../../../../core/ui';
 import { DOCTOR_CLINICAL_QUERY_KEYS } from '../../../doctor-clinical/api/examRepository';
 import { DOCTOR_CASE_QUERY_KEYS } from '../../api/doctorCaseDetailRepository';
+import { getDoctorPatientDetail } from '../../api/doctorPatientRepository';
 import {
   claimDoctorMedicalRecord,
   getDoctorMedicalRecordSummary,
@@ -53,11 +56,29 @@ const ACTIVE_CHECK_LIMIT = 50;
 
 export const DOCTOR_PATIENT_RECORDS_QUERY_KEYS = {
   all: ['doctor', 'patient-records'] as const,
+  patientDetail: (patientId: string) =>
+    ['doctor', 'patient-records', 'patient-detail', patientId] as const,
   activeCheck: (patientId: string) =>
     ['doctor', 'patient-records', 'active-check', patientId] as const,
   list: (patientId: string, status: StatusFilterOption, page: number) =>
     ['doctor', 'patient-records', 'list', patientId, status, page] as const,
 };
+
+function isBhytExpired(rawDate?: string | null): boolean {
+  if (!rawDate) {
+    return false;
+  }
+  const trimmed = rawDate.trim();
+  const ymdMatch = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
+  if (ymdMatch) {
+    return ymdMatch[1] < formatLocalYmd(new Date());
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
+  }
+  return formatLocalYmd(parsed) < formatLocalYmd(new Date());
+}
 
 const STATUS_FILTER_OPTIONS: ReadonlyArray<{
   value: StatusFilterOption;
@@ -117,9 +138,9 @@ interface ActionFeedbackError {
 
 function formatActionError(error: unknown): ActionFeedbackError {
   if (error instanceof ApiError) {
-    if (error.code === '1010') {
+    if (error.code === '1010' || error.code === '1005') {
       return {
-        title: 'Không thể tiếp nhận ca (Mã 1010)',
+        title: `Không thể tiếp nhận ca (Mã ${error.code})`,
         message:
           'Hồ sơ này đã được bác sĩ khác tiếp nhận hoặc không còn ở trạng thái chờ. Vui lòng tải lại danh sách.',
         canRefresh: true,
@@ -195,6 +216,32 @@ function DoctorPatientRecordsContent({
     setSummaryCache({});
     setActionError(null);
   }, [patientId]);
+
+  const patientDetailQuery = useQuery({
+    networkMode: 'offlineFirst',
+    queryKey: DOCTOR_PATIENT_RECORDS_QUERY_KEYS.patientDetail(patientId),
+    queryFn: async () => {
+      try {
+        return await getDoctorPatientDetail(patientId);
+      } catch (err) {
+        if (
+          err instanceof ApiError &&
+          (err.code === '1004' || err.code === '9994' || err.status === 404)
+        ) {
+          return null;
+        }
+        throw err;
+      }
+    },
+  });
+
+  const patientDetail = patientDetailQuery.data;
+  const bhytNumber = patientDetail?.healthInsuranceNumber ?? null;
+  const bhytValidUntil = patientDetail?.healthInsuranceValidUntil ?? null;
+  const bhytExpired = isBhytExpired(bhytValidUntil);
+  const bhytDateLabel = bhytValidUntil
+    ? formatDisplayDate(bhytValidUntil)
+    : null;
 
   // Independent query for active-record check regardless of selected statusFilter
   const activeCheckQuery = useQuery({
@@ -451,6 +498,92 @@ function DoctorPatientRecordsContent({
               </Text>
             ) : null}
           </View>
+        </View>
+
+        <View
+          testID="doctor-patient-records-bhyt-card"
+          style={[
+            styles.bhytBox,
+            {
+              marginTop: theme.spacing.smd,
+              borderRadius: theme.radii.sm,
+              borderColor: bhytExpired
+                ? theme.colors.warningBorder
+                : theme.colors.border,
+              backgroundColor: bhytExpired
+                ? theme.colors.warningSurface
+                : theme.colors.surfaceSubtle,
+              paddingHorizontal: theme.spacing.sm,
+              paddingVertical: theme.spacing.xs,
+            },
+          ]}
+        >
+          <View style={styles.bhytHeaderRow}>
+            <Text
+              style={[
+                styles.bhytLabel,
+                {
+                  color: theme.colors.textSecondary,
+                  fontSize: theme.typography.caption,
+                  fontWeight: theme.typography.fontWeight.bold,
+                },
+              ]}
+            >
+              Số thẻ BHYT
+            </Text>
+            {bhytNumber ? (
+              bhytExpired ? (
+                <StatusBadge
+                  testID="doctor-patient-records-bhyt-status"
+                  label="Hết hạn"
+                  tone="red"
+                />
+              ) : (
+                <StatusBadge
+                  testID="doctor-patient-records-bhyt-status"
+                  label="Còn hạn"
+                  tone="ok"
+                />
+              )
+            ) : (
+              <StatusBadge
+                testID="doctor-patient-records-bhyt-status"
+                label="Chưa có BHYT"
+                tone="neutral"
+              />
+            )}
+          </View>
+          <Text
+            testID="doctor-patient-records-bhyt-number"
+            style={[
+              styles.metaText,
+              styles.tightTop,
+              {
+                color: theme.colors.text,
+                fontSize: theme.typography.caption,
+                fontWeight: theme.typography.fontWeight.semibold,
+              },
+            ]}
+          >
+            {bhytNumber ?? 'Chưa cập nhật BHYT'}
+          </Text>
+          {bhytNumber && bhytDateLabel ? (
+            <Text
+              testID="doctor-patient-records-bhyt-valid-until"
+              style={[
+                styles.metaText,
+                styles.tightTop,
+                {
+                  color: bhytExpired
+                    ? theme.colors.warningText
+                    : theme.colors.textMuted,
+                  fontSize: theme.typography.caption,
+                },
+              ]}
+            >
+              {`Hạn BHYT: ${bhytDateLabel}${bhytExpired ? ' (Hết hạn)' : ''}`}
+            </Text>
+          ) : null}
         </View>
 
         <LargeButton
@@ -816,6 +949,18 @@ const styles = StyleSheet.create({
   },
   tightTop: {
     marginTop: 2,
+  },
+  bhytBox: {
+    borderWidth: 1,
+  },
+  bhytHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  bhytLabel: {
+    lineHeight: 16,
   },
   chipScrollContent: {
     flexDirection: 'row',

@@ -30,6 +30,8 @@ import {
   AppIcon,
   AvatarBadge,
   ErrorBanner,
+  formatDisplayDate,
+  formatLocalYmd,
   KeyValueRow,
   LargeButton,
   MetricTile,
@@ -46,6 +48,7 @@ import {
   getDoctorCaseDetail,
   getDoctorCaseErrorMessage,
 } from '../../doctor/api/doctorCaseDetailRepository';
+import { getDoctorPatientDetail } from '../../doctor/api/doctorPatientRepository';
 import { claimDoctorMedicalRecord } from '../../doctor/api/doctorPendingRepository';
 import { getUas7History, UAS7_QUERY_KEYS } from '../../uas7/api/uas7Repository';
 import { calculateSevenDayTotal } from '../../uas7/utils/uas7Calculator';
@@ -56,6 +59,22 @@ import {
   getRecordAttachments,
 } from '../api/clinicalCatalogRepository';
 import { getExamProms, getExamsByRecord } from '../api/examRepository';
+
+function isBhytExpired(rawDate?: string | null): boolean {
+  if (!rawDate) {
+    return false;
+  }
+  const trimmed = rawDate.trim();
+  const ymdMatch = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
+  if (ymdMatch) {
+    return ymdMatch[1] < formatLocalYmd(new Date());
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
+  }
+  return formatLocalYmd(parsed) < formatLocalYmd(new Date());
+}
 
 function formatAcuteBadgeLabel(diag?: Partial<AcuteDiagnosis>): string | null {
   if (!diag) {
@@ -437,7 +456,10 @@ export function DoctorPreExamSummaryScreen({
       try {
         return await getDoctorCaseDetail(medicalRecordId);
       } catch (err) {
-        if (err instanceof ApiError && err.code === '9994') {
+        if (
+          err instanceof ApiError &&
+          (err.code === '9994' || err.code === '1004' || err.status === 404)
+        ) {
           return null;
         }
         throw err;
@@ -465,6 +487,37 @@ export function DoctorPreExamSummaryScreen({
   const resolvedPatientId = detail?.patient_id ?? routePatientId ?? '';
   const activeExamId = latestExam?.exam_id ?? routeExamId;
   const recordType = inferRecordType(exams, detail);
+
+  const patientDetailQuery = useQuery({
+    queryKey: ['doctor', 'patient-detail', resolvedPatientId],
+    queryFn: async () => {
+      try {
+        return await getDoctorPatientDetail(resolvedPatientId);
+      } catch (err) {
+        if (
+          err instanceof ApiError &&
+          (err.code === '1004' || err.code === '9994' || err.status === 404)
+        ) {
+          return null;
+        }
+        throw err;
+      }
+    },
+    enabled: Boolean(resolvedPatientId),
+  });
+
+  const patientDetail = patientDetailQuery.data;
+  const bhytNumber = patientDetail?.healthInsuranceNumber ?? null;
+  const bhytValidUntil = patientDetail?.healthInsuranceValidUntil ?? null;
+  const bhytExpired = isBhytExpired(bhytValidUntil);
+  const bhytDateLabel = bhytValidUntil
+    ? formatDisplayDate(bhytValidUntil)
+    : null;
+  const bhytValueText = bhytNumber
+    ? `${bhytNumber}${
+        bhytDateLabel ? ` · Hạn ${bhytDateLabel}` : ''
+      }${bhytExpired ? ' (Hết hạn)' : ''}`
+    : 'Chưa có BHYT';
 
   const promsQuery = useQuery({
     queryKey: DOCTOR_CLINICAL_QUERY_KEYS.examProms(activeExamId ?? ''),
@@ -728,6 +781,22 @@ export function DoctorPreExamSummaryScreen({
             {resolvedPatientId
               ? `BN-${resolvedPatientId} · HS-${medicalRecordId}`
               : `HS-${medicalRecordId}`}
+          </Text>
+          <Text
+            testID="pre-exam-bhyt-summary"
+            style={[
+              styles.patientMeta,
+              {
+                color:
+                  bhytNumber && bhytExpired
+                    ? theme.colors.warningText
+                    : theme.colors.textSecondary,
+                fontFamily: theme.typography.fontFamily.medium,
+                fontWeight: theme.typography.fontWeight.medium,
+              },
+            ]}
+          >
+            {`BHYT: ${bhytValueText}`}
           </Text>
         </View>
         <StatusBadge

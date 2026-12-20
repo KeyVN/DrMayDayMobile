@@ -265,6 +265,12 @@ describe('DoctorPreExamSummaryScreen & DoctorDataSourceScreen', () => {
       }),
     );
 
+    const bhytSummaryText = collectText(
+      tree.root.findByProps({ testID: 'pre-exam-bhyt-summary' }),
+    );
+    expect(bhytSummaryText).toContain('DN4012345678901');
+    expect(bhytSummaryText).toContain('31/12/2027');
+
     await act(async () => {
       tree.unmount();
     });
@@ -302,6 +308,12 @@ describe('DoctorPreExamSummaryScreen & DoctorDataSourceScreen', () => {
         source: 'backend',
       }),
     );
+    const missingBhytText = collectText(
+      tree.root.findByProps({ testID: 'pre-exam-bhyt-summary' }),
+    );
+    expect(missingBhytText).toContain('Chưa có BHYT');
+    expect(missingBhytText).not.toContain('null');
+    expect(missingBhytText).not.toContain('undefined');
 
     await act(async () => {
       tree.unmount();

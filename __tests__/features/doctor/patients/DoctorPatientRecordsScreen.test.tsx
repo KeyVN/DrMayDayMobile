@@ -11,6 +11,7 @@ import { useSessionStore } from '../../../../src/core/session/sessionStore';
 import { clearToken } from '../../../../src/core/storage/keychainTokenStore';
 import { clearMedicalCache } from '../../../../src/core/storage/mmkvStorage';
 import { ThemeProvider } from '../../../../src/core/theme/ThemeProvider';
+import * as doctorPatientRepository from '../../../../src/features/doctor/api/doctorPatientRepository';
 import {
   MOCK_CONFLICT_MEDICAL_RECORD_ID,
   resetDoctorPendingMockStore,
@@ -458,7 +459,8 @@ describe('DoctorPatientRecordsScreen', () => {
     const errorBanner = tree.root.findByProps({
       testID: 'doctor-patient-records-error-banner',
     });
-    expect(collectText(errorBanner)).toContain('1010');
+    expect(collectText(errorBanner)).toContain('Không thể tiếp nhận ca');
+    expect(collectText(errorBanner)).toMatch(/1005|1010/);
 
     // Go offline -> create & claim disabled
     await act(async () => {
@@ -644,5 +646,132 @@ describe('DoctorPatientRecordsScreen', () => {
       tree.unmount();
     });
     queryClient.clear();
+  });
+
+  it('displays BHYT card number, expiration status (valid/expired), and empty fallback', async () => {
+    const detailSpy = jest.spyOn(
+      doctorPatientRepository,
+      'getDoctorPatientDetail',
+    );
+    detailSpy.mockResolvedValueOnce({
+      patientId: 'pat-001',
+      fullName: 'Nguyễn Văn An',
+      dateOfBirth: null,
+      yearOfBirth: 1985,
+      gender: 'male',
+      phone: '0901234501',
+      hisCode: 'HIS-PAT-001',
+      avatarUrl: null,
+      provinceCity: 'Hà Nội',
+      wardCommune: null,
+      streetAddress: null,
+      occupation: null,
+      ethnicity: null,
+      healthInsuranceNumber: 'DN4012345678901',
+      healthInsuranceValidUntil: '2027-12-31',
+      emergencyContactNameAndAddress: null,
+      emergencyContactPhoneNumber: null,
+      currentRecord: null,
+    });
+
+    const validRender = renderPatientRecordsScreen();
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = ReactTestRenderer.create(validRender.element);
+    });
+    await flushPromises();
+
+    const validCard = collectText(
+      tree.root.findByProps({ testID: 'doctor-patient-records-bhyt-card' }),
+    );
+    expect(validCard).toContain('DN4012345678901');
+    expect(validCard).toContain('31/12/2027');
+    expect(validCard).toContain('Còn hạn');
+    await act(async () => {
+      tree.unmount();
+    });
+    validRender.queryClient.clear();
+
+    detailSpy.mockResolvedValueOnce({
+      patientId: 'pat-002',
+      fullName: 'Trần Thị Bình',
+      dateOfBirth: null,
+      yearOfBirth: 1990,
+      gender: 'female',
+      phone: '0901234502',
+      hisCode: 'HIS-PAT-002',
+      avatarUrl: null,
+      provinceCity: null,
+      wardCommune: null,
+      streetAddress: null,
+      occupation: null,
+      ethnicity: null,
+      healthInsuranceNumber: 'HC4792345678902',
+      healthInsuranceValidUntil: '2020-01-15',
+      emergencyContactNameAndAddress: null,
+      emergencyContactPhoneNumber: null,
+      currentRecord: null,
+    });
+
+    const expiredRender = renderPatientRecordsScreen({
+      patientId: 'pat-002',
+      patientName: 'Trần Thị Bình',
+    });
+    await act(async () => {
+      tree = ReactTestRenderer.create(expiredRender.element);
+    });
+    await flushPromises();
+
+    const expiredCard = collectText(
+      tree.root.findByProps({ testID: 'doctor-patient-records-bhyt-card' }),
+    );
+    expect(expiredCard).toContain('HC4792345678902');
+    expect(expiredCard).toContain('15/01/2020');
+    expect(expiredCard).toContain('Hết hạn');
+    await act(async () => {
+      tree.unmount();
+    });
+    expiredRender.queryClient.clear();
+
+    detailSpy.mockResolvedValueOnce({
+      patientId: 'pat-003',
+      fullName: 'Lê Minh Cường',
+      dateOfBirth: null,
+      yearOfBirth: 1990,
+      gender: 'male',
+      phone: '0901234503',
+      hisCode: null,
+      avatarUrl: null,
+      provinceCity: null,
+      wardCommune: null,
+      streetAddress: null,
+      occupation: null,
+      ethnicity: null,
+      healthInsuranceNumber: null,
+      healthInsuranceValidUntil: null,
+      emergencyContactNameAndAddress: null,
+      emergencyContactPhoneNumber: null,
+      currentRecord: null,
+    });
+
+    const emptyRender = renderPatientRecordsScreen({
+      patientId: 'pat-003',
+      patientName: 'Lê Minh Cường',
+    });
+    await act(async () => {
+      tree = ReactTestRenderer.create(emptyRender.element);
+    });
+    await flushPromises();
+
+    const emptyCard = collectText(
+      tree.root.findByProps({ testID: 'doctor-patient-records-bhyt-card' }),
+    );
+    expect(emptyCard).toContain('Chưa có BHYT');
+    expect(emptyCard).not.toContain('null');
+    expect(emptyCard).not.toContain('undefined');
+    await act(async () => {
+      tree.unmount();
+    });
+    emptyRender.queryClient.clear();
   });
 });
