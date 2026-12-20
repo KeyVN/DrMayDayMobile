@@ -54,6 +54,9 @@ export type PatientRecordStackParamList = {
         initialSubgroup?: 'csu' | 'cindu' | 'csu_cindu' | 'angioedema_only';
       }
     | undefined;
+  PhotoComparisonScreening:
+    | { templateId?: string; branchType?: 'acute' | 'chronic' }
+    | undefined;
 };
 
 export type Uas7StackParamList = {
