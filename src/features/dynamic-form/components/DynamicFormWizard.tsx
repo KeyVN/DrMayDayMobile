@@ -46,6 +46,7 @@ import {
   getVisibleQuestionsForSection,
   isSectionReadOnlyForRole,
 } from '../engine/visibilityEngine';
+import { OrganThreeTierSection } from './OrganThreeTierSection';
 import { QuestionItem } from './QuestionItem';
 
 export interface DynamicFormWizardDraftState {
@@ -103,6 +104,7 @@ export function DynamicFormWizard({
   onDraftChange,
   onDraftSave,
   onClearDraft,
+  onRedAlertTrigger,
 }: DynamicFormWizardComponentProps): React.JSX.Element {
   const theme = useTheme();
   const { isOffline } = useNetworkStatus();
@@ -536,21 +538,38 @@ export function DynamicFormWizard({
         ) : null}
       </View>
 
-      {visibleQuestions.map(question => (
-        <QuestionItem
-          key={question.id}
-          question={question}
-          answer={state.answers[question.id]}
+      {currentSection.layout_variant === 'organ_3tier' ? (
+        <OrganThreeTierSection
+          section={currentSection}
+          questions={visibleQuestions}
+          answers={state.answers}
           readOnly={isCurrentSectionReadOnly}
           isOffline={isOffline}
           medicalRecordId={medicalRecordId}
-          errorMessage={errors[question.id]}
+          errors={errors}
           onTextChange={handleTextChange}
           onRadioSelect={handleRadioSelect}
           onCheckboxToggle={handleCheckboxToggle}
           onAttachmentsChange={handleAttachmentsChange}
+          onRedAlertTrigger={onRedAlertTrigger}
         />
-      ))}
+      ) : (
+        visibleQuestions.map(question => (
+          <QuestionItem
+            key={question.id}
+            question={question}
+            answer={state.answers[question.id]}
+            readOnly={isCurrentSectionReadOnly}
+            isOffline={isOffline}
+            medicalRecordId={medicalRecordId}
+            errorMessage={errors[question.id]}
+            onTextChange={handleTextChange}
+            onRadioSelect={handleRadioSelect}
+            onCheckboxToggle={handleCheckboxToggle}
+            onAttachmentsChange={handleAttachmentsChange}
+          />
+        ))
+      )}
     </>
   );
 

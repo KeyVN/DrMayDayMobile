@@ -8,6 +8,19 @@ import type { MediaAttachment } from './media.contract';
 
 export type SectionFilledBy = 'patient' | 'doctor' | 'patdoc';
 
+export type SectionLayoutVariant = 'standard' | 'organ_3tier';
+
+export type OrganSystemKey =
+  | 'skin'
+  | 'respiratory'
+  | 'cardiovascular'
+  | 'gastrointestinal';
+
+export type OrganTierKey =
+  | 'current_symptoms'
+  | 'related_history'
+  | 'compared_to_baseline';
+
 export type QuestionType =
   | 'text'
   | 'number'
@@ -71,6 +84,8 @@ export interface TemplateQuestion {
   show_if_answer?: string | string[] | null;
   condition_rules?: ConditionRule[] | Record<string, unknown> | null;
   max_images?: number | null;
+  organ_tier?: OrganTierKey;
+  red_alert_values?: string[];
   options?: TemplateOption[];
 }
 
@@ -82,6 +97,8 @@ export interface TemplateSection {
   filled_by: SectionFilledBy;
   order: number;
   is_required: boolean;
+  layout_variant?: SectionLayoutVariant;
+  organ_system?: OrganSystemKey;
   condition_rules?: ConditionRule[] | Record<string, unknown> | null;
   questions: TemplateQuestion[];
 }
