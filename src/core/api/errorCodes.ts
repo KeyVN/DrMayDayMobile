@@ -11,68 +11,72 @@ const SLIDE_CODE_SET = new Set<string>(SLIDE_ERROR_CODES);
  * Maps DrMayDayBackend 2xxx/3xxx/4xxx/5xxx/6xxx/7xxx/8xxx codes to canonical Slide APIs error codes (ADR-0002).
  */
 const BACKEND_TO_SLIDE_CODE_MAP: Record<string, StandardSlideErrorCode> = {
-  '2001': '1002',
-  '2002': '1002',
-  '2003': '1003',
-  '2004': '1004',
-  '2005': '1002',
-  '2006': '9994',
-  '3001': '9998',
-  '3002': '9998',
-  '3003': '9998',
-  '3006': '1010',
-  '3007': '9994',
-  '3008': '1004',
-  '3009': '9994',
-  '3010': '9994',
-  '3014': '9994',
-  '3021': '1004',
-  '3022': '9995',
-  '3102': '1009',
-  '3103': '1009',
-  '3106': '1009',
-  '4001': '9994',
-  '4006': '1010',
-  '5002': '1010',
-  '6001': '1002',
-  '6003': '1006',
-  '6005': '9994',
-  '6007': '1010',
-  '7001': '9994',
-  '8001': '1002',
-  '8003': '9994',
+  '2001': '1001',
+  '2002': '1001',
+  '2003': '1010',
+  '2004': '1001',
+  '2005': '1001',
+  '2006': '1004',
+  '3001': '1002',
+  '3002': '1002',
+  '3003': '1002',
+  '3006': '1005',
+  '3007': '1004',
+  '3008': '1007',
+  '3009': '1004',
+  '3010': '1004',
+  '3014': '1004',
+  '3021': '1008',
+  '3022': '1006',
+  '3102': '1003',
+  '3103': '1003',
+  '3106': '1003',
+  '4001': '1004',
+  '4006': '1005',
+  '5002': '1005',
+  '6001': '1001',
+  '6003': '1009',
+  '6005': '1004',
+  '6007': '1005',
+  '7001': '1004',
+  '8001': '1001',
+  '8003': '1004',
 };
 
-const NON_SESSION_401_RAW_CODES = new Set(['3008', '3021']);
+const NON_SESSION_401_RAW_CODES = new Set(['1007', '1008', '3008', '3021']);
 
 const HTTP_STATUS_TO_SLIDE_CODE: Record<number, StandardSlideErrorCode> = {
-  400: '1002',
-  401: '9998',
-  403: '1009',
-  404: '9994',
-  409: '1010',
-  413: '1006',
-  422: '1004',
-  429: '9995',
-  500: '9996',
-  502: '9992',
-  503: '9992',
-  504: '9992',
+  400: '1001',
+  401: '1002',
+  403: '1003',
+  404: '1004',
+  409: '1005',
+  413: '1009',
+  415: '1010',
+  422: '1001',
+  429: '1006',
+  500: '1012',
+  502: '1011',
+  503: '1011',
+  504: '1011',
 };
 
-const DEFAULT_ERROR_MESSAGES: Record<StandardErrorCode, string> = {
-  '1002': 'Thiếu thông tin bắt buộc hoặc tham số không hợp lệ.',
-  '1003': 'Định dạng dữ liệu hoặc tệp tin không hợp lệ.',
-  '1004': 'Dữ liệu xác thực không hợp lệ.',
-  '1006': 'Kích thước tệp vượt quá giới hạn cho phép (10MB).',
-  '1008': 'Vượt quá số lượng tệp đính kèm cho phép.',
-  '1009': 'Bạn không có quyền thực hiện thao tác này.',
-  '1010': 'Thao tác bị xung đột hoặc hồ sơ đã hoàn tất.',
-  '9992': 'Dịch vụ tạm thời gián đoạn. Vui lòng thử lại sau.',
-  '9994': 'Không tìm thấy dữ liệu hoặc hồ sơ đang hoạt động.',
-  '9995': 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.',
-  '9996': 'Lỗi hệ thống máy chủ. Vui lòng thử lại sau.',
-  '9998': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+const DEFAULT_ERROR_MESSAGES: Record<
+  StandardSlideErrorCode | 'NETWORK_ERROR' | 'TIMEOUT' | 'UNKNOWN',
+  string
+> = {
+  '1001': 'Thiếu thông tin bắt buộc hoặc tham số không hợp lệ.',
+  '1002': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+  '1003': 'Bạn không có quyền thực hiện thao tác này.',
+  '1004': 'Không tìm thấy dữ liệu hoặc hồ sơ đang hoạt động.',
+  '1005': 'Thao tác bị xung đột hoặc dữ liệu đã tồn tại.',
+  '1006': 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.',
+  '1007': 'Thông tin đăng nhập hoặc mật khẩu không chính xác.',
+  '1008': 'Mã xác thực hoặc phiên làm mới không hợp lệ.',
+  '1009': 'Kích thước tệp vượt quá giới hạn cho phép.',
+  '1010': 'Định dạng dữ liệu hoặc tệp tin không được hỗ trợ.',
+  '1011': 'Dịch vụ tạm thời gián đoạn. Vui lòng thử lại sau.',
+  '1012': 'Lỗi hệ thống máy chủ. Vui lòng thử lại sau.',
   NETWORK_ERROR: 'Không có kết nối mạng. Vui lòng kiểm tra kết nối.',
   TIMEOUT: 'Kết nối quá thời gian chờ. Vui lòng thử lại.',
   UNKNOWN: 'Đã xảy ra lỗi không xác định. Vui lòng thử lại.',
@@ -81,8 +85,8 @@ const DEFAULT_ERROR_MESSAGES: Record<StandardErrorCode, string> = {
 const RETRYABLE_CODES = new Set<StandardErrorCode>([
   'NETWORK_ERROR',
   'TIMEOUT',
-  '9992',
-  '9995',
+  '1006',
+  '1011',
 ]);
 
 export function mapBackendErrorCode(
@@ -117,10 +121,14 @@ export function isAuthExpiredError(input: {
   if (isNonSession401RawCode(input.code)) {
     return false;
   }
-  if (input.status === 401) {
+  const mappedCode = mapBackendErrorCode(input.code);
+  if (mappedCode === '1007' || mappedCode === '1008') {
+    return false;
+  }
+  if (mappedCode === '1002') {
     return true;
   }
-  return mapBackendErrorCode(input.code) === '9998';
+  return input.status === 401;
 }
 
 interface ErrorLike {
@@ -132,6 +140,9 @@ interface ErrorLike {
     data?: {
       code?: string | number;
       message?: string;
+      data?: {
+        errors?: unknown;
+      };
       errors?: unknown;
     };
   };
@@ -156,16 +167,30 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
         ? response.data.message
         : undefined;
 
+    const nestedErrors =
+      response.data?.data &&
+      typeof response.data.data === 'object' &&
+      !Array.isArray(response.data.data)
+        ? response.data.data.errors
+        : undefined;
+
     return {
       code: mappedCode,
       rawCode,
       httpStatus,
-      message: serverMessage ?? DEFAULT_ERROR_MESSAGES[mappedCode],
+      message:
+        serverMessage ??
+        DEFAULT_ERROR_MESSAGES[
+          mappedCode as StandardSlideErrorCode | 'NETWORK_ERROR' | 'TIMEOUT' | 'UNKNOWN'
+        ] ??
+        DEFAULT_ERROR_MESSAGES.UNKNOWN,
       isAuthExpired:
         !isNonSession401RawCode(rawCode) &&
-        (httpStatus === 401 || mappedCode === '9998'),
+        mappedCode !== '1007' &&
+        mappedCode !== '1008' &&
+        (httpStatus === 401 || mappedCode === '1002'),
       retryable: RETRYABLE_CODES.has(mappedCode),
-      details: response.data?.errors,
+      details: nestedErrors ?? response.data?.errors,
     };
   }
 
