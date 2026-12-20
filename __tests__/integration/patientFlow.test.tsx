@@ -58,6 +58,23 @@ import {
   type CreateMedicalRecordScreenProps,
 } from '../../src/features/medical-record/screens/CreateMedicalRecordScreen';
 import {
+  AllergyTriggerScreeningScreen,
+  type AllergyTriggerScreeningScreenProps,
+} from '../../src/features/patient-screening/screens/AllergyTriggerScreeningScreen';
+import {
+  ChronicSubgroupGuidanceScreen,
+  type ChronicSubgroupGuidanceScreenProps,
+} from '../../src/features/patient-screening/screens/ChronicSubgroupGuidanceScreen';
+import {
+  PhotoComparisonScreeningScreen,
+  type PhotoComparisonScreeningScreenProps,
+} from '../../src/features/patient-screening/screens/PhotoComparisonScreeningScreen';
+import {
+  RiskWarningScreeningScreen,
+  type RiskWarningScreeningScreenProps,
+} from '../../src/features/patient-screening/screens/RiskWarningScreeningScreen';
+import { loadScreeningDraft } from '../../src/features/patient-screening/storage/screeningDraftStore';
+import {
   MedicalRecordDetailScreen,
   type MedicalRecordDetailScreenProps,
 } from '../../src/features/medical-record/screens/MedicalRecordDetailScreen';
@@ -278,11 +295,130 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
     await fireEvent.press(classifyView.getByTestId('classify-continue-btn'));
 
     await waitFor(() => {
-      expect(classifyNav.navigate).toHaveBeenCalledWith('CreateMedicalRecord', {
+      expect(classifyNav.navigate).toHaveBeenCalledWith(
+        'PhotoComparisonScreening',
+        {
+          templateId: 'tmpl-urticaria-v1',
+          branchType: 'chronic',
+        },
+      );
+    });
+    expect(loadScreeningDraft('pat-1')).toEqual(
+      expect.objectContaining({
+        templateId: 'tmpl-urticaria-v1',
+        branchType: 'chronic',
+      }),
+    );
+    await classifyView.unmount();
+
+    const photoNav = {
+      navigate: jest.fn(),
+      goBack: jest.fn(),
+    } as unknown as PhotoComparisonScreeningScreenProps['navigation'];
+    const photoRoute: PhotoComparisonScreeningScreenProps['route'] = {
+      key: 'PhotoComparisonScreening-1',
+      name: 'PhotoComparisonScreening',
+      params: { templateId: 'tmpl-urticaria-v1', branchType: 'chronic' },
+    };
+    const photoView = await renderWithProviders(
+      <PhotoComparisonScreeningScreen
+        navigation={photoNav}
+        route={photoRoute}
+      />,
+      trackClient(createTestQueryClient()),
+    );
+    await fireEvent.press(
+      await photoView.findByTestId('photo-outcome-unchanged'),
+    );
+    await fireEvent.press(
+      await photoView.findByTestId('photo-comparison-continue-btn'),
+    );
+    await waitFor(() => {
+      expect(photoNav.navigate).toHaveBeenCalledWith(
+        'AllergyTriggerScreening',
+        {
+          templateId: 'tmpl-urticaria-v1',
+          branchType: 'chronic',
+        },
+      );
+    });
+    await photoView.unmount();
+
+    const allergyNav = {
+      navigate: jest.fn(),
+      goBack: jest.fn(),
+    } as unknown as AllergyTriggerScreeningScreenProps['navigation'];
+    const allergyRoute: AllergyTriggerScreeningScreenProps['route'] = {
+      key: 'AllergyTriggerScreening-1',
+      name: 'AllergyTriggerScreening',
+      params: { templateId: 'tmpl-urticaria-v1', branchType: 'chronic' },
+    };
+    const allergyView = await renderWithProviders(
+      <AllergyTriggerScreeningScreen
+        navigation={allergyNav}
+        route={allergyRoute}
+      />,
+      trackClient(createTestQueryClient()),
+    );
+    await fireEvent.press(
+      await allergyView.findByTestId('allergy-screening-continue-btn'),
+    );
+    await waitFor(() => {
+      expect(allergyNav.navigate).toHaveBeenCalledWith('RiskWarningScreening', {
+        templateId: 'tmpl-urticaria-v1',
+        branchType: 'chronic',
+      });
+    });
+    await allergyView.unmount();
+
+    const riskNav = {
+      navigate: jest.fn(),
+      goBack: jest.fn(),
+    } as unknown as RiskWarningScreeningScreenProps['navigation'];
+    const riskRoute: RiskWarningScreeningScreenProps['route'] = {
+      key: 'RiskWarningScreening-1',
+      name: 'RiskWarningScreening',
+      params: { templateId: 'tmpl-urticaria-v1', branchType: 'chronic' },
+    };
+    const riskView = await renderWithProviders(
+      <RiskWarningScreeningScreen navigation={riskNav} route={riskRoute} />,
+      trackClient(createTestQueryClient()),
+    );
+    await fireEvent.press(
+      await riskView.findByTestId('risk-warning-continue-button'),
+    );
+    await waitFor(() => {
+      expect(riskNav.navigate).toHaveBeenCalledWith('ChronicSubgroupGuidance', {
         templateId: 'tmpl-urticaria-v1',
       });
     });
-    await classifyView.unmount();
+    await riskView.unmount();
+
+    const guidanceNav = {
+      navigate: jest.fn(),
+      goBack: jest.fn(),
+    } as unknown as ChronicSubgroupGuidanceScreenProps['navigation'];
+    const guidanceRoute: ChronicSubgroupGuidanceScreenProps['route'] = {
+      key: 'ChronicSubgroupGuidance-1',
+      name: 'ChronicSubgroupGuidance',
+      params: { templateId: 'tmpl-urticaria-v1' },
+    };
+    const guidanceView = await renderWithProviders(
+      <ChronicSubgroupGuidanceScreen
+        navigation={guidanceNav}
+        route={guidanceRoute}
+      />,
+      trackClient(createTestQueryClient()),
+    );
+    await fireEvent.press(
+      await guidanceView.findByTestId('chronic-start-questionnaire-btn'),
+    );
+    await waitFor(() => {
+      expect(guidanceNav.navigate).toHaveBeenCalledWith('CreateMedicalRecord', {
+        templateId: 'tmpl-urticaria-v1',
+      });
+    });
+    await guidanceView.unmount();
 
     (launchImageLibrary as jest.Mock).mockResolvedValueOnce({
       didCancel: false,

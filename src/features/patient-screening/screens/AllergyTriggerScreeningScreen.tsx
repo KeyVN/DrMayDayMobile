@@ -180,7 +180,10 @@ export function AllergyTriggerScreeningScreen({
     }
 
     if (templateId) {
-      navigation.navigate('CreateMedicalRecord', { templateId });
+      navigation.navigate('RiskWarningScreening', {
+        templateId,
+        branchType,
+      });
       return;
     }
     navigation.goBack();

@@ -89,7 +89,7 @@ describe('AllergyTriggerScreeningScreen', () => {
     }
   });
 
-  it('saves 4 trigger groups, anaphylaxis detail, and comorbidities to encrypted MMKV and navigates to CreateMedicalRecord when templateId is provided', async () => {
+  it('saves 4 trigger groups, anaphylaxis detail, and comorbidities to encrypted MMKV and navigates to RiskWarningScreening when templateId is provided', async () => {
     const navigation = createNavigationMock();
     const route: AllergyTriggerScreeningScreenProps['route'] = {
       key: 'AllergyTriggerScreening-2',
@@ -188,8 +188,9 @@ describe('AllergyTriggerScreeningScreen', () => {
     expect(
       getPreferencesMmkv().getString(getScreeningDraftKey('pat-screening-1')),
     ).toBeUndefined();
-    expect(navigation.navigate).toHaveBeenCalledWith('CreateMedicalRecord', {
+    expect(navigation.navigate).toHaveBeenCalledWith('RiskWarningScreening', {
       templateId: 'tmpl-acute-1',
+      branchType: 'acute',
     });
     expect(navigation.goBack).not.toHaveBeenCalled();
   });
