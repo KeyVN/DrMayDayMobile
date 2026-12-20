@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { ClassifyQuestion } from '../../../contracts/medicalRecord.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
+import { useSessionStore } from '../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
@@ -14,6 +15,8 @@ import {
   StateView,
   WarmCard,
 } from '../../../core/ui';
+import { resolveBranchTypeFromTemplate } from '../../patient-screening/mappers/screeningPrefillMapper';
+import { patchScreeningDraft } from '../../patient-screening/storage/screeningDraftStore';
 import { RedAlertBanner } from '../../triage/components/RedAlertBanner';
 import {
   patientRecordRepository,
@@ -31,6 +34,7 @@ export function ClassifyStartScreen({
 }: ClassifyStartScreenProps): React.JSX.Element {
   const theme = useTheme();
   const { isOffline } = useNetworkStatus();
+  const userId = useSessionStore(state => state.user?.id?.trim() ?? '');
 
   const [selectedAnswers, setSelectedAnswers] = useState<
     Record<string, ClassifyAnswerInput>
@@ -46,8 +50,20 @@ export function ClassifyStartScreen({
     mutationFn: (answers: ClassifyAnswerInput[]) =>
       patientRecordRepository.classifyTemplate(answers),
     onSuccess: result => {
-      navigation.navigate('CreateMedicalRecord', {
+      const branchType = resolveBranchTypeFromTemplate(result);
+      if (userId) {
+        try {
+          patchScreeningDraft(userId, {
+            templateId: result.template_id,
+            branchType,
+          });
+        } catch {
+          // Best-effort draft persistence; route params still carry templateId & branchType.
+        }
+      }
+      navigation.navigate('PhotoComparisonScreening', {
         templateId: result.template_id,
+        branchType,
       });
     },
   });

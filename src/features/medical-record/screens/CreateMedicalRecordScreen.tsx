@@ -1,19 +1,24 @@
 import React, { useCallback, useMemo, useState } from 'react';
+import { StyleSheet } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { RecordAnswerInput } from '../../../contracts/medicalRecord.contract';
 import type { DynamicFormAnswerValue } from '../../../contracts/template.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
-import { useTheme } from '../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import {
+  AlertBox,
   ErrorBanner,
   ScreenContainer,
   SegmentedControl,
   StateView,
   type SegmentedOption,
 } from '../../../core/ui';
-import { DynamicFormWizard } from '../../dynamic-form/components/DynamicFormWizard';
+import {
+  DynamicFormWizard,
+  type DynamicFormWizardDraftState,
+} from '../../dynamic-form/components/DynamicFormWizard';
 import { TemplatePickerView } from '../../dynamic-form/components/TemplatePickerView';
 import { useTemplateCache } from '../../dynamic-form/hooks/useTemplateCache';
 import {
@@ -22,6 +27,14 @@ import {
   saveFormDraft,
   type FormDraftRecord,
 } from '../../dynamic-form/storage/formDraftStore';
+import {
+  buildScreeningPrefillAnswers,
+  mergePrefillWithDraft,
+} from '../../patient-screening/mappers/screeningPrefillMapper';
+import {
+  clearScreeningDraft,
+  loadScreeningDraft,
+} from '../../patient-screening/storage/screeningDraftStore';
 import { patientRecordRepository } from '../api/patientRecordRepository';
 import {
   PATIENT_RECORD_QUERY_KEYS,
@@ -64,6 +77,7 @@ export function CreateMedicalRecordScreen({
   route,
 }: CreateMedicalRecordScreenProps): React.JSX.Element {
   const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const queryClient = useQueryClient();
   const userId = useSessionStore(state => state.user?.id ?? '');
 
@@ -85,6 +99,13 @@ export function CreateMedicalRecordScreen({
         ? loadFormDraft(userId, selectedTemplateId)
         : null,
     // draftResetKey intentionally forces re-read after explicit clear/submit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedTemplateId, userId, draftResetKey],
+  );
+
+  const screeningSession = useMemo(
+    () => (userId ? loadScreeningDraft(userId) : null),
+    // draftResetKey intentionally forces re-read after explicit submit/reset.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedTemplateId, userId, draftResetKey],
   );
@@ -127,6 +148,31 @@ export function CreateMedicalRecordScreen({
   const { template, isLoading, isError, error, isOffline, refetch } =
     useTemplateCache(selectedTemplateId);
 
+  const prefill = useMemo(
+    () =>
+      template
+        ? buildScreeningPrefillAnswers(screeningSession, template)
+        : { answers: {}, prefilledQuestionIds: [], summaryLabels: [] },
+    [screeningSession, template],
+  );
+
+  const mergedInitialDraft: DynamicFormWizardDraftState | null = useMemo(() => {
+    if (!initialDraft && prefill.prefilledQuestionIds.length === 0) {
+      return null;
+    }
+    return {
+      answers: mergePrefillWithDraft(prefill.answers, initialDraft?.answers),
+      currentStep: initialDraft?.currentStep ?? 0,
+      updatedAt: initialDraft?.updatedAt,
+    };
+  }, [initialDraft, prefill]);
+
+  const handleRedAlertTrigger = useCallback(() => {
+    navigation.navigate('RedAlertScreening', {
+      returnTo: 'ClassifyStart',
+    });
+  }, [navigation]);
+
   const createMutation = useMutation({
     mutationFn: (answers: DynamicFormAnswerValue[]) => {
       if (!template) {
@@ -139,8 +185,12 @@ export function CreateMedicalRecordScreen({
       });
     },
     onSuccess: created => {
-      if (userId && template?.id) {
-        clearFormDraft(userId, template.id);
+      if (userId) {
+        if (template?.id) {
+          clearFormDraft(userId, template.id);
+        }
+        // Only clear screening draft after the record is persisted on the server.
+        clearScreeningDraft(userId);
       }
       setSavedDraftMeta(null);
       setDraftResetKey(prev => prev + 1);
@@ -206,6 +256,15 @@ export function CreateMedicalRecordScreen({
         message={submitError}
         style={{ marginBottom: theme.spacing.sm }}
       />
+
+      {prefill.prefilledQuestionIds.length > 0 ? (
+        <AlertBox
+          testID="create-record-prefill-banner"
+          tone="info"
+          message={`Đã điền sẵn ${prefill.prefilledQuestionIds.length} mục từ Bước 3 — chỉ cần kiểm tra hoặc sửa nếu cần.`}
+          style={styles.headerItemSpacing}
+        />
+      ) : null}
     </>
   );
 
@@ -245,7 +304,7 @@ export function CreateMedicalRecordScreen({
           key={`${template.id}:${userId}:${draftResetKey}`}
           template={template}
           role="patient"
-          initialDraft={initialDraft}
+          initialDraft={mergedInitialDraft}
           draftUpdatedAt={draftUpdatedAt}
           isSubmitting={createMutation.isPending}
           submitLabel={
@@ -254,9 +313,18 @@ export function CreateMedicalRecordScreen({
           headerContent={headerContent}
           onDraftSave={handleDraftSave}
           onClearDraft={handleClearDraft}
+          onRedAlertTrigger={handleRedAlertTrigger}
           onSubmit={handleSubmit}
         />
       )}
     </ScreenContainer>
   );
+}
+
+function createStyles(theme: ThemeTokens) {
+  return StyleSheet.create({
+    headerItemSpacing: {
+      marginBottom: theme.spacing.sm,
+    },
+  });
 }

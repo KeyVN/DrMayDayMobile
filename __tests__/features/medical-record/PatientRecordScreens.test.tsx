@@ -14,6 +14,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { createEmptyAllergyTriggersDraft } from '../../../src/contracts/patientScreening.contract';
 import { ApiError } from '../../../src/core/api/apiClient';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
@@ -25,6 +26,14 @@ import {
   saveTemplateToMmkvCache,
 } from '../../../src/features/dynamic-form/hooks/useTemplateCache';
 import { templateRepository } from '../../../src/features/dynamic-form/api/templateRepository';
+import {
+  CHRONIC_B_QUESTION_IDS,
+  CHRONIC_B_TEMPLATE_FALLBACK,
+} from '../../../src/features/dynamic-form/templates/chronicBTemplateFallback';
+import {
+  loadScreeningDraft,
+  saveScreeningDraft,
+} from '../../../src/features/patient-screening/storage/screeningDraftStore';
 import { resetPatientRecordMockStore } from '../../../src/features/medical-record/api/patientRecordMock';
 import { patientRecordRepository } from '../../../src/features/medical-record/api/patientRecordRepository';
 import { clearPatientRecordMmkvCache } from '../../../src/features/medical-record/hooks/usePatientRecordCache';
@@ -133,7 +142,12 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       params: undefined,
     };
 
-    it('loads classify questions, validates selection, and navigates to CreateMedicalRecord', async () => {
+    beforeEach(() => {
+      mockNavigation.navigate = jest.fn();
+      mockNavigation.goBack = jest.fn();
+    });
+
+    it('loads classify questions, validates selection, saves screening draft, and navigates to PhotoComparisonScreening', async () => {
       await render(
         wrapWithProviders(
           <ClassifyStartScreen navigation={mockNavigation} route={route} />,
@@ -155,10 +169,55 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
 
       await waitFor(() => {
         expect(mockNavigation.navigate).toHaveBeenCalledWith(
-          'CreateMedicalRecord',
-          { templateId: 'tmpl-urticaria-v1' },
+          'PhotoComparisonScreening',
+          { templateId: 'tmpl-urticaria-v1', branchType: 'chronic' },
         );
       });
+
+      expect(loadScreeningDraft('pat-1')).toEqual(
+        expect.objectContaining({
+          templateId: 'tmpl-urticaria-v1',
+          branchType: 'chronic',
+        }),
+      );
+    });
+
+    it('resolves acute branchType when classifyTemplate returns an acute template', async () => {
+      jest
+        .spyOn(patientRecordRepository, 'classifyTemplate')
+        .mockResolvedValueOnce({
+          template_id: 'tmpl-acute-v1',
+          template_name: 'Phiếu khám mày đay cấp tính',
+        });
+
+      await render(
+        wrapWithProviders(
+          <ClassifyStartScreen navigation={mockNavigation} route={route} />,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('classify-option-opt-cq-1')).toBeTruthy();
+      });
+
+      await fireEvent.press(screen.getByTestId('classify-option-opt-cq-1'));
+      await fireEvent.press(screen.getByTestId('classify-option-opt-cq-3'));
+      await fireEvent.press(screen.getByTestId('classify-continue-btn'));
+
+      await waitFor(() => {
+        expect(mockNavigation.navigate).toHaveBeenCalledWith(
+          'PhotoComparisonScreening',
+          { templateId: 'tmpl-acute-v1', branchType: 'acute' },
+        );
+      });
+
+      expect(loadScreeningDraft('pat-1')).toEqual(
+        expect.objectContaining({
+          templateId: 'tmpl-acute-v1',
+          branchType: 'acute',
+        }),
+      );
     });
   });
 
@@ -332,6 +391,152 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
           screen.getByTestId('question-input-q-itch-days').props.value,
         ).toBe('9');
       });
+      expect(screen.queryByTestId('create-record-prefill-banner')).toBeNull();
+    });
+
+    it('merges Step 3 prefill into Chronic B template, keeps MMKV draft overrides, and clears screening draft only on submit success', async () => {
+      saveTemplateToMmkvCache(CHRONIC_B_TEMPLATE_FALLBACK);
+
+      const allergyTriggers = createEmptyAllergyTriggersDraft();
+      allergyTriggers.food = {
+        suspectedAgent: 'Hải sản',
+        exposureDuration: '30 phút',
+        previousSimilarReaction: 'yes',
+      };
+      allergyTriggers.hasAnaphylaxisHistory = 'yes';
+      allergyTriggers.comorbidities = ['asthma', 'allergic_rhinitis'];
+
+      saveScreeningDraft({
+        userId: 'pat-1',
+        branchType: 'chronic',
+        templateId: CHRONIC_B_TEMPLATE_FALLBACK.id,
+        photoComparison: {
+          newPhotoUri: 'file:///step3-wheal.jpg',
+          newAttachmentId: 'att-step3-wheal',
+          outcome: 'unchanged',
+          comparedAt: '2026-12-20T09:00:00.000Z',
+        },
+        allergyTriggers,
+      });
+
+      // Patient already edited b7AnaphylaxisHistory from 'yes' -> 'no' in MMKV form draft.
+      saveFormDraft({
+        userId: 'pat-1',
+        templateId: CHRONIC_B_TEMPLATE_FALLBACK.id,
+        currentStep: 4, // B.7 section index (B.3 & B.4 are hidden when B.2 is unset)
+        answers: {
+          [CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory]: {
+            question_id: CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+            question_option_id: 'cb-opt-b7-ana-no',
+            answer_value: 'no',
+            answer_text: 'no',
+          },
+        },
+      });
+
+      const chronicRoute: CreateMedicalRecordScreenProps['route'] = {
+        key: 'CreateMedicalRecord-chronic',
+        name: 'CreateMedicalRecord',
+        params: { templateId: CHRONIC_B_TEMPLATE_FALLBACK.id },
+      };
+
+      const view = await render(
+        wrapWithProviders(
+          <CreateMedicalRecordScreen
+            navigation={mockNavigation}
+            route={chronicRoute}
+          />,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('create-record-prefill-banner')).toBeTruthy();
+      });
+
+      expect(
+        screen.getByText(
+          'Đã điền sẵn 6 mục từ Bước 3 — chỉ cần kiểm tra hoặc sửa nếu cần.',
+        ),
+      ).toBeTruthy();
+
+      // Draft override ('no') must beat Step 3 prefill ('yes'), while untouched prefill detail remains.
+      expect(
+        screen.getByTestId(
+          `question-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}-option-no`,
+        ).props.accessibilityState?.selected,
+      ).toBe(true);
+      expect(
+        screen.getByTestId(
+          `question-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}-option-yes`,
+        ).props.accessibilityState?.selected,
+      ).toBe(false);
+      expect(
+        screen.getByTestId(
+          `question-input-${CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergyDetail}`,
+        ).props.value,
+      ).toContain('Thức ăn: Hải sản, sau 30 phút, từng phản ứng tương tự');
+
+      // Leaving screen mid-way must NOT delete screening draft.
+      await view.unmount();
+      expect(loadScreeningDraft('pat-1')).not.toBeNull();
+    });
+
+    it('clears screening draft inside createMutation.onSuccess when record submission succeeds', async () => {
+      saveScreeningDraft({
+        userId: 'pat-1',
+        branchType: 'chronic',
+        templateId: 'tmpl-urticaria-v1',
+        photoComparison: {
+          newPhotoUri: 'file:///step3-keep.jpg',
+          outcome: 'better',
+          comparedAt: '2026-12-20T09:00:00.000Z',
+        },
+      });
+
+      const view = await render(
+        wrapWithProviders(
+          <CreateMedicalRecordScreen
+            navigation={mockNavigation}
+            route={route}
+          />,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('dynamic-form-wizard')).toBeTruthy();
+      });
+
+      // Generic template has no CHRONIC_B_QUESTION_IDS -> no prefill banner shown.
+      expect(screen.queryByTestId('create-record-prefill-banner')).toBeNull();
+
+      await fireEvent.changeText(
+        screen.getByTestId('question-input-q-onset-date'),
+        '2026-11-20',
+      );
+      await fireEvent.changeText(
+        screen.getByTestId('question-input-q-itch-days'),
+        '4',
+      );
+      await fireEvent.press(
+        screen.getByTestId('question-q-has-rash-option-no'),
+      );
+
+      // Still present before submit.
+      expect(loadScreeningDraft('pat-1')).not.toBeNull();
+
+      await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+      await waitFor(() => {
+        expect(screen.getByTestId('dynamic-form-submit-btn')).toBeTruthy();
+      });
+      await fireEvent.press(screen.getByTestId('dynamic-form-submit-btn'));
+
+      await waitFor(() => {
+        expect(loadScreeningDraft('pat-1')).toBeNull();
+      });
+
+      await view.unmount();
     });
   });
 
