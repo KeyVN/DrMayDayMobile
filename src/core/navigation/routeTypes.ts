@@ -45,6 +45,9 @@ export type PatientRecordStackParamList = {
   AcuteGuidance:
     | { templateId?: string; hasHighRiskNotice?: boolean }
     | undefined;
+  AllergyTriggerScreening:
+    | { templateId?: string; branchType?: 'acute' | 'chronic' }
+    | undefined;
 };
 
 export type Uas7StackParamList = {
