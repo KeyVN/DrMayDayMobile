@@ -1,10 +1,10 @@
 ---
-id: "12"
-title: "Chốt nhánh tích hợp feat/sync-team-api-170: Review diff, Regression Suite & combo-ship"
+id: '12'
+title: 'Chốt nhánh tích hợp feat/sync-team-api-170: Review diff, Regression Suite & combo-ship'
 type: task-brief
 wave: 4
 size: S
-status: pending
+status: done
 primary_skill: combo-ship
 supporting_skill: none
 suggested_branch: feat/sync-team-api-170
@@ -35,6 +35,7 @@ files_readonly:
 # 12: Chốt nhánh tích hợp `feat/sync-team-api-170`: Review diff, Regression Suite & `combo-ship`
 
 > **Chỉ thị kích hoạt Agent (Bắt buộc):**
+>
 > 1. Kích hoạt và chạy trọn vẹn `combo-ship`; dừng tại mọi Checkpoint của combo.
 > 2. **Nhánh & Worktree:** Làm việc **trực tiếp trên nhánh `feat/sync-team-api-170`** (không tách nhánh mới), đối chiếu `git diff main..HEAD` để rà soát và soạn 1 PR tổng vào `main`.
 > 3. **Ràng buộc phạm vi:** Chế độ review-only (`files_owned: []`); chỉ sửa vá khi phát hiện lỗi review và có xác nhận của người dùng. Giữ nguyên 4 mục báo cáo kỹ thuật untracked ngoài commit.
@@ -59,12 +60,12 @@ files_readonly:
 
 ## 3. Bản đồ Mã nguồn & Giao diện Kỹ thuật
 
-| Đường dẫn | Vai trò / Symbol chính | Quyền thao tác | Ghi chú |
-| :--- | :--- | :--- | :--- |
-| `android/app/src/main/res/xml/network_security_config.xml` | Cleartext config Android | Chỉ đọc | Audit chỉ mở `160.191.46.107` |
-| `ios/DrMayDayMobile/Info.plist` | ATS config iOS | Chỉ đọc | Audit chỉ mở `160.191.46.107` |
-| `src/core/config/mockConfig.ts` | `API_BASE_URL`, `TEAM_API_BASE_URL`, `PRODUCTION_API_BASE_URL` | Chỉ đọc | Audit rõ env switching |
-| `src/contracts/api.contract.ts`, `src/core/api/errorCodes.ts`, `src/core/api/interceptors.ts` | 13 mã lỗi `1000–1012` & silent refresh | Chỉ đọc | Audit cuối |
+| Đường dẫn                                                                                     | Vai trò / Symbol chính                                         | Quyền thao tác | Ghi chú                       |
+| :-------------------------------------------------------------------------------------------- | :------------------------------------------------------------- | :------------- | :---------------------------- |
+| `android/app/src/main/res/xml/network_security_config.xml`                                    | Cleartext config Android                                       | Chỉ đọc        | Audit chỉ mở `160.191.46.107` |
+| `ios/DrMayDayMobile/Info.plist`                                                               | ATS config iOS                                                 | Chỉ đọc        | Audit chỉ mở `160.191.46.107` |
+| `src/core/config/mockConfig.ts`                                                               | `API_BASE_URL`, `TEAM_API_BASE_URL`, `PRODUCTION_API_BASE_URL` | Chỉ đọc        | Audit rõ env switching        |
+| `src/contracts/api.contract.ts`, `src/core/api/errorCodes.ts`, `src/core/api/interceptors.ts` | 13 mã lỗi `1000–1012` & silent refresh                         | Chỉ đọc        | Audit cuối                    |
 
 - **State / Type / API / Event contract:** Không thay đổi contract (chế độ review & ship).
 - **Tài liệu nền cần tuân thủ:** `GLOSSARY.md`, `docs/adr/` (ADR-0002, ADR-0004).
