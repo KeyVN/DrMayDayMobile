@@ -4,10 +4,14 @@ import type {
   LabRequestCreatePayload,
   LabRequestItemResult,
   LabRequestRecord,
+  LabResultResponse,
   LabResultUpdatePayload,
   MedicineCatalogItem,
   PrescriptionCreatePayload,
   PrescriptionRecord,
+  PrescriptionResponse,
+  UpdatePrescriptionRequest,
+  UpsertLabResultsRequest,
 } from '../../../contracts/clinical.contract';
 import { ApiError, apiClient } from '../../../core/api/apiClient';
 import { isMockEnabled } from '../../../core/config/mockConfig';
@@ -23,14 +27,19 @@ import {
   createLabRequestMock,
   createPrescriptionMock,
   getLabRequestsMock,
+  getLabResultsByExamMock,
   getMedicinesMock,
   getPrescriptionsMock,
   updateLabResultMock,
+  updatePrescriptionMock,
+  upsertLabResultsByExamMock,
 } from './clinicalMock';
 
 export const clinicalQueryKeys = {
   labRequests: (medicalRecordId: string) =>
     ['clinical', 'lab-requests', medicalRecordId] as const,
+  labResultsByExam: (examId: string) =>
+    ['clinical', 'lab-results', examId] as const,
   prescriptions: (medicalRecordId: string) =>
     ['clinical', 'prescriptions', medicalRecordId] as const,
   medicines: (treatmentGroup?: string) =>
@@ -72,12 +81,80 @@ const prescriptionItemSchema = z.object({
   instruction: optionalNullableString,
 });
 
-const prescriptionRecordSchema = z.object({
-  id: idSchema,
-  medical_record_id: idSchema,
-  note: optionalNullableString,
-  created_at: z.string(),
-  items: z.array(prescriptionItemSchema),
+const prescriptionRecordSchema = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      id: obj.id ?? obj.prescription_id,
+      medical_record_id: obj.medical_record_id ?? obj.record_id,
+      note: obj.note ?? obj.treatment_notes,
+      created_at: obj.created_at ?? obj.prescribed_date ?? '',
+    };
+  },
+  z.object({
+    id: idSchema,
+    medical_record_id: idSchema,
+    note: optionalNullableString,
+    created_at: z.string(),
+    items: z.array(prescriptionItemSchema).default([]),
+  }),
+);
+
+const labResultResponseSchema = z.object({
+  lab_result_id: idSchema,
+  record_id: z
+    .union([z.string(), z.number()])
+    .nullable()
+    .optional()
+    .transform(v => (v == null ? null : String(v))),
+  exam_id: idSchema,
+  loai: optionalNullableString,
+  wbc: z.number().nullable().optional(),
+  crp: z.number().nullable().optional(),
+  total_ige: z.number().nullable().optional(),
+  other_tests: optionalNullableString,
+  other_lab_notes: optionalNullableString,
+  performed_at: optionalNullableString,
+  updated_at: optionalNullableString,
+  lymphocytes: z.number().nullable().optional(),
+  neutrophils: z.number().nullable().optional(),
+  platelets: z.number().nullable().optional(),
+  acute_tryptase: z.number().nullable().optional(),
+  baseline_tryptase: z.number().nullable().optional(),
+  nlr: z.number().nullable().optional(),
+  plr: z.number().nullable().optional(),
+  autologous_serum_skin_test_result: optionalNullableString,
+  anti_tpo_ige_result: optionalNullableString,
+  basophil_activation_test_result: optionalNullableString,
+  anti_il24_ige_result: optionalNullableString,
+  ana_hep2_result: optionalNullableString,
+  asst_wheal_diameter_mm: z.number().nullable().optional(),
+  eosinophils: z.number().nullable().optional(),
+  basophils: z.number().nullable().optional(),
+  anti_tpo: z.number().nullable().optional(),
+  tsh: z.number().nullable().optional(),
+  ft4: z.number().nullable().optional(),
+  ft3: z.number().nullable().optional(),
+  esr_2h: z.number().nullable().optional(),
+  esr_1h: z.number().nullable().optional(),
+  thyroid_ultrasound: optionalNullableString,
+});
+
+const prescriptionResponseSchema = z.object({
+  prescription_id: idSchema,
+  record_id: idSchema,
+  prescribed_date: optionalNullableString,
+  prescription_status: optionalNullableString,
+  treatment_notes: optionalNullableString,
+  stop_medication_next_time: z.boolean().optional(),
+  medications_to_stop_before_follow_up: optionalNullableString,
+  created_at: optionalNullableString,
+  updated_at: optionalNullableString,
+  items: z.array(z.record(z.string(), z.unknown())).default([]),
 });
 
 const medicineCatalogItemSchema = z.object({
@@ -151,7 +228,7 @@ export async function createLabRequest(
       parsedPayload.error.issues[0]?.message ??
         'Dữ liệu chỉ định xét nghiệm không hợp lệ.',
       {
-        code: '1002',
+        code: '1001',
         status: 400,
       },
     );
@@ -186,7 +263,7 @@ export async function updateLabResult(
       parsedPayload.error.issues[0]?.message ??
         'Dữ liệu kết quả xét nghiệm không hợp lệ.',
       {
-        code: '1002',
+        code: '1001',
         status: 400,
       },
     );
@@ -220,10 +297,20 @@ export async function getPrescriptions(
       .parse(getPrescriptionsMock(medicalRecordId));
   }
 
-  const response = await apiClient.get<SlideApiEnvelope<PrescriptionRecord[]>>(
-    `/api/v1/prescriptions/medical-record/${medicalRecordId}`,
+  const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+    '/api/v1/prescriptions',
+    { params: { record_id: medicalRecordId } },
   );
-  return z.array(prescriptionRecordSchema).parse(response.data.data);
+  const rawData = response.data.data;
+  const list =
+    Array.isArray(rawData)
+      ? rawData
+      : rawData &&
+          typeof rawData === 'object' &&
+          Array.isArray((rawData as { items?: unknown }).items)
+        ? (rawData as { items: unknown[] }).items
+        : [];
+  return z.array(prescriptionRecordSchema).parse(list);
 }
 
 /**
@@ -242,7 +329,7 @@ export async function createPrescription(
       parsedPayload.error.issues[0]?.message ??
         'Dữ liệu đơn thuốc không hợp lệ.',
       {
-        code: '1002',
+        code: '1001',
         status: 400,
       },
     );
@@ -283,4 +370,72 @@ export async function getMedicines(
     },
   );
   return z.array(medicineCatalogItemSchema).parse(response.data.data);
+}
+
+/**
+ * OpenAPI `GET /api/v1/lab-results?exam_id=`
+ */
+export async function getLabResultsByExam(
+  examId: string,
+): Promise<LabResultResponse> {
+  if (isMockEnabled('clinical')) {
+    return labResultResponseSchema.parse(
+      getLabResultsByExamMock(examId),
+    ) as LabResultResponse;
+  }
+
+  const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+    '/api/v1/lab-results',
+    { params: { exam_id: examId } },
+  );
+  return labResultResponseSchema.parse(response.data.data) as LabResultResponse;
+}
+
+/**
+ * OpenAPI `PUT /api/v1/lab-results`
+ */
+export async function upsertLabResultsByExam(
+  payload: UpsertLabResultsRequest,
+  options?: ClinicalMutationOptions,
+): Promise<LabResultResponse> {
+  assertOnlineForClinicalWrite();
+  assertDoctorPermissionIfProvided(options);
+
+  if (isMockEnabled('clinical')) {
+    return labResultResponseSchema.parse(
+      upsertLabResultsByExamMock(payload),
+    ) as LabResultResponse;
+  }
+
+  const response = await apiClient.put<SlideApiEnvelope<unknown>>(
+    '/api/v1/lab-results',
+    payload,
+  );
+  return labResultResponseSchema.parse(response.data.data) as LabResultResponse;
+}
+
+/**
+ * OpenAPI `PUT /api/v1/prescriptions/{prescription_id}`
+ */
+export async function updatePrescription(
+  prescriptionId: string,
+  payload: UpdatePrescriptionRequest,
+  options?: ClinicalMutationOptions,
+): Promise<PrescriptionResponse> {
+  assertOnlineForClinicalWrite();
+  assertDoctorPermissionIfProvided(options);
+
+  if (isMockEnabled('clinical')) {
+    return prescriptionResponseSchema.parse(
+      updatePrescriptionMock(prescriptionId, payload),
+    ) as PrescriptionResponse;
+  }
+
+  const response = await apiClient.put<SlideApiEnvelope<unknown>>(
+    `/api/v1/prescriptions/${encodeURIComponent(prescriptionId)}`,
+    payload,
+  );
+  return prescriptionResponseSchema.parse(
+    response.data.data,
+  ) as PrescriptionResponse;
 }

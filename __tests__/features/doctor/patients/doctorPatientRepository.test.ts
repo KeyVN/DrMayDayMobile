@@ -4,6 +4,7 @@ import * as mockConfig from '../../../../src/core/config/mockConfig';
 import { resetDoctorPatientMockStore } from '../../../../src/features/doctor/api/doctorPatientMock';
 import {
   createDoctorPatient,
+  getDoctorPatientDetail,
   searchDoctorPatients,
 } from '../../../../src/features/doctor/api/doctorPatientRepository';
 
@@ -78,11 +79,11 @@ describe('doctorPatientRepository (USE_MOCK.doctor = true)', () => {
       ),
     ).toBe(true);
 
-    // Rejects min > max with ApiError code 1002
+    // Rejects min > max with ApiError code 1001
     await expect(
       searchDoctorPatients({ minYear: 2000, maxYear: 1990 }),
     ).rejects.toMatchObject({
-      code: '1002',
+      code: '1001',
     });
   });
 
@@ -113,7 +114,7 @@ describe('doctorPatientRepository (USE_MOCK.doctor = true)', () => {
     expect(found.total_records).toBe(1);
     expect(found.items[0].id).toBe(created.id);
 
-    // Rejects duplicate phone with code 1010
+    // Rejects duplicate phone with code 1005
     await expect(
       createDoctorPatient({
         full_name: 'Trùng SĐT',
@@ -122,7 +123,7 @@ describe('doctorPatientRepository (USE_MOCK.doctor = true)', () => {
         year_of_birth: 1991,
       }),
     ).rejects.toMatchObject({
-      code: '1010',
+      code: '1005',
     });
   });
 
@@ -183,5 +184,75 @@ describe('doctorPatientRepository (USE_MOCK.doctor = true)', () => {
       fullName: 'Lê Văn Công',
       workPlace: 'Công ty Xây dựng Sông Đà',
     });
+  });
+
+  it('calls /api/v1/doctor/patients/search and /doctor/patients/{id} with BHYT in live mode', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            items: [
+              {
+                patient_id: 77,
+                full_name: 'Phạm Bảo Châu',
+                phone: '0987654321',
+                gender: 'female',
+                date_of_birth: '1995-05-12',
+                health_insurance_number: 'DN4010000000077',
+                health_insurance_valid_until: '2028-01-31',
+              },
+            ],
+            page: 2,
+            page_size: 5,
+            total_items: 11,
+            total_pages: 3,
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            patient_id: 77,
+            full_name: 'Phạm Bảo Châu',
+            date_of_birth: '1995-05-12',
+            year_of_birth: 1995,
+            gender: 'female',
+            phone: '0987654321',
+            his_code: 'HIS-0077',
+            avatar_url: 'https://cdn.example.com/avatar.jpg',
+            health_insurance_number: 'DN4010000000077',
+            health_insurance_valid_until: '2028-01-31',
+            current_record: {
+              record_id: 901,
+              record_type: 'MAN',
+              status: 'in_progress',
+            },
+          },
+        },
+      });
+
+    const page = await searchDoctorPatients({
+      keyword: 'Châu',
+      page: 2,
+      limit: 5,
+    });
+    expect(getSpy).toHaveBeenNthCalledWith(1, '/api/v1/doctor/patients/search', {
+      params: { q: 'Châu', page: 2, page_size: 5 },
+    });
+    expect(page.total_records).toBe(11);
+    expect(page.limit).toBe(5);
+    expect(page.items[0].id).toBe('77');
+    expect(page.items[0].yearOfBirth).toBe(1995);
+
+    const detail = await getDoctorPatientDetail('77');
+    expect(getSpy).toHaveBeenNthCalledWith(2, '/api/v1/doctor/patients/77');
+    expect(detail.healthInsuranceNumber).toBe('DN4010000000077');
+    expect(detail.healthInsuranceValidUntil).toBe('2028-01-31');
+    expect(detail.hisCode).toBe('HIS-0077');
+    expect(detail.currentRecord?.recordId).toBe('901');
   });
 });

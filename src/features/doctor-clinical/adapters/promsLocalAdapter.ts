@@ -38,6 +38,7 @@ function hasAnyPromsResultScore(result: PromsResultRecord): boolean {
   return (
     result.uct_score != null ||
     result.aect_score != null ||
+    result.act_legacy_score != null ||
     result.dlqi_score != null ||
     result.cu_q2ol_score != null
   );
@@ -47,6 +48,7 @@ function hasAnyLocalScore(scores: PromsLocalScores): boolean {
   return (
     scores.uct != null ||
     scores.aect != null ||
+    scores.actLegacy != null ||
     scores.dlqi != null ||
     scores.cuQ2ol != null
   );
@@ -86,6 +88,7 @@ export const promsLocalAdapter = {
     examId?: string | null;
     uct?: number | null;
     aect?: number | null;
+    actLegacy?: number | null;
     dlqi?: number | null;
     cuQ2ol?: number | null;
     source?: 'backend' | 'local_adapter';
@@ -102,6 +105,10 @@ export const promsLocalAdapter = {
       examId: input.examId ?? null,
       uct: uct !== undefined ? uct : existing?.uct ?? null,
       aect: aect !== undefined ? aect : existing?.aect ?? null,
+      actLegacy:
+        input.actLegacy !== undefined
+          ? input.actLegacy
+          : existing?.actLegacy ?? null,
       dlqi: dlqi !== undefined ? dlqi : existing?.dlqi ?? null,
       cuQ2ol: cuQ2ol !== undefined ? cuQ2ol : existing?.cuQ2ol ?? null,
       source: input.source ?? 'local_adapter',
@@ -146,6 +153,7 @@ export const promsLocalAdapter = {
       examId: result.exam_id,
       uct: result.uct_score ?? null,
       aect: result.aect_score ?? null,
+      actLegacy: result.act_legacy_score ?? null,
       dlqi: result.dlqi_score ?? null,
       cuQ2ol: result.cu_q2ol_score ?? null,
       source: 'backend',

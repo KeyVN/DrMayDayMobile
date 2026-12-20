@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { SlideApiEnvelope } from '../../../contracts/api.contract';
 import {
   CLINICAL_RECORD_TYPES,
+  type ActivityAssessmentResponse,
   type AcuteDiagnosis,
   type AcuteExamFindings,
   type AddLesionDetailsBulkPayload,
@@ -18,18 +19,21 @@ import {
   type MedicalRecordAdministrativeUpdatePayload,
   type PatientExamHistoryItem,
   type PreviousEpisodesRecord,
+  type PromsResponse,
   type PromsResultRecord,
   type SelfHistoryRecord,
   type UpdateExamPayload,
   type UpdateLesionDetailPayload,
   type UpsertAcuteDiagnosisPayload,
   type UpsertAcuteExamFindingsPayload,
+  type UpsertActivityAssessmentRequest,
   type UpsertAllergyContextPayload,
   type UpsertChronicDiagnosisPayload,
   type UpsertChronicExamFindingsPayload,
   type UpsertInfectionStatusPayload,
   type UpsertPreviousEpisodesPayload,
   type UpsertPromsPayload,
+  type UpsertPromsRequest,
   type UpsertSelfHistoryPayload,
   type VitalSignsEntry,
 } from '../../../contracts/doctorClinicalV3.contract';
@@ -42,6 +46,7 @@ import {
   addVitalSignsMock,
   createExamMock,
   deleteLesionDetailMock,
+  getActivityAssessmentMock,
   getExamDetailMock,
   getExamPromsMock,
   getExamsByRecordMock,
@@ -53,6 +58,7 @@ import {
   updateMedicalRecordAdministrativeMock,
   upsertAcuteDiagnosisMock,
   upsertAcuteExamFindingsMock,
+  upsertActivityAssessmentMock,
   upsertAllergyContextMock,
   upsertChronicDiagnosisMock,
   upsertChronicExamFindingsMock,
@@ -70,6 +76,8 @@ export const DOCTOR_CLINICAL_QUERY_KEYS = {
     ['doctor-clinical', 'exam-detail', examId] as const,
   examProms: (examId: string) =>
     ['doctor-clinical', 'exam-proms', examId] as const,
+  activityAssessment: (examId: string) =>
+    ['doctor-clinical', 'activity-assessment', examId] as const,
   patientExamHistory: (patientId: string) =>
     ['doctor-clinical', 'patient-history', patientId] as const,
   vitalSigns: (examId: string) =>
@@ -436,16 +444,55 @@ const promsNullableNumber = zodOptionalStringNumber
   .optional()
   .transform(value => (value === undefined ? null : value));
 
-const promsResultSchema: z.ZodType<PromsResultRecord> = z.object({
-  proms_result_id: optionalIdSchema,
-  exam_id: idSchema,
-  uct_score: promsNullableNumber,
-  aect_score: promsNullableNumber,
-  act_legacy_score: promsNullableNumber,
-  dlqi_score: promsNullableNumber,
-  cu_q2ol_score: promsNullableNumber,
-  updated_at: optionalNullableString,
-});
+const promsResultSchema: z.ZodType<PromsResultRecord> = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      proms_result_id: obj.proms_result_id ?? obj.proms_id,
+      proms_id: obj.proms_id ?? obj.proms_result_id,
+    };
+  },
+  z.object({
+    proms_result_id: optionalIdSchema,
+    proms_id: optionalIdSchema,
+    exam_id: idSchema,
+    record_id: optionalIdSchema,
+    record_type: optionalNullableString,
+    uct_score: promsNullableNumber,
+    aect_score: promsNullableNumber,
+    act_legacy_score: promsNullableNumber,
+    dlqi_score: promsNullableNumber,
+    cu_q2ol_score: promsNullableNumber,
+    updated_at: optionalNullableString,
+  }),
+);
+
+const activityAssessmentSchema: z.ZodType<ActivityAssessmentResponse> = z.object(
+  {
+    assessment_id: optionalIdSchema,
+    exam_id: idSchema,
+    record_id: optionalIdSchema,
+    record_type: optionalNullableString,
+    has_seven_days_data: optionalNullableBoolean,
+    assessor_id: optionalIdSchema,
+    assessor_name: optionalNullableString,
+    assessed_at: optionalNullableString,
+    hss7_wheal_without_medication: promsNullableNumber,
+    hss7_wheal_with_regular_medication: promsNullableNumber,
+    hss7_wheal_with_irregular_medication: promsNullableNumber,
+    iss7_itch_without_medication: promsNullableNumber,
+    iss7_itch_with_regular_medication: promsNullableNumber,
+    iss7_itch_with_irregular_medication: promsNullableNumber,
+    uas7_total_without_medication: promsNullableNumber,
+    uas7_total_with_regular_medication: promsNullableNumber,
+    uas7_total_with_irregular_medication: promsNullableNumber,
+    notes: optionalNullableString,
+  },
+);
 
 export function toNumericIdIfPossible(id: string): number | string {
   const trimmed = id.trim();
@@ -463,11 +510,11 @@ export function assertOnlineForClinicalV3Write(): void {
 
 export function getDoctorClinicalErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === '1009') {
-      return 'Không có quyền (mã 1009): Chỉ bác sĩ phụ trách hồ sơ mới được phép thực hiện thao tác này.';
+    if (error.code === '1003' || error.code === '1009') {
+      return `Không có quyền (mã ${error.code}): Chỉ bác sĩ phụ trách hồ sơ mới được phép thực hiện thao tác này.`;
     }
-    if (error.code === '1010') {
-      return 'Hồ sơ đã hoàn tất hoặc đã hủy (mã 1010), không thể chỉnh sửa.';
+    if (error.code === '1005' || error.code === '1010') {
+      return `Hồ sơ đã hoàn tất hoặc đã hủy (mã ${error.code}), không thể chỉnh sửa.`;
     }
     if (error.status === 403) {
       return 'Không có quyền truy cập chức năng lâm sàng này (mã 403).';
@@ -816,27 +863,81 @@ export async function upsertInfectionStatus(
   return infectionStatusSchema.parse(response.data.data);
 }
 
-export async function getExamProms(examId: string): Promise<PromsResultRecord> {
+export async function getProms(examId: string): Promise<PromsResponse> {
   if (isMockEnabled('doctorClinical')) {
     return promsResultSchema.parse(getExamPromsMock(examId));
   }
   const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-    `/api/v1/exams/${encodeURIComponent(examId)}/proms`,
+    '/api/v1/proms',
+    {
+      params: { exam_id: toNumericIdIfPossible(examId) },
+    },
   );
   return promsResultSchema.parse(response.data.data);
+}
+
+export async function upsertProms(
+  payload: UpsertPromsRequest,
+): Promise<PromsResponse> {
+  assertOnlineForClinicalV3Write();
+  const examId = String(payload.exam_id);
+  if (isMockEnabled('doctorClinical')) {
+    return promsResultSchema.parse(upsertExamPromsMock(examId, payload));
+  }
+  const response = await apiClient.put<SlideApiEnvelope<unknown>>(
+    '/api/v1/proms',
+    {
+      ...payload,
+      exam_id: toNumericIdIfPossible(examId),
+    },
+  );
+  return promsResultSchema.parse(response.data.data);
+}
+
+export async function getExamProms(examId: string): Promise<PromsResultRecord> {
+  return getProms(examId);
 }
 
 export async function upsertExamProms(
   examId: string,
   payload: UpsertPromsPayload,
 ): Promise<PromsResultRecord> {
+  return upsertProms({
+    ...payload,
+    exam_id: examId,
+  });
+}
+
+export async function getActivityAssessment(
+  examId: string,
+): Promise<ActivityAssessmentResponse> {
+  if (isMockEnabled('doctorClinical')) {
+    return activityAssessmentSchema.parse(getActivityAssessmentMock(examId));
+  }
+  const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+    '/api/v1/activity-assessments',
+    {
+      params: { exam_id: toNumericIdIfPossible(examId) },
+    },
+  );
+  return activityAssessmentSchema.parse(response.data.data);
+}
+
+export async function upsertActivityAssessment(
+  payload: UpsertActivityAssessmentRequest,
+): Promise<ActivityAssessmentResponse> {
   assertOnlineForClinicalV3Write();
   if (isMockEnabled('doctorClinical')) {
-    return promsResultSchema.parse(upsertExamPromsMock(examId, payload));
+    return activityAssessmentSchema.parse(
+      upsertActivityAssessmentMock(payload),
+    );
   }
   const response = await apiClient.put<SlideApiEnvelope<unknown>>(
-    `/api/v1/exams/${encodeURIComponent(examId)}/proms`,
-    payload,
+    '/api/v1/activity-assessments',
+    {
+      ...payload,
+      exam_id: toNumericIdIfPossible(String(payload.exam_id)),
+    },
   );
-  return promsResultSchema.parse(response.data.data);
+  return activityAssessmentSchema.parse(response.data.data);
 }

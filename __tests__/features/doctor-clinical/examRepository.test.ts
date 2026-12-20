@@ -6,22 +6,26 @@ import {
   addVitalSigns,
   createExam,
   deleteLesionDetail,
+  getActivityAssessment,
   getDoctorClinicalErrorMessage,
   getExamDetail,
   getExamsByRecord,
   getLesionDetails,
   getPatientExamHistory,
+  getProms,
   getVitalSigns,
   updateExam,
   updateLesionDetail,
   updateMedicalRecordAdministrative,
   upsertAcuteDiagnosis,
   upsertAcuteExamFindings,
+  upsertActivityAssessment,
   upsertAllergyContext,
   upsertChronicDiagnosis,
   upsertChronicExamFindings,
   upsertInfectionStatus,
   upsertPreviousEpisodes,
+  upsertProms,
   upsertSelfHistory,
 } from '../../../src/features/doctor-clinical/api/examRepository';
 import { resetDoctorClinicalMockStore } from '../../../src/features/doctor-clinical/api/doctorClinicalMock';
@@ -277,14 +281,14 @@ describe('examRepository', () => {
 
     expect(
       getDoctorClinicalErrorMessage(
-        new ApiError('Forbidden', { code: '1009', status: 403 }),
+        new ApiError('Forbidden', { code: '1003', status: 403 }),
       ),
-    ).toContain('1009');
+    ).toContain('1003');
     expect(
       getDoctorClinicalErrorMessage(
-        new ApiError('Closed', { code: '1010', status: 409 }),
+        new ApiError('Closed', { code: '1005', status: 409 }),
       ),
-    ).toContain('1010');
+    ).toContain('1005');
     expect(
       getDoctorClinicalErrorMessage(
         new ApiError('No access', { code: 'UNKNOWN', status: 403 }),
@@ -295,5 +299,88 @@ describe('examRepository', () => {
         new ApiError('Offline', { code: 'NETWORK_ERROR' }),
       ),
     ).toContain('mạng');
+  });
+
+  it('calls OpenAPI /api/v1/proms and /api/v1/activity-assessments in live mode', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            proms_id: 5,
+            exam_id: 1001,
+            uct_score: 12,
+            aect_score: 10,
+            act_legacy_score: 9,
+            dlqi_score: 4,
+            cu_q2ol_score: 22.5,
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            assessment_id: 8,
+            exam_id: 1001,
+            has_seven_days_data: true,
+            uas7_total_without_medication: 14,
+            notes: 'Ổn định',
+          },
+        },
+      });
+    const putSpy = jest
+      .spyOn(apiClient, 'put')
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: { proms_id: 5, exam_id: 1001, uct_score: 14 },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            assessment_id: 8,
+            exam_id: 1001,
+            has_seven_days_data: true,
+            uas7_total_without_medication: 12,
+          },
+        },
+      });
+
+    const proms = await getProms('1001');
+    expect(getSpy).toHaveBeenNthCalledWith(1, '/api/v1/proms', {
+      params: { exam_id: 1001 },
+    });
+    expect(proms.uct_score).toBe(12);
+    expect(proms.act_legacy_score).toBe(9);
+    expect(proms.proms_result_id).toBe('5');
+
+    await upsertProms({ exam_id: '1001', uct_score: 14 });
+    expect(putSpy).toHaveBeenNthCalledWith(1, '/api/v1/proms', {
+      exam_id: 1001,
+      uct_score: 14,
+    });
+
+    const assessment = await getActivityAssessment('1001');
+    expect(getSpy).toHaveBeenNthCalledWith(2, '/api/v1/activity-assessments', {
+      params: { exam_id: 1001 },
+    });
+    expect(assessment.has_seven_days_data).toBe(true);
+    expect(assessment.uas7_total_without_medication).toBe(14);
+
+    await upsertActivityAssessment({
+      exam_id: '1001',
+      has_seven_days_data: true,
+      uas7_total_without_medication: 12,
+    });
+    expect(putSpy).toHaveBeenNthCalledWith(2, '/api/v1/activity-assessments', {
+      exam_id: 1001,
+      has_seven_days_data: true,
+      uas7_total_without_medication: 12,
+    });
   });
 });

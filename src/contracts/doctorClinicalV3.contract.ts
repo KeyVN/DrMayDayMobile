@@ -769,12 +769,15 @@ export interface UploadRecordAttachmentPayload {
 }
 
 // ---------------------------------------------------------------------------
-// PROMs API Contracts
+// PROMs & Activity Assessments API Contracts (OpenAPI 160.191.46.107:8090)
 // ---------------------------------------------------------------------------
 
 export interface PromsResultRecord {
   proms_result_id?: string | null;
+  proms_id?: string | null;
   exam_id: string;
+  record_id?: string | null;
+  record_type?: ClinicalRecordType | string | null;
   uct_score?: number | null;
   aect_score?: number | null;
   act_legacy_score?: number | null;
@@ -783,12 +786,55 @@ export interface PromsResultRecord {
   updated_at?: string | null;
 }
 
+export type PromsResponse = PromsResultRecord;
+
 export interface UpsertPromsPayload {
   uct_score?: number | null;
   aect_score?: number | null;
   act_legacy_score?: number | null;
   dlqi_score?: number | null;
   cu_q2ol_score?: number | null;
+}
+
+export interface UpsertPromsRequest extends UpsertPromsPayload {
+  exam_id: string | number;
+}
+
+export interface ActivityAssessmentResponse {
+  assessment_id?: string | null;
+  exam_id: string;
+  record_id?: string | null;
+  record_type?: ClinicalRecordType | string | null;
+  has_seven_days_data?: boolean | null;
+  assessor_id?: string | null;
+  assessor_name?: string | null;
+  assessed_at?: string | null;
+  hss7_wheal_without_medication?: number | null;
+  hss7_wheal_with_regular_medication?: number | null;
+  hss7_wheal_with_irregular_medication?: number | null;
+  iss7_itch_without_medication?: number | null;
+  iss7_itch_with_regular_medication?: number | null;
+  iss7_itch_with_irregular_medication?: number | null;
+  uas7_total_without_medication?: number | null;
+  uas7_total_with_regular_medication?: number | null;
+  uas7_total_with_irregular_medication?: number | null;
+  notes?: string | null;
+}
+
+export interface UpsertActivityAssessmentRequest {
+  exam_id: string | number;
+  has_seven_days_data?: boolean | null;
+  assessed_at?: string | null;
+  hss7_wheal_without_medication?: number | null;
+  hss7_wheal_with_regular_medication?: number | null;
+  hss7_wheal_with_irregular_medication?: number | null;
+  iss7_itch_without_medication?: number | null;
+  iss7_itch_with_regular_medication?: number | null;
+  iss7_itch_with_irregular_medication?: number | null;
+  uas7_total_without_medication?: number | null;
+  uas7_total_with_regular_medication?: number | null;
+  uas7_total_with_irregular_medication?: number | null;
+  notes?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -878,6 +924,7 @@ export interface PromsLocalScores {
   examId?: string | null;
   uct?: number | null;
   aect?: number | null;
+  actLegacy?: number | null;
   dlqi?: number | null;
   cuQ2ol?: number | null;
   source: 'backend' | 'local_adapter';

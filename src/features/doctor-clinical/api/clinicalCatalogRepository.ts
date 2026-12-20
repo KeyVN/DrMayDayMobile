@@ -101,40 +101,75 @@ const stimulationSessionDetailSchema: z.ZodType<StimulationTestSessionDetail> =
     }),
   );
 
-const labResultSchema: z.ZodType<LabResultRecord> = z.object({
-  lab_result_id: idSchema,
-  record_id: optionalIdSchema,
-  phien_kham_id: idSchema,
-  loai: z.enum(CLINICAL_RECORD_TYPES),
-  wbc: optionalNullableNumber,
-  crp: optionalNullableNumber,
-  ige_toan_phan: optionalNullableNumber,
-  xet_nghiem_khac: optionalNullableString,
-  can_lam_sang_khac_ghi_chu: optionalNullableString,
-  thoi_diem_thuc_hien: optionalNullableString,
-  lym: optionalNullableNumber,
-  neu: optionalNullableNumber,
-  plt: optionalNullableNumber,
-  tryptase_cap: optionalNullableNumber,
-  tryptase_nen: optionalNullableNumber,
-  nlr: optionalNullableNumber,
-  plr: optionalNullableNumber,
-  test_huyet_thanh_tu_than: optionalNullableString,
-  ige_khang_tpo_ket_qua: optionalNullableString,
-  bat_ket_qua: optionalNullableString,
-  ige_khang_il24_ket_qua: optionalNullableString,
-  ana_hep2: optionalNullableString,
-  asst_duong_kinh_mm: optionalNullableNumber,
-  eo: optionalNullableNumber,
-  ba_bach_cau: optionalNullableNumber,
-  anti_tpo: optionalNullableNumber,
-  tsh: optionalNullableNumber,
-  ft4: optionalNullableNumber,
-  ft3: optionalNullableNumber,
-  mau_lang_2h: optionalNullableNumber,
-  mau_lang_1h: optionalNullableNumber,
-  sieu_am_tuyen_giap: optionalNullableString,
-});
+const labResultSchema: z.ZodType<LabResultRecord> = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      phien_kham_id: obj.phien_kham_id ?? obj.exam_id,
+      ige_toan_phan: obj.ige_toan_phan ?? obj.total_ige,
+      xet_nghiem_khac: obj.xet_nghiem_khac ?? obj.other_tests,
+      can_lam_sang_khac_ghi_chu:
+        obj.can_lam_sang_khac_ghi_chu ?? obj.other_lab_notes,
+      thoi_diem_thuc_hien: obj.thoi_diem_thuc_hien ?? obj.performed_at,
+      lym: obj.lym ?? obj.lymphocytes,
+      neu: obj.neu ?? obj.neutrophils,
+      plt: obj.plt ?? obj.platelets,
+      tryptase_cap: obj.tryptase_cap ?? obj.acute_tryptase,
+      tryptase_nen: obj.tryptase_nen ?? obj.baseline_tryptase,
+      test_huyet_thanh_tu_than:
+        obj.test_huyet_thanh_tu_than ?? obj.autologous_serum_skin_test_result,
+      ige_khang_tpo_ket_qua: obj.ige_khang_tpo_ket_qua ?? obj.anti_tpo_ige_result,
+      bat_ket_qua: obj.bat_ket_qua ?? obj.basophil_activation_test_result,
+      ige_khang_il24_ket_qua:
+        obj.ige_khang_il24_ket_qua ?? obj.anti_il24_ige_result,
+      ana_hep2: obj.ana_hep2 ?? obj.ana_hep2_result,
+      asst_duong_kinh_mm: obj.asst_duong_kinh_mm ?? obj.asst_wheal_diameter_mm,
+      eo: obj.eo ?? obj.eosinophils,
+      ba_bach_cau: obj.ba_bach_cau ?? obj.basophils,
+      mau_lang_2h: obj.mau_lang_2h ?? obj.esr_2h,
+      mau_lang_1h: obj.mau_lang_1h ?? obj.esr_1h,
+      sieu_am_tuyen_giap: obj.sieu_am_tuyen_giap ?? obj.thyroid_ultrasound,
+    };
+  },
+  z.object({
+    lab_result_id: idSchema,
+    record_id: optionalIdSchema,
+    phien_kham_id: idSchema,
+    loai: z.enum(CLINICAL_RECORD_TYPES),
+    wbc: optionalNullableNumber,
+    crp: optionalNullableNumber,
+    ige_toan_phan: optionalNullableNumber,
+    xet_nghiem_khac: optionalNullableString,
+    can_lam_sang_khac_ghi_chu: optionalNullableString,
+    thoi_diem_thuc_hien: optionalNullableString,
+    lym: optionalNullableNumber,
+    neu: optionalNullableNumber,
+    plt: optionalNullableNumber,
+    tryptase_cap: optionalNullableNumber,
+    tryptase_nen: optionalNullableNumber,
+    nlr: optionalNullableNumber,
+    plr: optionalNullableNumber,
+    test_huyet_thanh_tu_than: optionalNullableString,
+    ige_khang_tpo_ket_qua: optionalNullableString,
+    bat_ket_qua: optionalNullableString,
+    ige_khang_il24_ket_qua: optionalNullableString,
+    ana_hep2: optionalNullableString,
+    asst_duong_kinh_mm: optionalNullableNumber,
+    eo: optionalNullableNumber,
+    ba_bach_cau: optionalNullableNumber,
+    anti_tpo: optionalNullableNumber,
+    tsh: optionalNullableNumber,
+    ft4: optionalNullableNumber,
+    ft3: optionalNullableNumber,
+    mau_lang_2h: optionalNullableNumber,
+    mau_lang_1h: optionalNullableNumber,
+    sieu_am_tuyen_giap: optionalNullableString,
+  }),
+);
 
 const legacyPrescriptionItemSchema = z.object({
   chi_tiet_id: optionalIdSchema,
@@ -145,16 +180,33 @@ const legacyPrescriptionItemSchema = z.object({
   ma_ke_hoach_dieu_tri: optionalIdSchema,
 });
 
-const legacyPrescriptionSchema: z.ZodType<LegacyPrescriptionRecord> = z.object({
-  prescription_id: idSchema,
-  record_id: idSchema,
-  phien_kham_id: idSchema,
-  ngay_ke_don: optionalNullableString,
-  trang_thai_don: optionalNullableString,
-  ghi_chu_dieu_tri: optionalNullableString,
-  ngung_thuoc_lan_sau: z.boolean().default(false),
-  items: z.array(legacyPrescriptionItemSchema).default([]),
-});
+const legacyPrescriptionSchema: z.ZodType<LegacyPrescriptionRecord> = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      phien_kham_id: obj.phien_kham_id ?? obj.exam_id ?? '',
+      ngay_ke_don: obj.ngay_ke_don ?? obj.prescribed_date,
+      trang_thai_don: obj.trang_thai_don ?? obj.prescription_status,
+      ghi_chu_dieu_tri: obj.ghi_chu_dieu_tri ?? obj.treatment_notes,
+      ngung_thuoc_lan_sau:
+        obj.ngung_thuoc_lan_sau ?? obj.stop_medication_next_time ?? false,
+    };
+  },
+  z.object({
+    prescription_id: idSchema,
+    record_id: idSchema,
+    phien_kham_id: idSchema,
+    ngay_ke_don: optionalNullableString,
+    trang_thai_don: optionalNullableString,
+    ghi_chu_dieu_tri: optionalNullableString,
+    ngung_thuoc_lan_sau: z.boolean().default(false),
+    items: z.array(legacyPrescriptionItemSchema).default([]),
+  }),
+);
 
 const stopInstructionSchema = z.object({
   chi_dan_id: optionalIdSchema,
@@ -165,11 +217,25 @@ const stopInstructionSchema = z.object({
   muc_dich_khac_ghi_ro: optionalNullableString,
 });
 
-const stopMedicationPlanSchema: z.ZodType<StopMedicationPlan> = z.object({
-  don_thuoc_id: idSchema,
-  ngung_thuoc_lan_sau: z.boolean(),
-  instructions: z.array(stopInstructionSchema).default([]),
-});
+const stopMedicationPlanSchema: z.ZodType<StopMedicationPlan> = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      don_thuoc_id: obj.don_thuoc_id ?? obj.prescription_id,
+      ngung_thuoc_lan_sau:
+        obj.ngung_thuoc_lan_sau ?? obj.stop_medication_next_time ?? false,
+    };
+  },
+  z.object({
+    don_thuoc_id: idSchema,
+    ngung_thuoc_lan_sau: z.boolean(),
+    instructions: z.array(stopInstructionSchema).default([]),
+  }),
+);
 
 const attachmentSchema: z.ZodType<RecordAttachmentItem> = z.object({
   attachment_id: idSchema,
@@ -191,7 +257,7 @@ function validateLabResultsPayload(payload: UpsertLabResultsPayload): void {
   ) {
     throw new ApiError(
       'Đường kính ASST chỉ được nhập khi kết quả test huyết thanh tự thân là Duong tinh.',
-      { code: '1002', status: 400 },
+      { code: '1001', status: 400 },
     );
   }
 }
@@ -368,9 +434,34 @@ export async function upsertLabResults(
   const response = await apiClient.put<SlideApiEnvelope<unknown>>(
     '/api/v1/lab-results',
     {
-      ...payload,
       record_id: toNumericIdIfPossible(payload.record_id),
-      phien_kham_id: toNumericIdIfPossible(payload.phien_kham_id),
+      exam_id: toNumericIdIfPossible(payload.phien_kham_id),
+      wbc: payload.wbc,
+      crp: payload.crp,
+      total_ige: payload.ige_toan_phan,
+      other_tests: payload.xet_nghiem_khac,
+      other_lab_notes: payload.can_lam_sang_khac_ghi_chu,
+      performed_at: payload.thoi_diem_thuc_hien,
+      lymphocytes: payload.lym,
+      neutrophils: payload.neu,
+      platelets: payload.plt,
+      acute_tryptase: payload.tryptase_cap,
+      baseline_tryptase: payload.tryptase_nen,
+      autologous_serum_skin_test_result: payload.test_huyet_thanh_tu_than,
+      anti_tpo_ige_result: payload.ige_khang_tpo_ket_qua,
+      basophil_activation_test_result: payload.bat_ket_qua,
+      anti_il24_ige_result: payload.ige_khang_il24_ket_qua,
+      ana_hep2_result: payload.ana_hep2,
+      asst_wheal_diameter_mm: payload.asst_duong_kinh_mm,
+      eosinophils: payload.eo,
+      basophils: payload.ba_bach_cau,
+      anti_tpo: payload.anti_tpo,
+      tsh: payload.tsh,
+      ft4: payload.ft4,
+      ft3: payload.ft3,
+      esr_2h: payload.mau_lang_2h,
+      esr_1h: payload.mau_lang_1h,
+      thyroid_ultrasound: payload.sieu_am_tuyen_giap,
     },
   );
   return labResultSchema.parse(response.data.data);
@@ -434,10 +525,10 @@ export async function upsertStopMedicationInstructions(
 
   try {
     const response = await apiClient.put<SlideApiEnvelope<unknown>>(
-      '/api/v1/prescriptions/stop-instructions',
+      '/api/v1/stop-instructions',
       {
-        ...payload,
-        don_thuoc_id: toNumericIdIfPossible(payload.don_thuoc_id),
+        prescription_id: toNumericIdIfPossible(payload.don_thuoc_id),
+        instructions: payload.instructions,
       },
     );
     return stopMedicationPlanSchema.parse(response.data.data);
@@ -464,7 +555,7 @@ export async function getStopMedicationInstructions(
     );
   }
   const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-    '/api/v1/prescriptions/stop-instructions',
+    '/api/v1/stop-instructions',
     {
       params: { prescription_id: toNumericIdIfPossible(prescriptionId) },
     },

@@ -49,13 +49,26 @@ const medicalRecordSummarySchema = z.object({
   completed_at: optionalNullableString,
 });
 
-const paginatedMedicalRecordSummarySchema = z.object({
-  items: z.array(medicalRecordSummarySchema),
-  page: zodStringNumber,
-  limit: zodStringNumber,
-  total_records: zodStringNumber,
-  total_pages: zodStringNumber.optional(),
-});
+const paginatedMedicalRecordSummarySchema = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      limit: obj.limit ?? obj.size ?? obj.page_size ?? 10,
+      total_records: obj.total_records ?? obj.total_items ?? 0,
+    };
+  },
+  z.object({
+    items: z.array(medicalRecordSummarySchema),
+    page: zodStringNumber,
+    limit: zodStringNumber,
+    total_records: zodStringNumber,
+    total_pages: zodStringNumber.optional(),
+  }),
+);
 
 function parsePaginatedSummary(
   raw: unknown,
@@ -94,7 +107,7 @@ export async function listDoctorPendingRecords(
 
   const queryParams: Record<string, string | number> = {
     page,
-    limit,
+    size: limit,
   };
 
   if (params.status) {
