@@ -14,6 +14,10 @@ import { AppIcon } from '../../../../core/ui/AppIcon';
 import { LargeButton } from '../../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../../core/ui/ScreenContainer';
 import { StateView } from '../../../../core/ui/StateView';
+import {
+  formatDisplayDate,
+  formatLocalYmd,
+} from '../../../../core/ui/dateUtils';
 import { AvatarBadge, WarmCard } from '../../../../core/ui/V3Primitives';
 import { searchDoctorPatients } from '../../api/doctorPatientRepository';
 import { normalizeBirthYearFilter } from '../utils/birthYearFilter';
@@ -35,6 +39,22 @@ const GENDER_LABELS: Record<SlideGender, string> = {
 
 interface AppliedSearchState extends PatientSearchCriteria {
   page: number;
+}
+
+function isBhytExpired(rawDate?: string | null): boolean {
+  if (!rawDate) {
+    return false;
+  }
+  const trimmed = rawDate.trim();
+  const ymdMatch = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
+  if (ymdMatch) {
+    return ymdMatch[1] < formatLocalYmd(new Date());
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
+  }
+  return formatLocalYmd(parsed) < formatLocalYmd(new Date());
 }
 
 const DEFAULT_CRITERIA: PatientSearchCriteria = {
@@ -445,6 +465,55 @@ export function DoctorPatientsListScreen({
                       >
                         {`SĐT: ${patient.phone}`}
                       </Text>
+                      {patient.healthInsuranceNumber ? (
+                        <View
+                          testID={`doctor-patient-bhyt-${patient.id}`}
+                          style={[
+                            styles.bhytTag,
+                            {
+                              marginTop: theme.spacing.xs,
+                              borderRadius: theme.radii.sm,
+                              backgroundColor: isBhytExpired(
+                                patient.healthInsuranceValidate,
+                              )
+                                ? theme.colors.warningSurface
+                                : theme.colors.surfaceSubtle,
+                              borderColor: isBhytExpired(
+                                patient.healthInsuranceValidate,
+                              )
+                                ? theme.colors.warningBorder
+                                : theme.colors.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.bhytTagText,
+                              {
+                                color: isBhytExpired(
+                                  patient.healthInsuranceValidate,
+                                )
+                                  ? theme.colors.warningText
+                                  : theme.colors.textSecondary,
+                                fontSize: theme.typography.caption,
+                              },
+                            ]}
+                          >
+                            {`BHYT: ${patient.healthInsuranceNumber}${
+                              patient.healthInsuranceValidate
+                                ? ` (${formatDisplayDate(
+                                    patient.healthInsuranceValidate,
+                                  )})`
+                                : ''
+                            }${
+                              isBhytExpired(patient.healthInsuranceValidate)
+                                ? ' · Hết hạn'
+                                : ''
+                            }`}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
                     <AppIcon
                       name="chevron-right"
@@ -570,6 +639,16 @@ const styles = StyleSheet.create({
   },
   tightTop: {
     marginTop: 2,
+  },
+  bhytTag: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  bhytTagText: {
+    fontWeight: '600',
+    lineHeight: 16,
   },
   paginationRow: {
     flexDirection: 'row',

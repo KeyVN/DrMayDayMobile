@@ -13,6 +13,7 @@ import type {
 } from '../../../contracts/doctorClinicalV3.contract';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
+import { formatDisplayDate, formatLocalYmd } from '../../../core/ui/dateUtils';
 import { AvatarBadge } from '../../../core/ui/V3Badges';
 import { useClinicalDraftSync } from '../adapters/clinicalDraftSyncEngine';
 
@@ -24,6 +25,8 @@ export interface PatientStripProps {
   age?: number | string | null;
   genderLabel?: string | null;
   visitLabel?: string | null;
+  healthInsuranceNumber?: string | null;
+  healthInsuranceValidUntil?: string | null;
   subtitle?: string | null;
   draftRecord?: ClinicalDraftRecord | null;
   syncState?: ClinicalDraftSyncState;
@@ -90,6 +93,22 @@ function buildPatientSubtitle(props: {
   return parts.join(' · ') || 'Hồ sơ bệnh án';
 }
 
+function isBhytExpired(rawDate?: string | null): boolean {
+  if (!rawDate) {
+    return false;
+  }
+  const trimmed = rawDate.trim();
+  const ymdMatch = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
+  if (ymdMatch) {
+    return ymdMatch[1] < formatLocalYmd(new Date());
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
+  }
+  return formatLocalYmd(parsed) < formatLocalYmd(new Date());
+}
+
 /**
  * Shared Warm Paper V3 patient context strip with teal avatar and live
  * `clinicalDraftStore` autosave indicator for all Wave 3 clinical screens.
@@ -102,6 +121,8 @@ export function PatientStrip({
   age,
   genderLabel,
   visitLabel,
+  healthInsuranceNumber,
+  healthInsuranceValidUntil,
   subtitle,
   draftRecord,
   syncState,
@@ -197,6 +218,12 @@ export function PatientStrip({
     visitLabel,
   });
 
+  const normalizedBhyt = healthInsuranceNumber?.trim() || null;
+  const bhytExpired = isBhytExpired(healthInsuranceValidUntil);
+  const bhytDateLabel = healthInsuranceValidUntil
+    ? formatDisplayDate(healthInsuranceValidUntil)
+    : null;
+
   return (
     <View testID={testID} style={style}>
       <View
@@ -236,6 +263,26 @@ export function PatientStrip({
           >
             {resolvedSubtitle}
           </Text>
+          {normalizedBhyt ? (
+            <Text
+              testID="patient-strip-bhyt"
+              numberOfLines={1}
+              style={[
+                styles.meta,
+                {
+                  color: bhytExpired
+                    ? theme.colors.warningText
+                    : theme.colors.textSecondary,
+                  fontFamily: theme.typography.fontFamily.medium,
+                  fontWeight: theme.typography.fontWeight.medium,
+                },
+              ]}
+            >
+              {`BHYT: ${normalizedBhyt}${
+                bhytDateLabel ? ` · ${bhytDateLabel}` : ''
+              }${bhytExpired ? ' · Hết hạn' : ''}`}
+            </Text>
+          ) : null}
         </View>
         {rightAccessory ?? (
           <Text
