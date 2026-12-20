@@ -11,8 +11,14 @@ import {
   WarmCard,
   type StatusBadgeTone,
 } from '../../../core/ui';
-import { getUas7History, UAS7_QUERY_KEYS } from '../api/uas7Repository';
+import {
+  getUas7CycleDetail,
+  getUas7Cycles,
+  getUas7History,
+  UAS7_QUERY_KEYS,
+} from '../api/uas7Repository';
 import { Uas7ChartCard } from '../components/Uas7ChartCard';
+import { Uas7SevenDayStrip } from '../components/Uas7SevenDayStrip';
 
 export type Uas7HistoryScreenProps = Partial<
   NativeStackScreenProps<Uas7StackParamList, 'Uas7History'>
@@ -43,6 +49,27 @@ export function Uas7HistoryScreen({
     queryFn: () => getUas7History(queryParams, { useMock }),
   });
 
+  const cyclesQuery = useQuery({
+    queryKey: UAS7_QUERY_KEYS.cycles(),
+    queryFn: () => getUas7Cycles(undefined, { useMock }),
+  });
+
+  const activeCycle = useMemo(() => {
+    const list = cyclesQuery.data ?? [];
+    return (
+      list.find(c => c.cycle_status === 'DANG_HOAT_DONG') ??
+      list[list.length - 1] ??
+      null
+    );
+  }, [cyclesQuery.data]);
+
+  const activeCycleId = activeCycle?.cycle_id ?? '';
+  const cycleDetailQuery = useQuery({
+    queryKey: UAS7_QUERY_KEYS.cycleDetail(activeCycleId),
+    queryFn: () => getUas7CycleDetail(activeCycleId, { useMock }),
+    enabled: Boolean(activeCycleId),
+  });
+
   const entriesNewestFirst = useMemo(
     () => [...(historyQuery.data ?? [])].reverse(),
     [historyQuery.data],
@@ -50,6 +77,13 @@ export function Uas7HistoryScreen({
 
   return (
     <ScreenContainer testID="uas7-history-screen" edges={['left', 'right']}>
+      <View style={{ marginBottom: theme.spacing.md }}>
+        <Uas7SevenDayStrip
+          entries={historyQuery.data ?? []}
+          cycle={cycleDetailQuery.data ?? activeCycle}
+        />
+      </View>
+
       <Uas7ChartCard
         history={historyQuery.data ?? []}
         loading={historyQuery.isLoading}

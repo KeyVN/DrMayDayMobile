@@ -58,7 +58,10 @@ async function flushPromises() {
   });
 }
 
-async function renderScreen(onNavigateHistory = jest.fn()) {
+async function renderScreen(
+  onNavigateHistory = jest.fn(),
+  onNavigateAas7Diary = jest.fn(),
+) {
   const client = createTestQueryClient();
   let tree: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
@@ -66,7 +69,10 @@ async function renderScreen(onNavigateHistory = jest.fn()) {
       <SafeAreaProvider initialMetrics={initialMetrics}>
         <QueryClientProvider client={client}>
           <ThemeProvider>
-            <Uas7DailyScoreScreen onNavigateHistory={onNavigateHistory} />
+            <Uas7DailyScoreScreen
+              onNavigateHistory={onNavigateHistory}
+              onNavigateAas7Diary={onNavigateAas7Diary}
+            />
           </ThemeProvider>
         </QueryClientProvider>
       </SafeAreaProvider>,
@@ -366,6 +372,45 @@ describe('Uas7DailyScoreScreen', () => {
     ).toBe('01/10/2026');
     expect(collectText(tree)).toContain('Ngày chấm điểm: 01/10/2026');
     expect(collectText(tree)).toContain('Gửi điểm UAS7 ngày 01/10/2026');
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
+  it('renders Uas7SevenDayStrip (N1–N7) and navigates to Aas7Diary when tapping CTA', async () => {
+    const onNavigateAas7Diary = jest.fn();
+    const { tree, client } = await renderScreen(
+      jest.fn(),
+      onNavigateAas7Diary,
+    );
+
+    expect(
+      tree.root.findAllByProps({ testID: 'uas7-seven-day-strip' }).length,
+    ).toBeGreaterThan(0);
+    for (let day = 1; day <= 7; day += 1) {
+      expect(
+        tree.root.findAllByProps({
+          testID: `uas7-seven-day-strip-day-${day}`,
+        }).length,
+      ).toBeGreaterThan(0);
+    }
+
+    const cta = tree.root.findByProps({
+      testID: 'uas7-open-aas7-diary-button',
+      accessibilityRole: 'button',
+    });
+    await act(async () => {
+      cta.props.onPress();
+    });
+
+    expect(onNavigateAas7Diary).toHaveBeenCalledWith(
+      expect.objectContaining({
+        medicalRecordId: 'mr-active-001',
+        date: formatLocalScoreDate(new Date()),
+      }),
+    );
 
     await act(async () => {
       tree.unmount();

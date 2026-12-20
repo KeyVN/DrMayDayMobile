@@ -39,6 +39,7 @@ export type PatientRecordStackParamList = {
 export type Uas7StackParamList = {
   Uas7DailyScore: undefined;
   Uas7History: { medicalRecordId?: string } | undefined;
+  Aas7Diary: { medicalRecordId?: string; date?: string } | undefined;
 };
 
 export type LesionStackParamList = {
