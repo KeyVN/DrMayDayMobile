@@ -159,7 +159,7 @@ describe('notificationRepository', () => {
       { fcm_token: 'real-tok', device_type: 'ios' },
       { useMock: false },
     );
-    expect(postSpy).toHaveBeenCalledWith('/api/v1/device-tokens', {
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/notifications/token', {
       fcm_token: 'real-tok',
       device_type: 'ios',
     });
@@ -167,7 +167,7 @@ describe('notificationRepository', () => {
 
     const listRes = await getNotifications({ page: 1, limit: 10 }, { useMock: false });
     expect(getSpy).toHaveBeenCalledWith('/api/v1/notifications', {
-      params: { page: 1, limit: 10 },
+      params: { page: 1, page_size: 10 },
     });
     expect(listRes.items[0].id).toBe('42');
     expect(listRes.items[0].is_read).toBe(false);

@@ -3,6 +3,8 @@ import type {
   ChangePasswordRequestDto,
   ForgotPasswordRequestDto,
   LoginRequestDto,
+  RegisterPatientRequest,
+  RegisterPatientResponse,
   ResetPasswordRequestDto,
   SignupRequestDto,
 } from '../../../contracts/auth.contract';
@@ -119,27 +121,37 @@ function findAccountByIdentifier(
 export async function mockLogin(
   dto: LoginRequestDto,
 ): Promise<AuthSessionPayload> {
-  const account = findAccountByIdentifier(dto.phone, dto.email);
+  const identifier = dto.login_identifier?.trim();
+  const account = findAccountByIdentifier(
+    dto.phone ?? identifier,
+    dto.email ?? identifier,
+  );
   if (!account || account.password !== dto.password) {
     throw createMockApiError(
-      '1004',
+      '1007',
       'Số điện thoại/email hoặc mật khẩu không chính xác.',
-      400,
+      401,
     );
   }
 
   return issueMockSession(account, 1000);
 }
 
-export async function mockSignup(
-  dto: SignupRequestDto,
-): Promise<AuthSessionPayload> {
-  const cleanPhone = dto.phone.trim();
-  const cleanEmail = dto.email?.trim().toLowerCase();
+export async function mockRegister(
+  dto: RegisterPatientRequest | SignupRequestDto,
+): Promise<RegisterPatientResponse> {
+  const cleanPhone = (
+    dto.phone_number ?? ('phone' in dto ? dto.phone : '')
+  ).trim();
+  const cleanEmail =
+    'email' in dto && typeof dto.email === 'string'
+      ? dto.email.trim().toLowerCase()
+      : undefined;
+  const cleanUsername = dto.username?.trim() || cleanEmail || cleanPhone;
 
   if (!cleanPhone || !dto.password || !dto.full_name.trim()) {
     throw createMockApiError(
-      '1002',
+      '1001',
       'Vui lòng điền đầy đủ thông tin bắt buộc.',
       400,
     );
@@ -149,13 +161,67 @@ export async function mockSignup(
     dto.confirm_password !== undefined &&
     dto.confirm_password !== dto.password
   ) {
-    throw createMockApiError('1004', 'Mật khẩu xác nhận không khớp.', 400);
+    throw createMockApiError('1001', 'Mật khẩu xác nhận không khớp.', 400);
   }
 
   const duplicate = findAccountByIdentifier(cleanPhone, cleanEmail);
   if (duplicate) {
     throw createMockApiError(
-      '1010',
+      '1005',
+      'Số điện thoại hoặc email đã được đăng ký.',
+      409,
+    );
+  }
+
+  const nextId = mockAccounts.length + 10;
+  const newAccount: MockAccount = {
+    id: String(nextId),
+    phone: cleanPhone,
+    email: cleanEmail,
+    password: dto.password,
+    fullName: dto.full_name.trim(),
+    rawRole: 'role' in dto && dto.role === 'DOCTOR' ? 'BAC_SI' : 'BENH_NHAN',
+  };
+
+  mockAccounts.push(newAccount);
+
+  return {
+    user_id: nextId,
+    person_id: nextId,
+    username: cleanUsername,
+    full_name: newAccount.fullName,
+    phone_number: cleanPhone,
+    role_name: newAccount.rawRole,
+    is_active: true,
+    created_at: new Date().toISOString(),
+  };
+}
+
+export async function mockSignup(
+  dto: SignupRequestDto,
+): Promise<AuthSessionPayload> {
+  const cleanPhone = (dto.phone_number ?? dto.phone).trim();
+  const cleanEmail = dto.email?.trim().toLowerCase();
+
+  if (!cleanPhone || !dto.password || !dto.full_name.trim()) {
+    throw createMockApiError(
+      '1001',
+      'Vui lòng điền đầy đủ thông tin bắt buộc.',
+      400,
+    );
+  }
+
+  if (
+    dto.confirm_password !== undefined &&
+    dto.confirm_password !== dto.password
+  ) {
+    throw createMockApiError('1001', 'Mật khẩu xác nhận không khớp.', 400);
+  }
+
+  const duplicate = findAccountByIdentifier(cleanPhone, cleanEmail);
+  if (duplicate) {
+    throw createMockApiError(
+      '1005',
       'Số điện thoại hoặc email đã được đăng ký.',
       409,
     );
@@ -172,7 +238,7 @@ export async function mockSignup(
 
   mockAccounts.push(newAccount);
 
-  return issueMockSession(newAccount, 1001);
+  return issueMockSession(newAccount, 1000);
 }
 
 export async function mockRefreshSession(
@@ -186,7 +252,7 @@ export async function mockRefreshSession(
 
   if (!trimmed || !account) {
     throw createMockApiError(
-      '3003',
+      '1008',
       'Refresh token không hợp lệ hoặc đã hết hạn.',
       401,
     );
@@ -210,7 +276,7 @@ export async function mockForgotPassword(
   const account = findAccountByIdentifier(dto.phone, dto.email);
   if (!account) {
     throw createMockApiError(
-      '9994',
+      '1004',
       'Không tìm thấy tài khoản tương ứng.',
       404,
     );
@@ -227,7 +293,7 @@ export async function mockResetPassword(
   const account = findAccountByIdentifier(dto.phone, dto.email);
   if (!account) {
     throw createMockApiError(
-      '9994',
+      '1004',
       'Không tìm thấy tài khoản tương ứng.',
       404,
     );
@@ -235,7 +301,7 @@ export async function mockResetPassword(
 
   if (dto.otp.trim() !== MOCK_OTP_CODE) {
     throw createMockApiError(
-      '1004',
+      '1001',
       'Mã OTP không hợp lệ hoặc đã hết hạn.',
       400,
     );
@@ -245,7 +311,7 @@ export async function mockResetPassword(
     dto.confirm_password !== undefined &&
     dto.confirm_password !== dto.new_password
   ) {
-    throw createMockApiError('1004', 'Mật khẩu xác nhận không khớp.', 400);
+    throw createMockApiError('1001', 'Mật khẩu xác nhận không khớp.', 400);
   }
 
   account.password = dto.new_password;
@@ -262,11 +328,11 @@ export async function mockChangePassword(
   const payload = mapChangePasswordToBackendPayload(dto);
 
   if (!payload.current_password || !payload.new_password) {
-    throw createMockApiError('1002', 'Vui lòng nhập đầy đủ mật khẩu.', 400);
+    throw createMockApiError('1001', 'Vui lòng nhập đầy đủ mật khẩu.', 400);
   }
 
   if (payload.new_password !== payload.confirm_password) {
-    throw createMockApiError('1004', 'Mật khẩu xác nhận không khớp.', 400);
+    throw createMockApiError('1001', 'Mật khẩu xác nhận không khớp.', 400);
   }
 
   if (currentUserPhone) {
@@ -274,9 +340,9 @@ export async function mockChangePassword(
     if (account) {
       if (account.password !== payload.current_password) {
         throw createMockApiError(
-          '1004',
+          '1007',
           'Mật khẩu hiện tại không chính xác.',
-          400,
+          401,
         );
       }
       account.password = payload.new_password;

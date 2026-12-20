@@ -51,6 +51,40 @@ export interface EmployeeProfile {
   branchName?: string | null;
 }
 
+export interface PersonProfileResponse {
+  person_id?: number | string;
+  full_name?: string;
+  date_of_birth?: number | string | null;
+  gender?: string | null;
+  phone_number?: string | null;
+  province_city?: string | null;
+  ward_commune?: string | null;
+  street_address?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  avatar_url?: string | null;
+}
+
+export interface PatientProfileResponse {
+  person_id?: number | string;
+  occupation?: string | null;
+  ethnicity?: string | null;
+  health_insurance_number?: string | null;
+  health_insurance_valid_until?: string | null;
+  emergency_contact_name_and_address?: string | null;
+  emergency_contact_phone_number?: string | null;
+}
+
+export interface AvatarResponse {
+  avatar_url: string;
+}
+
+export interface AvatarUploadFile {
+  uri: string;
+  name?: string;
+  type?: string;
+}
+
 /**
  * Unified domain model for Patient (and Doctor person/employee) profile.
  */
@@ -71,6 +105,7 @@ export interface PatientProfile {
   nextOfKinName: string | null;
   nextOfKinPhone: string | null;
   firstVisit: boolean;
+  avatarUrl?: string | null;
   branchId?: number | null;
   branchName?: string | null;
 }

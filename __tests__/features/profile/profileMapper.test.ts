@@ -8,6 +8,7 @@ import type {
 } from '../../../src/contracts/profile.contract';
 import {
   joinThreeLevelAddress,
+  mapAvatarResponse,
   mapBranchListResponse,
   mapDtoToEmployeeProfile,
   mapDtoToPatientProfile,
@@ -502,6 +503,27 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
 
       expect(doctorProfile.branchId).toBe(2);
       expect(doctorProfile.branchName).toBe('Cơ sở 2 - Cầu Giấy');
+    });
+
+    it('maps avatar_url and numeric date_of_birth from OpenAPI PersonProfileResponse', () => {
+      const profile = mapDtoToPatientProfile({
+        person_id: 10,
+        full_name: 'Lê Avatar',
+        gender: 'Nu',
+        date_of_birth: 1994,
+        avatar_url: 'http://160.191.46.107:8090/avatars/10.jpg',
+      });
+
+      expect(profile.yearOfBirth).toBe(1994);
+      expect(profile.avatarUrl).toBe('http://160.191.46.107:8090/avatars/10.jpg');
+      expect(
+        mapAvatarResponse({
+          code: '1000',
+          data: { avatar_url: 'http://160.191.46.107:8090/avatars/new.jpg' },
+        }),
+      ).toEqual({
+        avatar_url: 'http://160.191.46.107:8090/avatars/new.jpg',
+      });
     });
   });
 });

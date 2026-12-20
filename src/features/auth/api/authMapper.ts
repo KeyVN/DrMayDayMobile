@@ -3,19 +3,23 @@ import {
   type AuthSessionPayload,
   type ChangePasswordRequestDto,
   type ForgotPasswordRequestDto,
+  type LoginRequest,
   type LoginRequestDto,
   type LogoutRequestDto,
   type RefreshTokenRequestDto,
+  type RegisterPatientRequest,
+  type RegisterPatientResponse,
   type ResetPasswordRequestDto,
   type SignupRequestDto,
   type UserRole,
 } from '../../../contracts/auth.contract';
 
 export interface BackendLoginPayload {
-  phone?: string;
-  email?: string;
+  login_identifier: string;
   password: string;
 }
+
+export type BackendRegisterPayload = RegisterPatientRequest;
 
 export interface BackendForgotPasswordPayload {
   phone?: string;
@@ -165,44 +169,76 @@ export function normalizeAuthRole(
 }
 
 export function mapLoginRequestToBackendPayload(
-  dto: LoginRequestDto,
+  dto: LoginRequestDto | LoginRequest,
 ): BackendLoginPayload {
-  const payload: BackendLoginPayload = {
+  const loginIdentifier =
+    ('login_identifier' in dto ? dto.login_identifier?.trim() : undefined) ||
+    ('phone' in dto ? dto.phone?.trim() : undefined) ||
+    ('email' in dto ? dto.email?.trim() : undefined) ||
+    '';
+
+  return {
+    login_identifier: loginIdentifier,
     password: dto.password,
   };
+}
 
-  const phone = dto.phone?.trim();
-  const email = dto.email?.trim();
+export function mapRegisterRequestToBackendPayload(
+  dto: RegisterPatientRequest | SignupRequestDto,
+): RegisterPatientRequest {
+  const phoneNumber = (
+    dto.phone_number ?? ('phone' in dto ? dto.phone : '')
+  ).trim();
+  const cleanEmail =
+    'email' in dto && typeof dto.email === 'string'
+      ? dto.email.trim()
+      : undefined;
+  const username = dto.username?.trim() || cleanEmail || phoneNumber;
 
-  if (phone) {
-    payload.phone = phone;
-  }
-  if (email) {
-    payload.email = email;
+  const payload: RegisterPatientRequest = {
+    full_name: dto.full_name.trim(),
+    phone_number: phoneNumber,
+    username,
+    password: dto.password,
+    confirm_password: dto.confirm_password ?? dto.password,
+  };
+
+  const optionalKeys = [
+    'date_of_birth',
+    'gender',
+    'province_city',
+    'ward_commune',
+    'street_address',
+    'his_code',
+  ] as const;
+
+  for (const key of optionalKeys) {
+    const rawValue = dto[key];
+    if (typeof rawValue === 'string' && rawValue.trim().length > 0) {
+      payload[key] = rawValue.trim();
+    }
   }
 
   return payload;
 }
 
-export function mapSignupRequestToBackendPayload(
-  dto: SignupRequestDto,
-): SignupRequestDto {
-  const cleanEmail = dto.email?.trim();
-  const payload: SignupRequestDto = {
-    full_name: dto.full_name.trim(),
-    phone: dto.phone.trim(),
-    password: dto.password,
-    ...(dto.confirm_password !== undefined
-      ? { confirm_password: dto.confirm_password }
-      : {}),
-    ...(dto.role ? { role: dto.role } : {}),
+export const mapSignupRequestToBackendPayload =
+  mapRegisterRequestToBackendPayload;
+
+export function mapRegisterResponseToDomain(
+  raw: unknown,
+): RegisterPatientResponse {
+  const record = unwrapEnvelopeData(raw) as unknown as RegisterPatientResponse;
+  return {
+    user_id: Number(record.user_id),
+    person_id: Number(record.person_id),
+    username: String(record.username ?? ''),
+    full_name: String(record.full_name ?? ''),
+    phone_number: String(record.phone_number ?? ''),
+    role_name: String(record.role_name ?? 'BENH_NHAN'),
+    is_active: Boolean(record.is_active ?? true),
+    created_at: String(record.created_at ?? ''),
   };
-
-  if (cleanEmail) {
-    payload.email = cleanEmail;
-  }
-
-  return payload;
 }
 
 export function mapRefreshTokenToBackendPayload(

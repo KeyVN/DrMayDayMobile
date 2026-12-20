@@ -214,9 +214,9 @@ describe('authRepository & JWT security integration', () => {
       body: { message: 'Token expired' },
     },
     {
-      label: 'Slide code 9998',
+      label: 'Standard code 1002 (token expired)',
       status: 200,
-      body: { code: '9998', message: 'Token is invalid' },
+      body: { code: '1002', message: 'Token is invalid' },
     },
     {
       label: 'Backend code 3003 (token_blacklist)',
@@ -296,7 +296,7 @@ describe('authRepository & JWT security integration', () => {
       }),
     ).rejects.toMatchObject({
       name: 'ApiError',
-      code: '1004',
+      code: '1007',
       status: 401,
     });
 
@@ -337,7 +337,7 @@ describe('authRepository & JWT security integration', () => {
         };
       }
 
-      if (config.url === '/api/v1/auth/refresh') {
+      if (config.url === '/api/v1/auth/refresh-token') {
         capturedRefreshBody = parsedBody;
         return {
           status: 200,
@@ -375,7 +375,7 @@ describe('authRepository & JWT security integration', () => {
     });
 
     expect(capturedLoginBody).toEqual({
-      email: 'tran@drmayday.vn',
+      login_identifier: 'tran@drmayday.vn',
       password: 'Password@123',
     });
     expect(loginSession.refresh_token).toBe('email-refresh-jwt');
@@ -420,5 +420,19 @@ describe('authRepository & JWT security integration', () => {
 
     expect(session.refresh_token).toBeTruthy();
     expect(session.user.email).toBe('mockemail@drmayday.vn');
+  });
+
+  it('calls POST /api/v1/auth/register in register() mock mode', async () => {
+    const res = await authRepository.register({
+      full_name: 'Phạm Đăng Ký',
+      phone_number: '0944556677',
+      username: 'phamdk',
+      password: 'Password@123',
+      confirm_password: 'Password@123',
+    });
+
+    expect(res.username).toBe('phamdk');
+    expect(res.phone_number).toBe('0944556677');
+    expect(res.is_active).toBe(true);
   });
 });

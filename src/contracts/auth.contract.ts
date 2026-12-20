@@ -41,7 +41,68 @@ export const userRoleSchema: z.ZodType<UserRole> = z
     }
   });
 
+export interface LoginRequest {
+  login_identifier: string;
+  password: string;
+}
+
+export interface LoginResponseUserInfo {
+  user_id?: number | string;
+  id?: number | string;
+  username?: string;
+  full_name?: string;
+  phone_number?: string;
+  phone?: string;
+  email?: string | null;
+  role_name?: string;
+  role?: string;
+  role_id?: number | string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type?: string;
+  expires_in?: number;
+  refresh_token?: string;
+  refresh_expires_in?: number;
+  user?: LoginResponseUserInfo;
+}
+
+export interface RegisterPatientRequest {
+  full_name: string;
+  phone_number: string;
+  username: string;
+  password: string;
+  confirm_password: string;
+  date_of_birth?: string;
+  gender?: string;
+  province_city?: string;
+  ward_commune?: string;
+  street_address?: string;
+  his_code?: string;
+}
+
+export interface RegisterPatientResponse {
+  user_id: number;
+  person_id: number;
+  username: string;
+  full_name: string;
+  phone_number: string;
+  role_name: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface RefreshTokenRequest {
+  refresh_token: string;
+}
+
+export interface LogoutRequest {
+  refresh_token?: string;
+}
+
 export interface LoginRequestDto {
+  login_identifier?: string;
   phone?: string;
   email?: string;
   password: string;
@@ -49,10 +110,18 @@ export interface LoginRequestDto {
 
 export interface SignupRequestDto {
   phone: string;
+  phone_number?: string;
+  username?: string;
   email?: string;
   password: string;
   confirm_password?: string;
   full_name: string;
+  date_of_birth?: string;
+  gender?: string;
+  province_city?: string;
+  ward_commune?: string;
+  street_address?: string;
+  his_code?: string;
   role?: UserRole;
 }
 

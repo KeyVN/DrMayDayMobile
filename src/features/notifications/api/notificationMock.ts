@@ -66,25 +66,43 @@ export function getRegisteredMockDeviceTokens(): DeviceTokenPayload[] {
 
 export async function mockRegisterDeviceToken(
   payload: DeviceTokenPayload,
-): Promise<SlideApiEnvelope<DeviceTokenPayload>> {
+): Promise<
+  SlideApiEnvelope<{
+    id: number;
+    user_id: number;
+    fcm_token: string;
+    device_type: DeviceTokenPayload['device_type'];
+    created_at: string;
+    updated_at: string;
+  }>
+> {
   registeredDeviceTokens.push({ ...payload });
+  const now = new Date().toISOString();
   return {
     code: '1000',
     message: 'Đăng ký thiết bị nhận thông báo thành công.',
-    data: { ...payload },
+    data: {
+      id: registeredDeviceTokens.length,
+      user_id: 2,
+      fcm_token: payload.fcm_token,
+      device_type: payload.device_type,
+      created_at: now,
+      updated_at: now,
+    },
   };
 }
 
 export async function mockGetNotifications(params: {
   page: number;
-  limit: number;
+  page_size?: number;
+  limit?: number;
 }): Promise<SlideApiEnvelope<PaginatedResponse<RawMockNotificationItem>>> {
   const safePage = Math.max(1, params.page);
-  const safeLimit = Math.max(1, params.limit);
-  const start = (safePage - 1) * safeLimit;
-  const sliced = mockNotifications.slice(start, start + safeLimit);
+  const safePageSize = Math.max(1, params.page_size ?? params.limit ?? 20);
+  const start = (safePage - 1) * safePageSize;
+  const sliced = mockNotifications.slice(start, start + safePageSize);
   const totalRecords = mockNotifications.length;
-  const totalPages = Math.max(1, Math.ceil(totalRecords / safeLimit));
+  const totalPages = Math.max(1, Math.ceil(totalRecords / safePageSize));
 
   return {
     code: '1000',
@@ -92,7 +110,7 @@ export async function mockGetNotifications(params: {
     data: {
       items: sliced.map(item => ({ ...item })),
       page: safePage,
-      limit: safeLimit,
+      limit: safePageSize,
       total_records: totalRecords,
       total_pages: totalPages,
     },
@@ -107,7 +125,7 @@ export async function mockMarkNotificationAsRead(
     const err = new Error('Không tìm thấy thông báo.');
     (err as Error & { response?: unknown }).response = {
       status: 404,
-      data: { code: '9994', message: 'Không tìm thấy thông báo.' },
+      data: { code: '1004', message: 'Không tìm thấy thông báo.' },
     };
     throw err;
   }
@@ -131,7 +149,7 @@ export async function mockDeleteNotification(
     const err = new Error('Không tìm thấy thông báo.');
     (err as Error & { response?: unknown }).response = {
       status: 404,
-      data: { code: '9994', message: 'Không tìm thấy thông báo.' },
+      data: { code: '1004', message: 'Không tìm thấy thông báo.' },
     };
     throw err;
   }

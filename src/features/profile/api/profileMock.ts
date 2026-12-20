@@ -1,4 +1,6 @@
 import type {
+  AvatarResponse,
+  AvatarUploadFile,
   BranchSummary,
   PatientProfile,
   SlideProfileDto,
@@ -61,9 +63,12 @@ export const DEFAULT_MOCK_DOCTOR_PROFILE_DTO: SlideProfileDto & {
   branch_id: 1,
 };
 
-let currentMockProfileDto: SlideProfileDto = { ...DEFAULT_MOCK_PROFILE_DTO };
+let currentMockProfileDto: SlideProfileDto & { avatar_url?: string | null } = {
+  ...DEFAULT_MOCK_PROFILE_DTO,
+};
 let currentMockDoctorProfileDto: SlideProfileDto & {
   branch_id: number | null;
+  avatar_url?: string | null;
 } = { ...DEFAULT_MOCK_DOCTOR_PROFILE_DTO };
 
 function resolveMockBranchName(branchId: number | null | undefined): string | null {
@@ -79,6 +84,39 @@ function resolveMockBranchName(branchId: number | null | undefined): string | nu
 export function resetMockProfile(): void {
   currentMockProfileDto = { ...DEFAULT_MOCK_PROFILE_DTO };
   currentMockDoctorProfileDto = { ...DEFAULT_MOCK_DOCTOR_PROFILE_DTO };
+}
+
+export async function uploadMockProfileAvatar(
+  file: AvatarUploadFile,
+): Promise<AvatarResponse> {
+  const safeName = file.name?.trim() || 'avatar.jpg';
+  const avatarUrl = `https://mock.drmayday.local/avatars/${Date.now()}-${safeName}`;
+  if (getSessionState().role === 'DOCTOR') {
+    currentMockDoctorProfileDto = {
+      ...currentMockDoctorProfileDto,
+      avatar_url: avatarUrl,
+    };
+  } else {
+    currentMockProfileDto = {
+      ...currentMockProfileDto,
+      avatar_url: avatarUrl,
+    };
+  }
+  return { avatar_url: avatarUrl };
+}
+
+export async function deleteMockProfileAvatar(): Promise<void> {
+  if (getSessionState().role === 'DOCTOR') {
+    currentMockDoctorProfileDto = {
+      ...currentMockDoctorProfileDto,
+      avatar_url: null,
+    };
+  } else {
+    currentMockProfileDto = {
+      ...currentMockProfileDto,
+      avatar_url: null,
+    };
+  }
 }
 
 export async function listMockBranches(): Promise<BranchSummary[]> {

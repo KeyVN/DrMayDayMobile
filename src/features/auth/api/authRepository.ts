@@ -5,6 +5,8 @@ import type {
   ForgotPasswordRequestDto,
   LoginRequestDto,
   RefreshTokenRequestDto,
+  RegisterPatientRequest,
+  RegisterPatientResponse,
   ResetPasswordRequestDto,
   SignupRequestDto,
 } from '../../../contracts/auth.contract';
@@ -18,8 +20,9 @@ import {
   mapLoginRequestToBackendPayload,
   mapLogoutToBackendPayload,
   mapRefreshTokenToBackendPayload,
+  mapRegisterRequestToBackendPayload,
+  mapRegisterResponseToDomain,
   mapResetPasswordToBackendPayload,
-  mapSignupRequestToBackendPayload,
 } from './authMapper';
 import {
   mockChangePassword,
@@ -27,6 +30,7 @@ import {
   mockLogin,
   mockLogout,
   mockRefreshSession,
+  mockRegister,
   mockResetPassword,
   mockSignup,
 } from './authMock';
@@ -48,19 +52,47 @@ export const authRepository = {
     return mapAuthResponseToSession(response.data);
   },
 
+  async register(
+    dto: RegisterPatientRequest | SignupRequestDto,
+  ): Promise<RegisterPatientResponse> {
+    if (USE_MOCK.signup) {
+      return mockRegister(dto);
+    }
+    const payload = mapRegisterRequestToBackendPayload(dto);
+    const response = await apiClient.post<SlideApiEnvelope<unknown>>(
+      '/api/v1/auth/register',
+      payload,
+    );
+    return mapRegisterResponseToDomain(response.data);
+  },
+
   async signup(dto: SignupRequestDto): Promise<AuthSessionPayload> {
     if (USE_MOCK.signup) {
       return mockSignup(dto);
     }
-    const payload = mapSignupRequestToBackendPayload(dto);
+    const payload = mapRegisterRequestToBackendPayload(dto);
     const response = await apiClient.post<SlideApiEnvelope<unknown>>(
-      '/api/v1/auth/signup',
+      '/api/v1/auth/register',
       payload,
     );
-    return mapAuthResponseToSession(response.data);
+    const raw = response.data;
+    const data =
+      typeof raw === 'object' && raw !== null && 'data' in raw && raw.data
+        ? (raw.data as Record<string, unknown>)
+        : (raw as unknown as Record<string, unknown>);
+    if (
+      data &&
+      (typeof data.access_token === 'string' || typeof data.token === 'string')
+    ) {
+      return mapAuthResponseToSession(raw);
+    }
+    return this.login({
+      login_identifier: payload.phone_number,
+      password: payload.password,
+    });
   },
 
-  async refreshSession(
+  async refreshToken(
     input?: RefreshTokenRequestDto | string,
   ): Promise<AuthSessionPayload> {
     const rawRefreshToken =
@@ -72,11 +104,17 @@ export const authRepository = {
     }
     const payload = mapRefreshTokenToBackendPayload(rawRefreshToken);
     const response = await apiClient.post<SlideApiEnvelope<unknown>>(
-      '/api/v1/auth/refresh',
+      '/api/v1/auth/refresh-token',
       payload,
       { _skipAuthRefresh: true } as Record<string, unknown>,
     );
     return mapAuthResponseToSession(response.data);
+  },
+
+  async refreshSession(
+    input?: RefreshTokenRequestDto | string,
+  ): Promise<AuthSessionPayload> {
+    return this.refreshToken(input);
   },
 
   async logout(): Promise<void> {
