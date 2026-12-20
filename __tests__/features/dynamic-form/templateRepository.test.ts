@@ -6,6 +6,11 @@ import {
   parseTemplate,
   templateRepository,
 } from '../../../src/features/dynamic-form/api/templateRepository';
+import {
+  ACUTE_A_QUESTION_IDS,
+  ACUTE_A_RESPIRATORY_RED_ALERT_VALUES,
+  ACUTE_A_TEMPLATE_FALLBACK,
+} from '../../../src/features/dynamic-form/templates/acuteATemplateFallback';
 import { CHRONIC_B_TEMPLATE_FALLBACK } from '../../../src/features/dynamic-form/templates/chronicBTemplateFallback';
 import {
   clearMediaMockStore,
@@ -498,5 +503,138 @@ describe('templateRepository & ansimg01/ansimg03/ansimg04', () => {
       'repeatable_list',
       'matrix_cards',
     ]);
+  });
+
+  it('parses optional organ_3tier metadata for legacy, null, and ACUTE_A_TEMPLATE_FALLBACK payloads', () => {
+    const parsedLegacyAndNew = parseTemplate({
+      id: 'tmpl-organ-meta',
+      name: 'Mẫu thử metadata 3 tầng',
+      sections: [
+        {
+          id: 's-legacy',
+          title: 'Section cũ không metadata',
+          filled_by: 'patient',
+          order: 1,
+          is_required: '1',
+          questions: [
+            {
+              id: 'q-legacy',
+              question_text: 'Câu cũ',
+              question_type: 'text',
+              allow_image: '0',
+              is_required: '0',
+              order: 1,
+            },
+          ],
+        },
+        {
+          id: 's-null',
+          title: 'Section metadata null',
+          filled_by: 'patient',
+          order: 2,
+          is_required: '0',
+          layout_variant: null,
+          organ_system: null,
+          questions: [
+            {
+              id: 'q-null',
+              question_text: 'Câu null',
+              question_type: 'radio',
+              allow_image: '0',
+              is_required: '0',
+              order: 1,
+              organ_tier: null,
+              red_alert_values: null,
+            },
+          ],
+        },
+        {
+          id: 's-organ',
+          title: 'Section 3 tầng',
+          filled_by: 'patient',
+          order: 3,
+          is_required: '1',
+          layout_variant: 'organ_3tier',
+          organ_system: 'respiratory',
+          questions: [
+            {
+              id: 'q-resp',
+              question_text: 'Triệu chứng hô hấp',
+              question_type: 'checkbox',
+              allow_image: '0',
+              is_required: '1',
+              order: 1,
+              organ_tier: 'current_symptoms',
+              red_alert_values: ['wheezing', 'dyspnea'],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(parsedLegacyAndNew.sections[0].layout_variant).toBeUndefined();
+    expect(parsedLegacyAndNew.sections[0].organ_system).toBeUndefined();
+    expect(
+      parsedLegacyAndNew.sections[0].questions[0].organ_tier,
+    ).toBeUndefined();
+    expect(
+      parsedLegacyAndNew.sections[0].questions[0].red_alert_values,
+    ).toBeUndefined();
+
+    expect(parsedLegacyAndNew.sections[1].layout_variant).toBeUndefined();
+    expect(parsedLegacyAndNew.sections[1].organ_system).toBeUndefined();
+    expect(
+      parsedLegacyAndNew.sections[1].questions[0].organ_tier,
+    ).toBeUndefined();
+    expect(
+      parsedLegacyAndNew.sections[1].questions[0].red_alert_values,
+    ).toBeUndefined();
+
+    expect(parsedLegacyAndNew.sections[2].layout_variant).toBe('organ_3tier');
+    expect(parsedLegacyAndNew.sections[2].organ_system).toBe('respiratory');
+    expect(parsedLegacyAndNew.sections[2].questions[0].organ_tier).toBe(
+      'current_symptoms',
+    );
+    expect(parsedLegacyAndNew.sections[2].questions[0].red_alert_values).toEqual(
+      ['wheezing', 'dyspnea'],
+    );
+
+    const parsedAcute = parseTemplate(ACUTE_A_TEMPLATE_FALLBACK);
+    expect(parsedAcute.sections).toHaveLength(9);
+    expect(
+      parsedAcute.sections
+        .filter(sec => sec.layout_variant === 'organ_3tier')
+        .map(sec => sec.id),
+    ).toEqual(['aa-sec-a2', 'aa-sec-a3', 'aa-sec-a4', 'aa-sec-a5']);
+
+    const a2 = parsedAcute.sections.find(sec => sec.id === 'aa-sec-a2')!;
+    expect(a2.questions.some(q => q.organ_tier === 'related_history')).toBe(
+      false,
+    );
+
+    const a3 = parsedAcute.sections.find(sec => sec.id === 'aa-sec-a3')!;
+    const a3RespQuestion = a3.questions.find(
+      q => q.id === ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms,
+    )!;
+    expect(a3RespQuestion.red_alert_values).toEqual([
+      ...ACUTE_A_RESPIRATORY_RED_ALERT_VALUES,
+    ]);
+
+    const a6 = parsedAcute.sections.find(sec => sec.id === 'aa-sec-a6')!;
+    const a6FirstRadio = a6.questions.find(
+      q => q.id === ACUTE_A_QUESTION_IDS.a6RespiratoryInfection,
+    )!;
+    expect(a6FirstRadio.options?.map(opt => opt.option_value)).toEqual([
+      'before',
+      'concurrent',
+      'after',
+      'none',
+    ]);
+
+    const a7 = parsedAcute.sections.find(sec => sec.id === 'aa-sec-a7')!;
+    expect(
+      a7.questions.find(q => q.id === ACUTE_A_QUESTION_IDS.a7Medications)
+        ?.question_type,
+    ).toBe('medication_list');
   });
 });

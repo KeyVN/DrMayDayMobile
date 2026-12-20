@@ -17,6 +17,10 @@ import {
 import { templateRepository } from '../../../src/features/dynamic-form/api/templateRepository';
 import { DynamicFormWizard } from '../../../src/features/dynamic-form/components/DynamicFormWizard';
 import {
+  ACUTE_A_QUESTION_IDS,
+  ACUTE_A_TEMPLATE_FALLBACK,
+} from '../../../src/features/dynamic-form/templates/acuteATemplateFallback';
+import {
   CHRONIC_B_MANIFESTATION_VALUES,
   CHRONIC_B_QUESTION_IDS,
   CHRONIC_B_TEMPLATE_FALLBACK,
@@ -633,6 +637,85 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(
       screen.getByTestId('dynamic-form-section-title').props.children,
     ).toBe('B.3. Đặc điểm sẩn phù');
+
+    await screen.unmount();
+  });
+
+  it('renders organ_3tier layout for A.2 (2 tiers) and A.3 (3 tiers) and triggers onRedAlertTrigger on respiratory red alert', async () => {
+    const onRedAlertTrigger = jest.fn();
+    const screen = await renderWizard({
+      template: ACUTE_A_TEMPLATE_FALLBACK,
+      role: 'patient',
+      initialAnswers: [
+        {
+          question_id: ACUTE_A_QUESTION_IDS.a1OnsetDate,
+          answer_value: '2026-12-18',
+        },
+        {
+          question_id: ACUTE_A_QUESTION_IDS.a1DurationDays,
+          answer_value: '3',
+        },
+        {
+          question_id: ACUTE_A_QUESTION_IDS.a1EpisodeProgression,
+          answer_value: 'increasing',
+        },
+        {
+          question_id: ACUTE_A_QUESTION_IDS.a2SkinSymptoms,
+          answer_value: JSON.stringify(['itching']),
+        },
+        {
+          question_id: ACUTE_A_QUESTION_IDS.a2SkinBaseline,
+          answer_value: 'new_onset',
+        },
+      ],
+      onRedAlertTrigger,
+      onSubmit: jest.fn(),
+    });
+
+    // A.1 is standard flat layout (9 total steps)
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 1 / 9');
+    expect(screen.queryByTestId('organ-three-tier-section-aa-sec-a1')).toBeNull();
+
+    // Advance to A.2 Da -> 2 tiers (no related_history)
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+    expect(
+      screen.getByTestId('dynamic-form-section-title').props.children,
+    ).toBe('A.2. Da');
+    expect(
+      screen.getByTestId('organ-three-tier-section-aa-sec-a2'),
+    ).toBeTruthy();
+    expect(screen.getByTestId('organ-tier-card-current_symptoms')).toBeTruthy();
+    expect(screen.queryByTestId('organ-tier-card-related_history')).toBeNull();
+    expect(
+      screen.getByTestId('organ-tier-card-compared_to_baseline'),
+    ).toBeTruthy();
+
+    // Advance to A.3 Hô hấp -> 3 tiers + red alert trigger
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+    expect(
+      screen.getByTestId('dynamic-form-section-title').props.children,
+    ).toBe('A.3. Hô hấp');
+    expect(
+      screen.getByTestId('organ-three-tier-section-aa-sec-a3'),
+    ).toBeTruthy();
+    expect(screen.getByTestId('organ-tier-card-related_history')).toBeTruthy();
+    expect(screen.queryByTestId('organ-three-tier-red-alert-banner')).toBeNull();
+
+    await fireEvent.press(
+      screen.getByTestId(
+        `question-${ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms}-option-dyspnea`,
+      ),
+    );
+    expect(
+      screen.getByTestId('organ-three-tier-red-alert-banner'),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('organ-three-tier-red-alert-btn'));
+    expect(onRedAlertTrigger).toHaveBeenCalledTimes(1);
+    expect(onRedAlertTrigger).toHaveBeenCalledWith(
+      'Cảnh báo đỏ (Hô hấp): Khó thở',
+    );
 
     await screen.unmount();
   });

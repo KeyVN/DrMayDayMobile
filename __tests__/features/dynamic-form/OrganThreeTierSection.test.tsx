@@ -1,0 +1,224 @@
+import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render } from '@testing-library/react-native';
+import type {
+  DynamicFormAnswerValue,
+  TemplateQuestion,
+  TemplateSection,
+} from '../../../src/contracts/template.contract';
+import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import { OrganThreeTierSection } from '../../../src/features/dynamic-form/components/OrganThreeTierSection';
+import {
+  ACUTE_A_QUESTION_IDS,
+  ACUTE_A_TEMPLATE_FALLBACK,
+} from '../../../src/features/dynamic-form/templates/acuteATemplateFallback';
+
+function createTestQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+        gcTime: 0,
+        networkMode: 'offlineFirst',
+      },
+    },
+  });
+}
+
+async function renderSection(
+  props: Omit<
+    React.ComponentProps<typeof OrganThreeTierSection>,
+    | 'readOnly'
+    | 'isOffline'
+    | 'errors'
+    | 'onTextChange'
+    | 'onRadioSelect'
+    | 'onCheckboxToggle'
+    | 'onAttachmentsChange'
+  > &
+    Partial<
+      Pick<
+        React.ComponentProps<typeof OrganThreeTierSection>,
+        | 'readOnly'
+        | 'isOffline'
+        | 'errors'
+        | 'onTextChange'
+        | 'onRadioSelect'
+        | 'onCheckboxToggle'
+        | 'onAttachmentsChange'
+      >
+    >,
+) {
+  const client = createTestQueryClient();
+  return render(
+    <QueryClientProvider client={client}>
+      <ThemeProvider>
+        <OrganThreeTierSection
+          readOnly={false}
+          isOffline={false}
+          errors={{}}
+          onTextChange={jest.fn()}
+          onRadioSelect={jest.fn()}
+          onCheckboxToggle={jest.fn()}
+          onAttachmentsChange={jest.fn()}
+          {...props}
+        />
+      </ThemeProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('OrganThreeTierSection', () => {
+  const skinSection = ACUTE_A_TEMPLATE_FALLBACK.sections.find(
+    sec => sec.id === 'aa-sec-a2',
+  )!;
+  const respiratorySection = ACUTE_A_TEMPLATE_FALLBACK.sections.find(
+    sec => sec.id === 'aa-sec-a3',
+  )!;
+
+  it('renders A.2 skin section with Tier 1 and Tier 3 only and omits empty Tier 2', async () => {
+    const screen = await renderSection({
+      section: skinSection,
+      questions: skinSection.questions,
+      answers: {},
+    });
+
+    expect(screen.getByTestId('organ-three-tier-system-badge')).toBeTruthy();
+    expect(screen.getByText('Nhóm cơ quan: Da')).toBeTruthy();
+    expect(screen.getByTestId('organ-tier-card-current_symptoms')).toBeTruthy();
+    expect(screen.queryByTestId('organ-tier-card-related_history')).toBeNull();
+    expect(
+      screen.getByTestId('organ-tier-card-compared_to_baseline'),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId('organ-tier-title-current_symptoms'),
+    ).toHaveTextContent('Tầng 1 · Triệu chứng đợt này');
+    expect(
+      screen.getByTestId('organ-tier-title-compared_to_baseline'),
+    ).toHaveTextContent('Tầng 3 · So với thường ngày');
+    expect(screen.queryByTestId('organ-three-tier-red-alert-banner')).toBeNull();
+    await screen.unmount();
+  });
+
+  it('renders all 3 tiers for A.3 respiratory section and triggers onRedAlertTrigger for checkbox red alert values', async () => {
+    const onRedAlertTrigger = jest.fn();
+    const answers: Record<string, DynamicFormAnswerValue> = {
+      [ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms]: {
+        question_id: ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms,
+        answer_value: JSON.stringify(['cough', 'dyspnea']),
+      },
+    };
+
+    const screen = await renderSection({
+      section: respiratorySection,
+      questions: respiratorySection.questions,
+      answers,
+      onRedAlertTrigger,
+    });
+
+    expect(screen.getByText('Nhóm cơ quan: Hô hấp')).toBeTruthy();
+    expect(screen.getByTestId('organ-tier-card-current_symptoms')).toBeTruthy();
+    expect(screen.getByTestId('organ-tier-card-related_history')).toBeTruthy();
+    expect(
+      screen.getByTestId('organ-tier-card-compared_to_baseline'),
+    ).toBeTruthy();
+
+    expect(
+      screen.getByTestId('organ-three-tier-red-alert-banner'),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId('organ-three-tier-red-alert-message'),
+    ).toHaveTextContent(/Khó thở/);
+
+    await fireEvent.press(screen.getByTestId('organ-three-tier-red-alert-btn'));
+    expect(onRedAlertTrigger).toHaveBeenCalledTimes(1);
+    expect(onRedAlertTrigger).toHaveBeenCalledWith(
+      'Cảnh báo đỏ (Hô hấp): Khó thở',
+    );
+    await screen.unmount();
+  });
+
+  it('shows emergency banner without button when onRedAlertTrigger is omitted and supports radio values', async () => {
+    const radioRedSection: TemplateSection = {
+      id: 'sec-radio-red',
+      title: 'Hô hấp rút gọn',
+      filled_by: 'patient',
+      order: 1,
+      is_required: true,
+      layout_variant: 'organ_3tier',
+      organ_system: 'respiratory',
+      questions: [
+        {
+          id: 'q-resp-radio',
+          question_text: 'Triệu chứng chính',
+          question_type: 'radio',
+          allow_image: false,
+          is_required: true,
+          order: 1,
+          organ_tier: 'current_symptoms',
+          red_alert_values: ['stridor'],
+          options: [
+            {
+              id: 'opt-stridor',
+              option_value: 'stridor',
+              option_label: 'Tiếng rít thanh quản',
+              trigger_image_upload: false,
+            },
+          ],
+        },
+      ],
+    };
+
+    const screen = await renderSection({
+      section: radioRedSection,
+      questions: radioRedSection.questions,
+      answers: {
+        'q-resp-radio': {
+          question_id: 'q-resp-radio',
+          answer_value: 'stridor',
+        },
+      },
+    });
+
+    expect(
+      screen.getByTestId('organ-three-tier-red-alert-banner'),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId('organ-three-tier-red-alert-message'),
+    ).toHaveTextContent(/115/);
+    expect(
+      screen.getByTestId('organ-three-tier-red-alert-message'),
+    ).toHaveTextContent(/Tiếng rít thanh quản/);
+    expect(screen.queryByTestId('organ-three-tier-red-alert-btn')).toBeNull();
+    await screen.unmount();
+  });
+
+  it('still renders questions without organ_tier in ungrouped area and does not show banner for non-alert answers', async () => {
+    const ungroupedQuestion: TemplateQuestion = {
+      id: 'q-ungrouped-note',
+      question_text: 'Ghi chú bổ sung ngoài 3 tầng',
+      question_type: 'text',
+      allow_image: false,
+      is_required: false,
+      order: 99,
+    };
+
+    const screen = await renderSection({
+      section: respiratorySection,
+      questions: [...respiratorySection.questions, ungroupedQuestion],
+      answers: {
+        [ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms]: {
+          question_id: ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms,
+          answer_value: JSON.stringify(['cough']),
+        },
+      },
+    });
+
+    expect(screen.queryByTestId('organ-three-tier-red-alert-banner')).toBeNull();
+    expect(screen.getByTestId('organ-tier-ungrouped')).toBeTruthy();
+    expect(
+      screen.getByTestId('question-card-q-ungrouped-note'),
+    ).toBeTruthy();
+    await screen.unmount();
+  });
+});

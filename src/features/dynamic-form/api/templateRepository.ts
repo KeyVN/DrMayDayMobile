@@ -6,8 +6,11 @@ import type {
   ConditionRule,
   CreateFormRecordRequest,
   FormRecordResponse,
+  OrganSystemKey,
+  OrganTierKey,
   QuestionType,
   SectionFilledBy,
+  SectionLayoutVariant,
   Template,
   TemplateListParams,
   TemplateOption,
@@ -59,6 +62,24 @@ const sectionFilledBySchema: z.ZodType<SectionFilledBy> = z.enum([
   'patdoc',
 ]);
 
+const sectionLayoutVariantSchema: z.ZodType<SectionLayoutVariant> = z.enum([
+  'standard',
+  'organ_3tier',
+]);
+
+const organSystemKeySchema: z.ZodType<OrganSystemKey> = z.enum([
+  'skin',
+  'respiratory',
+  'cardiovascular',
+  'gastrointestinal',
+]);
+
+const organTierKeySchema: z.ZodType<OrganTierKey> = z.enum([
+  'current_symptoms',
+  'related_history',
+  'compared_to_baseline',
+]);
+
 const conditionRuleSchema: z.ZodType<ConditionRule> = z.object({
   question_id: idSchema.optional(),
   operator: z.enum(['eq', 'neq', 'in', 'contains']).optional(),
@@ -93,6 +114,15 @@ const templateQuestionSchema: z.ZodType<TemplateQuestion> = z.object({
     .nullable()
     .optional(),
   max_images: zodOptionalStringNumber.nullable().optional(),
+  organ_tier: organTierKeySchema
+    .nullable()
+    .optional()
+    .transform(v => v ?? undefined),
+  red_alert_values: z
+    .array(z.string())
+    .nullable()
+    .optional()
+    .transform(v => v ?? undefined),
   options: z.array(templateOptionSchema).optional(),
 });
 
@@ -107,6 +137,14 @@ const templateSectionSchema: z.ZodType<TemplateSection> = z.object({
     .optional()
     .transform(v => v ?? 0),
   is_required: zodStringBoolean,
+  layout_variant: sectionLayoutVariantSchema
+    .nullable()
+    .optional()
+    .transform(v => v ?? undefined),
+  organ_system: organSystemKeySchema
+    .nullable()
+    .optional()
+    .transform(v => v ?? undefined),
   condition_rules: z
     .union([z.array(conditionRuleSchema), z.record(z.string(), z.unknown())])
     .nullable()
