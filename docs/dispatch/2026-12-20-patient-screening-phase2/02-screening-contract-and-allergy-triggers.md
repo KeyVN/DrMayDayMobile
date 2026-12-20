@@ -12,7 +12,7 @@ blocked_by: []
 blocks:
   - ./05-photo-comparison-screening.md
   - ./06-risk-warning-nearest-branches.md
-  - '09-screening-prefill-and-flow-wiring (planned)'
+  - ./09-screening-prefill-and-flow-wiring.md
 files_owned:
   - src/contracts/patientScreening.contract.ts
   - src/features/patient-screening/storage/screeningDraftStore.ts

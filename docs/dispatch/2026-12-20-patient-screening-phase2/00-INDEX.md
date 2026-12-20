@@ -8,8 +8,8 @@ branch_strategy: integration-branch
 export_mode: incremental
 backlog_items: 9
 total_briefs: 10
-exported_briefs: 7
-planned_briefs: 3
+exported_briefs: 10
+planned_briefs: 0
 waves: 4
 status: in-progress
 ---
@@ -40,9 +40,9 @@ Hoàn thiện 9 hạng mục còn thiếu phía Bệnh nhân (Mục 4, 5, 6, 7, 
 | [x]        | [05-photo-comparison-screening.md](./05-photo-comparison-screening.md)                               | Mục 4 (p6 — 3.1): Bước chụp ảnh mới & so sánh ảnh lần trước (tái sử dụng `LesionProgressGallery` & `lesionRepository`/`mediaRepository`)                          |   P1    | `combo-feature` + `ui-ux-pro-max` |  M  | [02](./02-screening-contract-and-allergy-triggers.md)                                                                                                                                                                                      |  2   | `feat/p2-w2-photo-comparison`       |
 | [x]        | [06-risk-warning-nearest-branches.md](./06-risk-warning-nearest-branches.md)                         | Mục 6 (p6 — 3.3): Rule đánh giá nguy cơ + màn cảnh báo nhập viện nêu rõ căn cứ + nút xem cơ sở y tế gần nhất (`/api/v1/branches` + mở bản đồ)                     |   P0    | `combo-feature` + `ui-ux-pro-max` |  M  | [02](./02-screening-contract-and-allergy-triggers.md)                                                                                                                                                                                      |  2   | `feat/p2-w2-risk-warning-branches`  |
 | [x]        | [07-matrix-cards-and-medication-list.md](./07-matrix-cards-and-medication-list.md)                   | Mục 13 (p13–p15): Tách bảng ma trận thành thẻ dọc + kiểu câu hỏi danh sách thuốc nhiều dòng (`+ Thêm`/`Xóa` + chụp vỏ thuốc `MediaPickerStrip`)                   |   P1    | `combo-feature` + `ui-ux-pro-max` |  M  | [01](./01-section-visibility-and-chronic-b-template.md)                                                                                                                                                                                    |  2   | `feat/p2-w2-matrix-medication-list` |
-| [ ]        | `08-acute-organ-3tier-wizard-a1-a9.md` _(planned)_                                                   | Mục 9 (p7–p8): Nâng cấp `DynamicFormWizard` hỗ trợ thẻ 3 tầng theo cơ quan (da, hô hấp, tuần hoàn, tiêu hóa) + fallback 9 phần `A.1–A.9`                          |   P1    | `combo-adjust` + `ui-ux-pro-max`  |  M  | [01](./01-section-visibility-and-chronic-b-template.md), [07](./07-matrix-cards-and-medication-list.md)                                                                                                                                    |  3   | `feat/p2-w3-organ-3tier-a1-a9`      |
-| [ ]        | `09-screening-prefill-and-flow-wiring.md` _(planned)_                                                | Mục 7 (p6 → B.3/B.4/B.7): Mapping & truyền state prefill Bước 3 sang `B.3`/`B.4`/`B.7` + nối trọn luồng `ClassifyStart` → Bước 3 → Tư vấn → `CreateMedicalRecord` |   P1    | `combo-adjust`                    |  M  | [01](./01-section-visibility-and-chronic-b-template.md), [03](./03-acute-branch-guidance-screen.md), [04](./04-chronic-subgroup-guidance-screen.md), [05](./05-photo-comparison-screening.md), [06](./06-risk-warning-nearest-branches.md) |  3   | `feat/p2-w3-prefill-flow-wiring`    |
-| [ ]        | `10-ship-patient-screening-phase2.md` _(planned)_                                                    | Chốt nhánh tích hợp `feat/sync-team-api-170`: Review diff tổng, kiểm chứng coverage `>= 80%` & `combo-ship` vào `main`                                            |   P0    | `combo-ship`                      |  S  | `08` _(planned)_, `09` _(planned)_                                                                                                                                                                                                         |  4   | `feat/sync-team-api-170`            |
+| [ ]        | [08-acute-organ-3tier-wizard-a1-a9.md](./08-acute-organ-3tier-wizard-a1-a9.md)                       | Mục 9 (p7–p8): Nâng cấp `DynamicFormWizard` hỗ trợ thẻ 3 tầng theo cơ quan (da, hô hấp, tuần hoàn, tiêu hóa) + fallback 9 phần `A.1–A.9`                          |   P1    | `combo-adjust` + `ui-ux-pro-max`  |  M  | [01](./01-section-visibility-and-chronic-b-template.md), [07](./07-matrix-cards-and-medication-list.md)                                                                                                                                    |  3   | `feat/p2-w3-organ-3tier-a1-a9`      |
+| [ ]        | [09-screening-prefill-and-flow-wiring.md](./09-screening-prefill-and-flow-wiring.md)                 | Mục 7 (p6 → B.3/B.4/B.7): Mapping & truyền state prefill Bước 3 sang `B.3`/`B.4`/`B.7` + nối trọn luồng `ClassifyStart` → Bước 3 → Tư vấn → `CreateMedicalRecord` |   P1    | `combo-adjust`                    |  M  | [01](./01-section-visibility-and-chronic-b-template.md), [03](./03-acute-branch-guidance-screen.md), [04](./04-chronic-subgroup-guidance-screen.md), [05](./05-photo-comparison-screening.md), [06](./06-risk-warning-nearest-branches.md) |  3   | `feat/p2-w3-prefill-flow-wiring`    |
+| [ ]        | [10-ship-patient-screening-phase2.md](./10-ship-patient-screening-phase2.md)                         | Chốt nhánh tích hợp `feat/sync-team-api-170`: Review diff tổng, kiểm chứng coverage `>= 80%` & `combo-ship` vào `main`                                            |   P0    | `combo-ship`                      |  S  | [08](./08-acute-organ-3tier-wizard-a1-a9.md), [09](./09-screening-prefill-and-flow-wiring.md)                                                                                                                                              |  4   | `feat/sync-team-api-170`            |
 
 ## 3. Sơ đồ Phụ thuộc
 
@@ -52,12 +52,12 @@ flowchart LR
   T02["02: Screening Contract + 4 nhóm dị nguyên (done)"]
   T03["03: Màn tư vấn Nhánh A (done)"]
   T04["04: Màn 4 phân nhóm mạn (done)"]
-  T05["05: Chụp & so sánh ảnh"]
-  T06["06: Rule nguy cơ + CSYT gần nhất"]
-  T07["07: Matrix Cards + Medication List"]
-  T08["08: Thẻ 3 tầng cơ quan A.1-A.9 (planned)"]
-  T09["09: Prefill B.3/B.4/B.7 + Nối luồng (planned)"]
-  T10["10: combo-ship (planned)"]
+  T05["05: Chụp & so sánh ảnh (done)"]
+  T06["06: Rule nguy cơ + CSYT gần nhất (done)"]
+  T07["07: Matrix Cards + Medication List (done)"]
+  T08["08: Thẻ 3 tầng cơ quan A.1-A.9"]
+  T09["09: Prefill B.3/B.4/B.7 + Nối luồng"]
+  T10["10: combo-ship"]
 
   T01 --> T07
   T01 --> T08
@@ -80,10 +80,12 @@ flowchart LR
   - `.worktrees/` đã có trong `.gitignore` (dòng 112); sử dụng nhất quán thư mục `.worktrees/<id>` cho mọi nhánh song song.
   - Chỉ đánh dấu `[x]` trên `00-INDEX.md` tại `feat/sync-team-api-170` sau khi merge từng nhánh và dọn worktree; YAML `status` sẽ được đồng bộ khi chạy Resume Dispatch.
 - **Wave 1 (Đã hoàn tất `[x]`):** Cả 4 nhánh (`#01`–`#04`) đã merge xanh vào `feat/sync-team-api-170` (`41a64cd`), dọn sạch `.worktrees/01..04`, `typecheck` + `lint` + `test:ci --coverage` (`98/98` suites, `780/780` tests) PASS 100%.
-- **Wave 2 (Chạy được ngay — 3 workers song song an toàn qua `using-git-worktrees` / `/swarm`):**
-  - [05-photo-comparison-screening.md](./05-photo-comparison-screening.md) (`combo-feature` + `ui-ux-pro-max`), [06-risk-warning-nearest-branches.md](./06-risk-warning-nearest-branches.md) (`combo-feature` + `ui-ux-pro-max`), [07-matrix-cards-and-medication-list.md](./07-matrix-cards-and-medication-list.md) (`combo-feature` + `ui-ux-pro-max`): `files_owned` tách biệt tuyệt đối 100%; chỉ `#05` và `#06` dùng chung `files_additive_hub` (`routeTypes.ts`, `PatientRecordNavigator.tsx`).
-  - **Cổng qua Wave 3:** Merge cả 3 nhánh Wave 2 vào `feat/sync-team-api-170`, dọn worktree `.worktrees/05..07`, tích `[x]` và chạy `npm run typecheck`, `npm run lint`, `npm run test:ci -- --coverage` xanh 100%.
-- **Wave 3–4 (Resume Dispatch):** Sau khi Wave 2 merge, gọi lại `combo-dispatch` trỏ vào `docs/dispatch/2026-12-20-patient-screening-phase2/00-INDEX.md` để đồng bộ YAML `status` theo `[x]` và xuất tiếp các brief `planned` (`08`–`10`).
+- **Wave 2 (Đã hoàn tất `[x]`):** Cả 3 nhánh (`#05`–`#07`) đã merge xanh vào `feat/sync-team-api-170` (`6fdb1a1`), dọn sạch `.worktrees/05..07`, `typecheck` + `lint` + `test:ci --coverage` (`104/104` suites, `834/834` tests) PASS 100%.
+- **Wave 3 (Chạy được ngay — 2 workers song song an toàn qua `using-git-worktrees` / `/swarm`):**
+  - [08-acute-organ-3tier-wizard-a1-a9.md](./08-acute-organ-3tier-wizard-a1-a9.md) (`combo-adjust` + `ui-ux-pro-max`) và [09-screening-prefill-and-flow-wiring.md](./09-screening-prefill-and-flow-wiring.md) (`combo-adjust`): `files_owned` tách biệt tuyệt đối 100%, `files_additive_hub` rỗng (`[]`).
+  - **Cổng qua Wave 4:** Merge cả 2 nhánh Wave 3 vào `feat/sync-team-api-170`, dọn worktree `.worktrees/08..09`, tích `[x]` và chạy `npm run typecheck`, `npm run lint`, `npm run test:ci -- --coverage` xanh 100%.
+- **Wave 4 (Chốt nhánh tích hợp — đứng 1 mình):**
+  - [10-ship-patient-screening-phase2.md](./10-ship-patient-screening-phase2.md) (`combo-ship`): chạy trực tiếp trên `feat/sync-team-api-170`, review sâu `git diff 25a5973..HEAD`, xác nhận full gate và chốt nhánh/PR.
 
 ## 5. Bản đồ Vùng File / State Dùng Chung (Overlap Map)
 

@@ -10,7 +10,7 @@ supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p2-w1-acute-guidance
 blocked_by: []
 blocks:
-  - '09-screening-prefill-and-flow-wiring (planned)'
+  - ./09-screening-prefill-and-flow-wiring.md
 files_owned:
   - src/features/patient-screening/content/acuteGuidanceContent.ts
   - src/features/patient-screening/screens/AcuteGuidanceScreen.tsx

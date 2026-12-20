@@ -10,7 +10,7 @@ supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p2-w1-chronic-subgroup
 blocked_by: []
 blocks:
-  - '09-screening-prefill-and-flow-wiring (planned)'
+  - ./09-screening-prefill-and-flow-wiring.md
 files_owned:
   - src/features/patient-screening/content/chronicSubgroupContent.ts
   - src/features/patient-screening/screens/ChronicSubgroupGuidanceScreen.tsx

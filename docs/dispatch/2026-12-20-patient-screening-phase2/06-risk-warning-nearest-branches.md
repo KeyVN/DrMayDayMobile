@@ -4,14 +4,14 @@ title: 'Rule đánh giá nguy cơ nhập viện + Màn cảnh báo nêu căn c�
 type: task-brief
 wave: 2
 size: M
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p2-w2-risk-warning-branches
 blocked_by:
   - ./02-screening-contract-and-allergy-triggers.md
 blocks:
-  - '09-screening-prefill-and-flow-wiring (planned)'
+  - ./09-screening-prefill-and-flow-wiring.md
 files_owned:
   - src/features/patient-screening/engine/riskAssessmentEngine.ts
   - src/features/patient-screening/utils/safeMapUrl.ts

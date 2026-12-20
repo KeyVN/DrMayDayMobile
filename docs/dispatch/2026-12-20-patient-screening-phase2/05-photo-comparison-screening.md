@@ -4,14 +4,14 @@ title: 'Bước chụp ảnh mới & so sánh với ảnh lần trước trong l
 type: task-brief
 wave: 2
 size: M
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p2-w2-photo-comparison
 blocked_by:
   - ./02-screening-contract-and-allergy-triggers.md
 blocks:
-  - '09-screening-prefill-and-flow-wiring (planned)'
+  - ./09-screening-prefill-and-flow-wiring.md
 files_owned:
   - src/features/patient-screening/components/PhotoComparisonCard.tsx
   - src/features/patient-screening/screens/PhotoComparisonScreeningScreen.tsx

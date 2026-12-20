@@ -4,14 +4,14 @@ title: 'Tách bảng ma trận thành thẻ dọc & Kiểu câu hỏi danh sách
 type: task-brief
 wave: 2
 size: M
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p2-w2-matrix-medication-list
 blocked_by:
   - ./01-section-visibility-and-chronic-b-template.md
 blocks:
-  - '08-acute-organ-3tier-wizard-a1-a9 (planned)'
+  - ./08-acute-organ-3tier-wizard-a1-a9.md
 files_owned:
   - src/contracts/template.contract.ts
   - src/features/dynamic-form/api/templateRepository.ts
