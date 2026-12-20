@@ -16,6 +16,7 @@ import {
   StatusBadge,
   WarmCard,
 } from '../../../core/ui';
+import { RedAlertBanner } from '../../triage/components/RedAlertBanner';
 import { MedicalRecordSummaryCard } from '../components/MedicalRecordSummaryCard';
 import { useMedicalRecordHistoryCache } from '../hooks/usePatientRecordCache';
 import { getMedicalRecordStatusLabel } from '../utils/medicalRecordStatus';
@@ -59,6 +60,16 @@ export function MedicalRecordHistoryScreen({
       isOffline={isOffline}
       showOfflineBanner
     >
+      <RedAlertBanner
+        testID="history-red-alert-banner"
+        onPress={() =>
+          navigation.navigate('RedAlertScreening', {
+            returnTo: 'ClassifyStart',
+          })
+        }
+        style={{ marginBottom: theme.spacing.md }}
+      />
+
       <WarmCard
         variant="hero"
         style={{ marginBottom: theme.spacing.md }}
