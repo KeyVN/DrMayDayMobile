@@ -15,6 +15,7 @@ import { RedAlertScreeningScreen } from '../../triage/screens/RedAlertScreeningS
 import { AcuteGuidanceScreen } from '../../patient-screening/screens/AcuteGuidanceScreen';
 import { ChronicSubgroupGuidanceScreen } from '../../patient-screening/screens/ChronicSubgroupGuidanceScreen';
 import { RiskWarningScreeningScreen } from '../../patient-screening/screens/RiskWarningScreeningScreen';
+import { PhotoComparisonScreeningScreen } from '../../patient-screening/screens/PhotoComparisonScreeningScreen';
 
 const Stack = createNativeStackNavigator<PatientRecordStackParamList>();
 
@@ -85,6 +86,11 @@ export function PatientRecordNavigator(): React.JSX.Element {
         name="RiskWarningScreening"
         component={RiskWarningScreeningScreen}
         options={{ title: 'Đánh giá nguy cơ' }}
+      />
+      <Stack.Screen
+        name="PhotoComparisonScreening"
+        component={PhotoComparisonScreeningScreen}
+        options={{ title: 'So sánh ảnh tổn thương' }}
       />
     </Stack.Navigator>
   );

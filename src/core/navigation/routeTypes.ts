@@ -57,6 +57,9 @@ export type PatientRecordStackParamList = {
   RiskWarningScreening:
     | { templateId?: string; branchType?: 'acute' | 'chronic' }
     | undefined;
+  PhotoComparisonScreening:
+    | { templateId?: string; branchType?: 'acute' | 'chronic' }
+    | undefined;
 };
 
 export type Uas7StackParamList = {
