@@ -5,7 +5,11 @@ import type {
   TemplateQuestion,
   TemplateSection,
 } from '../../../contracts/template.contract';
-import { parseCheckboxValues } from './answerReducer';
+import {
+  parseCheckboxValues,
+  parseMatrixCardEntries,
+  parseMedicationListEntries,
+} from './answerReducer';
 import {
   buildQuestionsMap,
   extractAnswerValues,
@@ -141,6 +145,50 @@ export function validateQuestion(
       };
     }
     return { valid: true };
+  }
+
+  if (
+    question.question_type === 'medication_list' ||
+    question.question_type === 'repeatable_list'
+  ) {
+    if (!question.is_required) {
+      return { valid: true };
+    }
+    const entries = parseMedicationListEntries(
+      answer?.answer_value ?? answer?.answer_text,
+    );
+    const hasDrugName = entries.some(entry => entry.drugName.trim().length > 0);
+    if (hasDrugName || attachments.length > 0) {
+      return { valid: true };
+    }
+    return {
+      valid: false,
+      code: '1002',
+      message: 'Vui lòng nhập ít nhất 1 thuốc hoặc chụp ảnh vỏ thuốc.',
+    };
+  }
+
+  if (question.question_type === 'matrix_cards') {
+    if (!question.is_required) {
+      return { valid: true };
+    }
+    const entries = parseMatrixCardEntries(
+      answer?.answer_value ?? answer?.answer_text,
+    );
+    const hasCardData = entries.some(
+      entry =>
+        entry.lesionShape.trim().length > 0 ||
+        entry.durationRange.trim().length > 0 ||
+        entry.timeOfDay.length > 0,
+    );
+    if (hasCardData) {
+      return { valid: true };
+    }
+    return {
+      valid: false,
+      code: '1002',
+      message: 'Vui lòng khai báo ít nhất 1 dạng tổn thương.',
+    };
   }
 
   if (rawText.length === 0) {

@@ -14,7 +14,34 @@ export type QuestionType =
   | 'date'
   | 'radio'
   | 'checkbox'
-  | 'image_upload';
+  | 'image_upload'
+  | 'medication_list'
+  | 'repeatable_list'
+  | 'matrix_cards';
+
+export type MedicationAdherence = 'regular' | 'irregular' | 'unknown';
+export type MedicationResponse = 'resolved' | 'partial' | 'none';
+
+export interface MedicationListEntry {
+  id: string;
+  drugName: string;
+  dosage: string;
+  duration: string;
+  adherence: MedicationAdherence;
+  response: MedicationResponse;
+}
+
+export type MatrixConditionMode = 'without_medication' | 'with_medication';
+export type MatrixSizeCategory = '<=5mm' | '>5mm';
+
+export interface MatrixCardEntry {
+  id: string;
+  conditionMode: MatrixConditionMode;
+  lesionShape: string;
+  sizeCategory: MatrixSizeCategory;
+  durationRange: string;
+  timeOfDay: string[];
+}
 
 export interface ConditionRule {
   question_id?: string;

@@ -1,6 +1,12 @@
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type {
   DynamicFormAnswerValue,
+  MatrixCardEntry,
+  MatrixConditionMode,
+  MatrixSizeCategory,
+  MedicationAdherence,
+  MedicationListEntry,
+  MedicationResponse,
   Template,
 } from '../../../contracts/template.contract';
 import {
@@ -52,6 +58,116 @@ export function parseCheckboxValues(raw?: string | null): string[] {
 
 export function serializeCheckboxValues(values: readonly string[]): string {
   return JSON.stringify(values);
+}
+
+const VALID_ADHERENCE: readonly MedicationAdherence[] = [
+  'regular',
+  'irregular',
+  'unknown',
+];
+const VALID_RESPONSE: readonly MedicationResponse[] = [
+  'resolved',
+  'partial',
+  'none',
+];
+const VALID_CONDITION_MODE: readonly MatrixConditionMode[] = [
+  'without_medication',
+  'with_medication',
+];
+const VALID_SIZE_CATEGORY: readonly MatrixSizeCategory[] = ['<=5mm', '>5mm'];
+
+function parseJsonArray(raw?: string | null): unknown[] | null {
+  if (!raw || raw.trim().length === 0) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseMedicationListEntries(
+  raw?: string | null,
+): MedicationListEntry[] {
+  const parsed = parseJsonArray(raw);
+  if (!parsed) {
+    return [];
+  }
+  return parsed.flatMap((item, index): MedicationListEntry[] => {
+    if (!item || typeof item !== 'object') {
+      return [];
+    }
+    const obj = item as Record<string, unknown>;
+    const adherence = VALID_ADHERENCE.includes(
+      obj.adherence as MedicationAdherence,
+    )
+      ? (obj.adherence as MedicationAdherence)
+      : 'unknown';
+    const response = VALID_RESPONSE.includes(obj.response as MedicationResponse)
+      ? (obj.response as MedicationResponse)
+      : 'none';
+    return [
+      {
+        id: typeof obj.id === 'string' && obj.id ? obj.id : `med-${index + 1}`,
+        drugName: typeof obj.drugName === 'string' ? obj.drugName : '',
+        dosage: typeof obj.dosage === 'string' ? obj.dosage : '',
+        duration: typeof obj.duration === 'string' ? obj.duration : '',
+        adherence,
+        response,
+      },
+    ];
+  });
+}
+
+export function serializeMedicationListEntries(
+  entries: readonly MedicationListEntry[],
+): string {
+  return JSON.stringify(entries);
+}
+
+export function parseMatrixCardEntries(raw?: string | null): MatrixCardEntry[] {
+  const parsed = parseJsonArray(raw);
+  if (!parsed) {
+    return [];
+  }
+  return parsed.flatMap((item, index): MatrixCardEntry[] => {
+    if (!item || typeof item !== 'object') {
+      return [];
+    }
+    const obj = item as Record<string, unknown>;
+    const conditionMode = VALID_CONDITION_MODE.includes(
+      obj.conditionMode as MatrixConditionMode,
+    )
+      ? (obj.conditionMode as MatrixConditionMode)
+      : 'without_medication';
+    const sizeCategory = VALID_SIZE_CATEGORY.includes(
+      obj.sizeCategory as MatrixSizeCategory,
+    )
+      ? (obj.sizeCategory as MatrixSizeCategory)
+      : '<=5mm';
+    return [
+      {
+        id:
+          typeof obj.id === 'string' && obj.id ? obj.id : `matrix-${index + 1}`,
+        conditionMode,
+        lesionShape: typeof obj.lesionShape === 'string' ? obj.lesionShape : '',
+        sizeCategory,
+        durationRange:
+          typeof obj.durationRange === 'string' ? obj.durationRange : '',
+        timeOfDay: Array.isArray(obj.timeOfDay)
+          ? obj.timeOfDay.map(v => String(v))
+          : [],
+      },
+    ];
+  });
+}
+
+export function serializeMatrixCardEntries(
+  entries: readonly MatrixCardEntry[],
+): string {
+  return JSON.stringify(entries);
 }
 
 export function answersArrayToRecord(

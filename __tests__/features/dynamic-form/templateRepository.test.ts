@@ -396,4 +396,107 @@ describe('templateRepository & ansimg01/ansimg03/ansimg04', () => {
     );
     expect(questionCount).toBe(56);
   });
+
+  it('accepts medication_list, repeatable_list, and matrix_cards alongside legacy question types', () => {
+    const parsed = parseTemplate({
+      id: 'tmpl-v2-types',
+      name: 'Mẫu v2 có kiểu câu hỏi mới',
+      sections: [
+        {
+          id: 's-all',
+          title: 'Tất cả kiểu câu hỏi',
+          filled_by: 'patient',
+          order: 1,
+          is_required: '1',
+          questions: [
+            {
+              id: 'q-text',
+              question_text: 'Text',
+              question_type: 'text',
+              allow_image: '0',
+              is_required: '0',
+              order: 1,
+            },
+            {
+              id: 'q-number',
+              question_text: 'Number',
+              question_type: 'number',
+              allow_image: '0',
+              is_required: '0',
+              order: 2,
+            },
+            {
+              id: 'q-date',
+              question_text: 'Date',
+              question_type: 'date',
+              allow_image: '0',
+              is_required: '0',
+              order: 3,
+            },
+            {
+              id: 'q-radio',
+              question_text: 'Radio',
+              question_type: 'radio',
+              allow_image: '0',
+              is_required: '0',
+              order: 4,
+            },
+            {
+              id: 'q-checkbox',
+              question_text: 'Checkbox',
+              question_type: 'checkbox',
+              allow_image: '0',
+              is_required: '0',
+              order: 5,
+            },
+            {
+              id: 'q-image',
+              question_text: 'Image',
+              question_type: 'image_upload',
+              allow_image: '1',
+              is_required: '0',
+              order: 6,
+            },
+            {
+              id: 'q-med',
+              question_text: 'Danh sách thuốc đã dùng',
+              question_type: 'medication_list',
+              allow_image: '1',
+              is_required: '1',
+              order: 7,
+              max_images: '5',
+            },
+            {
+              id: 'q-rep',
+              question_text: 'Danh sách lặp',
+              question_type: 'repeatable_list',
+              allow_image: '1',
+              is_required: '0',
+              order: 8,
+            },
+            {
+              id: 'q-matrix',
+              question_text: 'Đặc điểm nốt sẩn',
+              question_type: 'matrix_cards',
+              allow_image: '0',
+              is_required: '1',
+              order: 9,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(parsed.sections[0].questions.map(q => q.question_type)).toEqual([
+      'text',
+      'number',
+      'date',
+      'radio',
+      'checkbox',
+      'image_upload',
+      'medication_list',
+      'repeatable_list',
+      'matrix_cards',
+    ]);
+  });
 });

@@ -24,6 +24,8 @@ import {
 } from '../api/templateRepository';
 import { parseCheckboxValues } from '../engine/answerReducer';
 import { getTriggeredImageOptions } from '../engine/formValidator';
+import { MatrixCardField } from './MatrixCardField';
+import { MedicationListField } from './MedicationListField';
 
 const EXAMPLE_HINT_PATTERN = /^(?:ví\s*dụ|vd)(?:[\s:.\-–—]|$)/i;
 
@@ -83,10 +85,18 @@ function QuestionItemComponent({
     [question, answer],
   );
 
-  const showImageSection =
+  const isMedicationList =
+    question.question_type === 'medication_list' ||
+    question.question_type === 'repeatable_list';
+  const isMatrixCards = question.question_type === 'matrix_cards';
+
+  const shouldLoadSavedImages =
+    isMedicationList ||
     question.question_type === 'image_upload' ||
     question.allow_image ||
     triggeredOptions.length > 0;
+
+  const showImageSection = !isMedicationList && shouldLoadSavedImages;
 
   const activeOptionValue = triggeredOptions[0]?.option_value ?? null;
 
@@ -121,7 +131,7 @@ function QuestionItemComponent({
 
   // Nạp ảnh đã lưu
   useEffect(() => {
-    if (!showImageSection) {
+    if (!shouldLoadSavedImages) {
       return;
     }
     let active = true;
@@ -154,7 +164,7 @@ function QuestionItemComponent({
     return () => {
       active = false;
     };
-  }, [medicalRecordId, question.id, showImageSection, publish]);
+  }, [medicalRecordId, question.id, shouldLoadSavedImages, publish]);
 
   const removeSaved = useCallback(
     async (linkId: string) => {
@@ -507,7 +517,39 @@ function QuestionItemComponent({
             </View>
           ) : null}
 
-          {errorMessage ? (
+          {isMedicationList ? (
+            <MedicationListField
+              questionId={question.id}
+              value={answer?.answer_value ?? answer?.answer_text}
+              readOnly={readOnly}
+              isOffline={isOffline}
+              medicalRecordId={medicalRecordId}
+              maxImages={question.max_images}
+              savedCount={savedLinks.length}
+              savedLinks={savedLinks.map(link => ({
+                id: link.id,
+                attachment_id: link.attachment_id,
+                file_url: link.attachment.file_url,
+              }))}
+              linkError={linkError}
+              errorMessage={errorMessage}
+              onChange={serialized => onTextChange(question.id, serialized)}
+              onAttachmentsChange={handleMediaAttachmentsChange}
+              onRemoveSavedLink={removeSaved}
+            />
+          ) : null}
+
+          {isMatrixCards ? (
+            <MatrixCardField
+              questionId={question.id}
+              value={answer?.answer_value ?? answer?.answer_text}
+              readOnly={readOnly}
+              errorMessage={errorMessage}
+              onChange={serialized => onTextChange(question.id, serialized)}
+            />
+          ) : null}
+
+          {errorMessage && !isMedicationList && !isMatrixCards ? (
             <Text
               testID={`question-error-${question.id}`}
               accessibilityRole="alert"
