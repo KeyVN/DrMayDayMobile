@@ -10,9 +10,12 @@ import type {
 import {
   MEDICAL_RECORD_STATUSES,
   type ClassifyQuestion,
+  type ExamHistoryResponse,
+  type ExamResponse,
   type MedicalRecordCreatePayload,
   type MedicalRecordDetail,
   type MedicalRecordListParams,
+  type MedicalRecordStatus,
   type MedicalRecordSummary,
   type MedicalRecordUpsertAnswersPayload,
 } from '../../../contracts/medicalRecord.contract';
@@ -93,6 +96,17 @@ const medicalRecordAnswerSchema = z.object({
   updated_at: z.string().optional(),
 });
 
+const optionalNullableNumber = z
+  .union([z.number(), z.string(), z.null()])
+  .optional()
+  .transform(value => {
+    if (value === undefined || value === null || value === '') {
+      return null;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  });
+
 const medicalRecordSummaryObjectSchema = z.object({
   id: idSchema,
   patient_id: idSchema,
@@ -109,6 +123,17 @@ const medicalRecordSummaryObjectSchema = z.object({
   created_at: z.string(),
   updated_at: optionalNullableString,
   completed_at: optionalNullableString,
+  exam_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  follow_up_date: optionalNullableString,
+  visit_number: optionalNullableNumber,
+  next_visit_plan: optionalNullableString,
+  record_type: optionalNullableString,
+  exam_date: optionalNullableString,
+  exam_session_type: optionalNullableString,
+  clinic_name: optionalNullableString,
 });
 
 export const medicalRecordSummarySchema: z.ZodType<MedicalRecordSummary> =
@@ -118,7 +143,188 @@ export const medicalRecordDetailSchema: z.ZodType<MedicalRecordDetail> =
   medicalRecordSummaryObjectSchema.extend({
     template: templateSchema.optional(),
     answers: z.array(medicalRecordAnswerSchema).default([]),
+    visit_summary: optionalNullableString,
   });
+
+const examDoctorSchema = z.object({
+  doctor_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  full_name: optionalNullableString,
+  specialty: optionalNullableString,
+});
+
+const examClinicSchema = z.object({
+  clinic_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  name: optionalNullableString,
+  clinic_name: optionalNullableString,
+});
+
+export const examHistoryResponseSchema: z.ZodType<ExamHistoryResponse> =
+  z.object({
+    record_id: idSchema,
+    record_type: optionalNullableString,
+    exam_id: z
+      .union([idSchema, z.null()])
+      .optional()
+      .transform(v => v ?? null),
+    status: optionalNullableString,
+    visit_number: optionalNullableNumber,
+    exam_date: optionalNullableString,
+    doctor_id: z
+      .union([idSchema, z.null()])
+      .optional()
+      .transform(v => v ?? null),
+    doctor: examDoctorSchema.nullable().optional(),
+    clinic: examClinicSchema.nullable().optional(),
+    exam_session_type: optionalNullableString,
+    follow_up_date: optionalNullableString,
+  });
+
+export const examResponseSchema: z.ZodType<ExamResponse> = z.object({
+  exam_id: idSchema,
+  record_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  doctor_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  clinic_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  record_type: optionalNullableString,
+  status: optionalNullableString,
+  exam_date: optionalNullableString,
+  visit_number: optionalNullableNumber,
+  exam_session_type: optionalNullableString,
+  serum_sample_collected: z.boolean().nullable().optional(),
+  has_fever: z.boolean().nullable().optional(),
+  fever_temperature_c: optionalNullableNumber,
+  follow_up_date: optionalNullableString,
+  visit_summary: optionalNullableString,
+  next_visit_plan: optionalNullableString,
+  instructions: optionalNullableString,
+  doctor: examDoctorSchema.nullable().optional(),
+  clinic: examClinicSchema.nullable().optional(),
+});
+
+function normalizeRecordStatus(
+  rawStatus: string | null | undefined,
+): MedicalRecordStatus {
+  const normalized = (rawStatus ?? '').toLowerCase();
+  if (
+    (MEDICAL_RECORD_STATUSES as readonly string[]).includes(normalized)
+  ) {
+    return normalized as MedicalRecordStatus;
+  }
+  return 'in_progress';
+}
+
+function resolvePatientId(explicitPatientId?: string): string | undefined {
+  const explicit = explicitPatientId?.trim();
+  if (explicit) {
+    return explicit;
+  }
+  const user = getSessionState().user as
+    | ({ id?: string; patient_id?: string | number; person_id?: string | number } | null)
+    | undefined;
+  if (!user) {
+    return undefined;
+  }
+  if (user.patient_id !== undefined && user.patient_id !== null && String(user.patient_id).trim()) {
+    return String(user.patient_id).trim();
+  }
+  if (user.person_id !== undefined && user.person_id !== null && String(user.person_id).trim()) {
+    return String(user.person_id).trim();
+  }
+  return user.id?.trim() || undefined;
+}
+
+function mapExamHistoryToSummary(
+  entry: ExamHistoryResponse,
+  fallbackPatientId: string,
+): MedicalRecordSummary {
+  return {
+    id: entry.record_id,
+    patient_id: fallbackPatientId,
+    patient_name: null,
+    template_id: '',
+    template_name: null,
+    assigned_doctor_id: entry.doctor_id ?? entry.doctor?.doctor_id ?? null,
+    assigned_doctor_name: entry.doctor?.full_name ?? null,
+    status: normalizeRecordStatus(entry.status),
+    instructions: null,
+    created_at: entry.exam_date ?? '',
+    updated_at: null,
+    completed_at: null,
+    exam_id: entry.exam_id ?? null,
+    follow_up_date: entry.follow_up_date ?? null,
+    visit_number: entry.visit_number ?? null,
+    next_visit_plan: null,
+    record_type: entry.record_type ?? null,
+    exam_date: entry.exam_date ?? null,
+    exam_session_type: entry.exam_session_type ?? null,
+    clinic_name: entry.clinic?.clinic_name ?? entry.clinic?.name ?? null,
+  };
+}
+
+function normalizeDetailPayload(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) {
+    return raw;
+  }
+  const obj = raw as Record<string, unknown>;
+  if ('id' in obj && obj.id !== undefined) {
+    return raw;
+  }
+  if ('record_id' in obj && obj.record_id !== undefined) {
+    return {
+      ...obj,
+      id: obj.record_id,
+      patient_id: obj.patient_id ?? '',
+      template_id: obj.template_id ?? '',
+      status: normalizeRecordStatus(
+        typeof obj.status === 'string' ? obj.status : null,
+      ),
+      created_at:
+        (typeof obj.created_at === 'string' && obj.created_at) ||
+        (typeof obj.first_examination_at === 'string' &&
+          obj.first_examination_at) ||
+        '',
+      answers: Array.isArray(obj.answers) ? obj.answers : [],
+    };
+  }
+  return raw;
+}
+
+export function isMedicalRecordConflictError(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === '1005' || error.code === '1010');
+}
+
+export function getPatientRecordErrorMessage(error: unknown): string | null {
+  if (!(error instanceof ApiError)) {
+    return null;
+  }
+  if (error.code === '1005') {
+    return error.message || 'Bệnh nhân đã có hồ sơ đang hoạt động hoặc hồ sơ đã hoàn tất (Mã 1005).';
+  }
+  if (error.code === '1003') {
+    return error.message || 'Mục biểu mẫu này không dành cho bệnh nhân (Mã 1003).';
+  }
+  if (error.code === '1001') {
+    return error.message || 'Dữ liệu câu trả lời hoặc loại bệnh án không hợp lệ (Mã 1001).';
+  }
+  if (error.code === '1010') {
+    return error.message || 'Hồ sơ đã hoàn tất hoặc bị khóa, không thể chỉnh sửa (Mã 1010).';
+  }
+  return error.message || null;
+}
 
 const paginatedSummarySchema = z.object({
   items: z.array(medicalRecordSummarySchema),
@@ -219,7 +425,7 @@ export const patientRecordRepository = {
   },
 
   /**
-   * `medrec03`: Create a new Medical Record with stripped `answers[]`.
+   * `POST /api/v1/patients/{patient_id}/medical-records` (hyphen — Medical Record CRUD).
    */
   async createMedicalRecord(
     payload: MedicalRecordCreatePayload,
@@ -235,14 +441,22 @@ export const patientRecordRepository = {
       return medicalRecordDetailSchema.parse(created);
     }
 
-    const response = await apiClient.post<
-      SlideApiEnvelope<MedicalRecordDetail>
-    >('/api/v1/medical-records', payload);
-    return medicalRecordDetailSchema.parse(response.data.data);
+    const patientId = resolvePatientId(payload.patient_id);
+    const path = patientId
+      ? `/api/v1/patients/${encodeURIComponent(patientId)}/medical-records`
+      : '/api/v1/medical-records';
+    const response = await apiClient.post<SlideApiEnvelope<unknown>>(
+      path,
+      payload,
+    );
+    return medicalRecordDetailSchema.parse(
+      normalizeDetailPayload(response.data.data),
+    );
   },
 
   /**
-   * `medrec13`: List the current Patient's Medical Records.
+   * `GET /api/v1/patients/{patient_id}/medical-records/history` (query `status?`).
+   * Maps `ExamHistoryResponse[]` into `PaginatedResponse<MedicalRecordSummary>`.
    */
   async getMyMedicalRecords(
     params?: MedicalRecordListParams,
@@ -251,10 +465,79 @@ export const patientRecordRepository = {
       return paginatedSummarySchema.parse(getMyMedicalRecordsMock(params));
     }
 
-    const response = await apiClient.get<
-      SlideApiEnvelope<PaginatedResponse<MedicalRecordSummary>>
-    >('/api/v1/medical-records/my-records', { params });
-    return paginatedSummarySchema.parse(response.data.data);
+    const patientId = resolvePatientId(params?.patient_id);
+    const path = patientId
+      ? `/api/v1/patients/${encodeURIComponent(patientId)}/medical-records/history`
+      : '/api/v1/medical-records/my-records';
+    const queryParams = params?.status ? { status: params.status } : undefined;
+
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      path,
+      queryParams ? { params: queryParams } : undefined,
+    );
+    const rawData = response.data.data;
+
+    if (Array.isArray(rawData)) {
+      const historyItems = z.array(examHistoryResponseSchema).parse(rawData);
+      const mapped = historyItems.map(item =>
+        mapExamHistoryToSummary(item, patientId ?? ''),
+      );
+      const page = params?.page ?? 1;
+      const limit = params?.limit ?? (mapped.length > 0 ? mapped.length : 20);
+      const total_records = mapped.length;
+      const total_pages = Math.max(1, Math.ceil(total_records / limit));
+      return {
+        items: mapped,
+        page,
+        limit,
+        total_records,
+        total_pages,
+      };
+    }
+
+    return paginatedSummarySchema.parse(rawData);
+  },
+
+  /**
+   * `GET /api/v1/exams?record_id=`: Fetch exam sessions linked to a Medical Record.
+   */
+  async getExamsByRecord(recordId: string): Promise<ExamResponse[]> {
+    if (isMockEnabled('medicalRecord')) {
+      const detail = await getMedicalRecordDetailMock(recordId);
+      if (!detail.exam_id) {
+        return [];
+      }
+      return [
+        {
+          exam_id: detail.exam_id,
+          record_id: detail.id,
+          doctor_id: detail.assigned_doctor_id ?? null,
+          record_type: detail.record_type ?? null,
+          status: detail.status,
+          exam_date: detail.exam_date ?? null,
+          visit_number: detail.visit_number ?? null,
+          exam_session_type: detail.exam_session_type ?? null,
+          follow_up_date: detail.follow_up_date ?? null,
+          visit_summary: detail.visit_summary ?? null,
+          next_visit_plan: detail.next_visit_plan ?? null,
+          instructions: detail.instructions ?? null,
+        },
+      ];
+    }
+
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      '/api/v1/exams',
+      { params: { record_id: recordId } },
+    );
+    const data = response.data.data;
+    const items = Array.isArray(data)
+      ? data
+      : typeof data === 'object' &&
+        data !== null &&
+        Array.isArray((data as Record<string, unknown>).items)
+      ? ((data as Record<string, unknown>).items as unknown[])
+      : [];
+    return z.array(examResponseSchema).parse(items);
   },
 
   /**
@@ -276,7 +559,8 @@ export const patientRecordRepository = {
   },
 
   /**
-   * `medrec05` / `medrec08`: Fetch full Medical Record detail and answers.
+   * `GET /api/v1/medical-records/{id}` (hyphen — Medical Record CRUD):
+   * Fetch full Medical Record detail and answers.
    */
   async getMedicalRecordDetail(
     medicalRecordId: string,
@@ -286,15 +570,18 @@ export const patientRecordRepository = {
       return medicalRecordDetailSchema.parse(detail);
     }
 
-    const response = await apiClient.get<SlideApiEnvelope<MedicalRecordDetail>>(
-      `/api/v1/medical-records/${medicalRecordId}`,
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      `/api/v1/medical-records/${encodeURIComponent(medicalRecordId)}`,
     );
-    return medicalRecordDetailSchema.parse(response.data.data);
+    return medicalRecordDetailSchema.parse(
+      normalizeDetailPayload(response.data.data),
+    );
   },
 
   /**
-   * `medrec10`: Upsert answers on an active (non-completed) Medical Record.
-   * Rejects with code `1010` when already `completed`.
+   * `PUT /api/v1/medical_records/{id}/answers` (underscore — Form Builder):
+   * Upsert answers on an active (non-completed) Medical Record.
+   * Rejects with code `1005` / `1010` when already `completed`.
    */
   async upsertMedicalRecordAnswers(
     medicalRecordId: string,
@@ -310,18 +597,31 @@ export const patientRecordRepository = {
       return medicalRecordDetailSchema.parse(updated);
     }
 
-    const response = await apiClient.put<SlideApiEnvelope<MedicalRecordDetail>>(
-      `/api/v1/medical-records/${medicalRecordId}/answers`,
+    const response = await apiClient.put<SlideApiEnvelope<unknown>>(
+      `/api/v1/medical_records/${encodeURIComponent(medicalRecordId)}/answers`,
       payload,
     );
-    return medicalRecordDetailSchema.parse(response.data.data);
+    const data = response.data.data;
+    if (Array.isArray(data)) {
+      const parsedAnswers = z.array(medicalRecordAnswerSchema).parse(data);
+      return {
+        id: medicalRecordId,
+        patient_id: resolvePatientId() ?? '',
+        template_id: '',
+        status: 'in_progress',
+        created_at: '',
+        answers: parsedAnswers,
+      };
+    }
+    return medicalRecordDetailSchema.parse(normalizeDetailPayload(data));
   },
 
   /**
-   * `lab02`: Fetch Lab Requests and nested results for a Medical Record.
+   * `GET /api/v1/lab-results?exam_id=`: Fetch lab results for an exam/record.
    */
   async getLabRequestsByMedicalRecord(
     medicalRecordId: string,
+    options?: { examId?: string },
   ): Promise<LabRequestRecord[]> {
     if (isMockEnabled('clinical')) {
       return z
@@ -329,14 +629,16 @@ export const patientRecordRepository = {
         .parse(getLabRequestsByMedicalRecordMock(medicalRecordId));
     }
 
+    const examId = options?.examId ?? medicalRecordId;
     const response = await apiClient.get<SlideApiEnvelope<LabRequestRecord[]>>(
-      `/api/v1/lab-requests/medical-record/${medicalRecordId}`,
+      '/api/v1/lab-results',
+      { params: { exam_id: examId } },
     );
     return z.array(patientLabRequestRecordSchema).parse(response.data.data);
   },
 
   /**
-   * Internal contract (ADR-0002): Fetch Prescriptions for a Medical Record.
+   * `GET /api/v1/prescriptions?record_id=`: Fetch Prescriptions for a Medical Record.
    */
   async getPrescriptionsByMedicalRecord(
     medicalRecordId: string,
@@ -349,7 +651,7 @@ export const patientRecordRepository = {
 
     const response = await apiClient.get<
       SlideApiEnvelope<PrescriptionRecord[]>
-    >(`/api/v1/prescriptions/medical-record/${medicalRecordId}`);
+    >('/api/v1/prescriptions', { params: { record_id: medicalRecordId } });
     return z.array(patientPrescriptionRecordSchema).parse(response.data.data);
   },
 };

@@ -1,4 +1,5 @@
-import { ApiError } from '../../../src/core/api/apiClient';
+import { apiClient, ApiError } from '../../../src/core/api/apiClient';
+import * as mockConfig from '../../../src/core/config/mockConfig';
 import { resetDynamicFormMocks } from '../../../src/features/dynamic-form/api/templateMock';
 import {
   mediaAttachmentSchema,
@@ -15,6 +16,191 @@ describe('templateRepository & ansimg01/ansimg03/ansimg04', () => {
   beforeEach(() => {
     resetDynamicFormMocks();
     clearMediaMockStore();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('calls GET /api/v1/templates/all, POST /api/v1/medical_records, and GET/PUT /api/v1/medical_records/{id}/answers', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest.spyOn(apiClient, 'get');
+    const postSpy = jest.spyOn(apiClient, 'post');
+    const putSpy = jest.spyOn(apiClient, 'put');
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          items: [
+            {
+              id: 'tmpl-1',
+              name: 'Phiếu khám mới',
+              is_active: true,
+              sections: [],
+            },
+          ],
+          page: 1,
+          limit: 20,
+        },
+      },
+    });
+    const templates = await templateRepository.getTemplates({
+      is_active: true,
+      page: 1,
+      limit: 20,
+    });
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/templates/all', {
+      params: { is_active: true, page: 1, limit: 20 },
+    });
+    expect(templates).toHaveLength(1);
+    expect(templates[0].id).toBe('tmpl-1');
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          id: 'tmpl-1',
+          name: 'Phiếu khám mới',
+          is_active: true,
+          sections: [],
+        },
+      },
+    });
+    const tree = await templateRepository.getTemplateTree('tmpl-1');
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/templates/tmpl-1');
+    expect(tree.id).toBe('tmpl-1');
+
+    postSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          medical_record_id: 99,
+          patient_id: 12,
+          record_type: 'chronic',
+          template_id: 'tmpl-1',
+          status: 'draft',
+        },
+      },
+    });
+    const created = await templateRepository.createFormRecord({
+      template_id: 'tmpl-1',
+      loai_benh_an: 'chronic',
+      patient_id: 12,
+      answers: [],
+    });
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/medical_records', {
+      template_id: 'tmpl-1',
+      loai_benh_an: 'chronic',
+      patient_id: 12,
+      answers: [],
+    });
+    expect(created.medical_record_id).toBe('99');
+    expect(created.patient_id).toBe('12');
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: [
+          {
+            id: 1,
+            medical_record_id: 99,
+            question_id: 'q-1',
+            answer_text: 'yes',
+            answer_value: { selected: true },
+          },
+        ],
+      },
+    });
+    const answers = await templateRepository.getFormRecordAnswers('99');
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/medical_records/99/answers');
+    expect(answers[0].answer_value).toBe('{"selected":true}');
+
+    putSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: [
+          {
+            id: 1,
+            medical_record_id: 99,
+            question_id: 'q-1',
+            answer_text: 'updated',
+            answer_value: 'updated',
+          },
+        ],
+      },
+    });
+    const upserted = await templateRepository.upsertAnswers('99', {
+      answers: [
+        {
+          question_id: 'q-1',
+          answer_text: 'updated',
+          answer_value: 'updated',
+        },
+      ],
+    });
+    expect(putSpy).toHaveBeenCalledWith('/api/v1/medical_records/99/answers', {
+      answers: [
+        {
+          question_id: 'q-1',
+          answer_text: 'updated',
+          answer_value: 'updated',
+        },
+      ],
+    });
+    expect(upserted[0].answer_text).toBe('updated');
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: [],
+      },
+    });
+    await templateRepository.getAnswerImages({ answer_id: '1' });
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/answer-images/1');
+  });
+
+  it('creates form records in mock mode and rejects duplicate active record with code 1005', async () => {
+    const rec = await templateRepository.createFormRecord({
+      template_id: 'tmpl-urticaria-v1',
+      loai_benh_an: 'chronic',
+      patient_id: 'pat-1',
+      answers: [
+        {
+          question_id: 'q-itch-days',
+          answer_text: '5',
+          answer_value: '5',
+        },
+      ],
+    });
+    expect(rec.medical_record_id).toBeTruthy();
+
+    await expect(
+      templateRepository.createFormRecord({
+        template_id: 'tmpl-urticaria-v1',
+        loai_benh_an: 'chronic',
+        patient_id: 'pat-1',
+      }),
+    ).rejects.toMatchObject({ code: '1005' });
+
+    const updated = await templateRepository.upsertAnswers(
+      rec.medical_record_id,
+      {
+        answers: [
+          {
+            question_id: 'q-itch-days',
+            answer_text: '8',
+            answer_value: '8',
+          },
+        ],
+      },
+    );
+    expect(updated[0].answer_value).toBe('8');
+
+    const fetched = await templateRepository.getFormRecordAnswers(
+      rec.medical_record_id,
+    );
+    expect(fetched[0].answer_value).toBe('8');
   });
 
   it('coerces string-encoded "0"/"1" flags and numbers via Zod on tmpl02 and tmpl03', async () => {

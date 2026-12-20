@@ -89,3 +89,83 @@ export interface DynamicFormWizardProps {
   onSubmit: (answers: DynamicFormAnswerValue[]) => void | Promise<void>;
   onDraftChange?: (answers: DynamicFormAnswerValue[]) => void;
 }
+
+/**
+ * Query parameters for `GET /api/v1/templates/all`.
+ */
+export interface TemplateListParams {
+  is_active?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+/**
+ * Summary item returned inside `PageResponseTemplateResponse` (`GET /api/v1/templates/all`).
+ */
+export interface TemplateResponse {
+  id: string;
+  name: string;
+  description?: string | null;
+  version?: string | number;
+  is_active?: boolean;
+  sections?: TemplateSection[];
+}
+
+export type TemplateTreeResponse = Template;
+
+export interface PageResponseTemplateResponse {
+  items: TemplateResponse[];
+  page: number;
+  limit: number;
+  total_records?: number;
+  total_items?: number;
+  total_pages?: number;
+}
+
+/**
+ * Payload for `POST /api/v1/medical_records` (Form Builder, underscore path).
+ */
+export interface CreateFormRecordRequest {
+  template_id: string;
+  loai_benh_an: string;
+  patient_id?: string | number;
+  answers?: DynamicFormAnswerValue[];
+}
+
+/**
+ * Response from `POST /api/v1/medical_records` (Form Builder, underscore path).
+ */
+export interface FormRecordResponse {
+  medical_record_id: string;
+  patient_id?: string | null;
+  record_type: string;
+  template_id: string;
+  assigned_doctor_id?: string | null;
+  created_by?: string | null;
+  status: string;
+  instructions?: string | null;
+  created_at?: string | null;
+}
+
+/**
+ * Payload for `PUT /api/v1/medical_records/{id}/answers` (Form Builder, underscore path).
+ */
+export interface UpsertAnswersRequest {
+  answers: DynamicFormAnswerValue[];
+}
+
+/**
+ * Item returned by `GET/PUT /api/v1/medical_records/{id}/answers`.
+ */
+export interface AnswerResponse {
+  id: string;
+  medical_record_id?: string | null;
+  question_id: string;
+  question_option_id?: string | null;
+  answer_text?: string | null;
+  answer_value?: string | null;
+  answered_by?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  attachments?: MediaAttachment[];
+}

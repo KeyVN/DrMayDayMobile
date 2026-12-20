@@ -2,13 +2,18 @@ import { z } from 'zod';
 import type { SlideApiEnvelope } from '../../../contracts/api.contract';
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type {
+  AnswerResponse,
   ConditionRule,
+  CreateFormRecordRequest,
+  FormRecordResponse,
   QuestionType,
   SectionFilledBy,
   Template,
+  TemplateListParams,
   TemplateOption,
   TemplateQuestion,
   TemplateSection,
+  UpsertAnswersRequest,
 } from '../../../contracts/template.contract';
 import { apiClient } from '../../../core/api/apiClient';
 import {
@@ -18,13 +23,16 @@ import {
 } from '../../../core/api/zodCoercion';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import {
+  createFormRecordMock,
   getAnswerImagesMock,
+  getFormRecordAnswersMock,
   getQuestionsBySectionMock,
   getSectionsByTemplateMock,
   getTemplateByIdMock,
   getTemplatesMock,
   linkAnswerImageMock,
   unlinkAnswerImageMock,
+  upsertFormRecordAnswersMock,
   type AnswerImageLink,
   type LinkAnswerImageInput,
 } from './templateMock';
@@ -142,6 +150,69 @@ const answerImageLinkSchema: z.ZodType<AnswerImageLink> = z.object({
   created_at: z.string(),
 });
 
+const coercedAnswerValueSchema = z
+  .unknown()
+  .optional()
+  .transform(value => {
+    if (value === undefined || value === null) {
+      return null;
+    }
+    if (typeof value === 'string') {
+      return value;
+    }
+    if (typeof value === 'number' || typeof value === 'boolean') {
+      return String(value);
+    }
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  });
+
+export const formRecordResponseSchema: z.ZodType<FormRecordResponse> = z.object({
+  medical_record_id: idSchema,
+  patient_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  record_type: z.string().default('chronic'),
+  template_id: idSchema,
+  assigned_doctor_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  created_by: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  status: z.string().default('draft'),
+  instructions: z.string().nullable().optional(),
+  created_at: z.string().nullable().optional(),
+});
+
+export const answerResponseSchema: z.ZodType<AnswerResponse> = z.object({
+  id: idSchema,
+  medical_record_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  question_id: idSchema,
+  question_option_id: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  answer_text: z.string().nullable().optional(),
+  answer_value: coercedAnswerValueSchema,
+  answered_by: z
+    .union([idSchema, z.null()])
+    .optional()
+    .transform(v => v ?? null),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+  attachments: z.array(mediaAttachmentSchema).optional(),
+});
+
 function unwrapEnvelopeData(raw: unknown): unknown {
   if (typeof raw === 'object' && raw !== null && 'data' in raw) {
     return (raw as { data: unknown }).data;
@@ -172,21 +243,25 @@ export function parseTemplate(raw: unknown): Template {
 
 export const templateRepository = {
   /**
-   * `tmpl02`: Fetch available form templates with Zod coercion.
+   * `GET /api/v1/templates/all`: Fetch available form templates with Zod coercion.
    */
-  async getTemplates(): Promise<Template[]> {
+  async getTemplates(params?: TemplateListParams): Promise<Template[]> {
     const rawList = isMockEnabled('template')
-      ? await getTemplatesMock()
+      ? await getTemplatesMock(params)
       : extractArrayPayload(
-          (await apiClient.get<SlideApiEnvelope<unknown>>('/api/v1/templates'))
-            .data,
+          (
+            await apiClient.get<SlideApiEnvelope<unknown>>(
+              '/api/v1/templates/all',
+              params ? { params } : undefined,
+            )
+          ).data,
         );
 
     return z.array(templateSchema).parse(rawList);
   },
 
   /**
-   * `tmpl03`: Fetch full 4-tier template (`Template -> Section -> Question -> Option`).
+   * `GET /api/v1/templates/{id}`: Fetch full 4-tier template (`Template -> Section -> Question -> Option`).
    */
   async getTemplateById(templateId: string): Promise<Template> {
     if (isMockEnabled('template')) {
@@ -198,6 +273,71 @@ export const templateRepository = {
       `/api/v1/templates/${encodeURIComponent(templateId)}`,
     );
     return templateSchema.parse(unwrapEnvelopeData(response.data));
+  },
+
+  /**
+   * Alias matching team backend OpenAPI `GET /api/v1/templates/{id}` -> `TemplateTreeResponse`.
+   */
+  async getTemplateTree(templateId: string): Promise<Template> {
+    return this.getTemplateById(templateId);
+  },
+
+  /**
+   * `POST /api/v1/medical_records` (underscore — Form Builder): Create a form record.
+   */
+  async createFormRecord(
+    payload: CreateFormRecordRequest,
+  ): Promise<FormRecordResponse> {
+    if (isMockEnabled('template')) {
+      const raw = await createFormRecordMock(payload);
+      return formRecordResponseSchema.parse(raw);
+    }
+
+    const response = await apiClient.post<SlideApiEnvelope<unknown>>(
+      '/api/v1/medical_records',
+      payload,
+    );
+    return formRecordResponseSchema.parse(unwrapEnvelopeData(response.data));
+  },
+
+  /**
+   * `GET /api/v1/medical_records/{id}/answers` (underscore — Form Builder): Fetch saved answers.
+   */
+  async getFormRecordAnswers(
+    medicalRecordId: string,
+  ): Promise<AnswerResponse[]> {
+    if (isMockEnabled('template')) {
+      const raw = await getFormRecordAnswersMock(medicalRecordId);
+      return z.array(answerResponseSchema).parse(raw);
+    }
+
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      `/api/v1/medical_records/${encodeURIComponent(medicalRecordId)}/answers`,
+    );
+    return z
+      .array(answerResponseSchema)
+      .parse(extractArrayPayload(response.data));
+  },
+
+  /**
+   * `PUT /api/v1/medical_records/{id}/answers` (underscore — Form Builder): Upsert answers.
+   */
+  async upsertAnswers(
+    medicalRecordId: string,
+    payload: UpsertAnswersRequest,
+  ): Promise<AnswerResponse[]> {
+    if (isMockEnabled('template')) {
+      const raw = await upsertFormRecordAnswersMock(medicalRecordId, payload);
+      return z.array(answerResponseSchema).parse(raw);
+    }
+
+    const response = await apiClient.put<SlideApiEnvelope<unknown>>(
+      `/api/v1/medical_records/${encodeURIComponent(medicalRecordId)}/answers`,
+      payload,
+    );
+    return z
+      .array(answerResponseSchema)
+      .parse(extractArrayPayload(response.data));
   },
 
   /**
@@ -257,9 +397,11 @@ export const templateRepository = {
   },
 
   /**
-   * `ansimg03`: Get linked answer images for a question / medical record.
+   * `GET /api/v1/answer-images/{answer_id}` (or legacy query filter):
+   * Get linked answer images for an answer / question / medical record.
    */
   async getAnswerImages(params: {
+    answer_id?: string;
     question_id?: string;
     medical_record_id?: string;
   }): Promise<AnswerImageLink[]> {
@@ -268,10 +410,14 @@ export const templateRepository = {
       return z.array(answerImageLinkSchema).parse(raw);
     }
 
-    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-      '/api/v1/answer-images',
-      { params },
-    );
+    const response = params.answer_id
+      ? await apiClient.get<SlideApiEnvelope<unknown>>(
+          `/api/v1/answer-images/${encodeURIComponent(params.answer_id)}`,
+        )
+      : await apiClient.get<SlideApiEnvelope<unknown>>(
+          '/api/v1/answer-images',
+          { params },
+        );
     return z
       .array(answerImageLinkSchema)
       .parse(extractArrayPayload(response.data));

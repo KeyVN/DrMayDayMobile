@@ -6,6 +6,8 @@ import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
 import { resetDynamicFormMocks } from '../../../src/features/dynamic-form/api/templateMock';
 import { resetPatientRecordMockStore } from '../../../src/features/medical-record/api/patientRecordMock';
 import {
+  getPatientRecordErrorMessage,
+  isMedicalRecordConflictError,
   medicalRecordDetailSchema,
   patientRecordRepository,
 } from '../../../src/features/medical-record/api/patientRecordRepository';
@@ -241,5 +243,169 @@ describe('patientRecordRepository (EPIC-06)', () => {
     expect(pageResult.limit).toBe(10);
     expect(pageResult.total_records).toBe(25);
     expect(pageResult.total_pages).toBe(3);
+  });
+
+  it('calls new team backend endpoints and maps ExamHistoryResponse fields', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest.spyOn(apiClient, 'get');
+    const postSpy = jest.spyOn(apiClient, 'post');
+    const putSpy = jest.spyOn(apiClient, 'put');
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: [
+          {
+            record_id: 701,
+            record_type: 'chronic',
+            exam_id: 801,
+            status: 'in_progress',
+            visit_number: 3,
+            exam_date: '2026-12-01',
+            doctor_id: 55,
+            doctor: { doctor_id: 55, full_name: 'BS. Trần B' },
+            clinic: { clinic_id: 9, name: 'Phòng khám Da liễu 2' },
+            exam_session_type: 'follow_up',
+            follow_up_date: '2026-12-15',
+          },
+        ],
+      },
+    });
+    const history = await patientRecordRepository.getMyMedicalRecords({
+      status: 'in_progress',
+    });
+    expect(getSpy).toHaveBeenCalledWith(
+      '/api/v1/patients/pat-1/medical-records/history',
+      { params: { status: 'in_progress' } },
+    );
+    expect(history.items[0]).toMatchObject({
+      id: '701',
+      exam_id: '801',
+      visit_number: 3,
+      follow_up_date: '2026-12-15',
+      assigned_doctor_name: 'BS. Trần B',
+      clinic_name: 'Phòng khám Da liễu 2',
+      record_type: 'chronic',
+    });
+
+    postSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          record_id: 702,
+          patient_id: 'pat-1',
+          template_id: 'tmpl-1',
+          status: 'draft',
+          first_examination_at: '2026-12-02',
+        },
+      },
+    });
+    const created = await patientRecordRepository.createMedicalRecord({
+      template_id: 'tmpl-1',
+      answers: [],
+    });
+    expect(postSpy).toHaveBeenCalledWith(
+      '/api/v1/patients/pat-1/medical-records',
+      { template_id: 'tmpl-1', answers: [] },
+    );
+    expect(created.id).toBe('702');
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          record_id: 701,
+          patient_id: 'pat-1',
+          template_id: 'tmpl-1',
+          status: 'in_progress',
+          exam_id: 801,
+          visit_number: 3,
+          follow_up_date: '2026-12-15',
+          instructions: 'Uống thuốc đúng giờ',
+          next_visit_plan: 'Tái khám đánh giá UAS7',
+          visit_summary: 'Đáp ứng tốt',
+        },
+      },
+    });
+    const detail = await patientRecordRepository.getMedicalRecordDetail('701');
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/medical-records/701');
+    expect(detail).toMatchObject({
+      id: '701',
+      exam_id: '801',
+      visit_number: 3,
+      follow_up_date: '2026-12-15',
+      instructions: 'Uống thuốc đúng giờ',
+      next_visit_plan: 'Tái khám đánh giá UAS7',
+      visit_summary: 'Đáp ứng tốt',
+    });
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: [
+          {
+            exam_id: 801,
+            record_id: 701,
+            follow_up_date: '2026-12-15',
+            instructions: 'Tránh hải sản',
+            next_visit_plan: 'Đánh giá lại sau 2 tuần',
+            visit_summary: 'Ổn định',
+          },
+        ],
+      },
+    });
+    const exams = await patientRecordRepository.getExamsByRecord('701');
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/exams', {
+      params: { record_id: '701' },
+    });
+    expect(exams[0].follow_up_date).toBe('2026-12-15');
+
+    putSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: [
+          {
+            id: 'ans-1',
+            question_id: 'q-1',
+            answer_text: 'yes',
+            answer_value: 'yes',
+          },
+        ],
+      },
+    });
+    const upserted = await patientRecordRepository.upsertMedicalRecordAnswers(
+      '701',
+      { answers: [{ question_id: 'q-1', answer_text: 'yes', answer_value: 'yes' }] },
+    );
+    expect(putSpy).toHaveBeenCalledWith('/api/v1/medical_records/701/answers', {
+      answers: [{ question_id: 'q-1', answer_text: 'yes', answer_value: 'yes' }],
+    });
+    expect(upserted.answers[0].answer_value).toBe('yes');
+
+    getSpy.mockResolvedValueOnce({
+      data: { code: '1000', data: [] },
+    });
+    await patientRecordRepository.getLabRequestsByMedicalRecord('701', {
+      examId: '801',
+    });
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/lab-results', {
+      params: { exam_id: '801' },
+    });
+
+    getSpy.mockResolvedValueOnce({
+      data: { code: '1000', data: [] },
+    });
+    await patientRecordRepository.getPrescriptionsByMedicalRecord('701');
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/prescriptions', {
+      params: { record_id: '701' },
+    });
+
+    const err1005 = new ApiError('', { code: '1005', status: 409 });
+    const err1003 = new ApiError('', { code: '1003', status: 403 });
+    const err1001 = new ApiError('', { code: '1001', status: 400 });
+    expect(isMedicalRecordConflictError(err1005)).toBe(true);
+    expect(getPatientRecordErrorMessage(err1005)).toContain('1005');
+    expect(getPatientRecordErrorMessage(err1003)).toContain('1003');
+    expect(getPatientRecordErrorMessage(err1001)).toContain('1001');
   });
 });
