@@ -22,6 +22,8 @@ import {
 } from '../../../core/ui';
 import {
   checkUas7Eligibility,
+  getUas7CycleDetail,
+  getUas7Cycles,
   getUas7History,
   isDuplicateUas7Error,
   submitUas7DailyScore,
@@ -29,6 +31,7 @@ import {
   UAS7_DUPLICATE_ERROR_MESSAGE,
   UAS7_QUERY_KEYS,
 } from '../api/uas7Repository';
+import { Uas7SevenDayStrip } from '../components/Uas7SevenDayStrip';
 import {
   calculateDailyTotal,
   formatLocalScoreDate,
@@ -59,6 +62,10 @@ export type Uas7DailyScoreNavProps = Partial<
   NativeStackScreenProps<Uas7StackParamList, 'Uas7DailyScore'>
 > & {
   onNavigateHistory?: (medicalRecordId?: string) => void;
+  onNavigateAas7Diary?: (params?: {
+    medicalRecordId?: string;
+    date?: string;
+  }) => void;
   useMock?: boolean;
 };
 
@@ -231,6 +238,7 @@ function ScoreSelector({
 export function Uas7DailyScoreScreen({
   navigation,
   onNavigateHistory,
+  onNavigateAas7Diary,
   useMock,
 }: Uas7DailyScoreNavProps): React.JSX.Element {
   const theme = useTheme();
@@ -275,6 +283,28 @@ export function Uas7DailyScoreScreen({
         { useMock },
       ),
     enabled: Boolean(activeMedicalRecordId),
+  });
+
+  const cyclesQuery = useQuery({
+    queryKey: UAS7_QUERY_KEYS.cycles(),
+    queryFn: () => getUas7Cycles(undefined, { useMock }),
+    enabled: Boolean(activeMedicalRecordId),
+  });
+
+  const activeCycle = useMemo(() => {
+    const list = cyclesQuery.data ?? [];
+    return (
+      list.find(c => c.cycle_status === 'DANG_HOAT_DONG') ??
+      list[list.length - 1] ??
+      null
+    );
+  }, [cyclesQuery.data]);
+
+  const activeCycleId = activeCycle?.cycle_id ?? '';
+  const cycleDetailQuery = useQuery({
+    queryKey: UAS7_QUERY_KEYS.cycleDetail(activeCycleId),
+    queryFn: () => getUas7CycleDetail(activeCycleId, { useMock }),
+    enabled: Boolean(activeCycleId),
   });
 
   const todayEntry = useMemo(
@@ -391,6 +421,18 @@ export function Uas7DailyScoreScreen({
     navigation?.navigate('Uas7History', {
       medicalRecordId: activeMedicalRecordId,
     });
+  };
+
+  const handleOpenAas7Diary = () => {
+    const params = {
+      medicalRecordId: activeMedicalRecordId,
+      date: selectedDate,
+    };
+    if (onNavigateAas7Diary) {
+      onNavigateAas7Diary(params);
+      return;
+    }
+    navigation?.navigate('Aas7Diary', params);
   };
 
   if (eligibilityQuery.isLoading) {
@@ -570,6 +612,14 @@ export function Uas7DailyScoreScreen({
         </View>
       </WarmCard>
 
+      <View style={{ marginBottom: theme.spacing.md }}>
+        <Uas7SevenDayStrip
+          entries={historyQuery.data ?? []}
+          cycle={cycleDetailQuery.data ?? activeCycle}
+          referenceDate={selectedDate}
+        />
+      </View>
+
       {successMode ? (
         <AlertBox
           testID="uas7-submit-success"
@@ -744,6 +794,14 @@ export function Uas7DailyScoreScreen({
           style={{ marginBottom: theme.spacing.md }}
         />
       ) : null}
+
+      <LargeButton
+        testID="uas7-open-aas7-diary-button"
+        label="Nhật ký phù mạch (AAS7)"
+        variant="surface"
+        onPress={handleOpenAas7Diary}
+        style={{ marginBottom: theme.spacing.md }}
+      />
 
       <LargeButton
         testID="uas7-go-history-button"
