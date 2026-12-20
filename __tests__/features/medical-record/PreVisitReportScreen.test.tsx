@@ -1,0 +1,228 @@
+import React from 'react';
+import {
+  QueryClient,
+  QueryClientProvider,
+  onlineManager,
+} from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ApiError } from '../../../src/core/api/apiClient';
+import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import { resetPreVisitReportMockStore } from '../../../src/features/medical-record/api/preVisitReportMock';
+import { preVisitReportRepository } from '../../../src/features/medical-record/api/preVisitReportRepository';
+import {
+  PreVisitReportScreen,
+  type PreVisitReportScreenProps,
+} from '../../../src/features/medical-record/screens/PreVisitReportScreen';
+
+const initialMetrics = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 44, left: 0, right: 0, bottom: 34 },
+};
+
+function createTestQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+        gcTime: 0,
+        networkMode: 'offlineFirst',
+      },
+      mutations: {
+        retry: false,
+      },
+    },
+  });
+}
+
+function wrapWithProviders(
+  ui: React.ReactElement,
+  queryClient: QueryClient,
+): React.ReactElement {
+  return (
+    <SafeAreaProvider initialMetrics={initialMetrics}>
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+describe('PreVisitReportScreen (B.9)', () => {
+  let queryClient: QueryClient;
+  const mockNavigation = {
+    navigate: jest.fn(),
+    goBack: jest.fn(),
+  } as unknown as PreVisitReportScreenProps['navigation'];
+
+  beforeEach(() => {
+    resetPreVisitReportMockStore();
+    onlineManager.setOnline(true);
+    queryClient = createTestQueryClient();
+  });
+
+  afterEach(() => {
+    cleanup();
+    queryClient.clear();
+    onlineManager.setOnline(true);
+    jest.restoreAllMocks();
+  });
+
+  it('treats 1004 as empty form and submits a new report with conditional fields', async () => {
+    const upsertSpy = jest.spyOn(
+      preVisitReportRepository,
+      'upsertPreVisitReport',
+    );
+    const route: PreVisitReportScreenProps['route'] = {
+      key: 'PreVisit-new',
+      name: 'PreVisitReport',
+      params: {
+        examId: 'exam-new',
+        medicalRecordId: 'mr-001',
+        followUpDate: '2026-12-28',
+      },
+    };
+
+    await render(
+      wrapWithProviders(
+        <PreVisitReportScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-summary-card')).toBeTruthy();
+      expect(screen.getByText('Chưa gửi')).toBeTruthy();
+      expect(screen.getByText('28/12/2026')).toBeTruthy();
+    });
+
+    // Submitting empty form shows validation error
+    await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
+    expect(screen.getByTestId('previsit-error-banner')).toBeTruthy();
+
+    // Non-regular adherence reveals reasons & other input
+    await fireEvent.press(screen.getByTestId('adherence-option-occasional_miss'));
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-non-adherence-section')).toBeTruthy();
+    });
+    await fireEvent.press(screen.getByTestId('non-adherence-reason-forgot'));
+    await fireEvent.changeText(
+      screen.getByTestId('non-adherence-other-input'),
+      'Quên buổi sáng',
+    );
+
+    // Side effects toggle reveals description input
+    await fireEvent(
+      screen.getByTestId('previsit-side-effects-switch'),
+      'valueChange',
+      true,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('side-effects-description-input')).toBeTruthy();
+    });
+    await fireEvent.changeText(
+      screen.getByTestId('side-effects-description-input'),
+      'Buồn ngủ nhẹ',
+    );
+
+    await fireEvent.press(screen.getByTestId('response-option-improved_well'));
+    await fireEvent.changeText(
+      screen.getByTestId('question-for-doctor-input'),
+      'Khi nào giảm liều được?',
+    );
+
+    await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
+
+    await waitFor(() => {
+      expect(upsertSpy).toHaveBeenCalledWith('exam-new', {
+        medication_adherence: 'occasional_miss',
+        non_adherence_reasons: ['forgot'],
+        non_adherence_other_reason: 'Quên buổi sáng',
+        has_side_effects: true,
+        side_effects_description: 'Buồn ngủ nhẹ',
+        treatment_response: 'improved_well',
+        question_for_doctor: 'Khi nào giảm liều được?',
+      });
+      expect(screen.getByTestId('previsit-success-banner')).toBeTruthy();
+    });
+  });
+
+  it('renders read-only mode with warning banner when report is locked', async () => {
+    const route: PreVisitReportScreenProps['route'] = {
+      key: 'PreVisit-locked',
+      name: 'PreVisitReport',
+      params: {
+        examId: 'exam-102',
+        medicalRecordId: 'mr-002',
+        followUpDate: '2026-11-26',
+      },
+    };
+
+    await render(
+      wrapWithProviders(
+        <PreVisitReportScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-locked-banner')).toBeTruthy();
+      expect(screen.getByText('Đã khóa')).toBeTruthy();
+    });
+
+    expect(
+      screen.getByTestId('previsit-submit-btn').props.accessibilityState
+        ?.disabled,
+    ).toBe(true);
+    expect(
+      screen.getByTestId('question-for-doctor-input').props.editable,
+    ).toBe(false);
+  });
+
+  it('locks form and shows Vietnamese message when PUT returns 1005 locked error', async () => {
+    jest
+      .spyOn(preVisitReportRepository, 'upsertPreVisitReport')
+      .mockRejectedValueOnce(
+        new ApiError('PRE_VISIT_REPORT_LOCKED', { code: '1005', status: 409 }),
+      );
+
+    const route: PreVisitReportScreenProps['route'] = {
+      key: 'PreVisit-101',
+      name: 'PreVisitReport',
+      params: {
+        examId: 'exam-101',
+        medicalRecordId: 'mr-001',
+        followUpDate: '2026-12-28',
+      },
+    };
+
+    await render(
+      wrapWithProviders(
+        <PreVisitReportScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-submit-btn')).toBeTruthy();
+      expect(screen.getByText('Đã gửi')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-error-banner')).toBeTruthy();
+      expect(screen.getByTestId('previsit-locked-banner')).toBeTruthy();
+      expect(
+        screen.getByTestId('previsit-submit-btn').props.accessibilityState
+          ?.disabled,
+      ).toBe(true);
+    });
+  });
+});

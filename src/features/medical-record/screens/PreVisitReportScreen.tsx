@@ -1,0 +1,532 @@
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, Switch, Text, View } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
+import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
+import { useTheme } from '../../../core/theme/ThemeProvider';
+import {
+  AlertBox,
+  AppIcon,
+  ErrorBanner,
+  FilterChip,
+  FormField,
+  KeyValueRow,
+  LargeButton,
+  OfflineBanner,
+  ScreenContainer,
+  StateView,
+  StatusBadge,
+  WarmCard,
+  formatDisplayDate,
+} from '../../../core/ui';
+import {
+  MEDICATION_ADHERENCE_OPTIONS,
+  NON_ADHERENCE_REASON_OPTIONS,
+  TREATMENT_RESPONSE_OPTIONS,
+  getPreVisitReportErrorMessage,
+  isPreVisitReportLockedError,
+  isPreVisitReportNotFoundError,
+  preVisitReportRepository,
+  type PreVisitReportResponse,
+} from '../api/preVisitReportRepository';
+
+export type PreVisitReportScreenProps = NativeStackScreenProps<
+  PatientRecordStackParamList,
+  'PreVisitReport'
+>;
+
+export const PRE_VISIT_REPORT_QUERY_KEY = (examId: string) =>
+  ['pre-visit-report', examId] as const;
+
+export function PreVisitReportScreen({
+  route,
+}: PreVisitReportScreenProps): React.JSX.Element {
+  const theme = useTheme();
+  const queryClient = useQueryClient();
+  const { examId, followUpDate: routeFollowUpDate } = route.params;
+  const isOffline = isOfflineReadOnlyMode();
+
+  const [medicationAdherence, setMedicationAdherence] = useState<string>('');
+  const [nonAdherenceReasons, setNonAdherenceReasons] = useState<string[]>([]);
+  const [nonAdherenceOtherReason, setNonAdherenceOtherReason] = useState('');
+  const [hasSideEffects, setHasSideEffects] = useState(false);
+  const [sideEffectsDescription, setSideEffectsDescription] = useState('');
+  const [treatmentResponse, setTreatmentResponse] = useState<string>('');
+  const [questionForDoctor, setQuestionForDoctor] = useState('');
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [serverLocked, setServerLocked] = useState(false);
+  const [hasHydratedForm, setHasHydratedForm] = useState(false);
+
+  const reportQuery = useQuery<PreVisitReportResponse | null>({
+    queryKey: PRE_VISIT_REPORT_QUERY_KEY(examId),
+    queryFn: async () => {
+      try {
+        return await preVisitReportRepository.getPreVisitReport(examId);
+      } catch (err) {
+        if (isPreVisitReportNotFoundError(err)) {
+          return null;
+        }
+        throw err;
+      }
+    },
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (reportQuery.isSuccess && !hasHydratedForm) {
+      const existing = reportQuery.data;
+      if (existing) {
+        setMedicationAdherence(existing.medication_adherence);
+        setNonAdherenceReasons(existing.non_adherence_reasons ?? []);
+        setNonAdherenceOtherReason(existing.non_adherence_other_reason ?? '');
+        setHasSideEffects(Boolean(existing.has_side_effects));
+        setSideEffectsDescription(existing.side_effects_description ?? '');
+        setTreatmentResponse(existing.treatment_response);
+        setQuestionForDoctor(existing.question_for_doctor ?? '');
+        setServerLocked(Boolean(existing.locked));
+      }
+      setHasHydratedForm(true);
+    }
+  }, [reportQuery.isSuccess, reportQuery.data, hasHydratedForm]);
+
+  const upsertMutation = useMutation({
+    mutationFn: () =>
+      preVisitReportRepository.upsertPreVisitReport(examId, {
+        medication_adherence: medicationAdherence,
+        non_adherence_reasons:
+          medicationAdherence !== 'regular' ? nonAdherenceReasons : [],
+        non_adherence_other_reason:
+          medicationAdherence !== 'regular'
+            ? nonAdherenceOtherReason.trim() || null
+            : null,
+        has_side_effects: hasSideEffects,
+        side_effects_description: hasSideEffects
+          ? sideEffectsDescription.trim() || null
+          : null,
+        treatment_response: treatmentResponse,
+        question_for_doctor: questionForDoctor.trim() || null,
+      }),
+    onSuccess: saved => {
+      setActionError(null);
+      setValidationError(null);
+      setSuccessMessage('Đã lưu báo cáo trước tái khám thành công.');
+      setServerLocked(Boolean(saved.locked));
+      queryClient.setQueryData(PRE_VISIT_REPORT_QUERY_KEY(examId), saved);
+    },
+    onError: err => {
+      setSuccessMessage(null);
+      if (isPreVisitReportLockedError(err)) {
+        setServerLocked(true);
+      }
+      setActionError(getPreVisitReportErrorMessage(err));
+    },
+  });
+
+  const existingReport = reportQuery.data ?? null;
+  const isLocked = Boolean(existingReport?.locked || serverLocked);
+  const isReadOnly = isLocked || isOffline;
+  const displayFollowUpDate = formatDisplayDate(
+    existingReport?.follow_up_date ?? routeFollowUpDate,
+  );
+  const showNonAdherenceSection =
+    Boolean(medicationAdherence) && medicationAdherence !== 'regular';
+
+  const toggleNonAdherenceReason = (value: string) => {
+    if (isReadOnly) {
+      return;
+    }
+    setNonAdherenceReasons(prev =>
+      prev.includes(value) ? prev.filter(item => item !== value) : [...prev, value],
+    );
+  };
+
+  const handleSubmit = () => {
+    setActionError(null);
+    setSuccessMessage(null);
+
+    if (isOffline) {
+      setValidationError(
+        'Đang ngoại tuyến — không thể gửi báo cáo trước tái khám khi mất kết nối mạng.',
+      );
+      return;
+    }
+    if (isLocked) {
+      setValidationError(
+        'Báo cáo trước tái khám đã bị khóa vì bác sĩ đã mở phiên tái khám.',
+      );
+      return;
+    }
+    if (!medicationAdherence) {
+      setValidationError('Vui lòng chọn mức độ tuân thủ thuốc.');
+      return;
+    }
+    if (!treatmentResponse) {
+      setValidationError('Vui lòng chọn mức độ đáp ứng điều trị.');
+      return;
+    }
+    if (hasSideEffects && !sideEffectsDescription.trim()) {
+      setValidationError('Vui lòng mô tả tác dụng phụ bạn đã gặp.');
+      return;
+    }
+
+    setValidationError(null);
+    upsertMutation.mutate();
+  };
+
+  if (reportQuery.isLoading) {
+    return (
+      <ScreenContainer
+        testID="previsit-report-screen"
+        edges={['left', 'right']}
+        isOffline={isOffline}
+        showOfflineBanner
+      >
+        <StateView
+          testID="previsit-report-loading"
+          status="loading"
+          loadingMessage="Đang tải báo cáo trước tái khám..."
+        />
+      </ScreenContainer>
+    );
+  }
+
+  if (reportQuery.isError) {
+    return (
+      <ScreenContainer
+        testID="previsit-report-screen"
+        edges={['left', 'right']}
+        isOffline={isOffline}
+        showOfflineBanner
+      >
+        <StateView
+          testID="previsit-report-error"
+          status="error"
+          errorMessage={getPreVisitReportErrorMessage(reportQuery.error)}
+          onRetry={() => {
+            reportQuery.refetch().catch(() => undefined);
+          }}
+        />
+      </ScreenContainer>
+    );
+  }
+
+  return (
+    <ScreenContainer
+      testID="previsit-report-screen"
+      edges={['left', 'right']}
+      scrollable
+      isOffline={isOffline}
+      showOfflineBanner={false}
+    >
+      <OfflineBanner
+        testID="previsit-offline-banner"
+        isOffline={isOffline}
+        style={{ marginBottom: theme.spacing.sm }}
+      />
+
+      <WarmCard
+        testID="previsit-summary-card"
+        accentColor={isLocked ? theme.colors.warning : theme.colors.primary}
+        style={{ marginBottom: theme.spacing.sm }}
+      >
+        <View style={[styles.headerRow, { gap: theme.spacing.sm }]}>
+          <View style={[styles.titleWithIcon, { gap: theme.spacing.xs }]}>
+            <AppIcon
+              name="calendar"
+              size={theme.icon.md}
+              color={isLocked ? theme.colors.warning : theme.colors.primary}
+            />
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontSize: theme.typography.label,
+                lineHeight: theme.typography.lineHeight.label,
+                fontFamily: theme.typography.fontFamily.bold,
+                fontWeight: theme.typography.fontWeight.bold,
+              }}
+            >
+              Báo cáo trước tái khám (B.9)
+            </Text>
+          </View>
+          <StatusBadge
+            testID="previsit-status-badge"
+            label={
+              isLocked
+                ? 'Đã khóa'
+                : existingReport
+                  ? 'Đã gửi'
+                  : 'Chưa gửi'
+            }
+            tone={isLocked ? 'warning' : existingReport ? 'success' : 'neutral'}
+          />
+        </View>
+
+        <View style={{ marginTop: theme.spacing.xs }}>
+          <KeyValueRow label="Mã lượt khám" value={examId} />
+          <KeyValueRow
+            label="Ngày hẹn tái khám"
+            value={displayFollowUpDate || 'Chưa cập nhật'}
+            showDivider={false}
+          />
+        </View>
+      </WarmCard>
+
+      {isLocked ? (
+        <AlertBox
+          testID="previsit-locked-banner"
+          tone="warn"
+          message="Bác sĩ đã mở phiên tái khám nên báo cáo trước tái khám đã được khóa (chỉ đọc). Bạn không thể chỉnh sửa hoặc gửi lại."
+          style={{ marginBottom: theme.spacing.sm }}
+        />
+      ) : null}
+
+      <ErrorBanner
+        testID="previsit-error-banner"
+        message={validationError ?? actionError}
+        style={{ marginBottom: theme.spacing.sm }}
+      />
+
+      {successMessage ? (
+        <AlertBox
+          testID="previsit-success-banner"
+          tone="success"
+          message={successMessage}
+          style={{ marginBottom: theme.spacing.sm }}
+        />
+      ) : null}
+
+      <WarmCard
+        testID="previsit-adherence-card"
+        style={{ marginBottom: theme.spacing.sm }}
+      >
+        <Text
+          style={{
+            color: theme.colors.text,
+            fontSize: theme.typography.label,
+            fontFamily: theme.typography.fontFamily.bold,
+            fontWeight: theme.typography.fontWeight.bold,
+          }}
+        >
+          1. Mức độ tuân thủ dùng thuốc *
+        </Text>
+        <View
+          style={[
+            styles.chipWrap,
+            { gap: theme.spacing.sm, marginTop: theme.spacing.sm },
+          ]}
+        >
+          {MEDICATION_ADHERENCE_OPTIONS.map(option => (
+            <FilterChip
+              key={option.value}
+              testID={`adherence-option-${option.value}`}
+              label={option.label}
+              tone="teal"
+              selected={medicationAdherence === option.value}
+              disabled={isReadOnly}
+              onPress={() => {
+                setMedicationAdherence(option.value);
+                if (option.value === 'regular') {
+                  setNonAdherenceReasons([]);
+                  setNonAdherenceOtherReason('');
+                }
+              }}
+            />
+          ))}
+        </View>
+
+        {showNonAdherenceSection ? (
+          <View
+            testID="previsit-non-adherence-section"
+            style={{ marginTop: theme.spacing.md }}
+          >
+            <Text
+              style={{
+                color: theme.colors.textSecondary,
+                fontSize: theme.typography.caption,
+                fontFamily: theme.typography.fontFamily.medium,
+                fontWeight: theme.typography.fontWeight.medium,
+              }}
+            >
+              Lý do chưa dùng thuốc đều (có thể chọn nhiều)
+            </Text>
+            <View
+              style={[
+                styles.chipWrap,
+                { gap: theme.spacing.xs, marginTop: theme.spacing.xs },
+              ]}
+            >
+              {NON_ADHERENCE_REASON_OPTIONS.map(option => (
+                <FilterChip
+                  key={option.value}
+                  testID={`non-adherence-reason-${option.value}`}
+                  label={option.label}
+                  tone="ink"
+                  selected={nonAdherenceReasons.includes(option.value)}
+                  disabled={isReadOnly}
+                  onPress={() => toggleNonAdherenceReason(option.value)}
+                />
+              ))}
+            </View>
+
+            <FormField
+              testID="non-adherence-other-input"
+              label="Ghi chú lý do khác"
+              placeholder="Nhập thêm lý do (nếu có)"
+              value={nonAdherenceOtherReason}
+              onChangeText={setNonAdherenceOtherReason}
+              editable={!isReadOnly}
+              multiline
+              containerStyle={{ marginTop: theme.spacing.sm }}
+            />
+          </View>
+        ) : null}
+      </WarmCard>
+
+      <WarmCard
+        testID="previsit-side-effects-card"
+        style={{ marginBottom: theme.spacing.sm }}
+      >
+        <View style={styles.switchRow}>
+          <View style={styles.switchLabelWrap}>
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontSize: theme.typography.label,
+                fontFamily: theme.typography.fontFamily.bold,
+                fontWeight: theme.typography.fontWeight.bold,
+              }}
+            >
+              2. Có gặp tác dụng phụ không?
+            </Text>
+            <Text
+              style={{
+                color: theme.colors.textMuted,
+                fontSize: theme.typography.caption,
+                fontFamily: theme.typography.fontFamily.regular,
+                marginTop: theme.spacing.xxs,
+              }}
+            >
+              Bật nếu bạn thấy buồn ngủ, chóng mặt, đau dạ dày hoặc triệu chứng bất thường.
+            </Text>
+          </View>
+          <Switch
+            testID="previsit-side-effects-switch"
+            value={hasSideEffects}
+            disabled={isReadOnly}
+            onValueChange={value => {
+              setHasSideEffects(value);
+              if (!value) {
+                setSideEffectsDescription('');
+              }
+            }}
+            accessibilityLabel="Có gặp tác dụng phụ không"
+          />
+        </View>
+
+        {hasSideEffects ? (
+          <FormField
+            testID="side-effects-description-input"
+            label="Mô tả tác dụng phụ"
+            required
+            placeholder="Ví dụ: Buồn ngủ nhẹ sau khi uống thuốc sáng..."
+            value={sideEffectsDescription}
+            onChangeText={setSideEffectsDescription}
+            editable={!isReadOnly}
+            multiline
+            containerStyle={{ marginTop: theme.spacing.sm }}
+          />
+        ) : null}
+      </WarmCard>
+
+      <WarmCard
+        testID="previsit-response-card"
+        style={{ marginBottom: theme.spacing.sm }}
+      >
+        <Text
+          style={{
+            color: theme.colors.text,
+            fontSize: theme.typography.label,
+            fontFamily: theme.typography.fontFamily.bold,
+            fontWeight: theme.typography.fontWeight.bold,
+          }}
+        >
+          3. Mức độ đáp ứng điều trị *
+        </Text>
+        <View
+          style={[
+            styles.chipWrap,
+            { gap: theme.spacing.sm, marginTop: theme.spacing.sm },
+          ]}
+        >
+          {TREATMENT_RESPONSE_OPTIONS.map(option => (
+            <FilterChip
+              key={option.value}
+              testID={`response-option-${option.value}`}
+              label={option.label}
+              tone="teal"
+              selected={treatmentResponse === option.value}
+              disabled={isReadOnly}
+              onPress={() => setTreatmentResponse(option.value)}
+            />
+          ))}
+        </View>
+
+        <FormField
+          testID="question-for-doctor-input"
+          label="4. Câu hỏi gửi bác sĩ"
+          placeholder="Nhập điều bạn muốn trao đổi trong lần tái khám tới..."
+          value={questionForDoctor}
+          onChangeText={setQuestionForDoctor}
+          editable={!isReadOnly}
+          multiline
+          containerStyle={{ marginTop: theme.spacing.md }}
+        />
+      </WarmCard>
+
+      <LargeButton
+        testID="previsit-submit-btn"
+        label={
+          isLocked
+            ? 'Báo cáo đã bị khóa'
+            : existingReport
+              ? 'Cập nhật báo cáo trước tái khám'
+              : 'Gửi báo cáo trước tái khám'
+        }
+        variant="primary"
+        loading={upsertMutation.isPending}
+        disabled={isReadOnly}
+        onPress={handleSubmit}
+        style={{ marginBottom: theme.spacing.lg }}
+      />
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  titleWithIcon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  switchLabelWrap: {
+    flex: 1,
+  },
+});

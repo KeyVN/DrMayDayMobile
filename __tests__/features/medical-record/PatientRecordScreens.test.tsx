@@ -303,6 +303,10 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       await waitFor(() => {
         expect(screen.getByTestId('history-record-card-mr-001')).toBeTruthy();
         expect(screen.getByTestId('history-record-card-mr-002')).toBeTruthy();
+        expect(
+          screen.getByTestId('history-record-card-mr-001-follow-up'),
+        ).toBeTruthy();
+        expect(screen.getByText('Hẹn tái khám: 28/12/2026')).toBeTruthy();
       });
 
       // Filter by completed
@@ -366,7 +370,21 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('detail-summary-card')).toBeTruthy();
+        expect(screen.getByTestId('detail-follow-up-card')).toBeTruthy();
+        expect(screen.getByText('28/12/2026')).toBeTruthy();
+        expect(screen.getByText('Lần khám thứ 2')).toBeTruthy();
+        expect(
+          screen.getByText('Tái khám đánh giá UAS7 sau 14 ngày'),
+        ).toBeTruthy();
+        expect(screen.getByTestId('detail-previsit-report-btn')).toBeTruthy();
         expect(screen.getByTestId('dynamic-form-wizard')).toBeTruthy();
+      });
+
+      await fireEvent.press(screen.getByTestId('detail-previsit-report-btn'));
+      expect(mockNavigation.navigate).toHaveBeenCalledWith('PreVisitReport', {
+        examId: 'exam-101',
+        medicalRecordId: 'mr-001',
+        followUpDate: '2026-12-28',
       });
 
       await fireEvent.press(screen.getByTestId('detail-view-lab-btn'));

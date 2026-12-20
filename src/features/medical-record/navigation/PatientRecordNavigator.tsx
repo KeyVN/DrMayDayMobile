@@ -9,6 +9,7 @@ import { MedicalRecordDetailScreen } from '../screens/MedicalRecordDetailScreen'
 import { MedicalRecordHistoryScreen } from '../screens/MedicalRecordHistoryScreen';
 import { PatientLabResultScreen } from '../screens/PatientLabResultScreen';
 import { PatientPrescriptionScreen } from '../screens/PatientPrescriptionScreen';
+import { PreVisitReportScreen } from '../screens/PreVisitReportScreen';
 
 const Stack = createNativeStackNavigator<PatientRecordStackParamList>();
 
@@ -49,6 +50,11 @@ export function PatientRecordNavigator(): React.JSX.Element {
         name="PatientPrescription"
         component={PatientPrescriptionScreen}
         options={{ title: 'Đơn thuốc điện tử' }}
+      />
+      <Stack.Screen
+        name="PreVisitReport"
+        component={PreVisitReportScreen}
+        options={{ title: 'Báo cáo trước tái khám' }}
       />
     </Stack.Navigator>
   );

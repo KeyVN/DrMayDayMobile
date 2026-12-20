@@ -9,6 +9,7 @@ import type { PatientRecordStackParamList } from '../../../core/navigation/route
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
   AlertBox,
+  AppIcon,
   ErrorBanner,
   KeyValueRow,
   LargeButton,
@@ -16,6 +17,7 @@ import {
   ScreenContainer,
   StateView,
   WarmCard,
+  formatDisplayDate,
 } from '../../../core/ui';
 import { DynamicFormWizard } from '../../dynamic-form/components/DynamicFormWizard';
 import { useTemplateCache } from '../../dynamic-form/hooks/useTemplateCache';
@@ -159,6 +161,14 @@ export function MedicalRecordDetailScreen({
 
   const isLocked = isMedicalRecordLockedForPatientEdit(detail.status);
   const statusMeta = getMedicalRecordStatusMeta(detail.status, theme);
+  const hasFollowUpInfo = Boolean(
+    detail.follow_up_date ||
+      detail.visit_number ||
+      detail.next_visit_plan ||
+      detail.instructions ||
+      detail.exam_id,
+  );
+  const formattedFollowUpDate = formatDisplayDate(detail.follow_up_date);
 
   const headerContent = (
     <>
@@ -270,6 +280,101 @@ export function MedicalRecordDetailScreen({
         </View>
       </WarmCard>
 
+      {hasFollowUpInfo ? (
+        <WarmCard
+          testID="detail-follow-up-card"
+          accentColor={theme.colors.primary}
+          style={{ marginBottom: theme.spacing.sm }}
+        >
+          <View style={[styles.followUpHeader, { gap: theme.spacing.xs }]}>
+            <AppIcon
+              name="calendar"
+              size={theme.icon.md}
+              color={theme.colors.primary}
+            />
+            <Text
+              style={{
+                color: theme.colors.text,
+                fontSize: theme.typography.label,
+                lineHeight: theme.typography.lineHeight.label,
+                fontFamily: theme.typography.fontFamily.bold,
+                fontWeight: theme.typography.fontWeight.bold,
+              }}
+            >
+              Lịch hẹn tái khám & Dặn dò
+            </Text>
+          </View>
+
+          <View style={{ marginTop: theme.spacing.xs }}>
+            {formattedFollowUpDate ? (
+              <KeyValueRow
+                label="Ngày hẹn tái khám"
+                value={formattedFollowUpDate}
+              />
+            ) : null}
+            {detail.visit_number ? (
+              <KeyValueRow
+                label="Lần khám"
+                value={`Lần khám thứ ${detail.visit_number}`}
+              />
+            ) : null}
+            {detail.next_visit_plan ? (
+              <KeyValueRow
+                label="Kế hoạch lần tới"
+                value={detail.next_visit_plan}
+                showDivider={Boolean(detail.instructions)}
+              />
+            ) : null}
+          </View>
+
+          {detail.instructions ? (
+            <View
+              testID="detail-follow-up-instructions"
+              style={[
+                styles.instructionsBox,
+                {
+                  backgroundColor: theme.colors.primarySoft,
+                  borderColor: theme.colors.infoTealBorder,
+                  borderRadius: theme.radii.sm,
+                  paddingHorizontal: theme.spacing.sm,
+                  paddingVertical: theme.spacing.xs,
+                  marginTop: theme.spacing.xs,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color: theme.colors.infoTealText,
+                  fontSize: theme.typography.caption,
+                  lineHeight: theme.typography.lineHeight.caption,
+                  fontFamily: theme.typography.fontFamily.medium,
+                  fontWeight: theme.typography.fontWeight.medium,
+                }}
+              >
+                {`Dặn dò bác sĩ: ${detail.instructions}`}
+              </Text>
+            </View>
+          ) : null}
+
+          {detail.exam_id ? (
+            <LargeButton
+              testID="detail-previsit-report-btn"
+              label="Gửi báo cáo trước tái khám (B.9)"
+              variant="primary"
+              size="compact"
+              onPress={() =>
+                navigation.navigate('PreVisitReport', {
+                  examId: detail.exam_id as string,
+                  medicalRecordId: detail.id,
+                  followUpDate: detail.follow_up_date ?? null,
+                })
+              }
+              style={{ marginTop: theme.spacing.smd }}
+            />
+          ) : null}
+        </WarmCard>
+      ) : null}
+
       {isLocked ? (
         <AlertBox
           testID="detail-locked-banner"
@@ -340,6 +445,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  followUpHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   title: {
     flex: 1,
