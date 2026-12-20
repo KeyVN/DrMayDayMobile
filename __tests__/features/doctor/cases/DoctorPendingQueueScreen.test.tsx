@@ -175,16 +175,16 @@ describe('doctorPendingRepository & DoctorPendingQueueScreen (EPIC-10b1)', () =>
     expect(claimed.status).toBe('in_progress');
     expect(claimed.assigned_doctor_id).toBe('doc-001');
 
-    // Claiming already-claimed record throws 1010
+    // Claiming already-claimed record throws 1005 (legacy 1010)
     await expect(claimDoctorMedicalRecord('mr-101')).rejects.toMatchObject({
-      code: '1010',
+      code: '1005',
     });
 
-    // Claiming conflict record throws 1010
+    // Claiming conflict record throws 1005 (legacy 1010)
     await expect(
       claimDoctorMedicalRecord(MOCK_CONFLICT_MEDICAL_RECORD_ID),
     ).rejects.toMatchObject({
-      code: '1010',
+      code: '1005',
     });
   });
 

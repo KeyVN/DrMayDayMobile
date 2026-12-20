@@ -488,7 +488,7 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
         { useMock: true },
       ),
     ).rejects.toMatchObject({
-      code: '1010',
+      code: '1005',
     });
 
     await view.unmount();
