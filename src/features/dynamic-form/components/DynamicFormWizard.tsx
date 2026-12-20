@@ -1,5 +1,6 @@
 import React, {
   useCallback,
+  useEffect,
   useMemo,
   useReducer,
   useRef,
@@ -7,6 +8,7 @@ import React, {
 } from 'react';
 import {
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,7 +16,10 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import type { MediaAttachment } from '../../../contracts/media.contract';
-import type { DynamicFormWizardProps } from '../../../contracts/template.contract';
+import type {
+  DynamicFormAnswerValue,
+  DynamicFormWizardProps,
+} from '../../../contracts/template.contract';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
@@ -43,6 +48,39 @@ import {
 } from '../engine/visibilityEngine';
 import { QuestionItem } from './QuestionItem';
 
+export interface DynamicFormWizardDraftState {
+  answers: Record<string, DynamicFormAnswerValue>;
+  currentStep?: number;
+  updatedAt?: string;
+}
+
+export interface DynamicFormWizardComponentProps
+  extends DynamicFormWizardProps {
+  initialDraft?: DynamicFormWizardDraftState | null;
+  draftUpdatedAt?: string | null;
+  draftDebounceMs?: number;
+  onDraftSave?: (draft: {
+    answers: Record<string, DynamicFormAnswerValue>;
+    currentStep: number;
+  }) => void;
+  onClearDraft?: () => void;
+}
+
+const DEFAULT_DRAFT_DEBOUNCE_MS = 400;
+
+function formatDraftTime(iso?: string | null): string | null {
+  if (!iso) {
+    return null;
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
 /**
  * 4-tier Multi-step Dynamic Form Wizard (SLIDE 11, ADR-0004, ADR-0005).
  * Matches `DynamicFormWizardProps` from `src/contracts/template.contract.ts`.
@@ -52,6 +90,9 @@ export function DynamicFormWizard({
   role,
   medicalRecordId,
   initialAnswers,
+  initialDraft,
+  draftUpdatedAt,
+  draftDebounceMs = DEFAULT_DRAFT_DEBOUNCE_MS,
   readOnly = false,
   allowEditPatientSections = false,
   isSubmitting = false,
@@ -60,7 +101,9 @@ export function DynamicFormWizard({
   disableInnerScroll = false,
   onSubmit,
   onDraftChange,
-}: DynamicFormWizardProps): React.JSX.Element {
+  onDraftSave,
+  onClearDraft,
+}: DynamicFormWizardComponentProps): React.JSX.Element {
   const theme = useTheme();
   const { isOffline } = useNetworkStatus();
   const keyboardHeight = useKeyboardHeight(!disableInnerScroll);
@@ -76,11 +119,25 @@ export function DynamicFormWizard({
 
   const [state, dispatch] = useReducer(
     answerReducer,
-    initialAnswers,
-    createInitialDynamicFormState,
+    { initialAnswers, initialDraft },
+    seed => {
+      if (seed.initialAnswers !== undefined) {
+        return createInitialDynamicFormState(seed.initialAnswers);
+      }
+      if (seed.initialDraft?.answers) {
+        return { answers: { ...seed.initialDraft.answers } };
+      }
+      return createInitialDynamicFormState();
+    },
   );
-  const [stepIndex, setStepIndex] = useState(0);
+  const [stepIndex, setStepIndex] = useState(
+    initialDraft?.currentStep && initialDraft.currentStep > 0
+      ? Math.floor(initialDraft.currentStep)
+      : 0,
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const isDraftDirtyRef = useRef(false);
+  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const visibleSections = useMemo(
     () => filterSectionsByRole(template.sections, role),
@@ -118,8 +175,42 @@ export function DynamicFormWizard({
     );
   }, [currentSection, questionsById, state.answers]);
 
+  const clearPendingDraftTimer = useCallback(() => {
+    if (draftTimerRef.current) {
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!onDraftSave || readOnly || !isDraftDirtyRef.current) {
+      return undefined;
+    }
+    clearPendingDraftTimer();
+    draftTimerRef.current = setTimeout(() => {
+      draftTimerRef.current = null;
+      onDraftSave({ answers: state.answers, currentStep: safeStepIndex });
+    }, draftDebounceMs);
+
+    return clearPendingDraftTimer;
+  }, [
+    clearPendingDraftTimer,
+    draftDebounceMs,
+    onDraftSave,
+    readOnly,
+    safeStepIndex,
+    state.answers,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      clearPendingDraftTimer();
+    };
+  }, [clearPendingDraftTimer]);
+
   const dispatchWithDraft = useCallback(
     (action: DynamicFormAction) => {
+      isDraftDirtyRef.current = true;
       dispatch(action);
       if (onDraftChange) {
         const nextState = answerReducer(state, action);
@@ -128,6 +219,16 @@ export function DynamicFormWizard({
     },
     [onDraftChange, role, state, template],
   );
+
+  const handleClearDraft = useCallback(() => {
+    clearPendingDraftTimer();
+    isDraftDirtyRef.current = false;
+    dispatch({ type: 'RESET_ANSWERS' });
+    setStepIndex(0);
+    setErrors({});
+    scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
+    onClearDraft?.();
+  }, [clearPendingDraftTimer, onClearDraft]);
 
   const handleTextChange = useCallback(
     (questionId: string, value: string) => {
@@ -214,6 +315,7 @@ export function DynamicFormWizard({
       setErrors(prev => ({ ...prev, ...validation.errors }));
       return;
     }
+    isDraftDirtyRef.current = true;
     setStepIndex(prev => Math.min(prev + 1, visibleSections.length - 1));
     scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
   }, [
@@ -227,6 +329,7 @@ export function DynamicFormWizard({
   ]);
 
   const handlePreviousStep = useCallback(() => {
+    isDraftDirtyRef.current = true;
     setStepIndex(prev => Math.max(0, prev - 1));
     scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
   }, []);
@@ -271,6 +374,11 @@ export function DynamicFormWizard({
   const showPrevButton = !isEmpty && !isFirstStep;
   const showActionButton = !isEmpty && (!isLastStep || !readOnly);
   const showFooter = showPrevButton || showActionButton;
+  const formattedDraftTime = formatDraftTime(
+    draftUpdatedAt ?? initialDraft?.updatedAt,
+  );
+  const showDraftBar =
+    !readOnly && Boolean(formattedDraftTime || onClearDraft);
 
   const handleFooterLayout = (event: LayoutChangeEvent) => {
     const nextHeight = Math.round(event.nativeEvent.layout.height);
@@ -307,21 +415,64 @@ export function DynamicFormWizard({
           },
         ]}
       >
-        <Text
-          testID="dynamic-form-step-indicator"
-          style={[
-            styles.tabularNums,
-            {
-              color: theme.colors.primary,
-              fontSize: theme.typography.caption,
-              lineHeight: theme.typography.lineHeight.caption,
-              fontFamily: theme.typography.fontFamily.bold,
-              fontWeight: theme.typography.fontWeight.bold,
-            },
-          ]}
-        >
-          {`Bước ${safeStepIndex + 1} / ${visibleSections.length}`}
-        </Text>
+        <View style={styles.stepMetaRow}>
+          <Text
+            testID="dynamic-form-step-indicator"
+            style={[
+              styles.tabularNums,
+              {
+                color: theme.colors.primary,
+                fontSize: theme.typography.caption,
+                lineHeight: theme.typography.lineHeight.caption,
+                fontFamily: theme.typography.fontFamily.bold,
+                fontWeight: theme.typography.fontWeight.bold,
+              },
+            ]}
+          >
+            {`Bước ${safeStepIndex + 1} / ${visibleSections.length}`}
+          </Text>
+          {showDraftBar ? (
+            <View style={styles.draftMetaGroup}>
+              {formattedDraftTime ? (
+                <Text
+                  testID="dynamic-form-draft-saved-label"
+                  style={[
+                    styles.tabularNums,
+                    {
+                      color: theme.colors.textMuted,
+                      fontSize: theme.typography.caption,
+                      lineHeight: theme.typography.lineHeight.caption,
+                      fontFamily: theme.typography.fontFamily.medium,
+                    },
+                  ]}
+                >
+                  {`Đã lưu nháp ${formattedDraftTime}`}
+                </Text>
+              ) : null}
+              {onClearDraft && formattedDraftTime ? (
+                <Pressable
+                  testID="dynamic-form-clear-draft-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Xóa nháp làm lại"
+                  onPress={handleClearDraft}
+                  hitSlop={8}
+                >
+                  <Text
+                    style={{
+                      color: theme.colors.danger,
+                      fontSize: theme.typography.caption,
+                      lineHeight: theme.typography.lineHeight.caption,
+                      fontFamily: theme.typography.fontFamily.semibold,
+                      fontWeight: theme.typography.fontWeight.semibold,
+                    }}
+                  >
+                    Xóa nháp làm lại
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
         <View
           testID="dynamic-form-progress-track"
           style={[
@@ -498,6 +649,18 @@ const styles = StyleSheet.create({
   },
   stepHeader: {
     borderBottomWidth: 1,
+  },
+  stepMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  draftMetaGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   tabularNums: {
     fontVariant: ['tabular-nums'],
