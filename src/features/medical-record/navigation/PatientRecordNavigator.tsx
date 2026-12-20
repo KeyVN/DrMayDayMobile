@@ -13,6 +13,7 @@ import { PreVisitReportScreen } from '../screens/PreVisitReportScreen';
 import { AllergyTriggerScreeningScreen } from '../../patient-screening/screens/AllergyTriggerScreeningScreen';
 import { RedAlertScreeningScreen } from '../../triage/screens/RedAlertScreeningScreen';
 import { AcuteGuidanceScreen } from '../../patient-screening/screens/AcuteGuidanceScreen';
+import { ChronicSubgroupGuidanceScreen } from '../../patient-screening/screens/ChronicSubgroupGuidanceScreen';
 
 const Stack = createNativeStackNavigator<PatientRecordStackParamList>();
 
@@ -73,6 +74,11 @@ export function PatientRecordNavigator(): React.JSX.Element {
         name="AllergyTriggerScreening"
         component={AllergyTriggerScreeningScreen}
         options={{ title: 'Dị nguyên & tiền sử' }}
+      />
+      <Stack.Screen
+        name="ChronicSubgroupGuidance"
+        component={ChronicSubgroupGuidanceScreen}
+        options={{ title: 'Định hướng mạn tính' }}
       />
     </Stack.Navigator>
   );

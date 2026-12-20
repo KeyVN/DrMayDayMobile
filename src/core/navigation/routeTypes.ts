@@ -48,6 +48,12 @@ export type PatientRecordStackParamList = {
   AllergyTriggerScreening:
     | { templateId?: string; branchType?: 'acute' | 'chronic' }
     | undefined;
+  ChronicSubgroupGuidance:
+    | {
+        templateId?: string;
+        initialSubgroup?: 'csu' | 'cindu' | 'csu_cindu' | 'angioedema_only';
+      }
+    | undefined;
 };
 
 export type Uas7StackParamList = {
