@@ -3,6 +3,10 @@ import {
   answerReducer,
   createInitialDynamicFormState,
   parseCheckboxValues,
+  parseMatrixCardEntries,
+  parseMedicationListEntries,
+  serializeMatrixCardEntries,
+  serializeMedicationListEntries,
   stripHiddenAnswers,
 } from '../../../src/features/dynamic-form/engine/answerReducer';
 import {
@@ -262,5 +266,98 @@ describe('answerReducer', () => {
     expect(strippedAngioOnly).toContain(
       CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
     );
+  });
+
+  it('parses and serializes medication list entries safely', () => {
+    const entries = [
+      {
+        id: 'med-1',
+        drugName: 'Cetirizine 10mg',
+        dosage: '1 viên/ngày',
+        duration: '2 tuần',
+        adherence: 'regular' as const,
+        response: 'partial' as const,
+      },
+    ];
+    const serialized = serializeMedicationListEntries(entries);
+    expect(parseMedicationListEntries(serialized)).toEqual(entries);
+
+    // Empty / invalid / non-array JSON safely returns []
+    expect(parseMedicationListEntries(undefined)).toEqual([]);
+    expect(parseMedicationListEntries(null)).toEqual([]);
+    expect(parseMedicationListEntries('   ')).toEqual([]);
+    expect(parseMedicationListEntries('{bad json')).toEqual([]);
+    expect(parseMedicationListEntries('{"not":"array"}')).toEqual([]);
+
+    // Non-object entries are ignored; missing/invalid fields fall back safely
+    expect(
+      parseMedicationListEntries(
+        JSON.stringify([
+          null,
+          'str',
+          {
+            drugName: 123,
+            adherence: 'invalid',
+            response: 'invalid',
+          },
+        ]),
+      ),
+    ).toEqual([
+      {
+        id: 'med-3',
+        drugName: '',
+        dosage: '',
+        duration: '',
+        adherence: 'unknown',
+        response: 'none',
+      },
+    ]);
+  });
+
+  it('parses and serializes matrix card entries safely', () => {
+    const entries = [
+      {
+        id: 'matrix-1',
+        conditionMode: 'with_medication' as const,
+        lesionShape: 'Mảng tròn',
+        sizeCategory: '>5mm' as const,
+        durationRange: '2-6 giờ',
+        timeOfDay: ['Sáng', 'Đêm'],
+      },
+    ];
+    const serialized = serializeMatrixCardEntries(entries);
+    expect(parseMatrixCardEntries(serialized)).toEqual(entries);
+
+    // Empty / invalid / non-array JSON safely returns []
+    expect(parseMatrixCardEntries(undefined)).toEqual([]);
+    expect(parseMatrixCardEntries(null)).toEqual([]);
+    expect(parseMatrixCardEntries('')).toEqual([]);
+    expect(parseMatrixCardEntries('invalid')).toEqual([]);
+    expect(parseMatrixCardEntries('123')).toEqual([]);
+
+    // Non-object entries are ignored; missing/invalid fields fall back safely
+    expect(
+      parseMatrixCardEntries(
+        JSON.stringify([
+          null,
+          {
+            conditionMode: 'unknown_mode',
+            lesionShape: 99,
+            sizeCategory: 'huge',
+            durationRange: false,
+            timeOfDay: 'Sáng',
+          },
+        ]),
+      ),
+    ).toEqual([
+      {
+        id: 'matrix-2',
+        conditionMode: 'without_medication',
+        lesionShape: '',
+        sizeCategory: '<=5mm',
+        durationRange: '',
+        timeOfDay: [],
+      },
+    ]);
   });
 });

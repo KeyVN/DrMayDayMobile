@@ -311,4 +311,166 @@ describe('formValidator', () => {
     );
     expect(completeAngioOnly.isValid).toBe(true);
   });
+
+  it('validates medication_list and repeatable_list allowing photo-only submission', () => {
+    const medQuestion: TemplateQuestion = {
+      id: 'q-meds',
+      question_text: 'Thuốc đã dùng',
+      question_type: 'medication_list',
+      allow_image: true,
+      is_required: true,
+    };
+    const repeatableQuestion: TemplateQuestion = {
+      ...medQuestion,
+      id: 'q-repeat',
+      question_type: 'repeatable_list',
+    };
+    const optionalMedQuestion: TemplateQuestion = {
+      ...medQuestion,
+      id: 'q-meds-opt',
+      is_required: false,
+    };
+
+    expect(validateQuestion(optionalMedQuestion, undefined)).toEqual({
+      valid: true,
+    });
+
+    // Required with neither drugName nor photo -> invalid (1002)
+    expect(validateQuestion(medQuestion, undefined).code).toBe('1002');
+    expect(
+      validateQuestion(repeatableQuestion, {
+        question_id: 'q-repeat',
+        answer_value: JSON.stringify([
+          {
+            id: 'med-1',
+            drugName: '   ',
+            dosage: '1 viên',
+            duration: '3 ngày',
+            adherence: 'regular',
+            response: 'partial',
+          },
+        ]),
+        attachments: [],
+      }).code,
+    ).toBe('1002');
+
+    // Required with drugName -> valid
+    expect(
+      validateQuestion(medQuestion, {
+        question_id: 'q-meds',
+        answer_value: JSON.stringify([
+          {
+            id: 'med-1',
+            drugName: 'Fexofenadine 180mg',
+            dosage: '1 viên/ngày',
+            duration: '1 tháng',
+            adherence: 'regular',
+            response: 'partial',
+          },
+        ]),
+      }).valid,
+    ).toBe(true);
+
+    // Required with photo of drug box only (no typed drug name) -> valid
+    expect(
+      validateQuestion(medQuestion, {
+        question_id: 'q-meds',
+        answer_text: '[]',
+        attachments: [{ id: 'att-box-1', file_url: 'https://cdn/box.jpg' }],
+      }).valid,
+    ).toBe(true);
+
+    expect(
+      validateQuestion(repeatableQuestion, {
+        question_id: 'q-repeat',
+        attachments: [{ id: 'att-box-2', file_url: 'https://cdn/box2.jpg' }],
+      }).valid,
+    ).toBe(true);
+  });
+
+  it('validates matrix_cards required and optional states', () => {
+    const matrixQuestion: TemplateQuestion = {
+      id: 'q-matrix',
+      question_text: 'Đặc điểm nốt sẩn',
+      question_type: 'matrix_cards',
+      allow_image: false,
+      is_required: true,
+    };
+    const optionalMatrixQuestion: TemplateQuestion = {
+      ...matrixQuestion,
+      id: 'q-matrix-opt',
+      is_required: false,
+    };
+
+    expect(validateQuestion(optionalMatrixQuestion, undefined)).toEqual({
+      valid: true,
+    });
+
+    // Required with empty / corrupt / blank cards -> invalid (1002)
+    expect(validateQuestion(matrixQuestion, undefined).code).toBe('1002');
+    expect(
+      validateQuestion(matrixQuestion, {
+        question_id: 'q-matrix',
+        answer_value: JSON.stringify([
+          {
+            id: 'matrix-1',
+            conditionMode: 'without_medication',
+            lesionShape: '  ',
+            sizeCategory: '<=5mm',
+            durationRange: '',
+            timeOfDay: [],
+          },
+        ]),
+      }).code,
+    ).toBe('1002');
+
+    // Valid when lesionShape, durationRange, or timeOfDay is filled
+    expect(
+      validateQuestion(matrixQuestion, {
+        question_id: 'q-matrix',
+        answer_value: JSON.stringify([
+          {
+            id: 'matrix-1',
+            conditionMode: 'without_medication',
+            lesionShape: 'Sẩn phù nhỏ',
+            sizeCategory: '<=5mm',
+            durationRange: '',
+            timeOfDay: [],
+          },
+        ]),
+      }).valid,
+    ).toBe(true);
+
+    expect(
+      validateQuestion(matrixQuestion, {
+        question_id: 'q-matrix',
+        answer_text: JSON.stringify([
+          {
+            id: 'matrix-1',
+            conditionMode: 'with_medication',
+            lesionShape: '',
+            sizeCategory: '>5mm',
+            durationRange: '4-8 giờ',
+            timeOfDay: [],
+          },
+        ]),
+      }).valid,
+    ).toBe(true);
+
+    expect(
+      validateQuestion(matrixQuestion, {
+        question_id: 'q-matrix',
+        answer_value: JSON.stringify([
+          {
+            id: 'matrix-1',
+            conditionMode: 'without_medication',
+            lesionShape: '',
+            sizeCategory: '<=5mm',
+            durationRange: '',
+            timeOfDay: ['Đêm'],
+          },
+        ]),
+      }).valid,
+    ).toBe(true);
+  });
 });

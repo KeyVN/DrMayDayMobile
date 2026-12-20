@@ -48,6 +48,9 @@ const questionTypeSchema: z.ZodType<QuestionType> = z.enum([
   'radio',
   'checkbox',
   'image_upload',
+  'medication_list',
+  'repeatable_list',
+  'matrix_cards',
 ]);
 
 const sectionFilledBySchema: z.ZodType<SectionFilledBy> = z.enum([
