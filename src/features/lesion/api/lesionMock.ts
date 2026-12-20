@@ -86,17 +86,17 @@ let recordStatusMap: Record<string, MockMedicalRecordStatus> = {
   'mr-active-001': 'active',
   'mr-completed-001': 'completed',
 };
-let forcedErrorCode: '9994' | '1010' | null = null;
+let forcedErrorCode: '1004' | '1010' | null = null;
 
-function createMockError(code: '9994' | '1010'): ApiError {
-  if (code === '9994') {
+function createMockError(code: '1004' | '1010'): ApiError {
+  if (code === '1004') {
     const message = 'Bạn chưa có hồ sơ bệnh án đang hoạt động.';
     return new ApiError(message, {
-      code: '9994',
+      code: '1004',
       status: 404,
       normalized: {
-        code: '9994',
-        rawCode: '9994',
+        code: '1004',
+        rawCode: '1004',
         httpStatus: 404,
         message,
         isAuthExpired: false,
@@ -127,7 +127,7 @@ function assertMockWritable(medicalRecordId?: string): void {
   if (medicalRecordId) {
     const status = recordStatusMap[medicalRecordId];
     if (status === 'none') {
-      throw createMockError('9994');
+      throw createMockError('1004');
     }
     if (status === 'completed') {
       throw createMockError('1010');
@@ -156,7 +156,7 @@ export function resetMockLesionState(): void {
   forcedErrorCode = null;
 }
 
-export function setMockLesionForcedError(code: '9994' | '1010' | null): void {
+export function setMockLesionForcedError(code: '1004' | '1010' | null): void {
   forcedErrorCode = code;
 }
 
@@ -176,20 +176,16 @@ export function getMockMedicalRecordStatus(
 export async function mockListLesionEpisodes(
   params: LesionEpisodeListParams = {},
 ): Promise<PaginatedResponse<LesionEpisode>> {
-  if (forcedErrorCode === '9994') {
-    throw createMockError('9994');
+  const targetRecordId = params.chronic_record_id ?? params.medical_record_id;
+  if (forcedErrorCode === '1004') {
+    throw createMockError('1004');
   }
-  if (
-    params.medical_record_id &&
-    recordStatusMap[params.medical_record_id] === 'none'
-  ) {
-    throw createMockError('9994');
+  if (targetRecordId && recordStatusMap[targetRecordId] === 'none') {
+    throw createMockError('1004');
   }
 
-  const filtered = params.medical_record_id
-    ? episodesStore.filter(
-        ep => ep.medical_record_id === params.medical_record_id,
-      )
+  const filtered = targetRecordId
+    ? episodesStore.filter(ep => ep.medical_record_id === targetRecordId)
     : episodesStore;
 
   const page = params.page ?? 1;
@@ -225,12 +221,12 @@ export async function mockCreateLesionEpisode(
 export async function mockGetLesionEpisode(
   episodeId: string,
 ): Promise<LesionEpisode> {
-  if (forcedErrorCode === '9994') {
-    throw createMockError('9994');
+  if (forcedErrorCode === '1004') {
+    throw createMockError('1004');
   }
   const found = episodesStore.find(ep => ep.id === episodeId);
   if (!found) {
-    throw createMockError('9994');
+    throw createMockError('1004');
   }
   return found;
 }
@@ -259,8 +255,8 @@ export async function mockDeleteLesionEpisode(episodeId: string): Promise<void> 
 export async function mockListLesionLocationsByEpisode(
   episodeId: string,
 ): Promise<LesionLocation[]> {
-  if (forcedErrorCode === '9994') {
-    throw createMockError('9994');
+  if (forcedErrorCode === '1004') {
+    throw createMockError('1004');
   }
   return locationsStore.filter(loc => loc.episode_id === episodeId);
 }
@@ -286,7 +282,7 @@ export async function mockUpdateLesionLocation(
 ): Promise<LesionLocation> {
   const existing = locationsStore.find(loc => loc.id === locationId);
   if (!existing) {
-    throw createMockError('9994');
+    throw createMockError('1004');
   }
   const parentEpisode = episodesStore.find(ep => ep.id === existing.episode_id);
   assertMockWritable(parentEpisode?.medical_record_id);
@@ -303,7 +299,7 @@ export async function mockDeleteLesionLocation(
 ): Promise<void> {
   const existing = locationsStore.find(loc => loc.id === locationId);
   if (!existing) {
-    throw createMockError('9994');
+    throw createMockError('1004');
   }
   const parentEpisode = episodesStore.find(ep => ep.id === existing.episode_id);
   assertMockWritable(parentEpisode?.medical_record_id);
@@ -313,8 +309,8 @@ export async function mockDeleteLesionLocation(
 export async function mockListLesionPhotosByLocation(
   locationId: string,
 ): Promise<LesionPhoto[]> {
-  if (forcedErrorCode === '9994') {
-    throw createMockError('9994');
+  if (forcedErrorCode === '1004') {
+    throw createMockError('1004');
   }
   return photosStore.filter(photo => photo.location_id === locationId);
 }
@@ -348,7 +344,7 @@ export async function mockUpdateLesionPhoto(
 ): Promise<LesionPhoto> {
   const existing = photosStore.find(p => p.id === photoId);
   if (!existing) {
-    throw createMockError('9994');
+    throw createMockError('1004');
   }
   const location = locationsStore.find(loc => loc.id === existing.location_id);
   const parentEpisode = location
@@ -364,7 +360,7 @@ export async function mockUpdateLesionPhoto(
 export async function mockDeleteLesionPhoto(photoId: string): Promise<void> {
   const existing = photosStore.find(p => p.id === photoId);
   if (!existing) {
-    throw createMockError('9994');
+    throw createMockError('1004');
   }
   const location = locationsStore.find(loc => loc.id === existing.location_id);
   const parentEpisode = location

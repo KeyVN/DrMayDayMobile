@@ -432,4 +432,62 @@ describe('MediaUploadQueue', () => {
       }),
     );
   });
+
+  it('marks server errors 1009 (413) and 1010 (415) as non-retryable while keeping 1011 retryable', async () => {
+    const uploader = jest.fn(
+      async (input: UploadMediaInput): Promise<MediaAttachment> => {
+        if (input.fileName === 'too-big.jpg') {
+          throw {
+            code: '1009',
+            httpStatus: 413,
+            message: 'File vượt quá giới hạn dung lượng.',
+          };
+        }
+        if (input.fileName === 'bad-type.jpg') {
+          throw {
+            normalized: { code: '1010', httpStatus: 415 },
+            message: 'Định dạng không được hỗ trợ.',
+          };
+        }
+        throw {
+          code: '1011',
+          httpStatus: 503,
+          message: 'Dịch vụ tạm thời gián đoạn.',
+        };
+      },
+    );
+
+    const queue = new MediaUploadQueue({
+      compressor: async uri => uri,
+      uploader,
+    });
+
+    queue.enqueue([
+      makeFile(1, { fileName: 'too-big.jpg', localId: 'id-1009' }),
+      makeFile(2, { fileName: 'bad-type.jpg', localId: 'id-1010' }),
+      makeFile(3, { fileName: 'transient.jpg', localId: 'id-1011' }),
+    ]);
+
+    const items = await queue.waitForIdle();
+    const item1009 = items.find(i => i.localId === 'id-1009')!;
+    const item1010 = items.find(i => i.localId === 'id-1010')!;
+    const item1011 = items.find(i => i.localId === 'id-1011')!;
+
+    expect(item1009.status).toBe('failed');
+    expect(item1009.errorCode).toBe('1009');
+    expect(item1009.retryable).toBe(false);
+
+    expect(item1010.status).toBe('failed');
+    expect(item1010.errorCode).toBe('1010');
+    expect(item1010.retryable).toBe(false);
+
+    expect(item1011.status).toBe('failed');
+    expect(item1011.errorCode).toBe('1011');
+    expect(item1011.retryable).toBe(true);
+
+    expect(queue.retryFailedItem('id-1009')).toBe(false);
+    expect(queue.retryFailedItem('id-1010')).toBe(false);
+    expect(queue.retryAllFailed()).toBe(1);
+    await queue.waitForIdle();
+  });
 });

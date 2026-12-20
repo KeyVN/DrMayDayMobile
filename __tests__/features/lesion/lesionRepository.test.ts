@@ -77,43 +77,129 @@ describe('lesionRepository', () => {
     await deleteLesionEpisode(createdEp.id);
   });
 
-  it('uses /api/v1/lesion-photos/location/:location_id for lphoto02 per ADR-0002', async () => {
-    const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
-      data: {
-        code: 1000,
-        data: [
-          {
-            id: 'lp-1',
-            location_id: 'loc-99',
-            attachment_id: 'att-99',
-            milestone: 'peak',
-            taken_at: '2026-11-26T10:00:00Z',
-            itch_score: '8',
-            pain_score: '3',
-            burn_score: '5',
-          },
-        ],
-      },
+  it('uses /api/v1/lesion-episodes and query params for locations/photos with OpenAPI DTO mapping', async () => {
+    const getSpy = jest
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          code: 1000,
+          data: [
+            {
+              episode_id: 42,
+              chronic_record_id: 10,
+              lesion_episode_name: 'Đợt bùng phát mới',
+              onset_at: '2026-11-26T09:00:00Z',
+              occurrence_context: '["Sau ăn hải sản"]',
+              medication_used_near_onset: 'Cetirizine',
+              medication_duration_before_onset: '4',
+              time_unit: 'hour',
+              episode_details: 'Chi tiết đợt',
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: 1000,
+          data: [
+            {
+              location_id: 77,
+              episode_id: 42,
+              body_location: 'left_arm',
+              related_medicine_name: 'Cetirizine',
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: 1000,
+          data: [
+            {
+              photo_id: 1,
+              location_id: 99,
+              attachment_id: 500,
+              progression_stage: 'peak',
+              captured_at: '2026-11-26T10:00:00Z',
+              diem_ngua_nrs: '8',
+              diem_dau_nrs: '3',
+              diem_bong_rat_nrs: '5',
+              wheal_count: 12,
+              local_auas_index: 4.5,
+              photo_url: 'https://minio.drmayday.vn/lesion-500.jpg',
+              attachment: {
+                attachment_id: 500,
+                file_url: 'https://fallback.drmayday.vn/lesion-500.jpg',
+              },
+            },
+          ],
+        },
+      });
+
+    const episodes = await listLesionEpisodes(
+      { chronic_record_id: '10' },
+      { useMock: false },
+    );
+    expect(getSpy).toHaveBeenNthCalledWith(1, '/api/v1/lesion-episodes', {
+      params: { chronic_record_id: '10' },
+    });
+    expect(episodes.items[0]).toMatchObject({
+      id: '42',
+      medical_record_id: '10',
+      name: 'Đợt bùng phát mới',
+      context_tags: ['Sau ăn hải sản'],
+      medication_name: 'Cetirizine',
+      medication_taken_ago: 4,
+      medication_unit: 'hour',
+      description: 'Chi tiết đợt',
     });
 
-    const photos = await listLesionPhotosByLocation('loc-99', {
+    const locations = await listLesionLocationsByEpisode('42', {
       useMock: false,
     });
+    expect(getSpy).toHaveBeenNthCalledWith(2, '/api/v1/lesion-locations', {
+      params: { episode_id: '42' },
+    });
+    expect(locations[0]).toMatchObject({
+      id: '77',
+      episode_id: '42',
+      body_part: 'left_arm',
+      medication_name: 'Cetirizine',
+    });
 
-    expect(getSpy).toHaveBeenCalledWith('/api/v1/lesion-photos/location/loc-99');
-    expect(photos[0].itch_score).toBe(8);
-    expect(photos[0].milestone).toBe('peak');
+    const photos = await listLesionPhotosByLocation('99', {
+      useMock: false,
+      episodeId: '42',
+    });
+    expect(getSpy).toHaveBeenNthCalledWith(3, '/api/v1/lesion-photos', {
+      params: { location_id: '99', episode_id: '42' },
+    });
+    expect(photos[0]).toMatchObject({
+      id: '1',
+      location_id: '99',
+      attachment_id: '500',
+      milestone: 'peak',
+      itch_score: 8,
+      pain_score: 3,
+      burn_score: 5,
+      hives_count: 12,
+      local_auas: 4.5,
+      attachment: {
+        id: '500',
+        file_url: 'https://minio.drmayday.vn/lesion-500.jpg',
+      },
+    });
   });
 
-  it('detects 9994 (no active record) and 1010 (completed record) errors', async () => {
+  it('detects 1004 (no active record) and 1010 (completed record) errors', async () => {
     setMockMedicalRecordStatus('mr-none', 'none');
-    let err9994: unknown;
+    let err1004: unknown;
     try {
       await listLesionEpisodes({ medical_record_id: 'mr-none' });
     } catch (err) {
-      err9994 = err;
+      err1004 = err;
     }
-    expect(isNoActiveMedicalRecordError(err9994)).toBe(true);
+    expect(isNoActiveMedicalRecordError(err1004)).toBe(true);
 
     setMockLesionForcedError('1010');
     let err1010: unknown;

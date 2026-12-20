@@ -20,10 +20,30 @@ export type AllowedMediaMimeType =
 
 export type MediaUploadStatus = 'pending' | 'uploading' | 'uploaded' | 'failed';
 
+export interface AttachmentResponse {
+  attachment_id: number | string;
+  record_id?: number | string | null;
+  original_file_name?: string | null;
+  file_url: string;
+  file_format?: string | null;
+  media_type?: string | null;
+  file_size_bytes?: number | null;
+  purpose_category?: string | null;
+  file_description?: string | null;
+  created_at?: string | null;
+}
+
 export interface MediaAttachment {
   id: string;
+  attachment_id?: string;
+  record_id?: string | null;
+  original_file_name?: string | null;
   file_url: string;
+  file_format?: string | null;
   media_type?: string;
+  file_size_bytes?: number;
+  purpose_category?: string;
+  file_description?: string | null;
   category?: string;
   description?: string | null;
   size_bytes?: number;
@@ -32,12 +52,17 @@ export interface MediaAttachment {
 }
 
 export interface MediaUploadParams {
+  record_id?: string;
+  purpose_category?: string;
+  file_description?: string;
   medical_record_id?: string;
   question_id?: string;
   media_type?: string;
   category?: string;
   description?: string;
 }
+
+export type UploadMediaPayload = MediaUploadParams;
 
 export interface MediaQueueItem {
   localId: string;
@@ -49,5 +74,7 @@ export interface MediaQueueItem {
   progress: number;
   attachment?: MediaAttachment;
   errorMessage?: string;
+  errorCode?: string;
+  retryable?: boolean;
   retryCount?: number;
 }

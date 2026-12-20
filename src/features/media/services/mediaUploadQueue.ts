@@ -57,12 +57,72 @@ function extractErrorMessage(error: unknown): string {
   return 'Tải ảnh lên thất bại. Vui lòng thử lại.';
 }
 
+const NON_RETRYABLE_UPLOAD_ERROR_CODES = new Set(['1009', '1010']);
+
+function extractErrorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null) {
+    return undefined;
+  }
+  const err = error as {
+    code?: unknown;
+    status?: unknown;
+    httpStatus?: unknown;
+    normalized?: { code?: unknown; rawCode?: unknown; httpStatus?: unknown };
+    response?: { status?: unknown; data?: { code?: unknown } };
+  };
+  const code =
+    err.normalized?.code ??
+    err.code ??
+    err.normalized?.rawCode ??
+    err.response?.data?.code;
+  if (code !== undefined && code !== null && String(code).trim().length > 0) {
+    return String(code).trim();
+  }
+  const status = err.normalized?.httpStatus ?? err.httpStatus ?? err.status ?? err.response?.status;
+  if (status === 413) {
+    return '1009';
+  }
+  if (status === 415) {
+    return '1010';
+  }
+  return undefined;
+}
+
+function classifyUploadError(error: unknown): {
+  code?: string;
+  message: string;
+  retryable: boolean;
+} {
+  const code = extractErrorCode(error);
+  const message = extractErrorMessage(error);
+  if (code && NON_RETRYABLE_UPLOAD_ERROR_CODES.has(code)) {
+    const fallbackMessage =
+      code === '1009'
+        ? 'Kích thước tệp vượt quá giới hạn cho phép.'
+        : 'Định dạng tệp tin không được hỗ trợ.';
+    return {
+      code,
+      message:
+        message === 'Tải ảnh lên thất bại. Vui lòng thử lại.'
+          ? fallbackMessage
+          : message,
+      retryable: false,
+    };
+  }
+  return {
+    ...(code ? { code } : {}),
+    message,
+    retryable: true,
+  };
+}
+
 /**
- * Pure TypeScript 2-step media upload queue engine (ADR-0006 & SLIDE 8).
- * - Enforces format (`1003`), size <= 10MB (`1006`), and max 10 images (`1008`).
+ * Pure TypeScript 2-step media upload queue engine (ADR-0006 & /api/v1/attachments).
+ * - Validates format (`1003`), size <= 10MB (`1006` client validator), and max 10 images (`1008`).
+ * - Treats server errors `1009` (413 file too large) and `1010` (415 unsupported media type) as non-retryable.
  * - Compresses each image before upload.
  * - Limits simultaneous uploads to at most `maxConcurrency` (default 3).
- * - Supports retrying only failed items without re-uploading completed ones.
+ * - Supports retrying only retryable failed items without re-uploading completed ones.
  */
 export class MediaUploadQueue {
   private readonly maxFiles: number;
@@ -190,7 +250,11 @@ export class MediaUploadQueue {
 
   retryFailedItem(localId: string): boolean {
     const record = this.records.find(r => r.item.localId === localId);
-    if (!record || record.item.status !== 'failed') {
+    if (
+      !record ||
+      record.item.status !== 'failed' ||
+      record.item.retryable === false
+    ) {
       return false;
     }
 
@@ -208,6 +272,8 @@ export class MediaUploadQueue {
       status: 'pending',
       progress: 0,
       errorMessage: undefined,
+      errorCode: undefined,
+      retryable: undefined,
       retryCount: (record.item.retryCount ?? 0) + 1,
     };
 
@@ -223,12 +289,17 @@ export class MediaUploadQueue {
 
     let retried = 0;
     for (const record of this.records) {
-      if (record.item.status === 'failed') {
+      if (
+        record.item.status === 'failed' &&
+        record.item.retryable !== false
+      ) {
         record.item = {
           ...record.item,
           status: 'pending',
           progress: 0,
           errorMessage: undefined,
+          errorCode: undefined,
+          retryable: undefined,
           retryCount: (record.item.retryCount ?? 0) + 1,
         };
         retried += 1;
@@ -367,11 +438,14 @@ export class MediaUploadQueue {
     } catch (error: unknown) {
       const current = this.findRecord(localId);
       if (current) {
+        const classified = classifyUploadError(error);
         current.item = {
           ...current.item,
           status: 'failed',
           progress: 0,
-          errorMessage: extractErrorMessage(error),
+          errorMessage: classified.message,
+          errorCode: classified.code,
+          retryable: classified.retryable,
         };
         this.notify();
       }
