@@ -14,9 +14,12 @@ import {
   createLabRequest,
   createPrescription,
   getLabRequests,
+  getLabResultsByExam,
   getMedicines,
   getPrescriptions,
   updateLabResult,
+  updatePrescription,
+  upsertLabResultsByExam,
 } from '../../../src/features/clinical/api/clinicalRepository';
 
 describe('clinicalRepository', () => {
@@ -58,7 +61,7 @@ describe('clinicalRepository', () => {
     expect(updatedList[0].id).toBe(created.id);
   });
 
-  it('updates lab result and throws 9994 for unknown item', async () => {
+  it('updates lab result and throws 1004 for unknown item', async () => {
     const updated = await updateLabResult(
       {
         lab_request_item_id: 'lab-item-2',
@@ -79,7 +82,7 @@ describe('clinicalRepository', () => {
         },
         { assignedDoctorId: 'doc-1' },
       ),
-    ).rejects.toMatchObject({ code: '9994' });
+    ).rejects.toMatchObject({ code: '1004' });
   });
 
   it('fetches and creates prescriptions (rx01) for assigned doctor', async () => {
@@ -233,5 +236,86 @@ describe('clinicalRepository', () => {
     expect(formatMedicineTreatmentGroup(null)).toBeNull();
     expect(formatMedicineTreatmentGroup(undefined)).toBeNull();
     expect(formatMedicineTreatmentGroup('   ')).toBeNull();
+  });
+
+  it('calls OpenAPI /lab-results and /prescriptions endpoints in live mode', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          lab_result_id: 10,
+          record_id: 501,
+          exam_id: 1001,
+          wbc: 6.5,
+          total_ige: 180,
+        },
+      },
+    } as never);
+    const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          lab_result_id: 10,
+          record_id: 501,
+          exam_id: 1001,
+          wbc: 7.0,
+        },
+      },
+    } as never);
+
+    const lab = await getLabResultsByExam('1001');
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/lab-results', {
+      params: { exam_id: '1001' },
+    });
+    expect(lab.lab_result_id).toBe('10');
+    expect(lab.total_ige).toBe(180);
+
+    await upsertLabResultsByExam({ record_id: 501, exam_id: 1001, wbc: 7.0 });
+    expect(putSpy).toHaveBeenCalledWith('/api/v1/lab-results', {
+      record_id: 501,
+      exam_id: 1001,
+      wbc: 7.0,
+    });
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: [
+          {
+            prescription_id: 22,
+            record_id: 501,
+            treatment_notes: 'Ghi chú OpenAPI',
+            prescribed_date: '2026-12-20',
+            items: [],
+          },
+        ],
+      },
+    } as never);
+    const rxs = await getPrescriptions('501');
+    expect(getSpy).toHaveBeenLastCalledWith('/api/v1/prescriptions', {
+      params: { record_id: '501' },
+    });
+    expect(rxs[0].id).toBe('22');
+    expect(rxs[0].note).toBe('Ghi chú OpenAPI');
+
+    putSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          prescription_id: 22,
+          record_id: 501,
+          treatment_notes: 'Đã cập nhật',
+          items: [],
+        },
+      },
+    } as never);
+    const updatedRx = await updatePrescription('22', {
+      treatment_notes: 'Đã cập nhật',
+    });
+    expect(putSpy).toHaveBeenLastCalledWith('/api/v1/prescriptions/22', {
+      treatment_notes: 'Đã cập nhật',
+    });
+    expect(updatedRx.treatment_notes).toBe('Đã cập nhật');
   });
 });

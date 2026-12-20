@@ -171,7 +171,7 @@ export function seedDoctorCaseDetailMockRecord(
 }
 
 function createApiError(
-  code: '1009' | '1010' | '9994',
+  code: '1003' | '1004' | '1005',
   status: number,
   message: string,
 ): ApiError {
@@ -291,7 +291,7 @@ export function getDoctorCaseDetailMock(
   const index = ensureCaseDetailIndex(medicalRecordId);
   if (index < 0) {
     throw createApiError(
-      '9994',
+      '1004',
       404,
       `Không tìm thấy hồ sơ bệnh án "${medicalRecordId}".`,
     );
@@ -311,7 +311,7 @@ export function upsertDoctorCaseAnswersMock(
   const index = ensureCaseDetailIndex(medicalRecordId);
   if (index < 0) {
     throw createApiError(
-      '9994',
+      '1004',
       404,
       `Không tìm thấy hồ sơ bệnh án "${medicalRecordId}".`,
     );
@@ -324,7 +324,7 @@ export function upsertDoctorCaseAnswersMock(
     record.assigned_doctor_id !== currentDoctorId
   ) {
     throw createApiError(
-      '1009',
+      '1003',
       403,
       'Chỉ bác sĩ phụ trách hồ sơ mới có quyền cập nhật phiếu khám.',
     );
@@ -332,7 +332,7 @@ export function upsertDoctorCaseAnswersMock(
 
   if (record.status === 'completed' || record.status === 'cancelled') {
     throw createApiError(
-      '1010',
+      '1005',
       409,
       'Hồ sơ bệnh án đã chốt hoặc đã hủy, không thể chỉnh sửa.',
     );
@@ -379,7 +379,7 @@ export function closeDoctorCaseMock(
   const index = ensureCaseDetailIndex(medicalRecordId);
   if (index < 0) {
     throw createApiError(
-      '9994',
+      '1004',
       404,
       `Không tìm thấy hồ sơ bệnh án "${medicalRecordId}".`,
     );
@@ -392,15 +392,15 @@ export function closeDoctorCaseMock(
     record.assigned_doctor_id !== currentDoctorId
   ) {
     throw createApiError(
-      '1009',
+      '1003',
       403,
-      'Chỉ bác sĩ phụ trách hồ sơ mới có quyền chốt hoặc hủy bệnh án (mã lỗi 1009).',
+      'Chỉ bác sĩ phụ trách hồ sơ mới có quyền chốt hoặc hủy bệnh án (mã lỗi 1003).',
     );
   }
 
   if (record.status === 'completed' || record.status === 'cancelled') {
     throw createApiError(
-      '1010',
+      '1005',
       409,
       'Hồ sơ bệnh án đã được chốt hoặc hủy trước đó.',
     );

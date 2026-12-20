@@ -267,7 +267,7 @@ export function getDoctorMedicalRecordSummaryMock(
   const found = mockRecords.find(item => item.id === medicalRecordId);
   if (!found) {
     throw new ApiError('Không tìm thấy hồ sơ bệnh án.', {
-      code: '9994',
+      code: '1004',
       status: 404,
     });
   }
@@ -280,7 +280,7 @@ export function claimDoctorMedicalRecordMock(
   const index = mockRecords.findIndex(item => item.id === medicalRecordId);
   if (index === -1) {
     throw new ApiError('Không tìm thấy hồ sơ bệnh án.', {
-      code: '9994',
+      code: '1004',
       status: 404,
     });
   }
@@ -304,7 +304,7 @@ export function claimDoctorMedicalRecordMock(
     throw new ApiError(
       'Hồ sơ bệnh án này đã được bác sĩ khác tiếp nhận hoặc không còn ở trạng thái chờ.',
       {
-        code: '1010',
+        code: '1005',
         status: 409,
       },
     );

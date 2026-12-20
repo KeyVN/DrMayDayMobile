@@ -1,5 +1,6 @@
 import {
   PROMS_SCORE_BOUNDS,
+  type ActivityAssessmentResponse,
   type AcuteDiagnosis,
   type AcuteExamFindings,
   type AddLesionDetailsBulkPayload,
@@ -33,6 +34,7 @@ import {
   type UploadRecordAttachmentPayload,
   type UpsertAcuteDiagnosisPayload,
   type UpsertAcuteExamFindingsPayload,
+  type UpsertActivityAssessmentRequest,
   type UpsertAllergyContextPayload,
   type UpsertChronicDiagnosisPayload,
   type UpsertChronicExamFindingsPayload,
@@ -70,6 +72,7 @@ interface MockClinicalState {
   stopPlans: Map<string, StopMedicationPlan>;
   attachments: Map<string, RecordAttachmentItem[]>;
   promsByExamId: Map<string, PromsResultRecord>;
+  activityAssessmentsByExamId: Map<string, ActivityAssessmentResponse>;
 }
 
 const DEFAULT_WHEAL_CHARACTERISTICS: WhealCharacteristicItem[] = [
@@ -249,6 +252,7 @@ function createInitialState(): MockClinicalState {
     stopPlans: new Map(),
     attachments: new Map(),
     promsByExamId: new Map(),
+    activityAssessmentsByExamId: new Map(),
   };
 }
 
@@ -282,7 +286,7 @@ function requireExam(examId: string): ExamRecord {
   const found = state.exams.get(examId);
   if (!found) {
     throw new ApiError(`Không tìm thấy phiên khám ${examId}`, {
-      code: '9994',
+      code: '1004',
       status: 404,
     });
   }
@@ -532,7 +536,7 @@ export function updateLesionDetailMock(
     }
   }
   throw new ApiError(`Không tìm thấy chi tiết tổn thương ${lesionDetailId}`, {
-    code: '9994',
+    code: '1004',
     status: 404,
   });
 }
@@ -551,7 +555,7 @@ export function deleteLesionDetailMock(
     }
   }
   throw new ApiError(`Không tìm thấy chi tiết tổn thương ${lesionDetailId}`, {
-    code: '9994',
+    code: '1004',
     status: 404,
   });
 }
@@ -686,7 +690,7 @@ export function getStimulationTestSessionMock(
   const existing = state.stimulationSessions.get(examId);
   if (!existing) {
     throw new ApiError('Phiên test kích thích chưa được khởi tạo', {
-      code: '9994',
+      code: '1004',
       status: 404,
     });
   }
@@ -748,7 +752,7 @@ export function updateStimulationTestResultMock(
     }
   }
   throw new ApiError(`Không tìm thấy kết quả test kích thích ${resultId}`, {
-    code: '9994',
+    code: '1004',
     status: 404,
   });
 }
@@ -767,7 +771,7 @@ export function deleteStimulationTestResultMock(resultId: string): void {
     }
   }
   throw new ApiError(`Không tìm thấy kết quả test kích thích ${resultId}`, {
-    code: '9994',
+    code: '1004',
     status: 404,
   });
 }
@@ -804,7 +808,7 @@ export function getLabResultsMock(examId: string): LabResultRecord {
   const existing = state.labResults.get(examId);
   if (!existing) {
     throw new ApiError(`Phiên khám ${examId} chưa có kết quả cận lâm sàng`, {
-      code: '9994',
+      code: '1004',
       status: 404,
     });
   }
@@ -832,7 +836,7 @@ export function upsertStopMedicationInstructionsMock(
   const rx = state.prescriptions.get(payload.don_thuoc_id);
   if (!rx) {
     throw new ApiError(`Không tìm thấy đơn thuốc ${payload.don_thuoc_id}`, {
-      code: '9994',
+      code: '1004',
       status: 404,
     });
   }
@@ -902,7 +906,7 @@ export function deleteRecordAttachmentMock(attachmentId: string): void {
     }
   }
   throw new ApiError(`Không tìm thấy tệp đính kèm ${attachmentId}`, {
-    code: '9994',
+    code: '1004',
     status: 404,
   });
 }
@@ -921,7 +925,7 @@ function validatePromsScoreBound(
       `Điểm ${label} phải nằm trong khoảng ${min}–${max} (nhận được ${String(
         value,
       )}).`,
-      { code: '1002', status: 400 },
+      { code: '1001', status: 400 },
     );
   }
 }
@@ -1010,5 +1014,50 @@ export function upsertExamPromsMock(
   };
 
   state.promsByExamId.set(examId, saved);
+  return { ...saved };
+}
+
+export function getActivityAssessmentMock(
+  examId: string,
+): ActivityAssessmentResponse {
+  const existing = state.activityAssessmentsByExamId.get(examId);
+  if (existing) {
+    return { ...existing };
+  }
+  return {
+    assessment_id: null,
+    exam_id: examId,
+    record_id: null,
+    record_type: null,
+    has_seven_days_data: null,
+    assessor_id: null,
+    assessor_name: null,
+    assessed_at: null,
+    hss7_wheal_without_medication: null,
+    hss7_wheal_with_regular_medication: null,
+    hss7_wheal_with_irregular_medication: null,
+    iss7_itch_without_medication: null,
+    iss7_itch_with_regular_medication: null,
+    iss7_itch_with_irregular_medication: null,
+    uas7_total_without_medication: null,
+    uas7_total_with_regular_medication: null,
+    uas7_total_with_irregular_medication: null,
+    notes: null,
+  };
+}
+
+export function upsertActivityAssessmentMock(
+  payload: UpsertActivityAssessmentRequest,
+): ActivityAssessmentResponse {
+  const examId = String(payload.exam_id);
+  const existing = state.activityAssessmentsByExamId.get(examId);
+  const saved: ActivityAssessmentResponse = {
+    ...existing,
+    ...payload,
+    assessment_id: existing?.assessment_id ?? nextStringId(),
+    exam_id: examId,
+    assessed_at: payload.assessed_at ?? new Date().toISOString(),
+  };
+  state.activityAssessmentsByExamId.set(examId, saved);
   return { ...saved };
 }

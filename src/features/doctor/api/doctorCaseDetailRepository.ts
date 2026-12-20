@@ -89,13 +89,26 @@ const medicalRecordDetailSchema: z.ZodType<MedicalRecordDetail> =
     }),
   );
 
-const paginatedHistorySchema = z.object({
-  items: z.array(medicalRecordSummarySchema),
-  page: zodStringNumber,
-  limit: zodStringNumber,
-  total_records: zodStringNumber,
-  total_pages: zodStringNumber.optional(),
-});
+const paginatedHistorySchema = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      limit: obj.limit ?? obj.size ?? obj.page_size ?? 10,
+      total_records: obj.total_records ?? obj.total_items ?? 0,
+    };
+  },
+  z.object({
+    items: z.array(medicalRecordSummarySchema),
+    page: zodStringNumber,
+    limit: zodStringNumber,
+    total_records: zodStringNumber,
+    total_pages: zodStringNumber.optional(),
+  }),
+);
 
 function shouldUseDoctorCaseMock(): boolean {
   return isMockEnabled('doctor') || isMockEnabled('medicalRecord');
@@ -165,7 +178,7 @@ export async function getPatientMedicalRecordHistory(
       params: {
         ...params,
         page,
-        limit,
+        size: limit,
       },
     });
     rawPage = response.data.data;
@@ -238,7 +251,7 @@ export async function upsertDoctorCaseAnswers(
     );
   } else {
     const response = await apiClient.put<SlideApiEnvelope<MedicalRecordDetail>>(
-      `/api/v1/medical-records/${medicalRecordId}/answers`,
+      `/api/v1/medical_records/${medicalRecordId}/answers`,
       payload,
     );
     rawDetail = response.data.data;
@@ -259,7 +272,7 @@ export async function upsertDoctorCaseAnswers(
 
 /**
  * `medrec11`: Close (`completed`) or cancel (`cancelled`) Medical Record with instructions.
- * Only `assigned_doctor_id` is authorized (returns `1009` otherwise).
+ * Only `assigned_doctor_id` is authorized (returns `1003` otherwise).
  * Blocked when offline per ADR-0004.
  */
 export async function closeDoctorCase(
@@ -299,11 +312,11 @@ export async function closeDoctorCase(
 
 export function getDoctorCaseErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === '1009') {
-      return 'Không có quyền (mã 1009): Chỉ bác sĩ phụ trách hồ sơ mới được phép thực hiện thao tác này.';
+    if (error.code === '1003' || error.code === '1009') {
+      return `Không có quyền (mã ${error.code}): Chỉ bác sĩ phụ trách hồ sơ mới được phép thực hiện thao tác này.`;
     }
-    if (error.code === '1010') {
-      return 'Hồ sơ đã hoàn tất hoặc đã hủy (mã 1010), không thể chỉnh sửa.';
+    if (error.code === '1005' || error.code === '1010') {
+      return `Hồ sơ đã hoàn tất hoặc đã hủy (mã ${error.code}), không thể chỉnh sửa.`;
     }
     return error.message;
   }

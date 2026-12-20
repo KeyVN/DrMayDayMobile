@@ -138,7 +138,7 @@ describe('clinicalCatalogRepository', () => {
         test_huyet_thanh_tu_than: 'Am tinh',
         asst_duong_kinh_mm: 5,
       }),
-    ).rejects.toMatchObject({ code: '1002' });
+    ).rejects.toMatchObject({ code: '1001' });
   });
 
   it('reads legacy prescriptions, upserts stop-instructions, and falls back to local draft on transient failure/offline', async () => {
@@ -251,5 +251,66 @@ describe('clinicalCatalogRepository', () => {
     expect(liveLab.lab_result_id).toBe('99');
     expect(liveLab.wbc).toBe(7.2);
     expect(liveLab.asst_duong_kinh_mm).toBe(6.5);
+  });
+
+  it('calls /api/v1/stop-instructions and parses OpenAPI English lab result fields', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            lab_result_id: 101,
+            record_id: 501,
+            exam_id: 1001,
+            loai: 'MAN',
+            total_ige: 310,
+            asst_wheal_diameter_mm: 7,
+            autologous_serum_skin_test_result: 'Duong tinh',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            prescription_id: 15,
+            stop_medication_next_time: true,
+            instructions: [],
+          },
+        },
+      });
+    const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          prescription_id: 15,
+          stop_medication_next_time: true,
+          instructions: [],
+        },
+      },
+    });
+
+    const lab = await getLabResults('1001');
+    expect(lab.phien_kham_id).toBe('1001');
+    expect(lab.ige_toan_phan).toBe(310);
+    expect(lab.asst_duong_kinh_mm).toBe(7);
+
+    const stopPlan = await getStopMedicationInstructions('15');
+    expect(getSpy).toHaveBeenLastCalledWith('/api/v1/stop-instructions', {
+      params: { prescription_id: 15 },
+    });
+    expect(stopPlan.don_thuoc_id).toBe('15');
+    expect(stopPlan.ngung_thuoc_lan_sau).toBe(true);
+
+    await upsertStopMedicationInstructions({
+      don_thuoc_id: '15',
+      instructions: [],
+    });
+    expect(putSpy).toHaveBeenCalledWith('/api/v1/stop-instructions', {
+      prescription_id: 15,
+      instructions: [],
+    });
   });
 });

@@ -154,6 +154,23 @@ describe('Doctor Clinical V3 Local Adapters', () => {
           cuQ2ol: 101,
         }),
       ).toThrow(/CU-Q2oL/);
+
+      const synced = promsLocalAdapter.fromBackendResult(
+        'mr-001',
+        {
+          proms_id: '5',
+          exam_id: '1001',
+          uct_score: 13,
+          aect_score: 11,
+          act_legacy_score: 9,
+          dlqi_score: 5,
+          cu_q2ol_score: 30,
+        },
+        { force: true },
+      );
+      expect(synced.source).toBe('backend');
+      expect(synced.actLegacy).toBe(9);
+      expect(synced.uct).toBe(13);
     });
   });
 

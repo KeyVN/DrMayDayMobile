@@ -50,6 +50,60 @@ export interface DoctorPatient {
   createdAt: string | null;
 }
 
+export interface DoctorPatientCurrentRecordDto {
+  record_id?: string | number | null;
+  record_type?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+}
+
+export interface DoctorPatientDetailDto {
+  patient_id: string | number;
+  full_name: string;
+  date_of_birth?: string | null;
+  year_of_birth?: number | string | null;
+  gender: SlideGender;
+  phone: string;
+  his_code?: string | null;
+  avatar_url?: string | null;
+  province_city?: string | null;
+  ward_commune?: string | null;
+  street_address?: string | null;
+  occupation?: string | null;
+  ethnicity?: string | null;
+  health_insurance_number?: string | null;
+  health_insurance_valid_until?: string | null;
+  emergency_contact_name_and_address?: string | null;
+  emergency_contact_phone_number?: string | null;
+  current_record?: DoctorPatientCurrentRecordDto | null;
+}
+
+export interface DoctorPatientDetail {
+  patientId: string;
+  fullName: string;
+  dateOfBirth: string | null;
+  yearOfBirth: number | null;
+  gender: SlideGender;
+  phone: string;
+  hisCode: string | null;
+  avatarUrl: string | null;
+  provinceCity: string | null;
+  wardCommune: string | null;
+  streetAddress: string | null;
+  occupation: string | null;
+  ethnicity: string | null;
+  healthInsuranceNumber: string | null;
+  healthInsuranceValidUntil: string | null;
+  emergencyContactNameAndAddress: string | null;
+  emergencyContactPhoneNumber: string | null;
+  currentRecord: {
+    recordId: string | null;
+    recordType: string | null;
+    status: string | null;
+    createdAt: string | null;
+  } | null;
+}
+
 export interface DoctorPatientSearchParams {
   keyword?: string;
   gender?: SlideGender | 'all';
@@ -333,7 +387,7 @@ export function searchDoctorPatientsMock(
     throw new ApiError(
       yearFilter.errorMessage ?? 'Khoảng năm sinh không hợp lệ.',
       {
-        code: '1002',
+        code: '1001',
         status: 400,
       },
     );
@@ -389,7 +443,7 @@ export function createDoctorPatientMock(
   );
   if (duplicate) {
     throw new ApiError('Số điện thoại bệnh nhân đã tồn tại trong hệ thống.', {
-      code: '1010',
+      code: '1005',
       status: 409,
     });
   }
@@ -416,4 +470,39 @@ export function createDoctorPatientMock(
 
   mockPatientsStore = [created, ...mockPatientsStore];
   return created;
+}
+
+export function getDoctorPatientDetailMock(
+  patientId: string,
+): DoctorPatientDetailDto {
+  const found = mockPatientsStore.find(
+    item => String(item.id) === String(patientId),
+  );
+  if (!found) {
+    throw new ApiError(`Không tìm thấy bệnh nhân "${patientId}".`, {
+      code: '1004',
+      status: 404,
+    });
+  }
+
+  return {
+    patient_id: found.id,
+    full_name: found.full_name,
+    date_of_birth: null,
+    year_of_birth: found.year_of_birth,
+    gender: found.gender,
+    phone: found.phone,
+    his_code: `HIS-${String(found.id).toUpperCase()}`,
+    avatar_url: null,
+    province_city: found.city_address ?? null,
+    ward_commune: found.commune_address ?? null,
+    street_address: found.hamlet_address ?? null,
+    occupation: found.career ?? null,
+    ethnicity: found.ethnic ?? null,
+    health_insurance_number: found.health_insurance_number ?? null,
+    health_insurance_valid_until: found.health_insurance_validate ?? null,
+    emergency_contact_name_and_address: found.next_of_kin_name ?? null,
+    emergency_contact_phone_number: found.next_of_kin_phone ?? null,
+    current_record: null,
+  };
 }

@@ -2,10 +2,14 @@ import type {
   LabRequestCreatePayload,
   LabRequestItemResult,
   LabRequestRecord,
+  LabResultResponse,
   LabResultUpdatePayload,
   MedicineCatalogItem,
   PrescriptionCreatePayload,
   PrescriptionRecord,
+  PrescriptionResponse,
+  UpdatePrescriptionRequest,
+  UpsertLabResultsRequest,
 } from '../../../contracts/clinical.contract';
 import { ApiError } from '../../../core/api/apiClient';
 import { UNAUTHORIZED_CLINICAL_MESSAGE } from '../utils/clinicalValidators';
@@ -155,7 +159,7 @@ function assertMockAssignedDoctor(
     expectedDoctorId !== actorDoctorId
   ) {
     throw new ApiError(UNAUTHORIZED_CLINICAL_MESSAGE, {
-      code: '1009',
+      code: '1003',
       status: 403,
     });
   }
@@ -229,7 +233,7 @@ export function updateLabResultMock(
   }
 
   throw new ApiError('Không tìm thấy hạng mục xét nghiệm.', {
-    code: '9994',
+    code: '1004',
     status: 404,
   });
 }
@@ -280,4 +284,72 @@ export function getMedicinesMock(
     : INITIAL_MEDICINES;
 
   return matched.map(item => ({ ...item }));
+}
+
+const labResultsByExamStore = new Map<string, LabResultResponse>();
+
+export function getLabResultsByExamMock(examId: string): LabResultResponse {
+  const existing = labResultsByExamStore.get(examId);
+  if (!existing) {
+    throw new ApiError(`Không tìm thấy kết quả xét nghiệm cho phiên khám ${examId}.`, {
+      code: '1004',
+      status: 404,
+    });
+  }
+  return { ...existing };
+}
+
+export function upsertLabResultsByExamMock(
+  payload: UpsertLabResultsRequest,
+): LabResultResponse {
+  const examId = String(payload.exam_id);
+  const existing = labResultsByExamStore.get(examId);
+  const saved: LabResultResponse = {
+    ...payload,
+    lab_result_id: existing?.lab_result_id ?? nextId('lab-res'),
+    record_id: String(payload.record_id),
+    exam_id: examId,
+    updated_at: new Date().toISOString(),
+  };
+  labResultsByExamStore.set(examId, saved);
+  return { ...saved };
+}
+
+export function updatePrescriptionMock(
+  prescriptionId: string,
+  payload: UpdatePrescriptionRequest,
+): PrescriptionResponse {
+  const existing = prescriptionStore.find(rx => rx.id === prescriptionId);
+  if (!existing) {
+    throw new ApiError(`Không tìm thấy đơn thuốc ${prescriptionId}.`, {
+      code: '1004',
+      status: 404,
+    });
+  }
+  if (payload.treatment_notes !== undefined) {
+    existing.note = payload.treatment_notes;
+  }
+  if (Array.isArray(payload.items)) {
+    existing.items = payload.items.map(item => ({
+      id: nextId('rx-item'),
+      medicine_name: (item.medicine_name ?? '').trim(),
+      dosage: (item.dosage ?? '').trim(),
+      frequency: (item.frequency ?? '').trim(),
+      duration: (item.duration ?? '').trim(),
+      instruction: item.instruction ?? null,
+    }));
+  }
+  return {
+    prescription_id: existing.id,
+    record_id: existing.medical_record_id,
+    prescribed_date: payload.prescribed_date ?? existing.created_at,
+    prescription_status: payload.prescription_status ?? 'DANG_DIEU_TRI',
+    treatment_notes: existing.note ?? null,
+    stop_medication_next_time: payload.stop_medication_next_time ?? false,
+    medications_to_stop_before_follow_up:
+      payload.medications_to_stop_before_follow_up ?? null,
+    created_at: existing.created_at,
+    updated_at: new Date().toISOString(),
+    items: existing.items.map(item => ({ ...item })),
+  };
 }
