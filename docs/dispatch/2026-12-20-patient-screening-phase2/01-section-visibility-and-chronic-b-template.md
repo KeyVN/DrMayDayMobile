@@ -4,13 +4,13 @@ title: 'Ẩn/hiện cấp Section (B.3/B.4 theo B.2) & Fallback bộ 56 câu B.1
 type: task-brief
 wave: 1
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/p2-w1-section-visibility
 blocked_by: []
 blocks:
-  - '07-matrix-cards-and-medication-list (planned)'
+  - ./07-matrix-cards-and-medication-list.md
   - '08-acute-organ-3tier-wizard-a1-a9 (planned)'
   - '09-screening-prefill-and-flow-wiring (planned)'
 files_owned:

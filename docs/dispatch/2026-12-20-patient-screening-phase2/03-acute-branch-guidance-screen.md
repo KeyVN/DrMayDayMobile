@@ -4,7 +4,7 @@ title: 'Màn tư vấn mức độ Nhánh A (mày đay cấp < 6 tuần)'
 type: task-brief
 wave: 1
 size: S
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p2-w1-acute-guidance

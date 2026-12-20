@@ -4,14 +4,14 @@ title: 'Contract & MMKV mã hóa sàng lọc + Bước khai báo 4 nhóm dị ng
 type: task-brief
 wave: 1
 size: M
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p2-w1-screening-allergy
 blocked_by: []
 blocks:
-  - '05-photo-comparison-screening (planned)'
-  - '06-risk-warning-nearest-branches (planned)'
+  - ./05-photo-comparison-screening.md
+  - ./06-risk-warning-nearest-branches.md
   - '09-screening-prefill-and-flow-wiring (planned)'
 files_owned:
   - src/contracts/patientScreening.contract.ts

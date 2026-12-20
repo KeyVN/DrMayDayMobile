@@ -4,7 +4,7 @@ title: 'Màn cảnh báo & định hướng 4 phân nhóm mạn tính + thang đ
 type: task-brief
 wave: 1
 size: S
-status: pending
+status: done
 primary_skill: combo-feature
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p2-w1-chronic-subgroup
