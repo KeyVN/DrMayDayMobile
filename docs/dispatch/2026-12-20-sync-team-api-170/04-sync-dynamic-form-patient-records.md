@@ -4,16 +4,17 @@ title: 'Chặng 1 — Sync Dynamic Form (/templates/all, /medical_records, /answ
 type: task-brief
 wave: 2
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/sync-w2-form-patient-records
 blocked_by:
   - ./01-core-error-codes-refresh-cleartext.md
 blocks:
-  - '09-pre-visit-report-b9-followup-display (planned)'
-  - '10-patient-dynamic-form-mmkv-autosave (planned)'
-  - '12-ship-sync-team-api-170 (planned)'
+  - ./09-pre-visit-report-b9-followup-display.md
+  - ./10-patient-dynamic-form-mmkv-autosave.md
+  - ./12-ship-sync-team-api-170.md
+  - ./13-fix-legacy-error-codes-and-flaky-ui-tests.md
 files_owned:
   - src/contracts/template.contract.ts
   - src/contracts/medicalRecord.contract.ts

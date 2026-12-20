@@ -4,14 +4,15 @@ title: 'Chặng 1 — Sync Media (/attachments) & Lesion (/lesion-episodes, quer
 type: task-brief
 wave: 2
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/sync-w2-media-lesion
 blocked_by:
   - ./01-core-error-codes-refresh-cleartext.md
 blocks:
-  - '12-ship-sync-team-api-170 (planned)'
+  - ./12-ship-sync-team-api-170.md
+  - ./13-fix-legacy-error-codes-and-flaky-ui-tests.md
 files_owned:
   - src/contracts/media.contract.ts
   - src/contracts/lesion.contract.ts

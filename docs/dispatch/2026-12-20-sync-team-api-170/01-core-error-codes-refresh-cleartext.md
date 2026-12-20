@@ -4,7 +4,7 @@ title: 'Core API Contract, 13 mã lỗi 1000–1012, Silent Refresh /refresh-tok
 type: task-brief
 wave: 1
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/sync-w1-core-errors-cleartext
@@ -15,7 +15,8 @@ blocks:
   - ./04-sync-dynamic-form-patient-records.md
   - ./05-sync-uas7-scores-cycles.md
   - ./06-sync-doctor-patients-clinical-proms-activity.md
-  - '07-triage-red-alert-screening (planned)'
+  - ./07-triage-red-alert-screening.md
+  - ./13-fix-legacy-error-codes-and-flaky-ui-tests.md
 files_owned:
   - src/contracts/api.contract.ts
   - src/core/api/errorCodes.ts

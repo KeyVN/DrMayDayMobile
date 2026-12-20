@@ -4,14 +4,15 @@ title: 'Chặng 1 — Sync Auth (/register, /refresh-token), Profile (+ Avatar) 
 type: task-brief
 wave: 2
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/sync-w2-auth-profile-notif
 blocked_by:
   - ./01-core-error-codes-refresh-cleartext.md
 blocks:
-  - '12-ship-sync-team-api-170 (planned)'
+  - ./12-ship-sync-team-api-170.md
+  - ./13-fix-legacy-error-codes-and-flaky-ui-tests.md
 files_owned:
   - src/contracts/auth.contract.ts
   - src/contracts/profile.contract.ts

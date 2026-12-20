@@ -4,15 +4,16 @@ title: 'Chặng 1 — Sync UAS7 (/uas7-scores/*, /patients/{id}/uas7-cycles, /ua
 type: task-brief
 wave: 2
 size: S
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/sync-w2-uas7
 blocked_by:
   - ./01-core-error-codes-refresh-cleartext.md
 blocks:
-  - '08-aas7-diary-uas7-seven-day-strip (planned)'
-  - '12-ship-sync-team-api-170 (planned)'
+  - ./08-aas7-diary-uas7-seven-day-strip.md
+  - ./12-ship-sync-team-api-170.md
+  - ./13-fix-legacy-error-codes-and-flaky-ui-tests.md
 files_owned:
   - src/contracts/uas7.contract.ts
   - src/features/uas7/api/uas7Mock.ts
