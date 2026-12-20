@@ -14,6 +14,7 @@ import {
   StateView,
   WarmCard,
 } from '../../../core/ui';
+import { RedAlertBanner } from '../../triage/components/RedAlertBanner';
 import {
   patientRecordRepository,
   type ClassifyAnswerInput,
@@ -93,6 +94,19 @@ export function ClassifyStartScreen({
       isOffline={isOffline}
       showOfflineBanner
     >
+      <RedAlertBanner
+        testID="classify-red-alert-banner"
+        title="Kiểm tra dấu hiệu báo động đỏ trước"
+        description="Nếu có khó thở, sưng môi/họng, chóng mặt hoặc đau bụng, hãy sàng lọc khẩn cấp ngay."
+        ctaLabel="Mở sàng lọc báo động đỏ"
+        onPress={() =>
+          navigation.navigate('RedAlertScreening', {
+            returnTo: 'ClassifyStart',
+          })
+        }
+        style={{ marginBottom: theme.spacing.md }}
+      />
+
       <AlertBox
         tone="info"
         message="Trả lời nhanh để hệ thống chọn mẫu phiếu khám phù hợp nhất cho bạn."

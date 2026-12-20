@@ -29,6 +29,9 @@ export type NotificationStackParamList = {
 
 export type PatientRecordStackParamList = {
   MedicalRecordHistory: undefined;
+  RedAlertScreening:
+    | { returnTo?: 'ClassifyStart' | 'MedicalRecordHistory' }
+    | undefined;
   ClassifyStart: undefined;
   CreateMedicalRecord: { templateId?: string } | undefined;
   MedicalRecordDetail: { medicalRecordId: string };

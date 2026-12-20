@@ -10,6 +10,7 @@ import { MedicalRecordHistoryScreen } from '../screens/MedicalRecordHistoryScree
 import { PatientLabResultScreen } from '../screens/PatientLabResultScreen';
 import { PatientPrescriptionScreen } from '../screens/PatientPrescriptionScreen';
 import { PreVisitReportScreen } from '../screens/PreVisitReportScreen';
+import { RedAlertScreeningScreen } from '../../triage/screens/RedAlertScreeningScreen';
 
 const Stack = createNativeStackNavigator<PatientRecordStackParamList>();
 
@@ -25,6 +26,11 @@ export function PatientRecordNavigator(): React.JSX.Element {
         name="MedicalRecordHistory"
         component={MedicalRecordHistoryScreen}
         options={{ title: 'Lịch sử bệnh án' }}
+      />
+      <Stack.Screen
+        name="RedAlertScreening"
+        component={RedAlertScreeningScreen}
+        options={{ title: 'Sàng lọc báo động đỏ' }}
       />
       <Stack.Screen
         name="ClassifyStart"

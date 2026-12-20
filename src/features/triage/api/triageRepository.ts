@@ -1,0 +1,312 @@
+import { z } from 'zod';
+import {
+  isApiSuccessCode,
+  type SlideApiEnvelope,
+} from '../../../contracts/api.contract';
+import {
+  DEFAULT_RED_ALERT_CONFIG,
+  DEFAULT_RED_ALERT_EMERGENCY_PHONE,
+  DEFAULT_RED_ALERT_QUESTIONS,
+  RED_ALERT_SYMPTOM_KEYS,
+  type ListRedAlertsParams,
+  type RedAlertConfigResponse,
+  type RedAlertQuestion,
+  type RedAlertScreeningResponse,
+  type RedAlertSymptomKey,
+  type SubmitRedAlertRequest,
+  type UpdateEmergencyCallRequest,
+} from '../../../contracts/triage.contract';
+import { ApiError, apiClient } from '../../../core/api/apiClient';
+import { isMockEnabled } from '../../../core/config/mockConfig';
+import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
+import {
+  attachRedAlertPatientMock,
+  getRedAlertConfigMock,
+  listRedAlertsMock,
+  recordEmergencyCallMock,
+  submitRedAlertMock,
+} from './triageMock';
+
+const symptomKeySet = new Set<string>(RED_ALERT_SYMPTOM_KEYS);
+
+const rawQuestionSchema = z.object({
+  key: z.string().optional(),
+  field: z.string().optional(),
+  code: z.string().optional(),
+  id: z.union([z.string(), z.number()]).optional(),
+  question_text: z.string().optional(),
+  text: z.string().optional(),
+  label: z.string().optional(),
+  title: z.string().optional(),
+  description: z.string().nullable().optional(),
+  order: z.number().optional(),
+});
+
+const redAlertConfigSchema = z
+  .object({
+    questionnaire_version: z.string().min(1),
+    default_emergency_phone: z.string().min(1).optional(),
+    emergency_warning_message: z.string().optional(),
+    questions: z.array(rawQuestionSchema).optional(),
+  })
+  .transform((raw): RedAlertConfigResponse => {
+    const normalizedQuestions: RedAlertQuestion[] = [];
+    const seenKeys = new Set<RedAlertSymptomKey>();
+
+    (raw.questions ?? []).forEach((item, index) => {
+      const candidateKey =
+        item.key ?? item.field ?? (typeof item.id === 'string' ? item.id : '');
+      const fallbackQuestion = DEFAULT_RED_ALERT_QUESTIONS[index];
+      const key: RedAlertSymptomKey | undefined = symptomKeySet.has(
+        candidateKey,
+      )
+        ? (candidateKey as RedAlertSymptomKey)
+        : fallbackQuestion?.key;
+
+      if (!key || seenKeys.has(key)) {
+        return;
+      }
+      seenKeys.add(key);
+
+      const defaultForKey = DEFAULT_RED_ALERT_QUESTIONS.find(
+        q => q.key === key,
+      );
+      normalizedQuestions.push({
+        key,
+        code: item.code ?? defaultForKey?.code,
+        question_text:
+          item.question_text ??
+          item.text ??
+          item.label ??
+          item.title ??
+          defaultForKey?.question_text ??
+          key,
+        description: item.description ?? defaultForKey?.description,
+        order: item.order ?? defaultForKey?.order ?? index + 1,
+      });
+    });
+
+    const finalQuestions =
+      normalizedQuestions.length >= RED_ALERT_SYMPTOM_KEYS.length
+        ? normalizedQuestions
+        : DEFAULT_RED_ALERT_QUESTIONS.map(defaultQ => {
+            const matched = normalizedQuestions.find(
+              q => q.key === defaultQ.key,
+            );
+            return matched ?? { ...defaultQ };
+          });
+
+    return {
+      questionnaire_version: raw.questionnaire_version,
+      default_emergency_phone:
+        raw.default_emergency_phone ?? DEFAULT_RED_ALERT_EMERGENCY_PHONE,
+      emergency_warning_message:
+        raw.emergency_warning_message ??
+        DEFAULT_RED_ALERT_CONFIG.emergency_warning_message,
+      questions: finalQuestions.sort(
+        (a, b) => (a.order ?? 99) - (b.order ?? 99),
+      ),
+    };
+  });
+
+const numericIdSchema = z
+  .union([z.number(), z.string()])
+  .transform(val => Number(val))
+  .refine(val => Number.isFinite(val), { message: 'ID không hợp lệ' });
+
+const nullableNumericIdSchema = z
+  .union([z.number(), z.string(), z.null()])
+  .optional()
+  .transform(val => {
+    if (val === undefined || val === null || val === '') {
+      return null;
+    }
+    const parsed = Number(val);
+    return Number.isFinite(parsed) ? parsed : null;
+  });
+
+const redAlertScreeningSchema: z.ZodType<RedAlertScreeningResponse> = z.object(
+  {
+    screening_id: numericIdSchema,
+    application_session_id: z.string(),
+    patient_id: nullableNumericIdSchema,
+    questionnaire_version: z.string().default('v1.0'),
+    has_breathing_difficulty: z.boolean(),
+    has_dizziness_or_chest_tightness: z.boolean(),
+    has_lip_tongue_or_throat_swelling: z.boolean(),
+    has_abdominal_pain_or_persistent_vomiting: z.boolean(),
+    has_anaphylaxis_risk: z.boolean(),
+    routing_result: z.string().default(''),
+    confirmed_emergency_call: z.boolean().optional().default(false),
+    emergency_call_button_pressed: z.boolean().optional().default(false),
+    emergency_phone_number: z
+      .string()
+      .nullable()
+      .optional()
+      .transform(v => v ?? null),
+    emergency_call_pressed_at: z
+      .string()
+      .nullable()
+      .optional()
+      .transform(v => v ?? null),
+    started_at: z
+      .string()
+      .nullable()
+      .optional()
+      .transform(v => v ?? null),
+    completed_at: z
+      .string()
+      .nullable()
+      .optional()
+      .transform(v => v ?? null),
+    updated_at: z
+      .string()
+      .nullable()
+      .optional()
+      .transform(v => v ?? null),
+    recommended_emergency_phone: z
+      .string()
+      .nullable()
+      .optional()
+      .transform(v => v ?? DEFAULT_RED_ALERT_EMERGENCY_PHONE),
+  },
+);
+
+const redAlertScreeningListSchema = z.array(redAlertScreeningSchema);
+
+function unwrapEnvelope<T>(
+  body: SlideApiEnvelope<T> | T,
+  fallbackMessage: string,
+): T {
+  if (
+    body !== null &&
+    typeof body === 'object' &&
+    'code' in body &&
+    'data' in body
+  ) {
+    const envelope = body as SlideApiEnvelope<T>;
+    if (!isApiSuccessCode(envelope.code)) {
+      throw new ApiError(envelope.message || fallbackMessage, {
+        code: String(envelope.code),
+      });
+    }
+    return envelope.data;
+  }
+  return body as T;
+}
+
+export async function getRedAlertConfig(): Promise<RedAlertConfigResponse> {
+  if (isMockEnabled('medicalRecord')) {
+    return redAlertConfigSchema.parse(getRedAlertConfigMock());
+  }
+
+  if (isOfflineReadOnlyMode()) {
+    return DEFAULT_RED_ALERT_CONFIG;
+  }
+
+  try {
+    const response = await apiClient.get<
+      SlideApiEnvelope<unknown> | unknown
+    >('/api/v1/triage/red-alert/config');
+    const data = unwrapEnvelope(
+      response.data,
+      'Không thể tải cấu hình sàng lọc báo động đỏ.',
+    );
+    return redAlertConfigSchema.parse(data);
+  } catch {
+    // Safety-first fallback: never block patient emergency screening when config fails.
+    return DEFAULT_RED_ALERT_CONFIG;
+  }
+}
+
+export async function submitRedAlert(
+  payload: SubmitRedAlertRequest,
+): Promise<RedAlertScreeningResponse> {
+  if (isMockEnabled('medicalRecord')) {
+    return redAlertScreeningSchema.parse(submitRedAlertMock(payload));
+  }
+
+  const response = await apiClient.post<SlideApiEnvelope<unknown> | unknown>(
+    '/api/v1/triage/red-alert',
+    payload,
+  );
+  const data = unwrapEnvelope(
+    response.data,
+    'Không thể gửi kết quả sàng lọc báo động đỏ.',
+  );
+  return redAlertScreeningSchema.parse(data);
+}
+
+export async function listRedAlerts(
+  params?: ListRedAlertsParams,
+): Promise<RedAlertScreeningResponse[]> {
+  if (isMockEnabled('medicalRecord')) {
+    return redAlertScreeningListSchema.parse(listRedAlertsMock(params));
+  }
+
+  const queryParams: Record<string, string | number | boolean> = {};
+  if (params?.patient_id !== undefined && params.patient_id !== null) {
+    queryParams.patient_id = params.patient_id;
+  }
+  if (params?.has_anaphylaxis_risk !== undefined) {
+    queryParams.has_anaphylaxis_risk = params.has_anaphylaxis_risk;
+  }
+
+  const response = await apiClient.get<SlideApiEnvelope<unknown> | unknown>(
+    '/api/v1/triage/red-alert',
+    { params: queryParams },
+  );
+  const data = unwrapEnvelope(
+    response.data,
+    'Không thể tải lịch sử sàng lọc báo động đỏ.',
+  );
+  return redAlertScreeningListSchema.parse(data);
+}
+
+export async function attachRedAlertPatient(
+  sessionId: string,
+): Promise<RedAlertScreeningResponse> {
+  const encodedId = encodeURIComponent(sessionId);
+  if (isMockEnabled('medicalRecord')) {
+    return redAlertScreeningSchema.parse(attachRedAlertPatientMock(sessionId));
+  }
+
+  const response = await apiClient.post<SlideApiEnvelope<unknown> | unknown>(
+    `/api/v1/triage/red-alert/${encodedId}/attach-patient`,
+  );
+  const data = unwrapEnvelope(
+    response.data,
+    'Không thể gắn phiên sàng lọc vào hồ sơ bệnh nhân.',
+  );
+  return redAlertScreeningSchema.parse(data);
+}
+
+export async function recordEmergencyCall(
+  sessionId: string,
+  payload: UpdateEmergencyCallRequest,
+): Promise<RedAlertScreeningResponse> {
+  const encodedId = encodeURIComponent(sessionId);
+  if (isMockEnabled('medicalRecord')) {
+    return redAlertScreeningSchema.parse(
+      recordEmergencyCallMock(sessionId, payload),
+    );
+  }
+
+  const response = await apiClient.put<SlideApiEnvelope<unknown> | unknown>(
+    `/api/v1/triage/red-alert/${encodedId}/emergency-call`,
+    payload,
+  );
+  const data = unwrapEnvelope(
+    response.data,
+    'Không thể ghi nhận cuộc gọi cấp cứu.',
+  );
+  return redAlertScreeningSchema.parse(data);
+}
+
+export const triageRepository = {
+  getRedAlertConfig,
+  submitRedAlert,
+  listRedAlerts,
+  attachRedAlertPatient,
+  recordEmergencyCall,
+};
