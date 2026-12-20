@@ -42,6 +42,9 @@ export type PatientRecordStackParamList = {
     medicalRecordId?: string;
     followUpDate?: string | null;
   };
+  AcuteGuidance:
+    | { templateId?: string; hasHighRiskNotice?: boolean }
+    | undefined;
 };
 
 export type Uas7StackParamList = {

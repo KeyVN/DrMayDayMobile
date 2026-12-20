@@ -1,0 +1,160 @@
+import React from 'react';
+import { onlineManager } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import { ACUTE_GUIDANCE_CONTENT } from '../../../src/features/patient-screening/content/acuteGuidanceContent';
+import {
+  AcuteGuidanceScreen,
+  type AcuteGuidanceScreenProps,
+} from '../../../src/features/patient-screening/screens/AcuteGuidanceScreen';
+
+const initialMetrics = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 44, left: 0, right: 0, bottom: 34 },
+};
+
+function createMockNavigation(): AcuteGuidanceScreenProps['navigation'] {
+  return {
+    navigate: jest.fn(),
+    goBack: jest.fn(),
+  } as unknown as AcuteGuidanceScreenProps['navigation'];
+}
+
+async function renderScreen(
+  params?: AcuteGuidanceScreenProps['route']['params'],
+) {
+  const navigation = createMockNavigation();
+  const route: AcuteGuidanceScreenProps['route'] = {
+    key: 'AcuteGuidance-1',
+    name: 'AcuteGuidance',
+    params,
+  };
+
+  await render(
+    <SafeAreaProvider initialMetrics={initialMetrics}>
+      <ThemeProvider>
+        <AcuteGuidanceScreen navigation={navigation} route={route} />
+      </ThemeProvider>
+    </SafeAreaProvider>,
+  );
+
+  return { navigation, route };
+}
+
+describe('AcuteGuidanceScreen', () => {
+  beforeEach(() => {
+    onlineManager.setOnline(true);
+  });
+
+  afterEach(async () => {
+    await cleanup();
+    onlineManager.setOnline(true);
+    jest.restoreAllMocks();
+  });
+
+  it('renders conclusion, home-care guidance, all 3 required milestones, and disclaimer from content module', async () => {
+    await renderScreen();
+
+    expect(screen.getByTestId('acute-guidance-title')).toHaveTextContent(
+      ACUTE_GUIDANCE_CONTENT.conclusionTitle,
+    );
+    expect(
+      screen.getByText(ACUTE_GUIDANCE_CONTENT.conclusionSummary),
+    ).toBeTruthy();
+
+    expect(screen.getByText(ACUTE_GUIDANCE_CONTENT.homeCareTitle)).toBeTruthy();
+    ACUTE_GUIDANCE_CONTENT.homeCareItems.forEach((item, index) => {
+      expect(
+        screen.getByTestId(`acute-guidance-home-care-item-${index}`),
+      ).toBeTruthy();
+      expect(screen.getByText(item)).toBeTruthy();
+    });
+
+    expect(
+      screen.getByText(ACUTE_GUIDANCE_CONTENT.milestonesTitle),
+    ).toBeTruthy();
+    expect(ACUTE_GUIDANCE_CONTENT.milestones).toHaveLength(3);
+    ACUTE_GUIDANCE_CONTENT.milestones.forEach(milestone => {
+      expect(
+        screen.getByTestId(`acute-guidance-milestone-${milestone.id}`),
+      ).toBeTruthy();
+      expect(screen.getByText(milestone.title)).toBeTruthy();
+      expect(screen.getByText(milestone.description)).toBeTruthy();
+    });
+
+    expect(screen.getByTestId('acute-guidance-disclaimer')).toBeTruthy();
+    expect(
+      screen.getByText(ACUTE_GUIDANCE_CONTENT.disclaimerMessage),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('acute-guidance-high-risk-notice')).toBeNull();
+  });
+
+  it('renders high-risk reminder banner when hasHighRiskNotice is true', async () => {
+    await renderScreen({ hasHighRiskNotice: true, templateId: 'tpl-acute-1' });
+
+    expect(screen.getByTestId('acute-guidance-high-risk-notice')).toBeTruthy();
+    expect(
+      screen.getByText(ACUTE_GUIDANCE_CONTENT.highRiskBannerTitle),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(ACUTE_GUIDANCE_CONTENT.highRiskBannerMessage),
+    ).toBeTruthy();
+  });
+
+  it('navigates to CreateMedicalRecord with templateId when primary CTA is pressed', async () => {
+    const { navigation } = await renderScreen({ templateId: 'tpl-acute-01' });
+
+    await fireEvent.press(screen.getByTestId('acute-guidance-continue-btn'));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('CreateMedicalRecord', {
+      templateId: 'tpl-acute-01',
+    });
+  });
+
+  it('navigates to CreateMedicalRecord without templateId when param is missing or blank', async () => {
+    const { navigation } = await renderScreen({ templateId: '   ' });
+
+    await fireEvent.press(screen.getByTestId('acute-guidance-continue-btn'));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('CreateMedicalRecord');
+  });
+
+  it('navigates to MedicalRecordHistory when secondary CTA ("Để sau") is pressed', async () => {
+    const { navigation } = await renderScreen();
+
+    await fireEvent.press(screen.getByTestId('acute-guidance-defer-btn'));
+
+    expect(navigation.navigate).toHaveBeenCalledWith('MedicalRecordHistory');
+  });
+
+  it('opens RedAlertScreening from shortcut under red-flag milestone', async () => {
+    const { navigation } = await renderScreen();
+
+    await fireEvent.press(
+      screen.getByTestId('acute-guidance-red-alert-shortcut'),
+    );
+
+    expect(navigation.navigate).toHaveBeenCalledWith('RedAlertScreening', {
+      returnTo: 'MedicalRecordHistory',
+    });
+  });
+
+  it('renders full static guidance even when offline', async () => {
+    onlineManager.setOnline(false);
+    const { navigation } = await renderScreen();
+
+    expect(screen.getByTestId('acute-guidance-title')).toHaveTextContent(
+      ACUTE_GUIDANCE_CONTENT.conclusionTitle,
+    );
+    expect(screen.getByTestId('acute-guidance-milestones-card')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('acute-guidance-defer-btn'));
+    expect(navigation.navigate).toHaveBeenCalledWith('MedicalRecordHistory');
+  });
+});
