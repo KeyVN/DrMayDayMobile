@@ -42,6 +42,9 @@ export type PatientRecordStackParamList = {
     medicalRecordId?: string;
     followUpDate?: string | null;
   };
+  AllergyTriggerScreening:
+    | { templateId?: string; branchType?: 'acute' | 'chronic' }
+    | undefined;
 };
 
 export type Uas7StackParamList = {
