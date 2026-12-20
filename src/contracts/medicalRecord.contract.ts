@@ -41,7 +41,7 @@ export interface MedicalRecordCreatePayload {
 }
 
 /**
- * Summary card model for `medrec06` / `medrec04` / `medrec13`.
+ * Summary card model for `medrec06` / `medrec04` / `medrec13` and mapped `ExamHistoryResponse`.
  */
 export interface MedicalRecordSummary {
   id: string;
@@ -56,6 +56,15 @@ export interface MedicalRecordSummary {
   created_at: string;
   updated_at?: string | null;
   completed_at?: string | null;
+  /** Optional fields from team backend `/patients/{id}/medical-records/history` & `/exams`. */
+  exam_id?: string | null;
+  follow_up_date?: string | null;
+  visit_number?: number | null;
+  next_visit_plan?: string | null;
+  record_type?: string | null;
+  exam_date?: string | null;
+  exam_session_type?: string | null;
+  clinic_name?: string | null;
 }
 
 /**
@@ -64,6 +73,94 @@ export interface MedicalRecordSummary {
 export interface MedicalRecordDetail extends MedicalRecordSummary {
   template?: Template;
   answers: MedicalRecordAnswer[];
+  visit_summary?: string | null;
+}
+
+/**
+ * Nested doctor summary in `ExamHistoryResponse` / `ExamResponse`.
+ */
+export interface ExamDoctorResponse {
+  doctor_id?: string | null;
+  full_name?: string | null;
+  specialty?: string | null;
+}
+
+/**
+ * Nested clinic summary in `ExamHistoryResponse` / `ExamResponse`.
+ */
+export interface ExamClinicResponse {
+  clinic_id?: string | null;
+  name?: string | null;
+  clinic_name?: string | null;
+}
+
+/**
+ * Team backend DTO for `GET /api/v1/patients/{patient_id}/medical-records/history`.
+ */
+export interface ExamHistoryResponse {
+  record_id: string;
+  record_type?: string | null;
+  exam_id?: string | null;
+  status?: string | null;
+  visit_number?: number | null;
+  exam_date?: string | null;
+  doctor_id?: string | null;
+  doctor?: ExamDoctorResponse | null;
+  clinic?: ExamClinicResponse | null;
+  exam_session_type?: string | null;
+  follow_up_date?: string | null;
+}
+
+/**
+ * Team backend DTO for `GET /api/v1/exams?record_id=`.
+ */
+export interface ExamResponse {
+  exam_id: string;
+  record_id?: string | null;
+  doctor_id?: string | null;
+  clinic_id?: string | null;
+  record_type?: string | null;
+  status?: string | null;
+  exam_date?: string | null;
+  visit_number?: number | null;
+  exam_session_type?: string | null;
+  serum_sample_collected?: boolean | null;
+  has_fever?: boolean | null;
+  fever_temperature_c?: number | null;
+  follow_up_date?: string | null;
+  visit_summary?: string | null;
+  next_visit_plan?: string | null;
+  instructions?: string | null;
+  doctor?: ExamDoctorResponse | null;
+  clinic?: ExamClinicResponse | null;
+}
+
+/**
+ * Team backend DTO for `GET /api/v1/medical-records/{id}`.
+ */
+export interface MedicalRecordDetailResponse {
+  record_id: string;
+  patient_id?: string | null;
+  record_type?: string | null;
+  template_id?: string | null;
+  status?: string | null;
+  exam_id?: string | null;
+  visit_number?: number | null;
+  follow_up_date?: string | null;
+  instructions?: string | null;
+  next_visit_plan?: string | null;
+  visit_summary?: string | null;
+  referral_diagnosis?: string | null;
+  initial_clinic_diagnosis?: string | null;
+  onset_duration_weeks?: number | null;
+  first_examination_at?: string | null;
+  outpatient_treatment_start_date?: string | null;
+  outpatient_treatment_end_date?: string | null;
+  insurance_treatment_outcome?: string | null;
+  family_history?: string | null;
+  family_history_details?: string | null;
+  treated_before_first_visit?: boolean | null;
+  full_name?: string | null;
 }
 
 /**

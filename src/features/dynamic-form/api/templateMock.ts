@@ -1,4 +1,11 @@
 import type { MediaAttachment } from '../../../contracts/media.contract';
+import type {
+  AnswerResponse,
+  CreateFormRecordRequest,
+  FormRecordResponse,
+  TemplateListParams,
+  UpsertAnswersRequest,
+} from '../../../contracts/template.contract';
 import { ApiError } from '../../../core/api/apiClient';
 
 export interface RawTemplateOption {
@@ -338,18 +345,137 @@ const MOCK_TEMPLATES_RAW: RawTemplate[] = [
 
 let answerImageStore: AnswerImageLink[] = [];
 let answerImageCounter = 0;
+let formRecordStore: Map<string, FormRecordResponse> = new Map();
+let formAnswerStore: Map<string, AnswerResponse[]> = new Map();
+let formRecordCounter = 0;
+let formAnswerCounter = 0;
 
 export function resetDynamicFormMocks(): void {
   answerImageStore = [];
   answerImageCounter = 0;
+  formRecordStore = new Map();
+  formAnswerStore = new Map();
+  formRecordCounter = 0;
+  formAnswerCounter = 0;
 }
 
 export function getMockAnswerImageStore(): AnswerImageLink[] {
   return [...answerImageStore];
 }
 
-export async function getTemplatesMock(): Promise<RawTemplate[]> {
-  return MOCK_TEMPLATES_RAW;
+export async function getTemplatesMock(
+  params?: TemplateListParams,
+): Promise<RawTemplate[]> {
+  if (params?.is_active === undefined) {
+    return MOCK_TEMPLATES_RAW;
+  }
+  return MOCK_TEMPLATES_RAW.filter(item => {
+    const active = item.is_active === true || item.is_active === '1' || item.is_active === 1;
+    return active === params.is_active;
+  });
+}
+
+export async function createFormRecordMock(
+  payload: CreateFormRecordRequest,
+): Promise<FormRecordResponse> {
+  const existing = Array.from(formRecordStore.values()).find(
+    rec =>
+      payload.patient_id !== undefined &&
+      String(rec.patient_id) === String(payload.patient_id) &&
+      rec.status !== 'completed' &&
+      rec.status !== 'cancelled',
+  );
+  if (existing) {
+    throw new ApiError(
+      'Bệnh nhân đang có hồ sơ bệnh án chưa hoàn tất.',
+      { code: '1005', status: 409 },
+    );
+  }
+
+  formRecordCounter += 1;
+  const recordId = `form-rec-${formRecordCounter}`;
+  const now = new Date().toISOString();
+  const created: FormRecordResponse = {
+    medical_record_id: recordId,
+    patient_id:
+      payload.patient_id !== undefined ? String(payload.patient_id) : null,
+    record_type: payload.loai_benh_an,
+    template_id: payload.template_id,
+    assigned_doctor_id: null,
+    created_by:
+      payload.patient_id !== undefined ? String(payload.patient_id) : null,
+    status: 'draft',
+    instructions: null,
+    created_at: now,
+  };
+  formRecordStore.set(recordId, created);
+
+  if (payload.answers && payload.answers.length > 0) {
+    const saved = payload.answers.map(ans => {
+      formAnswerCounter += 1;
+      return {
+        id: `form-ans-${formAnswerCounter}`,
+        medical_record_id: recordId,
+        question_id: ans.question_id,
+        question_option_id: ans.question_option_id ?? null,
+        answer_text: ans.answer_text ?? null,
+        answer_value: ans.answer_value ?? null,
+        answered_by: created.patient_id ?? null,
+        created_at: now,
+        updated_at: now,
+      };
+    });
+    formAnswerStore.set(recordId, saved);
+  } else {
+    formAnswerStore.set(recordId, []);
+  }
+
+  return created;
+}
+
+export async function getFormRecordAnswersMock(
+  medicalRecordId: string,
+): Promise<AnswerResponse[]> {
+  return [...(formAnswerStore.get(medicalRecordId) ?? [])];
+}
+
+export async function upsertFormRecordAnswersMock(
+  medicalRecordId: string,
+  payload: UpsertAnswersRequest,
+): Promise<AnswerResponse[]> {
+  const rec = formRecordStore.get(medicalRecordId);
+  if (rec && (rec.status === 'completed' || rec.status === 'cancelled')) {
+    throw new ApiError(
+      'Hồ sơ đã hoàn tất, không thể chỉnh sửa câu trả lời.',
+      { code: '1005', status: 409 },
+    );
+  }
+
+  const now = new Date().toISOString();
+  const current = formAnswerStore.get(medicalRecordId) ?? [];
+  const byQuestion = new Map<string, AnswerResponse>(
+    current.map(item => [item.question_id, item]),
+  );
+
+  for (const incoming of payload.answers) {
+    const prev = byQuestion.get(incoming.question_id);
+    formAnswerCounter += 1;
+    byQuestion.set(incoming.question_id, {
+      id: prev?.id ?? `form-ans-${formAnswerCounter}`,
+      medical_record_id: medicalRecordId,
+      question_id: incoming.question_id,
+      question_option_id: incoming.question_option_id ?? null,
+      answer_text: incoming.answer_text ?? null,
+      answer_value: incoming.answer_value ?? null,
+      answered_by: prev?.answered_by ?? rec?.patient_id ?? null,
+      created_at: prev?.created_at ?? now,
+      updated_at: now,
+    });
+  }
+
+  const next = Array.from(byQuestion.values());
+  formAnswerStore.set(medicalRecordId, next);
+  return next;
 }
 
 export async function getTemplateByIdMock(
