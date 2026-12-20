@@ -104,6 +104,10 @@ const templateSectionSchema: z.ZodType<TemplateSection> = z.object({
     .optional()
     .transform(v => v ?? 0),
   is_required: zodStringBoolean,
+  condition_rules: z
+    .union([z.array(conditionRuleSchema), z.record(z.string(), z.unknown())])
+    .nullable()
+    .optional(),
   questions: z.array(templateQuestionSchema).default([]),
 });
 

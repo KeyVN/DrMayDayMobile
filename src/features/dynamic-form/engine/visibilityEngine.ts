@@ -102,7 +102,9 @@ export function evaluateConditionRule(
 }
 
 function normalizeConditionRules(
-  rawRules: TemplateQuestion['condition_rules'],
+  rawRules:
+    | TemplateQuestion['condition_rules']
+    | TemplateSection['condition_rules'],
 ): ConditionRule[] {
   if (!rawRules) {
     return [];
@@ -126,6 +128,88 @@ export function buildQuestionsMap(
     }
   }
   return map;
+}
+
+export function buildQuestionToSectionMap(
+  sections: readonly TemplateSection[],
+): Map<string, TemplateSection> {
+  const map = new Map<string, TemplateSection>();
+  for (const section of sections) {
+    for (const question of section.questions) {
+      map.set(question.id, section);
+    }
+  }
+  return map;
+}
+
+/**
+ * Evaluates section-level `condition_rules` with cycle protection.
+ * Sections without `condition_rules` remain visible (100% backward compatible).
+ */
+export function isSectionVisible(
+  section: TemplateSection,
+  questionsById: ReadonlyMap<string, TemplateQuestion>,
+  answersMap: Record<string, DynamicFormAnswerValue>,
+  sectionByQuestionId?: ReadonlyMap<string, TemplateSection>,
+  visitedSections: Set<string> = new Set(),
+): boolean {
+  const rules = normalizeConditionRules(section.condition_rules);
+  if (rules.length === 0) {
+    return true;
+  }
+
+  if (visitedSections.has(section.id)) {
+    return false;
+  }
+
+  const nextVisitedSections = new Set(visitedSections);
+  nextVisitedSections.add(section.id);
+
+  for (const rule of rules) {
+    if (rule.question_id) {
+      const sourceQuestion = questionsById.get(rule.question_id);
+      if (sourceQuestion) {
+        const sourceSection = sectionByQuestionId?.get(sourceQuestion.id);
+        if (
+          sourceSection &&
+          !isSectionVisible(
+            sourceSection,
+            questionsById,
+            answersMap,
+            sectionByQuestionId,
+            nextVisitedSections,
+          )
+        ) {
+          return false;
+        }
+        if (!isQuestionVisible(sourceQuestion, questionsById, answersMap)) {
+          return false;
+        }
+      }
+    }
+    if (!evaluateConditionRule(rule, answersMap)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Filters sections by active role and section-level visibility conditions.
+ */
+export function filterVisibleSections(
+  sections: readonly TemplateSection[],
+  role: DynamicFormRole,
+  answersMap: Record<string, DynamicFormAnswerValue>,
+): TemplateSection[] {
+  const roleSections = filterSectionsByRole(sections, role);
+  const questionsById = buildQuestionsMap(roleSections);
+  const sectionByQuestionId = buildQuestionToSectionMap(roleSections);
+
+  return roleSections.filter(section =>
+    isSectionVisible(section, questionsById, answersMap, sectionByQuestionId),
+  );
 }
 
 /**
@@ -191,9 +275,15 @@ export function getVisibleQuestionIds(
   answersMap: Record<string, DynamicFormAnswerValue>,
 ): Set<string> {
   const questionsById = buildQuestionsMap(sections);
+  const sectionByQuestionId = buildQuestionToSectionMap(sections);
   const visible = new Set<string>();
 
   for (const section of sections) {
+    if (
+      !isSectionVisible(section, questionsById, answersMap, sectionByQuestionId)
+    ) {
+      continue;
+    }
     for (const question of section.questions) {
       if (isQuestionVisible(question, questionsById, answersMap)) {
         visible.add(question.id);

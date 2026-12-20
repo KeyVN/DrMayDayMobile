@@ -9,7 +9,7 @@ import { parseCheckboxValues } from './answerReducer';
 import {
   buildQuestionsMap,
   extractAnswerValues,
-  filterSectionsByRole,
+  filterVisibleSections,
   getVisibleQuestionsForSection,
   isSectionReadOnlyForRole,
   type DynamicFormRole,
@@ -228,7 +228,7 @@ export function validateForm(
   formReadOnly = false,
   allowEditPatientSections = false,
 ): FormValidationResult {
-  const sections = filterSectionsByRole(template.sections, role);
+  const sections = filterVisibleSections(template.sections, role, answersMap);
   const questionsById = buildQuestionsMap(sections);
   const errors: Record<string, string> = {};
   const errorCodes: Record<string, string> = {};

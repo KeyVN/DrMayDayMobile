@@ -17,6 +17,11 @@ import {
 import { templateRepository } from '../../../src/features/dynamic-form/api/templateRepository';
 import { DynamicFormWizard } from '../../../src/features/dynamic-form/components/DynamicFormWizard';
 import {
+  CHRONIC_B_MANIFESTATION_VALUES,
+  CHRONIC_B_QUESTION_IDS,
+  CHRONIC_B_TEMPLATE_FALLBACK,
+} from '../../../src/features/dynamic-form/templates/chronicBTemplateFallback';
+import {
   clearMediaMockStore,
   uploadMediaMock,
 } from '../../../src/features/media/api/mediaMock';
@@ -542,6 +547,93 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
 
     expect(screen.queryByTestId('dynamic-form-draft-saved-label')).toBeNull();
     expect(screen.queryByTestId('dynamic-form-clear-draft-btn')).toBeNull();
+    await screen.unmount();
+  });
+
+  it('dynamically shows/hides B.3 and B.4 steps when B.2 manifestation changes', async () => {
+    const screen = await renderWizard({
+      template: CHRONIC_B_TEMPLATE_FALLBACK,
+      role: 'patient',
+      initialAnswers: [
+        {
+          question_id: CHRONIC_B_QUESTION_IDS.b1OnsetDate,
+          answer_value: '2026-10-01',
+        },
+        {
+          question_id: CHRONIC_B_QUESTION_IDS.b1TotalWeeks,
+          answer_value: '8',
+        },
+        {
+          question_id: CHRONIC_B_QUESTION_IDS.b1EpisodePattern,
+          answer_value: 'daily',
+        },
+        {
+          question_id: CHRONIC_B_QUESTION_IDS.b2OnsetTriggerType,
+          answer_value: 'spontaneous',
+        },
+        {
+          question_id: CHRONIC_B_QUESTION_IDS.b2SymptomFrequency,
+          answer_value: '4_6_days',
+        },
+      ],
+      onSubmit: jest.fn(),
+    });
+
+    // Initially neither B.3 nor B.4 is shown -> 8 visible steps
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 1 / 8');
+
+    // Move to B.2
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+    expect(
+      screen.getByTestId('dynamic-form-section-title').props.children,
+    ).toBe('B.2. Biểu hiện bệnh & định hướng phân nhóm');
+
+    // Select 'wheal_only' -> 9 steps, next step is B.3
+    await fireEvent.press(
+      screen.getByTestId(
+        `question-${CHRONIC_B_QUESTION_IDS.b2Manifestation}-option-${CHRONIC_B_MANIFESTATION_VALUES.whealOnly}`,
+      ),
+    );
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 2 / 9');
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+    expect(
+      screen.getByTestId('dynamic-form-section-title').props.children,
+    ).toBe('B.3. Đặc điểm sẩn phù');
+
+    // Go back to B.2 and select 'angioedema_only' -> 9 steps, next step is B.4
+    await fireEvent.press(screen.getByTestId('dynamic-form-prev-btn'));
+    await fireEvent.press(
+      screen.getByTestId(
+        `question-${CHRONIC_B_QUESTION_IDS.b2Manifestation}-option-${CHRONIC_B_MANIFESTATION_VALUES.angioedemaOnly}`,
+      ),
+    );
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 2 / 9');
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+    expect(
+      screen.getByTestId('dynamic-form-section-title').props.children,
+    ).toBe('B.4. Đặc điểm phù mạch');
+
+    // Go back to B.2 and select 'both' -> 10 steps, next step is B.3
+    await fireEvent.press(screen.getByTestId('dynamic-form-prev-btn'));
+    await fireEvent.press(
+      screen.getByTestId(
+        `question-${CHRONIC_B_QUESTION_IDS.b2Manifestation}-option-${CHRONIC_B_MANIFESTATION_VALUES.both}`,
+      ),
+    );
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 2 / 10');
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+    expect(
+      screen.getByTestId('dynamic-form-section-title').props.children,
+    ).toBe('B.3. Đặc điểm sẩn phù');
+
     await screen.unmount();
   });
 });

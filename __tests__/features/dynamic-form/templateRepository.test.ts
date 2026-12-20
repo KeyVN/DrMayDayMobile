@@ -6,6 +6,7 @@ import {
   parseTemplate,
   templateRepository,
 } from '../../../src/features/dynamic-form/api/templateRepository';
+import { CHRONIC_B_TEMPLATE_FALLBACK } from '../../../src/features/dynamic-form/templates/chronicBTemplateFallback';
 import {
   clearMediaMockStore,
   uploadMediaMock,
@@ -325,5 +326,74 @@ describe('templateRepository & ansimg01/ansimg03/ansimg04', () => {
       mime_type: undefined,
       created_at: undefined,
     });
+  });
+
+  it('parses section-level condition_rules (array, object, null, omitted) and CHRONIC_B_TEMPLATE_FALLBACK', () => {
+    const parsedWithRules = parseTemplate({
+      id: 'tmpl-sec-rules',
+      name: 'Mẫu có điều kiện section',
+      sections: [
+        {
+          id: 's-omitted',
+          title: 'Không có condition_rules',
+          filled_by: 'patient',
+          order: 1,
+          is_required: '1',
+          questions: [],
+        },
+        {
+          id: 's-null',
+          title: 'condition_rules null',
+          filled_by: 'patient',
+          order: 2,
+          is_required: '0',
+          condition_rules: null,
+          questions: [],
+        },
+        {
+          id: 's-array',
+          title: 'condition_rules array',
+          filled_by: 'patient',
+          order: 3,
+          is_required: '1',
+          condition_rules: [
+            { question_id: 10, operator: 'in', value: ['wheal_only', 'both'] },
+          ],
+          questions: [],
+        },
+        {
+          id: 's-object',
+          title: 'condition_rules object',
+          filled_by: 'patient',
+          order: 4,
+          is_required: '0',
+          condition_rules: {
+            question_id: 'q-src',
+            operator: 'eq',
+            value: 'yes',
+          },
+          questions: [],
+        },
+      ],
+    });
+
+    expect(parsedWithRules.sections[0].condition_rules).toBeUndefined();
+    expect(parsedWithRules.sections[1].condition_rules).toBeNull();
+    expect(parsedWithRules.sections[2].condition_rules).toEqual([
+      { question_id: '10', operator: 'in', value: ['wheal_only', 'both'] },
+    ]);
+    expect(parsedWithRules.sections[3].condition_rules).toEqual({
+      question_id: 'q-src',
+      operator: 'eq',
+      value: 'yes',
+    });
+
+    const parsedFallback = parseTemplate(CHRONIC_B_TEMPLATE_FALLBACK);
+    expect(parsedFallback.sections).toHaveLength(10);
+    const questionCount = parsedFallback.sections.reduce(
+      (sum, section) => sum + section.questions.length,
+      0,
+    );
+    expect(questionCount).toBe(56);
   });
 });
