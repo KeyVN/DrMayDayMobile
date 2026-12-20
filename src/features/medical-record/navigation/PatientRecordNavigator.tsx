@@ -11,6 +11,7 @@ import { PatientLabResultScreen } from '../screens/PatientLabResultScreen';
 import { PatientPrescriptionScreen } from '../screens/PatientPrescriptionScreen';
 import { PreVisitReportScreen } from '../screens/PreVisitReportScreen';
 import { RedAlertScreeningScreen } from '../../triage/screens/RedAlertScreeningScreen';
+import { ChronicSubgroupGuidanceScreen } from '../../patient-screening/screens/ChronicSubgroupGuidanceScreen';
 
 const Stack = createNativeStackNavigator<PatientRecordStackParamList>();
 
@@ -61,6 +62,11 @@ export function PatientRecordNavigator(): React.JSX.Element {
         name="PreVisitReport"
         component={PreVisitReportScreen}
         options={{ title: 'Báo cáo trước tái khám' }}
+      />
+      <Stack.Screen
+        name="ChronicSubgroupGuidance"
+        component={ChronicSubgroupGuidanceScreen}
+        options={{ title: 'Định hướng mạn tính' }}
       />
     </Stack.Navigator>
   );

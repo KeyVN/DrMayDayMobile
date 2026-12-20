@@ -42,6 +42,12 @@ export type PatientRecordStackParamList = {
     medicalRecordId?: string;
     followUpDate?: string | null;
   };
+  ChronicSubgroupGuidance:
+    | {
+        templateId?: string;
+        initialSubgroup?: 'csu' | 'cindu' | 'csu_cindu' | 'angioedema_only';
+      }
+    | undefined;
 };
 
 export type Uas7StackParamList = {
