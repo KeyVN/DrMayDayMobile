@@ -1,10 +1,12 @@
 import { apiClient, ApiError } from '../../../src/core/api/apiClient';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import {
+  deleteProfileAvatar,
   getProfile,
   listBranches,
   resetProfileRepositoryCache,
   updateProfile,
+  uploadProfileAvatar,
 } from '../../../src/features/profile/api/profileRepository';
 import { resetMockProfile } from '../../../src/features/profile/api/profileMock';
 
@@ -603,6 +605,34 @@ describe('profileRepository', () => {
       expect(profile.id).toBe('12');
       expect(profile.fullName).toBe('Người dùng mới');
       expect(profile.workPlace).toBeNull();
+    });
+
+    it('uploads and deletes profile avatar via PUT/DELETE /api/v1/profile/avatar', async () => {
+      const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: { avatar_url: 'http://160.191.46.107:8090/avatars/me.jpg' },
+        },
+      });
+      const deleteSpy = jest.spyOn(apiClient, 'delete').mockResolvedValueOnce({
+        data: { code: '1000', data: null },
+      });
+
+      const uploaded = await uploadProfileAvatar(
+        { uri: 'file:///tmp/avatar.jpg', name: 'avatar.jpg', type: 'image/jpeg' },
+        { useMock: false },
+      );
+      expect(putSpy).toHaveBeenCalledWith(
+        '/api/v1/profile/avatar',
+        expect.any(FormData),
+        { headers: { 'Content-Type': 'multipart/form-data' } },
+      );
+      expect(uploaded).toEqual({
+        avatar_url: 'http://160.191.46.107:8090/avatars/me.jpg',
+      });
+
+      await deleteProfileAvatar({ useMock: false });
+      expect(deleteSpy).toHaveBeenCalledWith('/api/v1/profile/avatar');
     });
   });
 });

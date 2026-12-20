@@ -36,26 +36,40 @@ const notificationTypeSchema = z.enum(['appointment', 'lab_result', 'general']);
 
 export const notificationItemSchema: z.ZodType<NotificationItem> = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
+  user_id: z.union([z.string(), z.number()]).optional(),
   title: z.string(),
   body: z.string(),
   type: notificationTypeSchema,
+  avatar: z.string().nullable().optional(),
   reference_id: z
     .union([z.string(), z.number()])
     .transform(String)
     .nullable()
     .optional(),
   is_read: zodStringBoolean,
+  read_at: z.string().nullable().optional(),
   created_at: z.string(),
+  updated_at: z.string().nullable().optional(),
+});
+
+const rawPaginatedNotificationsSchema = z.object({
+  items: z.array(notificationItemSchema),
+  page: zodStringNumber,
+  page_size: zodOptionalStringNumber.optional(),
+  limit: zodOptionalStringNumber.optional(),
+  total_items: zodOptionalStringNumber.optional(),
+  total_records: zodOptionalStringNumber.optional(),
+  total_pages: zodOptionalStringNumber.optional(),
 });
 
 const paginatedNotificationsSchema: z.ZodType<PaginatedResponse<NotificationItem>> =
-  z.object({
-    items: z.array(notificationItemSchema),
-    page: zodStringNumber,
-    limit: zodStringNumber,
-    total_records: zodStringNumber,
-    total_pages: zodOptionalStringNumber,
-  });
+  rawPaginatedNotificationsSchema.transform(raw => ({
+    items: raw.items,
+    page: raw.page,
+    limit: raw.page_size ?? raw.limit ?? raw.items.length,
+    total_records: raw.total_items ?? raw.total_records ?? raw.items.length,
+    ...(raw.total_pages !== undefined ? { total_pages: raw.total_pages } : {}),
+  }));
 
 function unwrapEnvelopeData(raw: unknown): unknown {
   if (typeof raw === 'object' && raw !== null && 'data' in raw) {
@@ -95,7 +109,7 @@ export async function registerDeviceToken(
 
   const rawResponse = useMock
     ? await mockRegisterDeviceToken(validated)
-    : (await apiClient.post('/api/v1/device-tokens', validated)).data;
+    : (await apiClient.post('/api/v1/notifications/token', validated)).data;
 
   const data = unwrapEnvelopeData(rawResponse);
   return deviceTokenPayloadSchema.parse(data);
@@ -105,16 +119,20 @@ export async function registerDeviceToken(
  * `notif01`: Fetch paginated notifications with `is_read` coerced via `zodStringBoolean`.
  */
 export async function getNotifications(
-  params?: { page?: number; limit?: number },
+  params?: { page?: number; page_size?: number; limit?: number },
   options?: NotificationRepositoryOptions,
 ): Promise<PaginatedResponse<NotificationItem>> {
   const page = params?.page ?? 1;
-  const limit = params?.limit ?? 20;
+  const pageSize = params?.page_size ?? params?.limit ?? 20;
   const useMock = options?.useMock ?? isMockEnabled('notifications');
 
   const rawResponse = useMock
-    ? await mockGetNotifications({ page, limit })
-    : (await apiClient.get('/api/v1/notifications', { params: { page, limit } })).data;
+    ? await mockGetNotifications({ page, page_size: pageSize })
+    : (
+        await apiClient.get('/api/v1/notifications', {
+          params: { page, page_size: pageSize },
+        })
+      ).data;
 
   const data = unwrapEnvelopeData(rawResponse);
   return paginatedNotificationsSchema.parse(data);

@@ -1,5 +1,7 @@
 import type { SlideApiEnvelope } from '../../../contracts/api.contract';
 import type {
+  AvatarResponse,
+  AvatarUploadFile,
   BranchSummary,
   PatientProfile,
   UpdateProfilePayload,
@@ -8,6 +10,7 @@ import { apiClient, ApiError } from '../../../core/api/apiClient';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { getSessionState } from '../../../core/session/sessionStore';
 import {
+  mapAvatarResponse,
   mapBranchListResponse,
   mapDtoToEmployeeProfile,
   mapDtoToPatientProfile,
@@ -20,9 +23,11 @@ import {
   type RawProfileDto,
 } from './profileMapper';
 import {
+  deleteMockProfileAvatar,
   getMockProfile,
   listMockBranches,
   updateMockProfile,
+  uploadMockProfileAvatar,
 } from './profileMock';
 
 export const PROFILE_QUERY_KEY = ['profile', 'me'] as const;
@@ -67,6 +72,7 @@ function isSubProfileMissingError(error: unknown): boolean {
   if (error instanceof ApiError) {
     const rawCode = error.normalized?.rawCode;
     return (
+      error.code === '1004' ||
       error.code === '9994' ||
       rawCode === '3007' ||
       rawCode === '3009' ||
@@ -76,6 +82,59 @@ function isSubProfileMissingError(error: unknown): boolean {
   }
   return false;
 }
+
+export async function getPersonProfile(
+  options: ProfileRepositoryOptions = {},
+): Promise<PatientProfile> {
+  const useMock = options.useMock ?? isMockEnabled('profile');
+  if (useMock) {
+    return getMockProfile();
+  }
+  const personRes = await apiClient.get<
+    SlideApiEnvelope<RawProfileDto> | RawProfileDto
+  >('/api/v1/profile/person');
+  const personDto = unwrapDto(personRes.data);
+  rememberPersonDob(personDto);
+  return mapDtoToPatientProfile(personDto, options.previousProfile ?? undefined);
+}
+
+export async function uploadProfileAvatar(
+  file: AvatarUploadFile,
+  options: Pick<ProfileRepositoryOptions, 'useMock'> = {},
+): Promise<AvatarResponse> {
+  const useMock = options.useMock ?? isMockEnabled('profile');
+  if (useMock) {
+    return uploadMockProfileAvatar(file);
+  }
+
+  const formData = new FormData();
+  formData.append('file', {
+    uri: file.uri,
+    name: file.name?.trim() || 'avatar.jpg',
+    type: file.type?.trim() || 'image/jpeg',
+  } as unknown as Blob);
+
+  const res = await apiClient.put<
+    SlideApiEnvelope<AvatarResponse> | AvatarResponse
+  >('/api/v1/profile/avatar', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return mapAvatarResponse(res.data);
+}
+
+export async function deleteProfileAvatar(
+  options: Pick<ProfileRepositoryOptions, 'useMock'> = {},
+): Promise<void> {
+  const useMock = options.useMock ?? isMockEnabled('profile');
+  if (useMock) {
+    await deleteMockProfileAvatar();
+    return;
+  }
+  await apiClient.delete('/api/v1/profile/avatar');
+}
+
+export const uploadAvatar = uploadProfileAvatar;
+export const deleteAvatar = deleteProfileAvatar;
 
 export async function listBranches(
   options: Pick<ProfileRepositoryOptions, 'useMock'> = {},

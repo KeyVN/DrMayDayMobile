@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type {
+  AvatarResponse,
   BackendProfileDto,
   BranchSummary,
   EmployeeProfile,
@@ -24,7 +25,8 @@ export type RawProfileDto = Partial<
   user_id?: string | number;
   gender?: string | null;
   year_of_birth?: number | string | null;
-  date_of_birth?: string | null;
+  date_of_birth?: string | number | null;
+  avatar_url?: string | null;
   phone?: string | null;
   phone_number?: string | null;
   province_city?: string | null;
@@ -220,9 +222,32 @@ function parseFirstVisit(value: unknown, fallback: boolean): boolean {
   return parsed.success ? parsed.data : fallback;
 }
 
+export const zodPersonDateOfBirth = z.union([
+  z.string(),
+  z.number(),
+  z.null(),
+  z.undefined(),
+]);
+
+export const avatarResponseSchema: z.ZodType<AvatarResponse> = z.object({
+  avatar_url: z.string(),
+});
+
+export function mapAvatarResponse(raw: unknown): AvatarResponse {
+  const payload =
+    typeof raw === 'object' &&
+    raw !== null &&
+    'data' in raw &&
+    typeof (raw as { data?: unknown }).data === 'object' &&
+    (raw as { data?: unknown }).data !== null
+      ? (raw as { data: unknown }).data
+      : raw;
+  return avatarResponseSchema.parse(payload);
+}
+
 function parseYearOfBirth(
   value: unknown,
-  dateOfBirth: string | null | undefined,
+  dateOfBirth: string | number | null | undefined,
   fallback: number | null,
 ): number | null {
   if (value !== undefined && value !== null) {
@@ -231,10 +256,27 @@ function parseYearOfBirth(
       return Math.trunc(parsed.data);
     }
   }
-  if (typeof dateOfBirth === 'string') {
-    const match = /^(\d{4})/.exec(dateOfBirth.trim());
-    if (match) {
-      return Number(match[1]);
+  const coercedDob = zodPersonDateOfBirth.safeParse(dateOfBirth);
+  if (coercedDob.success) {
+    const dob = coercedDob.data;
+    if (typeof dob === 'number' && Number.isFinite(dob)) {
+      const intVal = Math.trunc(dob);
+      if (intVal >= MIN_BIRTH_YEAR && intVal <= 2100) {
+        return intVal;
+      }
+      if (intVal > 0) {
+        const ms = intVal > 1e11 ? intVal : intVal * 1000;
+        const year = new Date(ms).getUTCFullYear();
+        if (year >= MIN_BIRTH_YEAR && year <= 2100) {
+          return year;
+        }
+      }
+    } else if (typeof dob === 'string') {
+      const trimmed = dob.trim();
+      const match = /^(\d{4})/.exec(trimmed);
+      if (match) {
+        return Number(match[1]);
+      }
     }
   }
   return fallback;
@@ -421,6 +463,14 @@ export function mapDtoToPatientProfile(
           )
         : fallback?.nextOfKinPhone ?? null,
     firstVisit: parseFirstVisit(dto.first_visit, fallback?.firstVisit ?? false),
+    ...(dto.avatar_url !== undefined || fallback?.avatarUrl !== undefined
+      ? {
+          avatarUrl:
+            dto.avatar_url !== undefined
+              ? normalizeNullableString(dto.avatar_url)
+              : fallback?.avatarUrl ?? null,
+        }
+      : {}),
     ...(dto.branch_id !== undefined || fallback?.branchId !== undefined
       ? {
           branchId:
@@ -439,6 +489,9 @@ export function mapDtoToPatientProfile(
       : {}),
   };
 }
+
+export const mapPersonProfile = mapDtoToPatientProfile;
+export const mapPatientProfile = mapDtoToPatientProfile;
 
 export function mapProfileToBackendUpdateDto(
   payload: UpdateProfilePayload,

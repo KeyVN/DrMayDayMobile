@@ -120,14 +120,14 @@ describe('authMapper', () => {
   });
 
   describe('login & reset-password request mapping', () => {
-    it('trims phone/email in login payload and supports phone or email', () => {
+    it('trims phone/email/login_identifier in login payload', () => {
       expect(
         mapLoginRequestToBackendPayload({
           phone: ' 0912345678 ',
           password: 'Patient@123',
         }),
       ).toEqual({
-        phone: '0912345678',
+        login_identifier: '0912345678',
         password: 'Patient@123',
       });
 
@@ -137,7 +137,17 @@ describe('authMapper', () => {
           password: 'Patient@123',
         }),
       ).toEqual({
-        email: 'patient@drmayday.vn',
+        login_identifier: 'patient@drmayday.vn',
+        password: 'Patient@123',
+      });
+
+      expect(
+        mapLoginRequestToBackendPayload({
+          login_identifier: ' user01 ',
+          password: 'Patient@123',
+        }),
+      ).toEqual({
+        login_identifier: 'user01',
         password: 'Patient@123',
       });
     });
@@ -303,10 +313,10 @@ describe('authMapper', () => {
         }),
       ).toEqual({
         full_name: 'Nguyễn Thị E',
-        phone: '0912345678',
+        phone_number: '0912345678',
+        username: '0912345678',
         password: 'Password@123',
         confirm_password: 'Password@123',
-        role: 'PATIENT',
       });
 
       expect(
@@ -320,11 +330,10 @@ describe('authMapper', () => {
         }),
       ).toEqual({
         full_name: 'Nguyễn Thị E',
-        phone: '0912345678',
-        email: 'e@drmayday.vn',
+        phone_number: '0912345678',
+        username: 'e@drmayday.vn',
         password: 'Password@123',
         confirm_password: 'Password@123',
-        role: 'PATIENT',
       });
     });
   });
