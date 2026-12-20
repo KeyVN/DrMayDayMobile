@@ -23,9 +23,13 @@ interface RefreshableRequestConfig extends InternalAxiosRequestConfig {
 
 const AUTH_REFRESH_EXCLUDED_PATHS = [
   '/auth/login',
+  '/auth/register',
   '/auth/signup',
+  '/auth/refresh-token',
   '/auth/refresh',
   '/auth/logout',
+  '/auth/forgot-password',
+  '/auth/reset-password',
 ];
 
 export class ApiError extends Error {
@@ -178,7 +182,7 @@ export function attachApiInterceptors(client: AxiosInstance): AxiosInstance {
               response: {
                 status: 401,
                 data: {
-                  code: '9998',
+                  code: '1002',
                   message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
                 },
               },
@@ -189,7 +193,7 @@ export function attachApiInterceptors(client: AxiosInstance): AxiosInstance {
 
         try {
           const response = await client.post<SlideApiEnvelope<unknown>>(
-            '/api/v1/auth/refresh',
+            '/api/v1/auth/refresh-token',
             { refresh_token: refreshToken },
             { _skipAuthRefresh: true } as RefreshableRequestConfig,
           );

@@ -3,17 +3,18 @@ import {
   API_TIMEOUT_MS,
   LOCAL_API_BASE_URL,
   PRODUCTION_API_BASE_URL,
+  TEAM_API_BASE_URL,
   USE_MOCK,
   isMockEnabled,
 } from '../../../src/core/config/mockConfig';
 
-describe('mockConfig production API configuration', () => {
-  it('points API_BASE_URL to the Railway HTTPS production endpoint', () => {
+describe('mockConfig API configuration', () => {
+  it('points API_BASE_URL to TEAM_API_BASE_URL while keeping PRODUCTION_API_BASE_URL', () => {
     expect(PRODUCTION_API_BASE_URL).toBe(
       'https://drmaydaybackend-production.up.railway.app',
     );
-    expect(API_BASE_URL).toBe(PRODUCTION_API_BASE_URL);
-    expect(API_BASE_URL.startsWith('https://')).toBe(true);
+    expect(TEAM_API_BASE_URL).toBe('http://160.191.46.107:8090');
+    expect(API_BASE_URL).toBe(TEAM_API_BASE_URL);
     expect(API_TIMEOUT_MS).toBe(15000);
   });
 

@@ -81,11 +81,40 @@ describe('apiClient interceptors', () => {
     let capturedAuthHeader: unknown;
     apiClient.defaults.adapter = mockAxiosAdapter(async config => {
       capturedAuthHeader = config.headers.Authorization;
-      return { status: 200, data: { code: 1001, data: { id: 'rec-1' } } };
+      return { status: 200, data: { code: 1000, data: { id: 'rec-1' } } };
     });
 
     await apiClient.post('/api/v1/auth/login', {});
     expect(capturedAuthHeader).toBeUndefined();
+  });
+
+  it('treats HTTP 200 envelope code 1001 as validation error instead of success', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'valid-token',
+      role: 'PATIENT',
+      user: { id: 'u1', role: 'PATIENT' },
+    });
+
+    const fieldErrors = [{ field: 'full_name', reason: 'must not be blank' }];
+    apiClient.defaults.adapter = mockAxiosAdapter(async () => ({
+      status: 200,
+      data: {
+        code: '1001',
+        message: 'INVALID_REQUEST',
+        data: { errors: fieldErrors },
+      },
+    }));
+
+    await expect(apiClient.post('/api/v1/profile', {})).rejects.toMatchObject({
+      name: 'ApiError',
+      code: '1001',
+      normalized: {
+        code: '1001',
+        isAuthExpired: false,
+        details: fieldErrors,
+      },
+    });
+    expect(clearSpy).not.toHaveBeenCalled();
   });
 
   it('clears session and rejects with ApiError on HTTP 401', async () => {
@@ -107,7 +136,7 @@ describe('apiClient interceptors', () => {
     expect(useSessionStore.getState().token).toBeNull();
   });
 
-  it.each([9998, '9998', 3003, '3003'])(
+  it.each([1002, '1002', 3003, '3003'])(
     'clears session and rejects with ApiError on auth-expired code %p even on HTTP 200',
     async code => {
       await useSessionStore.getState().setSession({
@@ -125,14 +154,14 @@ describe('apiClient interceptors', () => {
         apiClient.get('/api/v1/medical-records'),
       ).rejects.toMatchObject({
         name: 'ApiError',
-        code: '9998',
+        code: '1002',
       });
       expect(clearSpy).toHaveBeenCalledTimes(1);
       expect(useSessionStore.getState().token).toBeNull();
     },
   );
 
-  it('does NOT clear session on non-auth business error (e.g. 1010)', async () => {
+  it('does NOT clear session on non-auth business error (e.g. 1005)', async () => {
     await useSessionStore.getState().setSession({
       token: 'valid-token',
       role: 'PATIENT',
@@ -141,41 +170,80 @@ describe('apiClient interceptors', () => {
 
     apiClient.defaults.adapter = mockAxiosAdapter(async () => ({
       status: 200,
-      data: { code: 1010, message: 'Duplicate entry' },
+      data: { code: 1005, message: 'Duplicate entry' },
     }));
 
     await expect(apiClient.post('/api/v1/uas7', {})).rejects.toMatchObject({
       name: 'ApiError',
-      code: '1010',
+      code: '1005',
     });
     expect(clearSpy).not.toHaveBeenCalled();
     expect(useSessionStore.getState().token).toBe('valid-token');
   });
 
-  it('rejects with ApiError code 1004 and does NOT clear session on HTTP 401 with code 3008', async () => {
+  it('rejects with ApiError code 1007 and does NOT refresh or clear session on HTTP 401 wrong password', async () => {
     await useSessionStore.getState().setSession({
       token: 'valid-token',
+      refreshToken: 'valid-refresh-token',
       role: 'PATIENT',
       user: { id: 'u1', role: 'PATIENT' },
     });
 
-    apiClient.defaults.adapter = mockAxiosAdapter(async () => ({
-      status: 401,
-      data: { code: '3008', message: 'Mật khẩu hiện tại không đúng' },
-    }));
+    let refreshCalls = 0;
+    apiClient.defaults.adapter = mockAxiosAdapter(async config => {
+      if (config.url === '/api/v1/auth/refresh-token') {
+        refreshCalls += 1;
+      }
+      return {
+        status: 401,
+        data: { code: '1007', message: 'Mật khẩu hiện tại không đúng' },
+      };
+    });
 
     await expect(
       apiClient.put('/api/v1/auth/change-password', {}),
     ).rejects.toMatchObject({
       name: 'ApiError',
-      code: '1004',
+      code: '1007',
       status: 401,
     });
+    expect(refreshCalls).toBe(0);
     expect(clearSpy).not.toHaveBeenCalled();
     expect(useSessionStore.getState().token).toBe('valid-token');
   });
 
-  it('silently refreshes token on HTTP 401 and retries original request with new Bearer token', async () => {
+  it('rejects with ApiError code 1008 and does NOT clear session on OTP/reset endpoints', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'valid-token',
+      refreshToken: 'valid-refresh-token',
+      role: 'PATIENT',
+      user: { id: 'u1', role: 'PATIENT' },
+    });
+
+    let refreshCalls = 0;
+    apiClient.defaults.adapter = mockAxiosAdapter(async config => {
+      if (config.url === '/api/v1/auth/refresh-token') {
+        refreshCalls += 1;
+      }
+      return {
+        status: 401,
+        data: { code: '1008', message: 'CODE_VERIFY_INCORRECT' },
+      };
+    });
+
+    await expect(
+      apiClient.post('/api/v1/auth/verify-otp', {}),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      code: '1008',
+      status: 401,
+    });
+    expect(refreshCalls).toBe(0);
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().token).toBe('valid-token');
+  });
+
+  it('silently refreshes token via /api/v1/auth/refresh-token on HTTP 401/1002 and retries original request', async () => {
     await useSessionStore.getState().setSession({
       token: 'expired-access-token',
       refreshToken: 'valid-refresh-token',
@@ -191,7 +259,7 @@ describe('apiClient interceptors', () => {
     const profileAuthHeaders: unknown[] = [];
 
     apiClient.defaults.adapter = mockAxiosAdapter(async config => {
-      if (config.url === '/api/v1/auth/refresh') {
+      if (config.url === '/api/v1/auth/refresh-token') {
         refreshCallCount += 1;
         const body =
           typeof config.data === 'string'
@@ -219,7 +287,10 @@ describe('apiClient interceptors', () => {
       if (config.url === '/api/v1/profile') {
         profileAuthHeaders.push(config.headers.Authorization);
         if (config.headers.Authorization === 'Bearer expired-access-token') {
-          return { status: 401, data: { message: 'Token expired' } };
+          return {
+            status: 401,
+            data: { code: '1002', message: 'TOKEN_EXPIRED' },
+          };
         }
         return {
           status: 200,
@@ -246,7 +317,7 @@ describe('apiClient interceptors', () => {
     expect(useSessionStore.getState().refreshToken).toBe('fresh-refresh-token');
   });
 
-  it('silently refreshes token on HTTP 200 envelope code 9998/3003 and retries seamlessly', async () => {
+  it('silently refreshes token on HTTP 200 envelope code 1002 and retries seamlessly', async () => {
     await useSessionStore.getState().setSession({
       token: 'expired-envelope-token',
       refreshToken: 'refresh-envelope-1',
@@ -257,7 +328,7 @@ describe('apiClient interceptors', () => {
     let refreshCallCount = 0;
 
     apiClient.defaults.adapter = mockAxiosAdapter(async config => {
-      if (config.url === '/api/v1/auth/refresh') {
+      if (config.url === '/api/v1/auth/refresh-token') {
         refreshCallCount += 1;
         return {
           status: 200,
@@ -276,7 +347,7 @@ describe('apiClient interceptors', () => {
         if (config.headers.Authorization === 'Bearer expired-envelope-token') {
           return {
             status: 200,
-            data: { code: '9998', message: 'Token expired' },
+            data: { code: '1002', message: 'Token expired' },
           };
         }
         return { status: 200, data: { code: 1000, data: { items: [] } } };
@@ -292,7 +363,7 @@ describe('apiClient interceptors', () => {
     expect(useSessionStore.getState().token).toBe('rotated-access-token');
   });
 
-  it('deduplicates concurrent 401 responses into a single-flight /auth/refresh call', async () => {
+  it('deduplicates concurrent 401/1002 responses into a single-flight /auth/refresh-token call', async () => {
     await useSessionStore.getState().setSession({
       token: 'stale-token',
       refreshToken: 'shared-refresh-token',
@@ -307,7 +378,7 @@ describe('apiClient interceptors', () => {
     });
 
     apiClient.defaults.adapter = mockAxiosAdapter(async config => {
-      if (config.url === '/api/v1/auth/refresh') {
+      if (config.url === '/api/v1/auth/refresh-token') {
         refreshCount += 1;
         await refreshGate;
         return {
@@ -324,7 +395,7 @@ describe('apiClient interceptors', () => {
       }
 
       if (config.headers.Authorization === 'Bearer stale-token') {
-        return { status: 401, data: { message: 'Expired' } };
+        return { status: 401, data: { code: '1002', message: 'Expired' } };
       }
 
       return {
@@ -341,7 +412,7 @@ describe('apiClient interceptors', () => {
       apiClient.get('/api/v1/r5'),
     ]);
 
-    // Flush microtasks so all 5 concurrent requests reach /auth/refresh gate
+    // Flush microtasks so all 5 concurrent requests reach /auth/refresh-token gate
     await new Promise<void>(resolve => setTimeout(() => resolve(), 20));
     expect(refreshCount).toBe(1);
     resolveRefresh();
@@ -358,7 +429,7 @@ describe('apiClient interceptors', () => {
     expect(clearSpy).not.toHaveBeenCalled();
   });
 
-  it('clears session and rejects without infinite loop when /auth/refresh fails with TOKEN_INVALID', async () => {
+  it('clears session and rejects without infinite loop when /auth/refresh-token fails with 1008', async () => {
     await useSessionStore.getState().setSession({
       token: 'stale-token',
       refreshToken: 'revoked-refresh-token',
@@ -369,14 +440,14 @@ describe('apiClient interceptors', () => {
     let refreshCalls = 0;
 
     apiClient.defaults.adapter = mockAxiosAdapter(async config => {
-      if (config.url === '/api/v1/auth/refresh') {
+      if (config.url === '/api/v1/auth/refresh-token') {
         refreshCalls += 1;
         return {
           status: 401,
-          data: { code: 3003, message: 'Refresh token đã bị thu hồi' },
+          data: { code: '1008', message: 'REFRESH_TOKEN_INVALID' },
         };
       }
-      return { status: 401, data: { message: 'Expired' } };
+      return { status: 401, data: { code: '1002', message: 'Expired' } };
     });
 
     await expect(
@@ -404,7 +475,7 @@ describe('apiClient interceptors', () => {
     let profileCalls = 0;
 
     apiClient.defaults.adapter = mockAxiosAdapter(async config => {
-      if (config.url === '/api/v1/auth/refresh') {
+      if (config.url === '/api/v1/auth/refresh-token') {
         refreshCalls += 1;
         return {
           status: 200,
@@ -419,7 +490,7 @@ describe('apiClient interceptors', () => {
         };
       }
       profileCalls += 1;
-      return { status: 401, data: { message: 'Unauthorized' } };
+      return { status: 401, data: { code: '1002', message: 'Unauthorized' } };
     });
 
     await expect(apiClient.get('/api/v1/profile')).rejects.toBeInstanceOf(
@@ -433,9 +504,13 @@ describe('apiClient interceptors', () => {
 
   it.each([
     '/api/v1/auth/login',
+    '/api/v1/auth/register',
     '/api/v1/auth/signup',
+    '/api/v1/auth/refresh-token',
     '/api/v1/auth/refresh',
     '/api/v1/auth/logout',
+    '/api/v1/auth/forgot-password',
+    '/api/v1/auth/reset-password',
   ])('does not attempt silent refresh on excluded auth endpoint %s', async url => {
     await useSessionStore.getState().setSession({
       token: 'old-token',
@@ -446,10 +521,13 @@ describe('apiClient interceptors', () => {
 
     let refreshCalls = 0;
     apiClient.defaults.adapter = mockAxiosAdapter(async config => {
-      if (config.url === '/api/v1/auth/refresh' && url !== '/api/v1/auth/refresh') {
+      if (
+        config.url === '/api/v1/auth/refresh-token' &&
+        url !== '/api/v1/auth/refresh-token'
+      ) {
         refreshCalls += 1;
       }
-      return { status: 401, data: { message: 'Unauthorized' } };
+      return { status: 401, data: { code: '1002', message: 'Unauthorized' } };
     });
 
     await expect(apiClient.post(url, {})).rejects.toBeInstanceOf(ApiError);
