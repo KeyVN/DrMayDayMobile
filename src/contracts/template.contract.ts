@@ -55,6 +55,7 @@ export interface TemplateSection {
   filled_by: SectionFilledBy;
   order: number;
   is_required: boolean;
+  condition_rules?: ConditionRule[] | Record<string, unknown> | null;
   questions: TemplateQuestion[];
 }
 
@@ -88,6 +89,7 @@ export interface DynamicFormWizardProps {
   disableInnerScroll?: boolean;
   onSubmit: (answers: DynamicFormAnswerValue[]) => void | Promise<void>;
   onDraftChange?: (answers: DynamicFormAnswerValue[]) => void;
+  onRedAlertTrigger?: (reason: string) => void;
 }
 
 /**

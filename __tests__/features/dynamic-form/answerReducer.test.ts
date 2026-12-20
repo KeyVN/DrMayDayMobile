@@ -5,6 +5,11 @@ import {
   parseCheckboxValues,
   stripHiddenAnswers,
 } from '../../../src/features/dynamic-form/engine/answerReducer';
+import {
+  CHRONIC_B_MANIFESTATION_VALUES,
+  CHRONIC_B_QUESTION_IDS,
+  CHRONIC_B_TEMPLATE_FALLBACK,
+} from '../../../src/features/dynamic-form/templates/chronicBTemplateFallback';
 
 const branchingTemplate: Template = {
   id: 'tmpl-branch',
@@ -191,5 +196,71 @@ describe('answerReducer', () => {
 
     expect(parseCheckboxValues(undefined)).toEqual([]);
     expect(parseCheckboxValues('plain')).toEqual(['plain']);
+  });
+
+  it('preserves B.3/B.4 answers in state when hidden by B.2, restores when re-selected, and strips on submit', () => {
+    let state = createInitialDynamicFormState();
+
+    // Select 'both' and answer both B.3 and B.4
+    state = answerReducer(state, {
+      type: 'SET_RADIO_ANSWER',
+      questionId: CHRONIC_B_QUESTION_IDS.b2Manifestation,
+      optionId: 'cb-opt-b2-both',
+      optionValue: CHRONIC_B_MANIFESTATION_VALUES.both,
+    });
+    state = answerReducer(state, {
+      type: 'SET_RADIO_ANSWER',
+      questionId: CHRONIC_B_QUESTION_IDS.b3WhealDuration,
+      optionId: 'cb-opt-b3-dur-1-24h',
+      optionValue: '1_to_24h',
+    });
+    state = answerReducer(state, {
+      type: 'TOGGLE_CHECKBOX_ANSWER',
+      questionId: CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
+      optionValue: 'lips',
+    });
+
+    // Switch B.2 -> wheal_only: B.4 stays in state but is stripped on submit
+    state = answerReducer(state, {
+      type: 'SET_RADIO_ANSWER',
+      questionId: CHRONIC_B_QUESTION_IDS.b2Manifestation,
+      optionId: 'cb-opt-b2-wheal',
+      optionValue: CHRONIC_B_MANIFESTATION_VALUES.whealOnly,
+    });
+    expect(
+      state.answers[CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations]?.answer_value,
+    ).toBe(JSON.stringify(['lips']));
+
+    const strippedWhealOnly = stripHiddenAnswers(
+      CHRONIC_B_TEMPLATE_FALLBACK,
+      'patient',
+      state.answers,
+    ).map(a => a.question_id);
+    expect(strippedWhealOnly).toContain(CHRONIC_B_QUESTION_IDS.b3WhealDuration);
+    expect(strippedWhealOnly).not.toContain(
+      CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
+    );
+
+    // Switch B.2 -> angioedema_only: B.3 stays in state, stripped on submit, B.4 restored
+    state = answerReducer(state, {
+      type: 'SET_RADIO_ANSWER',
+      questionId: CHRONIC_B_QUESTION_IDS.b2Manifestation,
+      optionId: 'cb-opt-b2-angio',
+      optionValue: CHRONIC_B_MANIFESTATION_VALUES.angioedemaOnly,
+    });
+    expect(
+      state.answers[CHRONIC_B_QUESTION_IDS.b3WhealDuration]?.answer_value,
+    ).toBe('1_to_24h');
+    const strippedAngioOnly = stripHiddenAnswers(
+      CHRONIC_B_TEMPLATE_FALLBACK,
+      'patient',
+      state.answers,
+    ).map(a => a.question_id);
+    expect(strippedAngioOnly).not.toContain(
+      CHRONIC_B_QUESTION_IDS.b3WhealDuration,
+    );
+    expect(strippedAngioOnly).toContain(
+      CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
+    );
   });
 });

@@ -42,7 +42,7 @@ import {
 import { validateForm, validateSection } from '../engine/formValidator';
 import {
   buildQuestionsMap,
-  filterSectionsByRole,
+  filterVisibleSections,
   getVisibleQuestionsForSection,
   isSectionReadOnlyForRole,
 } from '../engine/visibilityEngine';
@@ -140,8 +140,8 @@ export function DynamicFormWizard({
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const visibleSections = useMemo(
-    () => filterSectionsByRole(template.sections, role),
-    [template.sections, role],
+    () => filterVisibleSections(template.sections, role, state.answers),
+    [template.sections, role, state.answers],
   );
 
   const questionsById = useMemo(
@@ -316,7 +316,9 @@ export function DynamicFormWizard({
       return;
     }
     isDraftDirtyRef.current = true;
-    setStepIndex(prev => Math.min(prev + 1, visibleSections.length - 1));
+    setStepIndex(
+      Math.min(safeStepIndex + 1, Math.max(0, visibleSections.length - 1)),
+    );
     scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
   }, [
     allowEditPatientSections,
@@ -324,15 +326,16 @@ export function DynamicFormWizard({
     questionsById,
     readOnly,
     role,
+    safeStepIndex,
     state.answers,
     visibleSections.length,
   ]);
 
   const handlePreviousStep = useCallback(() => {
     isDraftDirtyRef.current = true;
-    setStepIndex(prev => Math.max(0, prev - 1));
+    setStepIndex(Math.max(0, safeStepIndex - 1));
     scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
-  }, []);
+  }, [safeStepIndex]);
 
   const handleFormSubmit = useCallback(async () => {
     if (readOnly || isOffline) {

@@ -9,6 +9,11 @@ import {
   validateForm,
   validateQuestion,
 } from '../../../src/features/dynamic-form/engine/formValidator';
+import {
+  CHRONIC_B_MANIFESTATION_VALUES,
+  CHRONIC_B_QUESTION_IDS,
+  CHRONIC_B_TEMPLATE_FALLBACK,
+} from '../../../src/features/dynamic-form/templates/chronicBTemplateFallback';
 
 describe('formValidator', () => {
   it('validates ISO dates and finite numbers accurately (AC4)', () => {
@@ -226,5 +231,84 @@ describe('formValidator', () => {
       true,
     );
     expect(docEditPatientValid.isValid).toBe(true);
+  });
+
+  it('skips required validation inside hidden sections and indexes firstInvalidSectionIndex against visible sections', () => {
+    const baseAnswers: Record<string, DynamicFormAnswerValue> = {
+      [CHRONIC_B_QUESTION_IDS.b1OnsetDate]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b1OnsetDate,
+        answer_value: '2026-10-01',
+      },
+      [CHRONIC_B_QUESTION_IDS.b1TotalWeeks]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b1TotalWeeks,
+        answer_value: '10',
+      },
+      [CHRONIC_B_QUESTION_IDS.b1EpisodePattern]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b1EpisodePattern,
+        answer_value: 'daily',
+      },
+      [CHRONIC_B_QUESTION_IDS.b2Manifestation]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b2Manifestation,
+        answer_value: CHRONIC_B_MANIFESTATION_VALUES.angioedemaOnly,
+      },
+      [CHRONIC_B_QUESTION_IDS.b2OnsetTriggerType]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b2OnsetTriggerType,
+        answer_value: 'spontaneous',
+      },
+      [CHRONIC_B_QUESTION_IDS.b2SymptomFrequency]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b2SymptomFrequency,
+        answer_value: '4_6_days',
+      },
+      [CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
+        answer_value: JSON.stringify(['lips']),
+      },
+      [CHRONIC_B_QUESTION_IDS.b4AirwaySymptoms]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b4AirwaySymptoms,
+        answer_value: JSON.stringify(['none']),
+      },
+      [CHRONIC_B_QUESTION_IDS.b4EpisodeDuration]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b4EpisodeDuration,
+        answer_value: 'under_24h',
+      },
+      [CHRONIC_B_QUESTION_IDS.b4PainBurning]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b4PainBurning,
+        answer_value: 'tight_painful',
+      },
+      [CHRONIC_B_QUESTION_IDS.b4EpisodeFrequency]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b4EpisodeFrequency,
+        answer_value: 'once',
+      },
+    };
+
+    // B.3 is hidden (angioedema_only), B.7 required fields missing
+    // Visible order: B.1(0), B.2(1), B.4(2), B.5(3), B.6(4), B.7(5)
+    const missingB7 = validateForm(
+      CHRONIC_B_TEMPLATE_FALLBACK,
+      baseAnswers,
+      'patient',
+    );
+    expect(missingB7.isValid).toBe(false);
+    expect(missingB7.errors[CHRONIC_B_QUESTION_IDS.b3WhealDuration]).toBeUndefined();
+    expect(missingB7.errors[CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy]).toBeTruthy();
+    expect(missingB7.firstInvalidSectionIndex).toBe(5);
+
+    // Fill B.7 required -> valid even though B.3 required questions are empty
+    const completeAngioOnly = validateForm(
+      CHRONIC_B_TEMPLATE_FALLBACK,
+      {
+        ...baseAnswers,
+        [CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy]: {
+          question_id: CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
+          answer_value: 'no',
+        },
+        [CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory]: {
+          question_id: CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+          answer_value: 'no',
+        },
+      },
+      'patient',
+    );
+    expect(completeAngioOnly.isValid).toBe(true);
   });
 });

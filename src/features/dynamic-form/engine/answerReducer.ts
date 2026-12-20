@@ -4,7 +4,7 @@ import type {
   Template,
 } from '../../../contracts/template.contract';
 import {
-  filterSectionsByRole,
+  filterVisibleSections,
   getVisibleQuestionIds,
   type DynamicFormRole,
 } from './visibilityEngine';
@@ -194,8 +194,12 @@ export function stripHiddenAnswers(
   role: DynamicFormRole,
   answersMap: Record<string, DynamicFormAnswerValue>,
 ): DynamicFormAnswerValue[] {
-  const accessibleSections = filterSectionsByRole(template.sections, role);
-  const visibleIds = getVisibleQuestionIds(accessibleSections, answersMap);
+  const visibleSections = filterVisibleSections(
+    template.sections,
+    role,
+    answersMap,
+  );
+  const visibleIds = getVisibleQuestionIds(visibleSections, answersMap);
 
   return answersRecordToArray(answersMap).filter(answer =>
     visibleIds.has(answer.question_id),

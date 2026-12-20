@@ -4,14 +4,22 @@ import type {
 } from '../../../src/contracts/template.contract';
 import {
   buildQuestionsMap,
+  buildQuestionToSectionMap,
   evaluateConditionRule,
   extractAnswerValues,
   filterSectionsByRole,
+  filterVisibleSections,
   getVisibleQuestionIds,
   getVisibleQuestionsForSection,
   isQuestionVisible,
   isSectionReadOnlyForRole,
+  isSectionVisible,
 } from '../../../src/features/dynamic-form/engine/visibilityEngine';
+import {
+  CHRONIC_B_MANIFESTATION_VALUES,
+  CHRONIC_B_QUESTION_IDS,
+  CHRONIC_B_TEMPLATE_FALLBACK,
+} from '../../../src/features/dynamic-form/templates/chronicBTemplateFallback';
 
 const sampleSections: TemplateSection[] = [
   {
@@ -236,5 +244,259 @@ describe('visibilityEngine', () => {
     expect(isQuestionVisible(cycMap.get('c3')!, cycMap, answers)).toBe(false);
     expect(isQuestionVisible(cycMap.get('c4')!, cycMap, answers)).toBe(true);
     expect(isQuestionVisible(cycMap.get('c5')!, cycMap, answers)).toBe(false);
+  });
+
+  it('evaluates B.2 -> B.3/B.4 section visibility on CHRONIC_B_TEMPLATE_FALLBACK (56 questions, 10 sections)', () => {
+    expect(CHRONIC_B_TEMPLATE_FALLBACK.sections).toHaveLength(10);
+    const totalQuestions = CHRONIC_B_TEMPLATE_FALLBACK.sections.reduce(
+      (sum, section) => sum + section.questions.length,
+      0,
+    );
+    expect(totalQuestions).toBe(56);
+
+    // No B.2 answer yet -> both B.3 and B.4 hidden (8 sections)
+    const initialIds = filterVisibleSections(
+      CHRONIC_B_TEMPLATE_FALLBACK.sections,
+      'patient',
+      {},
+    ).map(s => s.id);
+    expect(initialIds).not.toContain('cb-sec-b3');
+    expect(initialIds).not.toContain('cb-sec-b4');
+    expect(initialIds).toHaveLength(8);
+
+    // B.2 = wheal_only -> B.3 visible, B.4 hidden (9 sections)
+    const whealOnlyAnswers: Record<string, DynamicFormAnswerValue> = {
+      [CHRONIC_B_QUESTION_IDS.b2Manifestation]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b2Manifestation,
+        answer_value: CHRONIC_B_MANIFESTATION_VALUES.whealOnly,
+      },
+    };
+    const whealIds = filterVisibleSections(
+      CHRONIC_B_TEMPLATE_FALLBACK.sections,
+      'patient',
+      whealOnlyAnswers,
+    ).map(s => s.id);
+    expect(whealIds).toContain('cb-sec-b3');
+    expect(whealIds).not.toContain('cb-sec-b4');
+    expect(whealIds).toHaveLength(9);
+
+    const whealVisibleQIds = getVisibleQuestionIds(
+      CHRONIC_B_TEMPLATE_FALLBACK.sections,
+      whealOnlyAnswers,
+    );
+    expect(whealVisibleQIds.has(CHRONIC_B_QUESTION_IDS.b3WhealPhoto)).toBe(
+      true,
+    );
+    expect(
+      whealVisibleQIds.has(CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations),
+    ).toBe(false);
+
+    // B.2 = angioedema_only -> B.4 visible, B.3 hidden (9 sections)
+    const angioOnlyAnswers: Record<string, DynamicFormAnswerValue> = {
+      [CHRONIC_B_QUESTION_IDS.b2Manifestation]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b2Manifestation,
+        answer_value: CHRONIC_B_MANIFESTATION_VALUES.angioedemaOnly,
+      },
+    };
+    const angioIds = filterVisibleSections(
+      CHRONIC_B_TEMPLATE_FALLBACK.sections,
+      'patient',
+      angioOnlyAnswers,
+    ).map(s => s.id);
+    expect(angioIds).not.toContain('cb-sec-b3');
+    expect(angioIds).toContain('cb-sec-b4');
+    expect(angioIds).toHaveLength(9);
+
+    // B.2 = both -> both B.3 and B.4 visible (10 sections)
+    const bothAnswers: Record<string, DynamicFormAnswerValue> = {
+      [CHRONIC_B_QUESTION_IDS.b2Manifestation]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b2Manifestation,
+        answer_value: CHRONIC_B_MANIFESTATION_VALUES.both,
+      },
+    };
+    const bothIds = filterVisibleSections(
+      CHRONIC_B_TEMPLATE_FALLBACK.sections,
+      'patient',
+      bothAnswers,
+    ).map(s => s.id);
+    expect(bothIds).toContain('cb-sec-b3');
+    expect(bothIds).toContain('cb-sec-b4');
+    expect(bothIds).toHaveLength(10);
+
+    // Red-alert metadata on B.4 throat/larynx location & airway symptoms
+    const b4Section = CHRONIC_B_TEMPLATE_FALLBACK.sections.find(
+      s => s.id === 'cb-sec-b4',
+    )!;
+    const b4Loc = b4Section.questions.find(
+      q => q.id === CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
+    )!;
+    const b4Airway = b4Section.questions.find(
+      q => q.id === CHRONIC_B_QUESTION_IDS.b4AirwaySymptoms,
+    )!;
+    expect(
+      b4Loc.options?.some(opt => opt.option_value === 'throat_larynx'),
+    ).toBe(true);
+    expect(b4Loc.help_text).toContain('Cảnh báo đỏ');
+    expect(b4Airway.help_text).toContain('115');
+  });
+
+  it('handles backward-compatible empty rules, hidden parent sections, and cyclic section rules', () => {
+    const sections: TemplateSection[] = [
+      {
+        id: 's-root',
+        title: 'Root',
+        filled_by: 'patient',
+        order: 1,
+        is_required: false,
+        condition_rules: null,
+        questions: [
+          {
+            id: 'q-root',
+            question_text: 'Root Q',
+            question_type: 'radio',
+            allow_image: false,
+            is_required: false,
+          },
+        ],
+      },
+      {
+        id: 's-empty-obj',
+        title: 'Empty Rule',
+        filled_by: 'patient',
+        order: 2,
+        is_required: false,
+        condition_rules: {},
+        questions: [],
+      },
+      {
+        id: 's-mid',
+        title: 'Mid',
+        filled_by: 'patient',
+        order: 3,
+        is_required: false,
+        condition_rules: { question_id: 'q-root', operator: 'eq', value: 'go' },
+        questions: [
+          {
+            id: 'q-mid',
+            question_text: 'Mid Q',
+            question_type: 'radio',
+            allow_image: false,
+            is_required: false,
+          },
+        ],
+      },
+      {
+        id: 's-leaf',
+        title: 'Leaf',
+        filled_by: 'patient',
+        order: 4,
+        is_required: false,
+        condition_rules: [{ question_id: 'q-mid', operator: 'eq', value: 'ok' }],
+        questions: [
+          {
+            id: 'q-leaf',
+            question_text: 'Leaf Q',
+            question_type: 'text',
+            allow_image: false,
+            is_required: false,
+          },
+        ],
+      },
+      {
+        id: 's-cyc-a',
+        title: 'Cyc A',
+        filled_by: 'patient',
+        order: 5,
+        is_required: false,
+        condition_rules: [{ question_id: 'q-cyc-b', operator: 'eq', value: '1' }],
+        questions: [
+          {
+            id: 'q-cyc-a',
+            question_text: 'Cyc A Q',
+            question_type: 'text',
+            allow_image: false,
+            is_required: false,
+          },
+        ],
+      },
+      {
+        id: 's-cyc-b',
+        title: 'Cyc B',
+        filled_by: 'patient',
+        order: 6,
+        is_required: false,
+        condition_rules: [{ question_id: 'q-cyc-a', operator: 'eq', value: '1' }],
+        questions: [
+          {
+            id: 'q-cyc-b',
+            question_text: 'Cyc B Q',
+            question_type: 'text',
+            allow_image: false,
+            is_required: false,
+          },
+        ],
+      },
+      {
+        id: 's-hidden-q',
+        title: 'Hidden Q Ref',
+        filled_by: 'patient',
+        order: 7,
+        is_required: false,
+        condition_rules: [
+          { question_id: 'q-sub-hidden', operator: 'eq', value: 'yes' },
+        ],
+        questions: [],
+      },
+      {
+        id: 's-sub-host',
+        title: 'Sub Host',
+        filled_by: 'patient',
+        order: 8,
+        is_required: false,
+        questions: [
+          {
+            id: 'q-sub-hidden',
+            question_text: 'Sub Hidden',
+            question_type: 'radio',
+            allow_image: false,
+            is_required: false,
+            parent_question_id: 'q-root',
+            show_if_answer: 'show_sub',
+          },
+        ],
+      },
+    ];
+
+    const qMap = buildQuestionsMap(sections);
+    const sByQ = buildQuestionToSectionMap(sections);
+
+    // Source section s-mid hidden -> s-leaf must be hidden even if q-mid === 'ok'
+    const answersHiddenMid: Record<string, DynamicFormAnswerValue> = {
+      'q-root': { question_id: 'q-root', answer_value: 'stop' },
+      'q-mid': { question_id: 'q-mid', answer_value: 'ok' },
+      'q-cyc-a': { question_id: 'q-cyc-a', answer_value: '1' },
+      'q-cyc-b': { question_id: 'q-cyc-b', answer_value: '1' },
+      'q-sub-hidden': { question_id: 'q-sub-hidden', answer_value: 'yes' },
+    };
+    expect(isSectionVisible(sections[0], qMap, answersHiddenMid, sByQ)).toBe(
+      true,
+    );
+    expect(isSectionVisible(sections[1], qMap, answersHiddenMid, sByQ)).toBe(
+      true,
+    );
+    expect(isSectionVisible(sections[2], qMap, answersHiddenMid, sByQ)).toBe(
+      false,
+    );
+    expect(isSectionVisible(sections[3], qMap, answersHiddenMid, sByQ)).toBe(
+      false,
+    );
+    // Cyclic sections resolve safely to false without infinite recursion
+    expect(isSectionVisible(sections[4], qMap, answersHiddenMid, sByQ)).toBe(
+      false,
+    );
+    // Hidden source question inside visible section -> dependent section hidden
+    expect(isSectionVisible(sections[6], qMap, answersHiddenMid, sByQ)).toBe(
+      false,
+    );
   });
 });
