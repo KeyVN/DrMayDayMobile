@@ -45,8 +45,58 @@ export interface LesionEpisodeCreatePayload {
 
 export interface LesionEpisodeListParams {
   medical_record_id?: string;
+  chronic_record_id?: string;
   page?: number;
   limit?: number;
+}
+
+export interface LesionEpisodeResponse {
+  episode_id: number | string;
+  patient_id?: number | string | null;
+  chronic_record_id: number | string;
+  lesion_episode_name: string;
+  onset_at: string;
+  occurrence_context?: string | string[] | null;
+  other_occurrence_context?: string | null;
+  medication_used_near_onset?: string | null;
+  medication_duration_before_onset?: number | string | null;
+  time_unit?: string | null;
+  episode_details?: string | null;
+  created_at?: string | null;
+}
+
+export interface LesionLocationResponse {
+  location_id: number | string;
+  episode_id: number | string;
+  body_location: string;
+  onset_at?: string | null;
+  related_medicine_name?: string | null;
+  medication_duration_before_onset?: number | string | null;
+  occurrence_context?: string | string[] | null;
+  other_occurrence_context?: string | null;
+  time_unit?: string | null;
+  created_at?: string | null;
+}
+
+export interface LesionPhotoResponse {
+  photo_id: number | string;
+  attachment_id: number | string;
+  episode_id?: number | string | null;
+  location_id: number | string;
+  captured_at: string;
+  progression_stage: string;
+  diem_ngua_nrs: number | string;
+  diem_dau_nrs: number | string;
+  diem_bong_rat_nrs: number | string;
+  wheal_count?: number | string | null;
+  local_auas_index?: number | string | null;
+  photo_url?: string | null;
+  created_at?: string | null;
+  attachment?: {
+    id?: number | string;
+    attachment_id?: number | string;
+    file_url: string;
+  } | null;
 }
 
 export interface LesionLocation {

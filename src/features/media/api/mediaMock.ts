@@ -21,7 +21,7 @@ export function clearMediaMockStore(): void {
 }
 
 /**
- * Mock adapter for SLIDE 8 (`img01`: POST /api/v1/image-attachments/upload).
+ * Mock adapter for POST /api/v1/attachments.
  */
 export async function uploadMediaMock(
   input: MockUploadMediaInput,
@@ -34,13 +34,25 @@ export async function uploadMediaMock(
   mockCounter += 1;
   const id = `att-mock-${mockCounter}`;
   const encodedName = encodeURIComponent(input.fileName);
+  const recordId = input.params?.record_id ?? input.params?.medical_record_id;
+  const purposeCategory =
+    input.params?.purpose_category ?? input.params?.category;
+  const fileDescription =
+    input.params?.file_description ?? input.params?.description ?? null;
 
   const attachment: MediaAttachment = {
     id,
+    attachment_id: id,
+    ...(recordId !== undefined ? { record_id: recordId } : {}),
+    original_file_name: input.fileName,
     file_url: `https://mock.drmayday.local/media/${id}/${encodedName}`,
     media_type: input.params?.media_type ?? 'image',
-    category: input.params?.category,
-    description: input.params?.description ?? null,
+    ...(purposeCategory !== undefined
+      ? { purpose_category: purposeCategory, category: purposeCategory }
+      : {}),
+    file_description: fileDescription,
+    description: fileDescription,
+    file_size_bytes: input.sizeBytes,
     size_bytes: input.sizeBytes,
     mime_type: input.mimeType,
     created_at: new Date().toISOString(),
@@ -52,7 +64,20 @@ export async function uploadMediaMock(
 }
 
 /**
- * Mock adapter for SLIDE 8 (`img03`: GET /api/v1/image-attachments/:id).
+ * Mock adapter for GET /api/v1/attachments?record_id=.
+ */
+export async function listAttachmentsMock(
+  recordId?: string,
+): Promise<MediaAttachment[]> {
+  const all = Array.from(mockAttachmentStore.values());
+  if (!recordId) {
+    return all;
+  }
+  return all.filter(item => item.record_id === recordId);
+}
+
+/**
+ * Mock adapter for GET /api/v1/attachments/:attachment_id.
  */
 export async function getMediaAttachmentMock(
   attachmentId: string,
@@ -65,7 +90,7 @@ export async function getMediaAttachmentMock(
 }
 
 /**
- * Mock adapter for SLIDE 8 (`img05`: DELETE /api/v1/image-attachments/:id).
+ * Mock adapter for DELETE /api/v1/attachments/:attachment_id.
  */
 export async function deleteMediaAttachmentMock(
   attachmentId: string,

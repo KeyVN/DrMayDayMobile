@@ -14,6 +14,7 @@ import {
 import {
   deleteMediaAttachmentMock,
   getMediaAttachmentMock,
+  listAttachmentsMock,
   uploadMediaMock,
 } from './mediaMock';
 
@@ -27,35 +28,94 @@ export interface UploadMediaInput {
 }
 
 interface RawMediaAttachment {
-  id?: string;
-  attachment_id?: string;
+  id?: string | number;
+  attachment_id?: string | number;
+  record_id?: string | number | null;
+  original_file_name?: string | null;
   file_url: string;
-  media_type?: string;
+  file_format?: string | null;
+  media_type?: string | null;
+  file_size_bytes?: number | null;
+  purpose_category?: string | null;
+  file_description?: string | null;
   category?: string;
   description?: string | null;
   size_bytes?: number;
   mime_type?: string;
-  created_at?: string;
+  created_at?: string | null;
 }
 
 function normalizeMediaAttachment(raw: RawMediaAttachment): MediaAttachment {
-  const id = raw.id ?? raw.attachment_id;
-  if (!id || !raw.file_url) {
+  const id = raw.attachment_id ?? raw.id;
+  if (id === undefined || id === null || id === '' || !raw.file_url) {
     throw new Error(
       'Phản hồi tải ảnh lên không hợp lệ (thiếu id hoặc file_url).',
     );
   }
 
+  const normalizedId = String(id);
+  const category = raw.purpose_category ?? raw.category ?? undefined;
+  const description =
+    raw.file_description !== undefined ? raw.file_description : raw.description;
+  const sizeBytes =
+    raw.file_size_bytes !== undefined && raw.file_size_bytes !== null
+      ? Number(raw.file_size_bytes)
+      : raw.size_bytes;
+
   return {
-    id: String(id),
+    id: normalizedId,
+    attachment_id: normalizedId,
+    ...(raw.record_id !== undefined
+      ? {
+          record_id: raw.record_id === null ? null : String(raw.record_id),
+        }
+      : {}),
+    ...(raw.original_file_name !== undefined
+      ? { original_file_name: raw.original_file_name }
+      : {}),
     file_url: raw.file_url,
-    ...(raw.media_type !== undefined ? { media_type: raw.media_type } : {}),
-    ...(raw.category !== undefined ? { category: raw.category } : {}),
-    ...(raw.description !== undefined ? { description: raw.description } : {}),
-    ...(raw.size_bytes !== undefined ? { size_bytes: raw.size_bytes } : {}),
+    ...(raw.file_format !== undefined ? { file_format: raw.file_format } : {}),
+    ...(raw.media_type !== undefined && raw.media_type !== null
+      ? { media_type: raw.media_type }
+      : {}),
+    ...(category !== undefined
+      ? { purpose_category: category, category }
+      : {}),
+    ...(description !== undefined
+      ? { file_description: description, description }
+      : {}),
+    ...(sizeBytes !== undefined
+      ? { file_size_bytes: sizeBytes, size_bytes: sizeBytes }
+      : {}),
     ...(raw.mime_type !== undefined ? { mime_type: raw.mime_type } : {}),
-    ...(raw.created_at !== undefined ? { created_at: raw.created_at } : {}),
+    ...(raw.created_at !== undefined && raw.created_at !== null
+      ? { created_at: raw.created_at }
+      : {}),
   };
+}
+
+function buildUploadQueryParams(
+  params?: MediaUploadParams,
+): Record<string, string> | undefined {
+  if (!params) {
+    return undefined;
+  }
+  const query: Record<string, string> = {};
+  const recordId = params.record_id ?? params.medical_record_id;
+  const purposeCategory = params.purpose_category ?? params.category;
+  const fileDescription = params.file_description ?? params.description;
+
+  if (recordId) {
+    query.record_id = recordId;
+  }
+  if (purposeCategory) {
+    query.purpose_category = purposeCategory;
+  }
+  if (fileDescription) {
+    query.file_description = fileDescription;
+  }
+
+  return Object.keys(query).length > 0 ? query : undefined;
 }
 
 function buildUploadFormData(input: UploadMediaInput): FormData {
@@ -70,23 +130,6 @@ function buildUploadFormData(input: UploadMediaInput): FormData {
     type: normalizedMime,
   } as unknown as Blob);
 
-  const params = input.params;
-  if (params?.medical_record_id) {
-    formData.append('medical_record_id', params.medical_record_id);
-  }
-  if (params?.question_id) {
-    formData.append('question_id', params.question_id);
-  }
-  if (params?.media_type) {
-    formData.append('media_type', params.media_type);
-  }
-  if (params?.category) {
-    formData.append('category', params.category);
-  }
-  if (params?.description) {
-    formData.append('description', params.description);
-  }
-
   return formData;
 }
 
@@ -100,7 +143,8 @@ function calculateUploadPercent(event: AxiosProgressEvent): number {
 
 export const mediaRepository = {
   /**
-   * SLIDE 8 (`img01`): Upload single image via multipart/form-data.
+   * POST /api/v1/attachments: Upload single file via multipart/form-data
+   * with optional query params (`record_id`, `purpose_category`, `file_description`).
    */
   async uploadMedia(input: UploadMediaInput): Promise<MediaAttachment> {
     if (isMockEnabled('media')) {
@@ -108,10 +152,12 @@ export const mediaRepository = {
     }
 
     const formData = buildUploadFormData(input);
+    const queryParams = buildUploadQueryParams(input.params);
     const response = await apiClient.post<SlideApiEnvelope<RawMediaAttachment>>(
-      '/api/v1/image-attachments/upload',
+      '/api/v1/attachments',
       formData,
       {
+        params: queryParams,
         timeout: MEDIA_UPLOAD_CONSTRAINTS.UPLOAD_TIMEOUT_MS,
         headers: {
           'Content-Type': 'multipart/form-data',
@@ -129,7 +175,26 @@ export const mediaRepository = {
   },
 
   /**
-   * SLIDE 8 (`img03`): Get Media Attachment metadata by id.
+   * GET /api/v1/attachments?record_id=: List attachments.
+   */
+  async listAttachments(recordId?: string): Promise<MediaAttachment[]> {
+    if (isMockEnabled('media')) {
+      return listAttachmentsMock(recordId);
+    }
+
+    const response = await apiClient.get<
+      SlideApiEnvelope<RawMediaAttachment[]>
+    >('/api/v1/attachments', {
+      params: recordId ? { record_id: recordId } : undefined,
+    });
+
+    const payload = response.data?.data ?? response.data;
+    const list = Array.isArray(payload) ? payload : [];
+    return list.map(item => normalizeMediaAttachment(item));
+  },
+
+  /**
+   * GET /api/v1/attachments/{attachment_id}: Get Attachment metadata by id.
    */
   async getMediaAttachment(attachmentId: string): Promise<MediaAttachment> {
     if (isMockEnabled('media')) {
@@ -137,7 +202,7 @@ export const mediaRepository = {
     }
 
     const response = await apiClient.get<SlideApiEnvelope<RawMediaAttachment>>(
-      `/api/v1/image-attachments/${encodeURIComponent(attachmentId)}`,
+      `/api/v1/attachments/${encodeURIComponent(attachmentId)}`,
     );
 
     const payload =
@@ -146,7 +211,7 @@ export const mediaRepository = {
   },
 
   /**
-   * SLIDE 8 (`img05`): Delete Media Attachment by id.
+   * DELETE /api/v1/attachments/{attachment_id}: Delete Attachment by id.
    */
   async deleteMediaAttachment(attachmentId: string): Promise<void> {
     if (isMockEnabled('media')) {
@@ -154,7 +219,14 @@ export const mediaRepository = {
     }
 
     await apiClient.delete<SlideApiEnvelope<null>>(
-      `/api/v1/image-attachments/${encodeURIComponent(attachmentId)}`,
+      `/api/v1/attachments/${encodeURIComponent(attachmentId)}`,
     );
+  },
+
+  /**
+   * Alias aligned with OpenAPI naming.
+   */
+  async deleteAttachment(attachmentId: string): Promise<void> {
+    return mediaRepository.deleteMediaAttachment(attachmentId);
   },
 };
