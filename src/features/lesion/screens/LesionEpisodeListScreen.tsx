@@ -27,6 +27,8 @@ import {
   listLesionEpisodes,
 } from '../api/lesionRepository';
 
+const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
+
 function formatEpisodeOccurredAt(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) {
@@ -36,11 +38,12 @@ function formatEpisodeOccurredAt(raw: string): string {
   if (Number.isNaN(date.getTime())) {
     return trimmed;
   }
-  const dd = String(date.getDate()).padStart(2, '0');
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const yyyy = date.getFullYear();
-  const hh = String(date.getHours()).padStart(2, '0');
-  const min = String(date.getMinutes()).padStart(2, '0');
+  const vnDate = new Date(date.getTime() + VIETNAM_OFFSET_MS);
+  const dd = String(vnDate.getUTCDate()).padStart(2, '0');
+  const mm = String(vnDate.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = vnDate.getUTCFullYear();
+  const hh = String(vnDate.getUTCHours()).padStart(2, '0');
+  const min = String(vnDate.getUTCMinutes()).padStart(2, '0');
   return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
 }
 
@@ -110,11 +113,11 @@ export function LesionEpisodeListScreen({
       if (isCompletedMedicalRecordError(error)) {
         setLockedByServer(true);
       }
-      setMutationError(
-        error instanceof Error
+      const message =
+        error instanceof Error && error.message.trim().length > 0
           ? error.message
-          : 'Không thể xóa đợt bùng phát. Vui lòng thử lại.',
-      );
+          : 'Không thể xóa đợt bùng phát. Vui lòng thử lại.';
+      setMutationError(message);
     },
   });
 

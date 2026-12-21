@@ -11,12 +11,14 @@ import type {
   AiPredictPort,
   LesionPhoto,
 } from '../../../src/contracts/lesion.contract';
+import { ApiError } from '../../../src/core/api/apiClient';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import {
   resetMockLesionState,
   setMockMedicalRecordStatus,
 } from '../../../src/features/lesion/api/lesionMock';
+import * as lesionRepository from '../../../src/features/lesion/api/lesionRepository';
 import { LesionProgressGallery } from '../../../src/features/lesion/components/LesionProgressGallery';
 import { LesionEpisodeListScreen } from '../../../src/features/lesion/screens/LesionEpisodeListScreen';
 import { LesionPhotoScreen } from '../../../src/features/lesion/screens/LesionPhotoScreen';
@@ -139,6 +141,11 @@ describe('Lesion Screens & Gallery', () => {
     expect(screen.getByTestId('lesion-milestone-section-start')).toBeTruthy();
     expect(screen.getByTestId('lesion-milestone-section-peak')).toBeTruthy();
     expect(screen.getByTestId('lesion-milestone-section-normal')).toBeTruthy();
+    expect(screen.getByText('Khởi phát')).toBeTruthy();
+    expect(screen.getByText('Đỉnh điểm')).toBeTruthy();
+    expect(screen.getByText('Hồi phục')).toBeTruthy();
+    expect(screen.queryByText(/\(start\)|\(peak\)|\(normal\)/i)).toBeNull();
+    expect(screen.getByText('Chụp lúc: 24/11/2026 17:00')).toBeTruthy();
     expect(screen.queryByTestId('lesion-add-milestone-start')).toBeNull();
     expect(screen.queryByTestId('lesion-delete-photo-p-1')).toBeNull();
 
@@ -152,6 +159,37 @@ describe('Lesion Screens & Gallery', () => {
         screen.getByTestId('lesion-photo-image-p-1').props.source.uri,
       ).toBe('https://example.com/orig.jpg');
     });
+  });
+
+  it('does not lock Lesion tab when deleting an episode fails with 409/1005 child conflict', async () => {
+    const childError = new ApiError(
+      'Đợt tổn thương vẫn còn vị trí hoặc hình ảnh đính kèm.',
+      { code: '1005', status: 409 },
+    );
+    jest
+      .spyOn(lesionRepository, 'deleteLesionEpisode')
+      .mockRejectedValueOnce(childError);
+
+    const Wrapper = createWrapper(queryClient);
+    const screen = await render(
+      <Wrapper>
+        <LesionEpisodeListScreen medicalRecordId="mr-active-001" />
+      </Wrapper>,
+    );
+
+    const deleteBtn = await screen.findByTestId('lesion-episode-delete-ep-001');
+    await fireEvent.press(deleteBtn);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('lesion-list-mutation-error')).toHaveTextContent(
+        /Đợt tổn thương vẫn còn vị trí hoặc hình ảnh đính kèm\./,
+      );
+    });
+    expect(screen.queryByTestId('lesion-completed-lock-banner')).toBeNull();
+    expect(
+      screen.getByTestId('lesion-create-episode-btn').props.accessibilityState
+        ?.disabled,
+    ).toBe(false);
   });
 
   it('uploads photo and allows AI Predict fallback without blocking lphoto01 save on LesionPhotoScreen', async () => {

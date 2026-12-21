@@ -17,10 +17,30 @@ import { useTheme } from '../../../core/theme/ThemeProvider';
 import { StatusBadge, WarmCard, type StatusBadgeTone } from '../../../core/ui';
 
 const MILESTONE_LABELS: Record<LesionMilestone, string> = {
-  start: 'Khởi phát (start)',
-  peak: 'Đỉnh điểm (peak)',
-  normal: 'Hồi phục (normal)',
+  start: 'Khởi phát',
+  peak: 'Đỉnh điểm',
+  normal: 'Hồi phục',
 };
+
+const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function formatVietnamDateTime(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) {
+    return trimmed;
+  }
+  const vnDate = new Date(date.getTime() + VIETNAM_OFFSET_MS);
+  const dd = String(vnDate.getUTCDate()).padStart(2, '0');
+  const mm = String(vnDate.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = vnDate.getUTCFullYear();
+  const hh = String(vnDate.getUTCHours()).padStart(2, '0');
+  const min = String(vnDate.getUTCMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+}
 
 const MILESTONE_TONES: Record<LesionMilestone, StatusBadgeTone> = {
   start: 'info',
@@ -96,7 +116,7 @@ export function LesionProgressGallery({
                 <Pressable
                   testID={`lesion-add-milestone-${milestone}`}
                   accessibilityRole="button"
-                  accessibilityLabel={`Thêm ảnh mốc ${milestone}`}
+                  accessibilityLabel={`Thêm ảnh mốc ${MILESTONE_LABELS[milestone]}`}
                   onPress={() => onAddPhotoForMilestone(milestone)}
                   style={({ pressed }) => [
                     styles.addBadge,
@@ -217,7 +237,7 @@ export function LesionProgressGallery({
                         },
                       ]}
                     >
-                      {`Chụp lúc: ${photo.taken_at}`}
+                      {`Chụp lúc: ${formatVietnamDateTime(photo.taken_at)}`}
                     </Text>
 
                     <View style={styles.actionsRow}>
@@ -260,7 +280,7 @@ export function LesionProgressGallery({
                         <Pressable
                           testID={`lesion-delete-photo-${photo.id}`}
                           accessibilityRole="button"
-                          accessibilityLabel={`Xóa ảnh mốc ${milestone}`}
+                          accessibilityLabel={`Xóa ảnh mốc ${MILESTONE_LABELS[milestone]}`}
                           onPress={() => onDeletePhoto(photo.id)}
                           style={({ pressed }) => [
                             styles.actionButton,

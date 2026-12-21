@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,6 +7,8 @@ import {
   type AiPredictPort,
   type LesionMilestone,
 } from '../../../contracts/lesion.contract';
+import type { MediaUploadParams } from '../../../contracts/media.contract';
+import { isMockEnabled } from '../../../core/config/mockConfig';
 import type { LesionStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
@@ -25,9 +27,11 @@ import { AiPredictResultPanel } from '../../ai-predict/components/AiPredictResul
 import { useAiPredict } from '../../ai-predict/hooks/useAiPredict';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
 import { useMediaUploadQueue } from '../../media/hooks/useMediaUploadQueue';
+import { checkUas7Eligibility } from '../../uas7/api/uas7Repository';
 import {
   createLesionPhoto,
   deleteLesionPhoto,
+  getLesionEpisode,
   LESION_QUERY_KEYS,
   listLesionPhotosByLocation,
 } from '../api/lesionRepository';
@@ -60,6 +64,7 @@ export interface LesionPhotoScreenProps
   extends Partial<NativeStackScreenProps<LesionStackParamList, 'LesionPhoto'>> {
   locationId?: string;
   episodeId?: string;
+  medicalRecordId?: string;
   readOnly?: boolean;
   /**
    * Seam for Wave 3 `EPIC-09b` to plug in `useAiPredict` without modifying
@@ -71,6 +76,8 @@ export interface LesionPhotoScreenProps
 export function LesionPhotoScreen({
   route,
   locationId: propLocationId,
+  episodeId: propEpisodeId,
+  medicalRecordId: propMedicalRecordId,
   readOnly = false,
   aiPredictPort,
 }: LesionPhotoScreenProps): React.JSX.Element {
@@ -79,13 +86,48 @@ export function LesionPhotoScreen({
   const { isOffline } = useNetworkStatus();
 
   const locationId = route?.params?.locationId ?? propLocationId ?? 'loc-001';
+  const episodeId = route?.params?.episodeId ?? propEpisodeId;
+  const explicitRecordId = propMedicalRecordId?.trim() || '';
+
+  const episodeQuery = useQuery({
+    queryKey: LESION_QUERY_KEYS.episode(episodeId ?? ''),
+    queryFn: () => getLesionEpisode(episodeId!),
+    enabled: Boolean(episodeId) && !explicitRecordId,
+  });
+
+  const episodeRecordId = episodeQuery.data?.medical_record_id?.trim() || '';
+  const shouldResolveLiveRecordId =
+    !explicitRecordId && !episodeRecordId && !isMockEnabled('lesion');
+
+  const eligibilityQuery = useQuery({
+    queryKey: ['lesion', 'active-record-eligibility'],
+    queryFn: () => checkUas7Eligibility(),
+    enabled: shouldResolveLiveRecordId,
+  });
+
+  const resolvedLiveRecordId =
+    eligibilityQuery.data?.active_record_id != null
+      ? String(eligibilityQuery.data.active_record_id).trim()
+      : '';
+
+  const resolvedRecordId =
+    explicitRecordId ||
+    episodeRecordId ||
+    (isMockEnabled('lesion') ? 'mr-active-001' : resolvedLiveRecordId);
+
+  const uploadParams = useMemo<MediaUploadParams>(
+    () => ({
+      category: 'lesion',
+      media_type: 'image',
+      purpose_category: 'lesion_photo',
+      ...(resolvedRecordId ? { record_id: resolvedRecordId } : {}),
+    }),
+    [resolvedRecordId],
+  );
 
   const uploadQueue = useMediaUploadQueue({
     maxFiles: 1,
-    uploadParams: {
-      category: 'lesion',
-      media_type: 'image',
-    },
+    uploadParams,
     isOfflineOverride: isOffline,
   });
 
@@ -225,6 +267,7 @@ export function LesionPhotoScreen({
             testID="lesion-photo-media-picker"
             label="Ảnh tổn thương (bước 1: tải ảnh lên)"
             maxFiles={1}
+            uploadParams={uploadParams}
             queue={uploadQueue}
             isOffline={isOffline}
             style={{ marginBottom: theme.spacing.md }}

@@ -6,9 +6,13 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react-native';
+import { launchImageLibrary } from 'react-native-image-picker';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { LesionPhoto } from '../../../src/contracts/lesion.contract';
-import type { MediaAttachment } from '../../../src/contracts/media.contract';
+import type {
+  MediaAttachment,
+  MediaUploadParams,
+} from '../../../src/contracts/media.contract';
 import { createEmptyAllergyTriggersDraft } from '../../../src/contracts/patientScreening.contract';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import {
@@ -21,6 +25,7 @@ import {
   listLesionLocationsByEpisode,
   listLesionPhotosByLocation,
 } from '../../../src/features/lesion/api/lesionRepository';
+import { checkUas7Eligibility } from '../../../src/features/uas7/api/uas7Repository';
 import {
   PhotoComparisonScreeningScreen,
   type PhotoComparisonScreeningScreenProps,
@@ -36,10 +41,16 @@ jest.mock('../../../src/features/lesion/api/lesionRepository', () => ({
   listLesionPhotosByLocation: jest.fn(),
 }));
 
+jest.mock('../../../src/features/uas7/api/uas7Repository', () => ({
+  checkUas7Eligibility: jest.fn(),
+}));
+
 const MOCK_UPLOADED_ATTACHMENT: MediaAttachment = {
   id: 'att-new-101',
   file_url: 'https://cdn.drmayday.test/lesion-new-101.jpg',
 };
+
+let lastCapturedUploadParams: MediaUploadParams | undefined;
 
 jest.mock('../../../src/features/media/components/MediaPickerStrip', () => {
   const ReactLib = require('react');
@@ -47,21 +58,29 @@ jest.mock('../../../src/features/media/components/MediaPickerStrip', () => {
   return {
     MediaPickerStrip: ({
       onAttachmentsChange,
+      uploadParams,
       testID = 'media-picker-strip',
     }: {
       onAttachmentsChange?: (attachments: MediaAttachment[]) => void;
+      uploadParams?: MediaUploadParams;
       testID?: string;
-    }) =>
-      ReactLib.createElement(
+    }) => {
+      lastCapturedUploadParams = uploadParams;
+      return ReactLib.createElement(
         RNPressable,
         {
           testID: `${testID}-mock-upload`,
           onPress: () => onAttachmentsChange?.([MOCK_UPLOADED_ATTACHMENT]),
         },
         ReactLib.createElement(RNText, null, 'Mock Upload Photo'),
-      ),
+      );
+    },
   };
 });
+
+const mockedCheckEligibility = checkUas7Eligibility as jest.MockedFunction<
+  typeof checkUas7Eligibility
+>;
 
 const mockedListEpisodes = listLesionEpisodes as jest.MockedFunction<
   typeof listLesionEpisodes
@@ -153,6 +172,14 @@ function mockHistoryWithPhotos() {
 describe('PhotoComparisonScreeningScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    lastCapturedUploadParams = undefined;
+    mockedCheckEligibility.mockResolvedValue({
+      eligible: true,
+      is_eligible: true,
+      active_record_id: 'rec-active-99',
+      medical_record_id: 'rec-active-99',
+      reason: null,
+    });
     clearMedicalCache();
     getPreferencesMmkv().clearAll();
     useSessionStore.setState({
@@ -212,6 +239,12 @@ describe('PhotoComparisonScreeningScreen', () => {
     expect(navigation.navigate).not.toHaveBeenCalled();
 
     // Upload new photo via mocked MediaPickerStrip
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('photo-comparison-media-picker-mock-upload'),
+      ).toBeTruthy();
+    });
+    expect(lastCapturedUploadParams?.record_id).toBe('rec-active-99');
     await fireEvent.press(
       screen.getByTestId('photo-comparison-media-picker-mock-upload'),
     );
@@ -324,6 +357,73 @@ describe('PhotoComparisonScreeningScreen', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('AllergyTriggerScreening', {
       templateId: undefined,
       branchType: undefined,
+    });
+  });
+
+  it('keeps localUri for comparison when patient has no active record_id without triggering 400/1001 upload', async () => {
+    mockedCheckEligibility.mockResolvedValue({
+      eligible: false,
+      is_eligible: false,
+      active_record_id: null,
+      medical_record_id: null,
+      reason: null,
+    });
+    mockedListEpisodes.mockResolvedValue({
+      items: [],
+      total_records: 0,
+      page: 1,
+      limit: 5,
+    });
+    (launchImageLibrary as jest.Mock).mockResolvedValueOnce({
+      didCancel: false,
+      assets: [
+        {
+          uri: 'file:///tmp/local-lesion-new.jpg',
+          fileName: 'local-lesion-new.jpg',
+          type: 'image/jpeg',
+          fileSize: 95000,
+        },
+      ],
+    });
+
+    const navigation = createNavigationMock();
+    const route: PhotoComparisonScreeningScreenProps['route'] = {
+      key: 'PhotoComparisonScreening-local',
+      name: 'PhotoComparisonScreening',
+      params: { templateId: 'tmpl-acute-2', branchType: 'acute' },
+    };
+
+    await render(
+      wrapWithProviders(
+        <PhotoComparisonScreeningScreen navigation={navigation} route={route} />,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('photo-comparison-local-picker')).toBeTruthy();
+    });
+
+    await fireEvent.press(
+      screen.getByTestId('photo-comparison-local-library-btn'),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('photo-comparison-new-image').props.source).toEqual({
+        uri: 'file:///tmp/local-lesion-new.jpg',
+      });
+    });
+
+    await fireEvent.press(screen.getByTestId('photo-comparison-continue-btn'));
+
+    const saved = loadScreeningDraft('pat-photo-1');
+    expect(saved?.photoComparison).toMatchObject({
+      newPhotoUri: 'file:///tmp/local-lesion-new.jpg',
+      newAttachmentId: null,
+      outcome: 'unchanged',
+    });
+    expect(navigation.navigate).toHaveBeenCalledWith('AllergyTriggerScreening', {
+      templateId: 'tmpl-acute-2',
+      branchType: 'acute',
     });
   });
 });
