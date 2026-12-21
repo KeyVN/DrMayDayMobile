@@ -468,7 +468,26 @@ export function DynamicFormWizard({
   const formattedDraftTime = formatDraftTime(
     draftUpdatedAt ?? initialDraft?.updatedAt,
   );
-  const showDraftBar = !readOnly && Boolean(formattedDraftTime || onClearDraft);
+  const showDraftBar =
+    !readOnly && Boolean(formattedDraftTime);
+
+  const currentSectionCodeMatch = currentSection
+    ? /^([A-Z]\.(\d+))(?:\.\s*|\s+)/.exec(currentSection.title.trim())
+    : null;
+  const currentSectionCode = currentSectionCodeMatch?.[1] ?? null;
+  const currentSectionCodeNumber = currentSectionCodeMatch
+    ? Number(currentSectionCodeMatch[2])
+    : null;
+  const hasStepCodeMismatch =
+    currentSectionCode !== null &&
+    currentSectionCodeNumber !== null &&
+    currentSectionCodeNumber !== safeStepIndex + 1;
+  const stepIndicatorText = hasStepCodeMismatch
+    ? `Bước ${safeStepIndex + 1} / ${visibleSections.length} · ${currentSectionCode}`
+    : `Bước ${safeStepIndex + 1} / ${visibleSections.length}`;
+  const stepIndicatorAccessibilityLabel = hasStepCodeMismatch
+    ? `Bước ${safeStepIndex + 1} trên ${visibleSections.length}, mục ${currentSectionCode}`
+    : `Bước ${safeStepIndex + 1} trên ${visibleSections.length}`;
 
   const handleFooterLayout = (event: LayoutChangeEvent) => {
     const nextHeight = Math.round(event.nativeEvent.layout.height);
@@ -492,144 +511,88 @@ export function DynamicFormWizard({
       <OfflineBanner
         testID="dynamic-form-offline-banner"
         isOffline={isOffline}
-        style={{ marginBottom: theme.spacing.sm }}
+        style={themedStyles.offlineBanner}
       />
 
-      <View
-        style={[
-          styles.stepHeader,
-          {
-            borderBottomColor: theme.colors.border,
-            paddingBottom: theme.spacing.smd,
-            marginBottom: theme.spacing.md,
-          },
-        ]}
-      >
+      <View style={themedStyles.stepHeader}>
         <View style={styles.stepMetaRow}>
           <Text
             testID="dynamic-form-step-indicator"
-            style={[
-              styles.tabularNums,
-              {
-                color: theme.colors.primary,
-                fontSize: theme.typography.caption,
-                lineHeight: theme.typography.lineHeight.caption,
-                fontFamily: theme.typography.fontFamily.bold,
-                fontWeight: theme.typography.fontWeight.bold,
-              },
-            ]}
+            numberOfLines={1}
+            accessibilityLabel={stepIndicatorAccessibilityLabel}
+            style={themedStyles.stepIndicator}
           >
-            {`Bước ${safeStepIndex + 1} / ${visibleSections.length}`}
+            {stepIndicatorText}
           </Text>
-          <View style={themedStyles.stepActionsGroup}>
-            {showDraftBar ? (
-              <View style={styles.draftMetaGroup}>
-                {formattedDraftTime ? (
-                  <Text
-                    testID="dynamic-form-draft-saved-label"
-                    style={[
-                      styles.tabularNums,
-                      {
-                        color: theme.colors.textMuted,
-                        fontSize: theme.typography.caption,
-                        lineHeight: theme.typography.lineHeight.caption,
-                        fontFamily: theme.typography.fontFamily.medium,
-                      },
-                    ]}
-                  >
-                    {`Đã lưu nháp ${formattedDraftTime}`}
-                  </Text>
-                ) : null}
-                {onClearDraft && formattedDraftTime ? (
-                  <Pressable
-                    testID="dynamic-form-clear-draft-btn"
-                    accessibilityRole="button"
-                    accessibilityLabel="Xóa nháp làm lại"
-                    onPress={handleClearDraft}
-                    style={styles.clearDraftButton}
-                  >
-                    <Text
-                      style={{
-                        color: theme.colors.danger,
-                        fontSize: theme.typography.caption,
-                        lineHeight: theme.typography.lineHeight.caption,
-                        fontFamily: theme.typography.fontFamily.semibold,
-                        fontWeight: theme.typography.fontWeight.semibold,
-                      }}
-                    >
-                      Xóa nháp làm lại
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
-            {showMapButton ? (
+          {showMapButton ? (
+            <Pressable
+              testID="dynamic-form-map-btn"
+              accessibilityRole="button"
+              accessibilityLabel="Mở bản đồ phần câu hỏi"
+              onPress={() => setIsMapOpen(true)}
+              style={({ pressed }) => [
+                themedStyles.mapButton,
+                pressed ? themedStyles.mapButtonPressed : null,
+              ]}
+            >
+              <AppIcon
+                name="layers"
+                size={15}
+                color={theme.colors.primary}
+              />
+              <Text numberOfLines={1} style={themedStyles.mapButtonLabel}>
+                Bản đồ phần
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {showDraftBar ? (
+          <View style={themedStyles.draftMetaRow}>
+            <Text
+              testID="dynamic-form-draft-saved-label"
+              numberOfLines={1}
+              style={themedStyles.draftSavedLabel}
+            >
+              {`Đã lưu nháp ${formattedDraftTime}`}
+            </Text>
+            {onClearDraft ? (
               <Pressable
-                testID="dynamic-form-map-btn"
+                testID="dynamic-form-clear-draft-btn"
                 accessibilityRole="button"
-                accessibilityLabel="Mở bản đồ phần câu hỏi"
-                onPress={() => setIsMapOpen(true)}
-                style={({ pressed }) => [
-                  themedStyles.mapButton,
-                  pressed ? themedStyles.mapButtonPressed : null,
-                ]}
+                accessibilityLabel="Xóa nháp làm lại"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={handleClearDraft}
+                style={styles.clearDraftButton}
               >
-                <AppIcon
-                  name="layers"
-                  size={15}
-                  color={theme.colors.primary}
-                />
-                <Text style={themedStyles.mapButtonLabel}>Bản đồ phần</Text>
+                <Text numberOfLines={1} style={themedStyles.clearDraftLabel}>
+                  Xóa nháp làm lại
+                </Text>
               </Pressable>
             ) : null}
           </View>
-        </View>
+        ) : null}
         <View
           testID="dynamic-form-progress-track"
-          style={[
-            styles.progressTrack,
-            {
-              backgroundColor: theme.colors.border,
-              borderRadius: theme.radii.pill,
-              marginTop: theme.spacing.xs,
-            },
-          ]}
+          style={themedStyles.progressTrack}
         >
           <View
             testID="dynamic-form-progress-fill"
             style={[
               styles.progressFill,
-              {
-                width: progressPercent,
-                backgroundColor: theme.colors.primary,
-                borderRadius: theme.radii.pill,
-              },
+              themedStyles.progressFill,
+              { width: progressPercent },
             ]}
           />
         </View>
         <Text
           testID="dynamic-form-section-title"
-          style={{
-            color: theme.colors.text,
-            fontSize: theme.typography.title,
-            lineHeight: theme.typography.lineHeight.title,
-            fontFamily: theme.typography.fontFamily.extrabold,
-            fontWeight: theme.typography.fontWeight.extrabold,
-            marginTop: theme.spacing.sm,
-          }}
+          numberOfLines={2}
+          style={themedStyles.sectionTitle}
         >
           {currentSection.title}
         </Text>
         {currentSection.description ? (
-          <Text
-            style={{
-              color: theme.colors.textMuted,
-              fontSize: theme.typography.caption,
-              lineHeight: theme.typography.lineHeight.caption,
-              fontFamily: theme.typography.fontFamily.regular,
-              marginTop: theme.spacing.xs,
-            }}
-          >
+          <Text style={themedStyles.sectionDescription}>
             {currentSection.description}
           </Text>
         ) : null}
@@ -640,7 +603,7 @@ export function DynamicFormWizard({
             testID="dynamic-form-readonly-badge"
             tone="info"
             label="Phần bệnh nhân khai (Chỉ đọc)"
-            style={{ marginTop: theme.spacing.xs }}
+            style={themedStyles.readOnlyBadge}
           />
         ) : null}
       </View>
@@ -794,25 +757,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    flexWrap: 'wrap',
-  },
-  draftMetaGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    flexWrap: 'nowrap',
   },
   clearDraftButton: {
-    minHeight: 48,
+    minHeight: 32,
     justifyContent: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
   },
   tabularNums: {
     fontVariant: ['tabular-nums'],
-  },
-  progressTrack: {
-    height: 7,
-    width: '100%',
-    overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
@@ -834,13 +787,78 @@ const styles = StyleSheet.create({
 
 function createMapButtonStyles(theme: ThemeTokens) {
   return StyleSheet.create({
-    stepActionsGroup: {
+    offlineBanner: {
+      marginBottom: theme.spacing.sm,
+    },
+    stepHeader: {
+      borderBottomWidth: 1,
+      borderBottomColor: theme.colors.border,
+      paddingBottom: theme.spacing.smd,
+      marginBottom: theme.spacing.md,
+    },
+    stepIndicator: {
+      flexShrink: 1,
+      color: theme.colors.primary,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+      fontVariant: ['tabular-nums'],
+    },
+    draftMetaRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'space-between',
       gap: theme.spacing.sm,
-      flexWrap: 'wrap',
+      marginTop: theme.spacing.xs,
+    },
+    draftSavedLabel: {
+      flexShrink: 1,
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.medium,
+      fontVariant: ['tabular-nums'],
+    },
+    clearDraftLabel: {
+      color: theme.colors.danger,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.semibold,
+      fontWeight: theme.typography.fontWeight.semibold,
+    },
+    progressTrack: {
+      height: 7,
+      width: '100%',
+      overflow: 'hidden',
+      backgroundColor: theme.colors.border,
+      borderRadius: theme.radii.pill,
+      marginTop: theme.spacing.xs,
+    },
+    progressFill: {
+      backgroundColor: theme.colors.primary,
+      borderRadius: theme.radii.pill,
+    },
+    sectionTitle: {
+      color: theme.colors.text,
+      fontSize: theme.typography.title,
+      lineHeight: theme.typography.lineHeight.title,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
+      marginTop: theme.spacing.sm,
+    },
+    sectionDescription: {
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.regular,
+      marginTop: theme.spacing.xs,
+    },
+    readOnlyBadge: {
+      marginTop: theme.spacing.xs,
     },
     mapButton: {
+      flexShrink: 0,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',

@@ -72,6 +72,76 @@ interface RedAlertMatch {
   reason: string;
 }
 
+const RESPIRATORY_RED_ALERT_PATTERNS: readonly RegExp[] = [
+  /\bkho tho\b/,
+  /\btho kho khe\b/,
+  /\bkho khe\b/,
+  /\btieng rit\b/,
+  /\bnghen hong\b/,
+  /\bkho nuot\b/,
+  /\bsung moi\b/,
+  /\bsung luoi\b/,
+  /\bdyspnea\b/,
+  /\bwheez(?:e|ing)\b/,
+  /\bstridor\b/,
+  /\bthroat\b/,
+  /\blarynx\b/,
+];
+
+const NEGATION_PREFIX_PATTERN =
+  /\b(?:khong|chua|no|none|without)(?:\s+(?:co|bi|thay))?$/;
+
+function normalizeClinicalText(raw?: string | null): string {
+  if (!raw) {
+    return '';
+  }
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function hasKeywordMatch(
+  raw: string | undefined,
+): { matched: boolean; negated: boolean } {
+  const normalized = normalizeClinicalText(raw);
+  if (!normalized) {
+    return { matched: false, negated: false };
+  }
+  let sawNegated = false;
+  for (const pattern of RESPIRATORY_RED_ALERT_PATTERNS) {
+    const match = pattern.exec(normalized);
+    if (!match) {
+      continue;
+    }
+    const prefix = normalized.slice(0, match.index).trimEnd();
+    if (NEGATION_PREFIX_PATTERN.test(prefix)) {
+      sawNegated = true;
+      continue;
+    }
+    return { matched: true, negated: false };
+  }
+  return { matched: false, negated: sawNegated };
+}
+
+function isRespiratoryContext(
+  section: TemplateSection,
+  question: TemplateQuestion,
+): boolean {
+  if (section.organ_system === 'respiratory') {
+    return true;
+  }
+  const sectionText = normalizeClinicalText(section.title);
+  if (/\b(?:ho hap|duong tho|respiratory)\b/.test(sectionText)) {
+    return true;
+  }
+  const questionText = normalizeClinicalText(question.question_text);
+  return /\b(?:ho hap|duong tho|respiratory)\b/.test(questionText);
+}
+
 function detectRedAlertMatch(
   section: TemplateSection,
   questions: readonly TemplateQuestion[],
@@ -82,19 +152,36 @@ function detectRedAlertMatch(
 
   for (const question of questions) {
     const redValues = question.red_alert_values;
-    if (!redValues || redValues.length === 0) {
+    const redSet = new Set(redValues ?? []);
+    const hasExplicitRedConfig = redSet.size > 0;
+    const shouldCheckRespiratoryFallback =
+      !hasExplicitRedConfig && isRespiratoryContext(section, question);
+
+    if (!hasExplicitRedConfig && !shouldCheckRespiratoryFallback) {
       continue;
     }
-    const redSet = new Set(redValues);
+
     const selectedValues = extractAnswerValues(answers[question.id]);
 
     for (const value of selectedValues) {
-      if (!redSet.has(value)) {
-        continue;
-      }
       const optionLabel = question.options?.find(
         opt => opt.option_value === value,
       )?.option_label;
+
+      let isMatch = redSet.has(value);
+      if (!isMatch && shouldCheckRespiratoryFallback) {
+        const labelCheck = hasKeywordMatch(optionLabel);
+        if (labelCheck.matched) {
+          isMatch = true;
+        } else if (!labelCheck.negated) {
+          isMatch = hasKeywordMatch(value).matched;
+        }
+      }
+
+      if (!isMatch) {
+        continue;
+      }
+
       const displayLabel = optionLabel ?? value;
       if (!seen.has(displayLabel)) {
         seen.add(displayLabel);

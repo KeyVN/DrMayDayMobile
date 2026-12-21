@@ -328,211 +328,173 @@ export function ClassifyStartScreen({
       isOffline={isOffline}
       showOfflineBanner
     >
-      <RedAlertBanner
-        testID="classify-red-alert-banner"
-        title="Kiểm tra dấu hiệu báo động đỏ trước"
-        description="Nếu có khó thở, sưng môi/họng, chóng mặt hoặc đau bụng, hãy sàng lọc khẩn cấp ngay."
-        ctaLabel="Mở sàng lọc báo động đỏ"
-        onPress={() =>
-          navigation.navigate('RedAlertScreening', {
-            returnTo: 'ClassifyStart',
-          })
-        }
-        style={{ marginBottom: theme.spacing.md }}
-      />
-
-      <AlertBox
-        tone="info"
-        message="Trả lời nhanh để hệ thống chọn mẫu phiếu khám phù hợp nhất cho bạn."
-        style={{ marginBottom: theme.spacing.md }}
-      />
-
-      <WarmCard
-        testID="classify-lesion-guide-card"
-        style={themedStyles.guideCard}
-      >
-        <Text style={themedStyles.guideTitle}>
-          Phân biệt nhanh 3 loại tổn thương
-        </Text>
-        <View style={themedStyles.guideList}>
-          {LESION_GUIDE_CARDS.map(item => (
-            <View
-              key={item.id}
-              testID={`classify-lesion-card-${item.id}`}
-              style={themedStyles.guideItem}
-            >
-              <LesionIllustration id={item.id} theme={theme} />
-              <View style={styles.guideItemTextWrap}>
-                <Text style={themedStyles.guideItemTitle}>{item.title}</Text>
-                <Text style={themedStyles.guideItemDescription}>
-                  {item.description}
-                </Text>
-              </View>
-            </View>
-          ))}
-        </View>
-      </WarmCard>
-
-      <ErrorBanner
-        testID="classify-error-banner"
-        message={validationError ?? classifyMutation.error?.message}
-        style={{ marginBottom: theme.spacing.md }}
-      />
-
-      {questionsQuery.isLoading ? (
-        <StateView
-          testID="classify-state"
-          status="loading"
-          loadingMessage="Đang tải câu hỏi phân loại..."
-        />
-      ) : questionsQuery.isError ? (
-        <StateView
-          testID="classify-state"
-          status="error"
-          errorMessage={
-            questionsQuery.error?.message ??
-            'Không thể tải câu hỏi phân loại.'
+      <View style={themedStyles.stack}>
+        <RedAlertBanner
+          testID="classify-red-alert-banner"
+          title="Kiểm tra dấu hiệu báo động đỏ trước"
+          description="Nếu có khó thở, sưng môi/họng, chóng mặt hoặc đau bụng, hãy sàng lọc khẩn cấp ngay."
+          ctaLabel="Mở sàng lọc báo động đỏ"
+          onPress={() =>
+            navigation.navigate('RedAlertScreening', {
+              returnTo: 'ClassifyStart',
+            })
           }
-          onRetry={() => {
-            questionsQuery.refetch().catch(() => undefined);
-          }}
         />
-      ) : (questionsQuery.data ?? []).length === 0 ? (
-        <StateView
-          testID="classify-state"
-          status="empty"
-          emptyTitle="Không có câu hỏi phân loại"
+
+        <AlertBox
+          tone="info"
+          message="Trả lời nhanh để hệ thống chọn mẫu phiếu khám phù hợp nhất cho bạn."
         />
-      ) : (
-        <View style={{ gap: theme.spacing.smd }}>
-          {(questionsQuery.data ?? []).map((question, index) => (
-            <WarmCard
-              key={question.id}
-              testID={`classify-question-${question.id}`}
-            >
-              <Text
-                style={{
-                  color: theme.colors.text,
-                  fontSize: theme.typography.label,
-                  lineHeight: theme.typography.lineHeight.label,
-                  fontFamily: theme.typography.fontFamily.bold,
-                  fontWeight: theme.typography.fontWeight.bold,
-                  marginBottom: theme.spacing.smd,
-                }}
+
+        <WarmCard testID="classify-lesion-guide-card">
+          <Text style={themedStyles.guideTitle}>
+            Phân biệt nhanh 3 loại tổn thương
+          </Text>
+          <View style={themedStyles.guideList}>
+            {LESION_GUIDE_CARDS.map(item => (
+              <View
+                key={item.id}
+                testID={`classify-lesion-card-${item.id}`}
+                style={themedStyles.guideItem}
               >
-                {`${index + 1}. ${question.question_text}`}
-              </Text>
-
-              <View style={{ gap: theme.spacing.sm }}>
-                {(question.options ?? []).map(option => {
-                  const isSelected =
-                    selectedAnswers[question.id]?.option_id === option.id;
-                  return (
-                    <Pressable
-                      key={option.id}
-                      testID={`classify-option-${option.id}`}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: isSelected }}
-                      onPress={() =>
-                        handleSelectOption(
-                          question.id,
-                          option.id,
-                          option.option_value,
-                        )
-                      }
-                      style={({ pressed }) => [
-                        styles.optionButton,
-                        {
-                          minHeight: theme.touchTarget.button,
-                          borderRadius: theme.radii.md,
-                          borderColor: isSelected
-                            ? theme.colors.primary
-                            : theme.colors.border,
-                          backgroundColor: isSelected
-                            ? theme.colors.primarySoft
-                            : theme.colors.surface,
-                          paddingHorizontal: theme.spacing.md,
-                          paddingVertical: theme.spacing.sm,
-                          gap: theme.spacing.smd,
-                          opacity: pressed ? 0.9 : 1,
-                        },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.radioOuter,
-                          {
-                            borderColor: isSelected
-                              ? theme.colors.primary
-                              : theme.colors.border,
-                            backgroundColor: theme.colors.surface,
-                          },
-                        ]}
-                      >
-                        {isSelected ? (
-                          <View
-                            style={[
-                              styles.radioInner,
-                              { backgroundColor: theme.colors.primary },
-                            ]}
-                          />
-                        ) : null}
-                      </View>
-                      <Text
-                        style={[
-                          styles.optionText,
-                          {
-                            color: isSelected
-                              ? theme.colors.primary
-                              : theme.colors.text,
-                            fontSize: theme.typography.body,
-                            lineHeight: theme.typography.lineHeight.body,
-                            fontFamily: isSelected
-                              ? theme.typography.fontFamily.bold
-                              : theme.typography.fontFamily.regular,
-                            fontWeight: isSelected
-                              ? theme.typography.fontWeight.bold
-                              : theme.typography.fontWeight.regular,
-                          },
-                        ]}
-                      >
-                        {option.option_label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                <LesionIllustration id={item.id} theme={theme} />
+                <View style={styles.guideItemTextWrap}>
+                  <Text style={themedStyles.guideItemTitle}>{item.title}</Text>
+                  <Text style={themedStyles.guideItemDescription}>
+                    {item.description}
+                  </Text>
+                </View>
               </View>
-            </WarmCard>
-          ))}
+            ))}
+          </View>
+        </WarmCard>
 
-          {previewBranch ? (
-            <AlertBox
-              testID="classify-branch-preview"
-              tone={previewBranch === 'acute' ? 'info' : 'warning'}
-              title={
-                previewBranch === 'acute'
-                  ? 'Nhánh dự kiến: Nhánh A — Mày đay cấp (< 6 tuần)'
-                  : 'Nhánh dự kiến: Nhánh B — Mày đay mạn tính (≥ 6 tuần)'
-              }
-              message={
-                previewBranch === 'acute'
-                  ? 'Bạn sẽ được hướng dẫn sang bộ câu hỏi mày đay cấp (A.1–A.9) sau khi xác nhận.'
-                  : 'Bạn sẽ được hướng dẫn sang lộ trình sàng lọc và bộ câu hỏi mày đay mạn tính (B.1–B.10) sau khi xác nhận.'
-              }
-              style={themedStyles.previewBox}
-            />
-          ) : null}
+        <ErrorBanner
+          testID="classify-error-banner"
+          message={validationError ?? classifyMutation.error?.message}
+        />
 
-          <LargeButton
-            testID="classify-continue-btn"
-            label="Phân loại & Tiếp tục"
-            loading={classifyMutation.isPending}
-            disabled={isOffline || classifyMutation.isPending}
-            onPress={handleContinue}
-            style={{ marginTop: theme.spacing.xs }}
+        {questionsQuery.isLoading ? (
+          <StateView
+            testID="classify-state"
+            status="loading"
+            loadingMessage="Đang tải câu hỏi phân loại..."
           />
-        </View>
-      )}
+        ) : questionsQuery.isError ? (
+          <StateView
+            testID="classify-state"
+            status="error"
+            errorMessage={
+              questionsQuery.error?.message ??
+              'Không thể tải câu hỏi phân loại.'
+            }
+            onRetry={() => {
+              questionsQuery.refetch().catch(() => undefined);
+            }}
+          />
+        ) : (questionsQuery.data ?? []).length === 0 ? (
+          <StateView
+            testID="classify-state"
+            status="empty"
+            emptyTitle="Không có câu hỏi phân loại"
+          />
+        ) : (
+          <View style={themedStyles.questionsList}>
+            {(questionsQuery.data ?? []).map((question, index) => (
+              <WarmCard
+                key={question.id}
+                testID={`classify-question-${question.id}`}
+              >
+                <Text style={themedStyles.questionTitle}>
+                  {`${index + 1}. ${question.question_text}`}
+                </Text>
+
+                <View style={themedStyles.optionsList}>
+                  {(question.options ?? []).map(option => {
+                    const isSelected =
+                      selectedAnswers[question.id]?.option_id === option.id;
+                    return (
+                      <Pressable
+                        key={option.id}
+                        testID={`classify-option-${option.id}`}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: isSelected }}
+                        onPress={() =>
+                          handleSelectOption(
+                            question.id,
+                            option.id,
+                            option.option_value,
+                          )
+                        }
+                        style={({ pressed }) => [
+                          styles.optionButton,
+                          themedStyles.optionButton,
+                          isSelected
+                            ? themedStyles.optionButtonSelected
+                            : themedStyles.optionButtonDefault,
+                          pressed ? styles.optionButtonPressed : null,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.radioOuter,
+                            themedStyles.radioOuter,
+                            isSelected ? themedStyles.radioOuterSelected : null,
+                          ]}
+                        >
+                          {isSelected ? (
+                            <View
+                              style={[
+                                styles.radioInner,
+                                themedStyles.radioInner,
+                              ]}
+                            />
+                          ) : null}
+                        </View>
+                        <Text
+                          style={[
+                            styles.optionText,
+                            isSelected
+                              ? themedStyles.optionTextSelected
+                              : themedStyles.optionTextDefault,
+                          ]}
+                        >
+                          {option.option_label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </WarmCard>
+            ))}
+
+            {previewBranch ? (
+              <AlertBox
+                testID="classify-branch-preview"
+                tone={previewBranch === 'acute' ? 'info' : 'warning'}
+                title={
+                  previewBranch === 'acute'
+                    ? 'Nhánh dự kiến: Nhánh A — Mày đay cấp (< 6 tuần)'
+                    : 'Nhánh dự kiến: Nhánh B — Mày đay mạn tính (≥ 6 tuần)'
+                }
+                message={
+                  previewBranch === 'acute'
+                    ? 'Bạn sẽ được hướng dẫn sang bộ câu hỏi mày đay cấp (A.1–A.9) sau khi xác nhận.'
+                    : 'Bạn sẽ được hướng dẫn sang lộ trình sàng lọc và bộ câu hỏi mày đay mạn tính (B.1–B.10) sau khi xác nhận.'
+                }
+              />
+            ) : null}
+
+            <LargeButton
+              testID="classify-continue-btn"
+              label="Phân loại & Tiếp tục"
+              loading={classifyMutation.isPending}
+              disabled={isOffline || classifyMutation.isPending}
+              onPress={handleContinue}
+            />
+          </View>
+        )}
+      </View>
     </ScreenContainer>
   );
 }
@@ -542,6 +504,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
+  },
+  optionButtonPressed: {
+    opacity: 0.9,
   },
   radioOuter: {
     width: 20,
@@ -566,8 +531,62 @@ const styles = StyleSheet.create({
 
 function createThemedStyles(theme: ThemeTokens) {
   return StyleSheet.create({
-    guideCard: {
-      marginBottom: theme.spacing.md,
+    stack: {
+      gap: theme.spacing.md,
+      paddingBottom: theme.spacing.xl,
+    },
+    questionsList: {
+      gap: theme.spacing.md,
+    },
+    questionTitle: {
+      color: theme.colors.text,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+      marginBottom: theme.spacing.smd,
+    },
+    optionsList: {
+      gap: theme.spacing.sm,
+    },
+    optionButton: {
+      minHeight: theme.touchTarget.button,
+      borderRadius: theme.radii.md,
+      paddingHorizontal: theme.spacing.md,
+      paddingVertical: theme.spacing.smd,
+      gap: theme.spacing.smd,
+    },
+    optionButtonDefault: {
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+    },
+    optionButtonSelected: {
+      borderColor: theme.colors.primary,
+      backgroundColor: theme.colors.primarySoft,
+    },
+    radioOuter: {
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+    },
+    radioOuterSelected: {
+      borderColor: theme.colors.primary,
+    },
+    radioInner: {
+      backgroundColor: theme.colors.primary,
+    },
+    optionTextDefault: {
+      color: theme.colors.text,
+      fontSize: theme.typography.body,
+      lineHeight: theme.typography.lineHeight.body,
+      fontFamily: theme.typography.fontFamily.regular,
+      fontWeight: theme.typography.fontWeight.regular,
+    },
+    optionTextSelected: {
+      color: theme.colors.primary,
+      fontSize: theme.typography.body,
+      lineHeight: theme.typography.lineHeight.body,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
     },
     guideTitle: {
       color: theme.colors.text,
@@ -575,7 +594,7 @@ function createThemedStyles(theme: ThemeTokens) {
       lineHeight: theme.typography.lineHeight.label,
       fontFamily: theme.typography.fontFamily.bold,
       fontWeight: theme.typography.fontWeight.bold,
-      marginBottom: theme.spacing.sm,
+      marginBottom: theme.spacing.smd,
     },
     guideList: {
       gap: theme.spacing.sm,
@@ -588,8 +607,8 @@ function createThemedStyles(theme: ThemeTokens) {
       borderColor: theme.colors.borderSubtle,
       backgroundColor: theme.colors.background,
       borderRadius: theme.radii.md,
-      paddingHorizontal: theme.spacing.smd,
-      paddingVertical: theme.spacing.sm,
+      paddingHorizontal: theme.spacing.md,
+      paddingVertical: theme.spacing.smd,
     },
     guideItemTitle: {
       color: theme.colors.text,
@@ -604,9 +623,6 @@ function createThemedStyles(theme: ThemeTokens) {
       lineHeight: theme.typography.lineHeight.caption,
       fontFamily: theme.typography.fontFamily.regular,
       marginTop: theme.spacing.xxs,
-    },
-    previewBox: {
-      marginTop: theme.spacing.xs,
     },
   });
 }

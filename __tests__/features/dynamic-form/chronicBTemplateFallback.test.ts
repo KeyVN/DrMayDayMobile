@@ -127,7 +127,20 @@ describe('CHRONIC_B_TEMPLATE_FALLBACK (Slide 10–14 parity)', () => {
     ).not.toContain('cb-sec-b3');
   });
 
-  it('defines B.3 across 4 clusters with 12 circumstances and matrix_cards on B.3c', () => {
+  it('defines B.3 with unique sequential labels (no duplicate B.3a.) and matrix_cards on B.3f', () => {
+    const b3 = getSection('cb-sec-b3');
+    const b3Prefixes = b3.questions.map(q => q.question_text.split(' ')[0]);
+    expect(b3Prefixes).toEqual([
+      'B.3a.',
+      'B.3b.',
+      'B.3c.',
+      'B.3d.',
+      'B.3e.',
+      'B.3f.',
+      'B.3g.',
+    ]);
+    expect(new Set(b3Prefixes).size).toBe(b3.questions.length);
+
     const circumstances = getQuestion(
       'cb-sec-b3',
       CHRONIC_B_QUESTION_IDS.b3WhealCircumstances,
@@ -146,7 +159,7 @@ describe('CHRONIC_B_TEMPLATE_FALLBACK (Slide 10–14 parity)', () => {
 
     const matrix = getQuestion('cb-sec-b3', CHRONIC_B_QUESTION_IDS.b3LesionMatrix);
     expect(matrix.question_type).toBe('matrix_cards');
-    expect(matrix.question_text).toContain('B.3c');
+    expect(matrix.question_text).toContain('B.3f.');
 
     const aggravating = getQuestion(
       'cb-sec-b3',

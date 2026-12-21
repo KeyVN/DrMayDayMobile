@@ -101,20 +101,30 @@ export function AcuteGuidanceScreen({
 
       <WarmCard
         testID="acute-guidance-conclusion-card"
-        variant="summary"
-        accentColor={theme.colors.success}
-        style={styles.sectionGap}
+        variant={hasHighRiskNotice ? 'default' : 'summary'}
+        accentColor={
+          hasHighRiskNotice ? theme.colors.warning : theme.colors.success
+        }
+        style={
+          hasHighRiskNotice
+            ? [styles.sectionGap, styles.highRiskConclusionCard]
+            : styles.sectionGap
+        }
       >
         <View style={styles.badgeRow}>
           <StatusBadge
             testID="acute-guidance-branch-badge"
-            label={ACUTE_GUIDANCE_CONTENT.badgeLabel}
-            tone="success"
-            icon="check-circle"
+            label={
+              hasHighRiskNotice
+                ? 'Nhánh A · Cần lưu ý nguy cơ cao'
+                : ACUTE_GUIDANCE_CONTENT.badgeLabel
+            }
+            tone={hasHighRiskNotice ? 'warning' : 'success'}
+            icon={hasHighRiskNotice ? 'shield-alert' : 'check-circle'}
           />
           <StatusBadge
             label={ACUTE_GUIDANCE_CONTENT.durationBadgeLabel}
-            tone="teal"
+            tone={hasHighRiskNotice ? 'warning' : 'teal'}
             icon="clock"
           />
         </View>
@@ -279,6 +289,10 @@ function createStyles(theme: ThemeTokens) {
   return StyleSheet.create({
     sectionGap: {
       marginBottom: theme.spacing.md,
+    },
+    highRiskConclusionCard: {
+      backgroundColor: theme.colors.warningSurface,
+      borderColor: theme.colors.warningBorder,
     },
     disclaimerGap: {
       marginBottom: theme.spacing.lg,

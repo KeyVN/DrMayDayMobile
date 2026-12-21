@@ -198,4 +198,14 @@ describe('ChronicSubgroupGuidanceScreen', () => {
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith('CreateMedicalRecord');
   });
+
+  it('navigates safely to MedicalRecordHistory when "Để sau" button is pressed', async () => {
+    const { navigate } = await renderScreen({ templateId: 'tpl-chronic-01' });
+
+    expect(screen.getByText('Để sau')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('chronic-defer-btn'));
+
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith('MedicalRecordHistory');
+  });
 });

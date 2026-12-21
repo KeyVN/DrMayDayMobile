@@ -95,7 +95,7 @@ describe('AcuteGuidanceScreen', () => {
     expect(screen.queryByTestId('acute-guidance-high-risk-notice')).toBeNull();
   });
 
-  it('renders high-risk reminder banner when hasHighRiskNotice is true', async () => {
+  it('renders high-risk reminder banner and aligns conclusion badge tone when hasHighRiskNotice is true', async () => {
     await renderScreen({ hasHighRiskNotice: true, templateId: 'tpl-acute-1' });
 
     expect(screen.getByTestId('acute-guidance-high-risk-notice')).toBeTruthy();
@@ -105,6 +105,12 @@ describe('AcuteGuidanceScreen', () => {
     expect(
       screen.getByText(ACUTE_GUIDANCE_CONTENT.highRiskBannerMessage),
     ).toBeTruthy();
+    expect(screen.getByTestId('acute-guidance-branch-badge')).toHaveTextContent(
+      'Nhánh A · Cần lưu ý nguy cơ cao',
+    );
+    expect(
+      screen.queryByText(ACUTE_GUIDANCE_CONTENT.badgeLabel),
+    ).toBeNull();
   });
 
   it('navigates to CreateMedicalRecord with templateId when primary CTA is pressed', async () => {

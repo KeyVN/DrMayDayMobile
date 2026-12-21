@@ -877,4 +877,86 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     ).toBe('Bước 3 / 3');
     await readOnlyView.unmount();
   });
+
+  it('skips loading saved answer images and hides saved-image error when medicalRecordId is missing', async () => {
+    const getAnswerImagesSpy = jest
+      .spyOn(templateRepository, 'getAnswerImages')
+      .mockRejectedValue(new Error('Should not be called without record_id'));
+
+    const imageTemplate: Template = {
+      ...standardTemplate,
+      sections: [
+        {
+          id: 'sec-new-img',
+          title: 'Ảnh tổn thương',
+          filled_by: 'patient',
+          order: 1,
+          is_required: false,
+          questions: [
+            {
+              id: 'q-new-photo',
+              question_text: 'Tải ảnh tổn thương mới',
+              question_type: 'image_upload',
+              allow_image: true,
+              is_required: false,
+              order: 1,
+              max_images: 3,
+            },
+          ],
+        },
+      ],
+    };
+
+    const view = await renderWizard({
+      template: imageTemplate,
+      role: 'patient',
+      onSubmit: jest.fn(),
+    });
+
+    expect(view.getByTestId('media-picker-q-new-photo')).toBeTruthy();
+    expect(getAnswerImagesSpy).not.toHaveBeenCalled();
+    expect(view.queryByText('Không thể tải ảnh đã lưu.')).toBeNull();
+    await view.unmount();
+
+    const blankView = await renderWizard({
+      template: imageTemplate,
+      role: 'patient',
+      medicalRecordId: '   ',
+      onSubmit: jest.fn(),
+    });
+    expect(getAnswerImagesSpy).not.toHaveBeenCalled();
+    expect(blankView.queryByText('Không thể tải ảnh đã lưu.')).toBeNull();
+    await blankView.unmount();
+  });
+
+  it('surfaces section code B.10 in step indicator when visible step count differs from B.10', async () => {
+    const view = await renderWizard({
+      template: CHRONIC_B_TEMPLATE_FALLBACK,
+      role: 'patient',
+      initialAnswers: [
+        {
+          question_id: CHRONIC_B_QUESTION_IDS.b2TotalWeeks,
+          answer_value: '12',
+        },
+        {
+          question_id: CHRONIC_B_QUESTION_IDS.b2Manifestation,
+          answer_value: CHRONIC_B_MANIFESTATION_VALUES.whealOnly,
+        },
+      ],
+      onSubmit: jest.fn(),
+    });
+
+    await fireEvent.press(view.getByTestId('dynamic-form-map-btn'));
+    await fireEvent.press(
+      view.getByTestId('section-map-sheet-item-cb-sec-b10'),
+    );
+
+    expect(
+      view.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 9 / 9 · B.10');
+    expect(
+      view.getByTestId('dynamic-form-section-title').props.children,
+    ).toBe('B.10. Ảnh theo dõi tái khám');
+    await view.unmount();
+  });
 });

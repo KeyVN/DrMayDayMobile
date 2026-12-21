@@ -63,6 +63,10 @@ export function ChronicSubgroupGuidanceScreen({
     navigation.navigate('CreateMedicalRecord');
   };
 
+  const handleDefer = () => {
+    navigation.navigate('MedicalRecordHistory');
+  };
+
   return (
     <ScreenContainer
       testID="chronic-subgroup-guidance-screen"
@@ -179,13 +183,20 @@ export function ChronicSubgroupGuidanceScreen({
         {CHRONIC_GUIDANCE_COPY.prefillNote}
       </Text>
 
-      <LargeButton
-        testID="chronic-start-questionnaire-btn"
-        label={CHRONIC_GUIDANCE_COPY.ctaLabel}
-        variant="primary"
-        onPress={handleStartQuestionnaire}
-        style={styles.ctaButton}
-      />
+      <View style={styles.actionsContainer}>
+        <LargeButton
+          testID="chronic-start-questionnaire-btn"
+          label={CHRONIC_GUIDANCE_COPY.ctaLabel}
+          variant="primary"
+          onPress={handleStartQuestionnaire}
+        />
+        <LargeButton
+          testID="chronic-defer-btn"
+          label="Để sau"
+          variant="surface"
+          onPress={handleDefer}
+        />
+      </View>
     </ScreenContainer>
   );
 }
@@ -305,7 +316,8 @@ function createStyles(theme: ThemeTokens) {
       textAlign: 'center',
       marginBottom: theme.spacing.smd,
     },
-    ctaButton: {
+    actionsContainer: {
+      gap: theme.spacing.smd,
       marginBottom: theme.spacing.lg,
     },
   });
