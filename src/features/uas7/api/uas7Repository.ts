@@ -24,6 +24,7 @@ import { getSessionState } from '../../../core/session/sessionStore';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
 import {
   calculateDailyTotal,
+  formatLocalScoreDate,
   hasSubmittedForDate,
   isValidScoreDate,
   isValidScoreLevel,
@@ -306,8 +307,18 @@ function extractArray(raw: unknown): unknown[] {
   return [];
 }
 
-const DEFAULT_CONFLICT_ERROR_MESSAGE =
-  'Thao tác bị xung đột hoặc hồ sơ đã hoàn tất.';
+const DEFAULT_CONFLICT_ERROR_MESSAGES = [
+  'thao tác bị xung đột hoặc dữ liệu đã tồn tại.',
+  'thao tác bị xung đột hoặc hồ sơ đã hoàn tất.',
+  'request conflicts with the current resource state',
+];
+
+function isGenericConflictMessage(message: string): boolean {
+  const normalized = message.trim().replace(/\.+$/, '').toLowerCase();
+  return DEFAULT_CONFLICT_ERROR_MESSAGES.some(
+    candidate => candidate.replace(/\.+$/, '') === normalized,
+  );
+}
 
 function extractErrorMeta(error: unknown): {
   code: string;
@@ -338,7 +349,7 @@ function extractErrorMeta(error: unknown): {
 
 function resolveUas7ConflictMessage(error: unknown): string {
   const trimmed = extractErrorMeta(error).message.trim();
-  if (trimmed.length > 0 && trimmed !== DEFAULT_CONFLICT_ERROR_MESSAGE) {
+  if (trimmed.length > 0 && !isGenericConflictMessage(trimmed)) {
     return trimmed;
   }
   return UAS7_DUPLICATE_ERROR_MESSAGE;
@@ -346,7 +357,8 @@ function resolveUas7ConflictMessage(error: unknown): string {
 
 /**
  * Detects duplicate-day UAS7 submission error across new code `1005`
- * (`UAS7_RECORD_ALREADY_EXISTS_TODAY`) and legacy code `1010`.
+ * (`UAS7_RECORD_ALREADY_EXISTS_TODAY` / generic 409 conflict EN & VI)
+ * and legacy code `1010`.
  */
 export function isDuplicateUas7Error(error: unknown): boolean {
   const { code, rawCode, message } = extractErrorMeta(error);
@@ -356,11 +368,14 @@ export function isDuplicateUas7Error(error: unknown): boolean {
   if (code === '1005') {
     const normalizedMsg = message.toLowerCase();
     return (
+      isGenericConflictMessage(message) ||
       normalizedMsg.includes('already') ||
       normalizedMsg.includes('tồn tại') ||
       normalizedMsg.includes('đã chấm') ||
       normalizedMsg.includes('duplicate') ||
-      normalizedMsg.includes('today')
+      normalizedMsg.includes('today') ||
+      normalizedMsg.includes('conflict') ||
+      normalizedMsg.includes('xung đột')
     );
   }
   return false;
@@ -368,6 +383,7 @@ export function isDuplicateUas7Error(error: unknown): boolean {
 
 export interface Uas7RepositoryOptions {
   useMock?: boolean;
+  date?: string;
 }
 
 export interface Uas7SubmitOptions extends Uas7RepositoryOptions {
@@ -385,9 +401,14 @@ export async function checkUas7Eligibility(
   options?: Uas7RepositoryOptions,
 ): Promise<Uas7EligibilityResponse> {
   const useMock = options?.useMock ?? isMockEnabled('uas7');
+  const localDate = options?.date ?? formatLocalScoreDate(new Date());
   const rawResponse = useMock
     ? await mockCheckUas7Eligibility()
-    : (await apiClient.get('/api/v1/uas7-scores/eligibility')).data;
+    : (
+        await apiClient.get('/api/v1/uas7-scores/eligibility', {
+          params: { date: localDate },
+        })
+      ).data;
 
   return uas7EligibilitySchema.parse(unwrapEnvelopeData(rawResponse));
 }

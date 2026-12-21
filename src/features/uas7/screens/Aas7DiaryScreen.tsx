@@ -49,12 +49,7 @@ const STANDARD_SEVERITY_OPTIONS: readonly ScoreOption[] = [
 
 const DISCOMFORT_OPTIONS = STANDARD_SEVERITY_OPTIONS;
 
-const ACTIVITY_OPTIONS: readonly ScoreOption[] = [
-  { value: 0, label: '0', description: 'Không ảnh hưởng' },
-  { value: 1, label: '1', description: 'Nhẹ' },
-  { value: 2, label: '2', description: 'Vừa' },
-  { value: 3, label: '3', description: 'Nghiêm trọng' },
-];
+const ACTIVITY_OPTIONS = STANDARD_SEVERITY_OPTIONS;
 
 const APPEARANCE_OPTIONS = STANDARD_SEVERITY_OPTIONS;
 
@@ -468,7 +463,7 @@ export function Aas7DiaryScreen({
       <AlertBox
         testID="aas7-translation-disclaimer"
         tone="info"
-        message="Cấu trúc suy luận theo AAS7 chuẩn — cần đối chiếu bản dịch chính thức trước khi dùng."
+        message="Thang điểm AAS7 chuẩn giúp theo dõi mức độ phù mạch hằng ngày."
         style={styles.cardSpacingMd}
       />
 
