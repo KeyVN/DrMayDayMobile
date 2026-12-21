@@ -15,6 +15,9 @@ export type AuthStackParamList = {
   Signup: undefined;
   ForgotPassword: undefined;
   OtpResetPassword: { phone?: string; email?: string } | undefined;
+  RedAlertScreening:
+    | { returnTo?: 'Login' | 'ClassifyStart' | 'MedicalRecordHistory' }
+    | undefined;
 };
 
 export type ProfileStackParamList = {

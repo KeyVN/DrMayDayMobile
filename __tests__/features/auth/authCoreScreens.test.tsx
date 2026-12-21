@@ -1,12 +1,18 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { NavigationContainer } from '@react-navigation/native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { AuthNavigator } from '../../../src/features/auth/navigation/AuthNavigator';
 import { authRepository } from '../../../src/features/auth/api/authRepository';
 import { resetAuthMockState } from '../../../src/features/auth/api/authMock';
+import { triageRepository } from '../../../src/features/triage/api/triageRepository';
+import {
+  loadPendingRedAlertSession,
+  savePendingRedAlertSession,
+} from '../../../src/features/triage/storage/pendingRedAlertStore';
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -14,12 +20,20 @@ const initialMetrics = {
 };
 
 function renderAuthNavigator() {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: 0 },
+      mutations: { retry: false },
+    },
+  });
   return ReactTestRenderer.create(
     <SafeAreaProvider initialMetrics={initialMetrics}>
       <ThemeProvider>
-        <NavigationContainer>
-          <AuthNavigator />
-        </NavigationContainer>
+        <QueryClientProvider client={queryClient}>
+          <NavigationContainer>
+            <AuthNavigator />
+          </NavigationContainer>
+        </QueryClientProvider>
       </ThemeProvider>
     </SafeAreaProvider>,
   );
@@ -246,6 +260,176 @@ describe('Core Auth UI & AuthNavigator (LoginScreen, SignupScreen)', () => {
         .findAllByProps({ testID: 'login-error-banner' })
         .filter(node => typeof node.type === 'string').length,
     ).toBe(0);
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('opens RedAlertScreening from LoginScreen pre-login entry button', async () => {
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    const entryBtn = tree!.root.findByProps({ testID: 'login-red-alert-btn' });
+    await act(async () => {
+      entryBtn.props.onPress();
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'red-alert-screening-screen' })
+        .length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('auto-attaches pending red-alert session after login and clears pending key on success', async () => {
+    savePendingRedAlertSession('ra-pending-login-1');
+    jest.spyOn(authRepository, 'login').mockResolvedValue({
+      token: 'jwt-patient-attach',
+      role: 'PATIENT',
+      user: {
+        id: '10',
+        role: 'PATIENT',
+        fullName: 'Bệnh nhân A',
+        phone: '0911223344',
+      },
+    });
+    const attachSpy = jest
+      .spyOn(triageRepository, 'attachRedAlertPatient')
+      .mockResolvedValue({
+        screening_id: 1,
+        application_session_id: 'ra-pending-login-1',
+        patient_id: 10,
+        questionnaire_version: 'v1.0',
+        has_breathing_difficulty: false,
+        has_dizziness_or_chest_tightness: false,
+        has_lip_tongue_or_throat_swelling: false,
+        has_abdominal_pain_or_persistent_vomiting: false,
+        has_anaphylaxis_risk: false,
+        routing_result: 'CONTINUE_CLASSIFY',
+        confirmed_emergency_call: false,
+        emergency_call_button_pressed: false,
+        emergency_phone_number: null,
+        emergency_call_pressed_at: null,
+        started_at: null,
+        completed_at: null,
+        updated_at: null,
+        recommended_emergency_phone: '115',
+      });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'login-identifier-input' })
+        .props.onChangeText('0911223344');
+      tree!.root
+        .findByProps({ testID: 'login-password-input' })
+        .props.onChangeText('Patient@123');
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'login-submit-button' }).props.onPress();
+    });
+
+    expect(attachSpy).toHaveBeenCalledWith('ra-pending-login-1');
+    expect(loadPendingRedAlertSession()).toBeNull();
+    expect(useSessionStore.getState().token).toBe('jwt-patient-attach');
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('does not block login when pending red-alert attach fails', async () => {
+    savePendingRedAlertSession('ra-pending-fail-1');
+    jest.spyOn(authRepository, 'login').mockResolvedValue({
+      token: 'jwt-patient-attach-fail',
+      role: 'PATIENT',
+      user: {
+        id: '11',
+        role: 'PATIENT',
+        fullName: 'Bệnh nhân B',
+        phone: '0911223355',
+      },
+    });
+    const attachSpy = jest
+      .spyOn(triageRepository, 'attachRedAlertPatient')
+      .mockRejectedValue(new Error('Network error / 1005'));
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'login-identifier-input' })
+        .props.onChangeText('0911223355');
+      tree!.root
+        .findByProps({ testID: 'login-password-input' })
+        .props.onChangeText('Patient@123');
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'login-submit-button' }).props.onPress();
+    });
+
+    expect(attachSpy).toHaveBeenCalledWith('ra-pending-fail-1');
+    expect(useSessionStore.getState().token).toBe('jwt-patient-attach-fail');
+    expect(loadPendingRedAlertSession()).toBe('ra-pending-fail-1');
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('auto-attaches pending red-alert session after signup and ignores attach errors', async () => {
+    savePendingRedAlertSession('ra-pending-signup-1');
+    const attachSpy = jest
+      .spyOn(triageRepository, 'attachRedAlertPatient')
+      .mockRejectedValue(new Error('Conflict 1005'));
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'login-signup-button' }).props.onPress();
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-fullname-input' })
+        .props.onChangeText('Nguyễn Thị C');
+      tree!.root
+        .findByProps({ testID: 'signup-phone-input' })
+        .props.onChangeText('0944556677');
+      tree!.root
+        .findByProps({ testID: 'signup-password-input' })
+        .props.onChangeText('Password@123');
+      tree!.root
+        .findByProps({ testID: 'signup-confirm-password-input' })
+        .props.onChangeText('Password@123');
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-submit-button' })
+        .props.onPress();
+    });
+
+    expect(attachSpy).toHaveBeenCalledWith('ra-pending-signup-1');
+    expect(useSessionStore.getState().token).toBeTruthy();
 
     await act(async () => {
       tree!.unmount();

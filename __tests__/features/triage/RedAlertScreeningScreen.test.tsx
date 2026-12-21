@@ -13,7 +13,12 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as mockConfig from '../../../src/core/config/mockConfig';
+import type {
+  AuthStackParamList,
+  PatientRecordStackParamList,
+} from '../../../src/core/navigation/routeTypes';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
@@ -28,9 +33,19 @@ import {
 import { resetTriageMockStore } from '../../../src/features/triage/api/triageMock';
 import { triageRepository } from '../../../src/features/triage/api/triageRepository';
 import {
-  RedAlertScreeningScreen,
-  type RedAlertScreeningScreenProps,
-} from '../../../src/features/triage/screens/RedAlertScreeningScreen';
+  clearPendingRedAlertSession,
+  loadPendingRedAlertSession,
+} from '../../../src/features/triage/storage/pendingRedAlertStore';
+import { RedAlertScreeningScreen } from '../../../src/features/triage/screens/RedAlertScreeningScreen';
+
+type PatientRedAlertProps = NativeStackScreenProps<
+  PatientRecordStackParamList,
+  'RedAlertScreening'
+>;
+type AuthRedAlertProps = NativeStackScreenProps<
+  AuthStackParamList,
+  'RedAlertScreening'
+>;
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -96,8 +111,8 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
     const mockNavigation = {
       navigate: jest.fn(),
       goBack: jest.fn(),
-    } as unknown as RedAlertScreeningScreenProps['navigation'];
-    const route: RedAlertScreeningScreenProps['route'] = {
+    } as unknown as PatientRedAlertProps['navigation'];
+    const route: PatientRedAlertProps['route'] = {
       key: 'RedAlertScreening-1',
       name: 'RedAlertScreening',
       params: { returnTo: 'ClassifyStart' },
@@ -137,8 +152,8 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
     const mockNavigation = {
       navigate: jest.fn(),
       goBack: jest.fn(),
-    } as unknown as RedAlertScreeningScreenProps['navigation'];
-    const route: RedAlertScreeningScreenProps['route'] = {
+    } as unknown as PatientRedAlertProps['navigation'];
+    const route: PatientRedAlertProps['route'] = {
       key: 'RedAlertScreening-2',
       name: 'RedAlertScreening',
       params: undefined,
@@ -239,6 +254,177 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
     await fireEvent.press(screen.getByTestId('classify-red-alert-banner'));
     expect(mockNavigation.navigate).toHaveBeenCalledWith('RedAlertScreening', {
       returnTo: 'ClassifyStart',
+    });
+  });
+
+  it('saves pending session on pre-login safe screening and returns to Login', async () => {
+    useSessionStore.setState({
+      token: null,
+      role: null,
+      user: null,
+      isHydrated: true,
+      sessionExpiredMessage: null,
+    });
+    const attachSpy = jest.spyOn(triageRepository, 'attachRedAlertPatient');
+    const mockNavigation = {
+      navigate: jest.fn(),
+      goBack: jest.fn(),
+    } as unknown as AuthRedAlertProps['navigation'];
+    const route: AuthRedAlertProps['route'] = {
+      key: 'RedAlertScreening-prelogin',
+      name: 'RedAlertScreening',
+      params: { returnTo: 'Login' },
+    };
+
+    await render(
+      wrapWithProviders(
+        <RedAlertScreeningScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('red-alert-symptom-has_breathing_difficulty'),
+      ).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('red-alert-submit-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('red-alert-safe-result')).toBeTruthy();
+    });
+
+    expect(attachSpy).not.toHaveBeenCalled();
+    expect(loadPendingRedAlertSession()).toMatch(/^ra-/);
+
+    await fireEvent.press(screen.getByTestId('red-alert-continue-classify-btn'));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Login');
+    clearPendingRedAlertSession();
+  });
+
+  it('shows 0.3 first-aid guidance after pressing Call 115 and opens safe emergency map URL', async () => {
+    const openUrlSpy = jest
+      .spyOn(Linking, 'openURL')
+      .mockResolvedValue(undefined);
+    const mockNavigation = {
+      navigate: jest.fn(),
+      goBack: jest.fn(),
+    } as unknown as AuthRedAlertProps['navigation'];
+    const route: AuthRedAlertProps['route'] = {
+      key: 'RedAlertScreening-firstaid',
+      name: 'RedAlertScreening',
+      params: { returnTo: 'Login' },
+    };
+
+    useSessionStore.setState({
+      token: null,
+      role: null,
+      user: null,
+      isHydrated: true,
+      sessionExpiredMessage: null,
+    });
+
+    await render(
+      wrapWithProviders(
+        <RedAlertScreeningScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('red-alert-symptom-has_breathing_difficulty'),
+      ).toBeTruthy();
+    });
+
+    await fireEvent.press(
+      screen.getByTestId('red-alert-symptom-has_breathing_difficulty'),
+    );
+    await fireEvent.press(screen.getByTestId('red-alert-submit-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('red-alert-danger-result')).toBeTruthy();
+      expect(screen.getByTestId('red-alert-has-helper-btn')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('red-alert-call-115-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('red-alert-first-aid-panel')).toBeTruthy();
+    });
+
+    expect(screen.getByText(/nằm đầu thấp, kê cao chân/i)).toBeTruthy();
+    expect(screen.getByText(/không đứng lên đột ngột/i)).toBeTruthy();
+    expect(screen.getAllByText(/Adrenalin/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/mặt ngoài giữa đùi/i)).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('red-alert-open-map-btn'));
+
+    await waitFor(() => {
+      expect(openUrlSpy).toHaveBeenCalledWith(
+        expect.stringContaining('https://www.google.com/maps/search/?api=1&query='),
+      );
+    });
+  });
+
+  it('opens 0.3 first-aid guidance when user confirms helper support and handles map/tel errors softly', async () => {
+    jest
+      .spyOn(Linking, 'openURL')
+      .mockRejectedValue(new Error('No handler available'));
+    const mockNavigation = {
+      navigate: jest.fn(),
+      goBack: jest.fn(),
+    } as unknown as PatientRedAlertProps['navigation'];
+    const route: PatientRedAlertProps['route'] = {
+      key: 'RedAlertScreening-helper',
+      name: 'RedAlertScreening',
+      params: undefined,
+    };
+
+    await render(
+      wrapWithProviders(
+        <RedAlertScreeningScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('red-alert-symptom-has_lip_tongue_or_throat_swelling'),
+      ).toBeTruthy();
+    });
+
+    await fireEvent.press(
+      screen.getByTestId('red-alert-symptom-has_lip_tongue_or_throat_swelling'),
+    );
+    await fireEvent.press(screen.getByTestId('red-alert-submit-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('red-alert-has-helper-btn')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('red-alert-has-helper-btn'));
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('red-alert-helper-confirmed-banner'),
+      ).toBeTruthy();
+      expect(screen.getByTestId('red-alert-first-aid-panel')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('red-alert-open-map-btn'));
+
+    await waitFor(() => {
+      const banner = screen.getByTestId('red-alert-error-banner');
+      expect(banner).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('red-alert-call-115-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('red-alert-first-aid-panel')).toBeTruthy();
+      expect(screen.getByTestId('red-alert-error-banner')).toBeTruthy();
     });
   });
 });

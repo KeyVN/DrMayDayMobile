@@ -8,10 +8,13 @@ import {
   type RedAlertScreeningResponse,
   type RedAlertSymptomKey,
 } from '../../../contracts/triage.contract';
-import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
+import type {
+  AuthStackParamList,
+  PatientRecordStackParamList,
+} from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme } from '../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import {
   AlertBox,
   AppIcon,
@@ -23,16 +26,31 @@ import {
   WarmCard,
 } from '../../../core/ui';
 import {
+  buildGoogleMapsSearchUrl,
+  openSafeMapUrl,
+} from '../../patient-screening/utils/safeMapUrl';
+import {
   sanitizeEmergencyPhone,
   triageRepository,
 } from '../api/triageRepository';
+import {
+  clearPendingRedAlertSession,
+  savePendingRedAlertSession,
+} from '../storage/pendingRedAlertStore';
 
-export type RedAlertScreeningScreenProps = NativeStackScreenProps<
-  PatientRecordStackParamList,
-  'RedAlertScreening'
->;
+export type RedAlertReturnTo =
+  | 'Login'
+  | 'ClassifyStart'
+  | 'MedicalRecordHistory';
+
+export type RedAlertScreeningScreenProps =
+  | NativeStackScreenProps<PatientRecordStackParamList, 'RedAlertScreening'>
+  | NativeStackScreenProps<AuthStackParamList, 'RedAlertScreening'>;
 
 type SymptomSelection = Record<RedAlertSymptomKey, boolean>;
+
+const SCREEN_EDGES = ['left', 'right'] as const;
+const EMERGENCY_MAP_QUERY = 'cơ sở y tế cấp cứu gần nhất';
 
 const INITIAL_SYMPTOMS: SymptomSelection = {
   has_breathing_difficulty: false,
@@ -41,9 +59,67 @@ const INITIAL_SYMPTOMS: SymptomSelection = {
   has_abdominal_pain_or_persistent_vomiting: false,
 };
 
+interface FirstAidStep {
+  id: string;
+  title: string;
+  detail: string;
+}
+
+const FIRST_AID_STEPS: readonly FirstAidStep[] = [
+  {
+    id: 'posture',
+    title: '1. Tư thế nằm đầu thấp, kê cao chân',
+    detail:
+      'Cho người bệnh nằm ngửa đầu thấp, kê cao hai chân. Tuyệt đối không đứng lên đột ngột để tránh tụt huyết áp nặng.',
+  },
+  {
+    id: 'adrenaline',
+    title: '2. Tiêm bút Adrenalin (nếu có sẵn)',
+    detail:
+      'Nếu có bút tiêm Adrenalin, tiêm bắp ngay vào mặt ngoài giữa đùi theo đúng hướng dẫn sử dụng trên bút.',
+  },
+  {
+    id: 'airway',
+    title: '3. Giữ đường thở thông thoáng',
+    detail:
+      'Nới lỏng quần áo vùng cổ và ngực. Nếu có nôn ói, nhẹ nhàng cho người bệnh nằm nghiêng để tránh sặc.',
+  },
+  {
+    id: 'monitor',
+    title: '4. Theo dõi liên tục trong lúc chờ 115',
+    detail:
+      'Luôn có người ở cạnh theo dõi ý thức, nhịp thở; mở sẵn cửa đón xe cấp cứu hoặc mở bản đồ tìm cơ sở y tế gần nhất.',
+  },
+];
+
 function createSessionId(): string {
   const random = Math.random().toString(36).slice(2, 10);
   return `ra-${Date.now()}-${random}`;
+}
+
+function navigateToReturnTarget(
+  navigation: RedAlertScreeningScreenProps['navigation'],
+  returnTo: RedAlertReturnTo,
+): void {
+  if (returnTo === 'Login') {
+    (
+      navigation as NativeStackScreenProps<
+        AuthStackParamList,
+        'RedAlertScreening'
+      >['navigation']
+    ).navigate('Login');
+    return;
+  }
+
+  const patientNav = navigation as NativeStackScreenProps<
+    PatientRecordStackParamList,
+    'RedAlertScreening'
+  >['navigation'];
+  if (returnTo === 'MedicalRecordHistory') {
+    patientNav.navigate('MedicalRecordHistory');
+    return;
+  }
+  patientNav.navigate('ClassifyStart');
 }
 
 export function RedAlertScreeningScreen({
@@ -51,8 +127,10 @@ export function RedAlertScreeningScreen({
   route,
 }: RedAlertScreeningScreenProps): React.JSX.Element {
   const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const { isOffline } = useNetworkStatus();
   const sessionUser = useSessionStore(state => state.user);
+  const isPreLogin = route.params?.returnTo === 'Login' || !sessionUser;
 
   const startedAtRef = useRef<string>(new Date().toISOString());
   const sessionIdRef = useRef<string>(createSessionId());
@@ -61,6 +139,9 @@ export function RedAlertScreeningScreen({
   const [screeningResult, setScreeningResult] =
     useState<RedAlertScreeningResponse | null>(null);
   const [callRecorded, setCallRecorded] = useState(false);
+  const [showFirstAid, setShowFirstAid] = useState(false);
+  const [hasHelperSupport, setHasHelperSupport] = useState(false);
+  const [isOpeningMap, setIsOpeningMap] = useState(false);
   const [attachNotice, setAttachNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -105,11 +186,16 @@ export function RedAlertScreeningScreen({
           finalResult = await triageRepository.attachRedAlertPatient(
             result.application_session_id,
           );
+          clearPendingRedAlertSession();
           attachedMessage = 'Đã gắn kết quả sàng lọc vào hồ sơ của bạn.';
         } catch {
           // Never block emergency guidance if attach-patient returns 1005/network error.
           attachedMessage = null;
         }
+      } else {
+        savePendingRedAlertSession(result.application_session_id);
+        attachedMessage =
+          'Kết quả đã được lưu tạm và sẽ tự động gắn vào hồ sơ sau khi bạn đăng nhập.';
       }
 
       return { finalResult, attachedMessage };
@@ -119,6 +205,7 @@ export function RedAlertScreeningScreen({
       setScreeningResult(finalResult);
       setAttachNotice(attachedMessage);
       setCallRecorded(finalResult.emergency_call_button_pressed);
+      setShowFirstAid(finalResult.emergency_call_button_pressed);
     },
     onError: err => {
       setActionError(
@@ -130,21 +217,26 @@ export function RedAlertScreeningScreen({
   });
 
   const emergencyCallMutation = useMutation({
+    onMutate: () => {
+      setShowFirstAid(true);
+    },
     mutationFn: async () => {
       const targetPhone = sanitizeEmergencyPhone(emergencyPhone);
       const pressedAt = new Date().toISOString();
+      let dialError: string | null = null;
 
       try {
         await Linking.openURL(`tel:${targetPhone}`);
       } catch {
-        // Keep recording the emergency call attempt even if the simulator has no dialer.
+        // Keep displaying first-aid guidance and recording the call attempt when no dialer exists.
+        dialError = `Không thể mở trình quay số trên thiết bị này. Vui lòng gọi trực tiếp ${targetPhone} và thực hiện hướng dẫn sơ cứu bên dưới.`;
       }
 
       if (!screeningResult) {
-        return null;
+        return { updated: null, dialError };
       }
 
-      return triageRepository.recordEmergencyCall(
+      const updated = await triageRepository.recordEmergencyCall(
         screeningResult.application_session_id,
         {
           confirmed_emergency_call: true,
@@ -153,19 +245,22 @@ export function RedAlertScreeningScreen({
           emergency_call_pressed_at: pressedAt,
         },
       );
+      return { updated, dialError };
     },
-    onSuccess: updated => {
+    onSuccess: ({ updated, dialError }) => {
       if (updated) {
         setScreeningResult(updated);
       }
       setCallRecorded(true);
-      setActionError(null);
+      setShowFirstAid(true);
+      setActionError(dialError);
     },
     onError: err => {
+      setShowFirstAid(true);
       setActionError(
         err instanceof Error
           ? err.message
-          : 'Không thể ghi nhận cuộc gọi cấp cứu trên máy chủ.',
+          : 'Không thể ghi nhận cuộc gọi cấp cứu trên máy chủ. Hãy tiếp tục sơ cứu theo hướng dẫn bên dưới.',
       );
     },
   });
@@ -178,36 +273,64 @@ export function RedAlertScreeningScreen({
     }));
   };
 
+  const handleHelperSupport = () => {
+    setHasHelperSupport(true);
+    setShowFirstAid(true);
+  };
+
+  const handleOpenEmergencyMap = async () => {
+    setIsOpeningMap(true);
+    try {
+      const url = buildGoogleMapsSearchUrl(EMERGENCY_MAP_QUERY);
+      const result = await openSafeMapUrl(url);
+      if (!result.opened && result.errorMessage) {
+        setActionError(result.errorMessage);
+      } else {
+        setActionError(null);
+      }
+    } finally {
+      setIsOpeningMap(false);
+    }
+  };
+
   const handleResetScreening = () => {
     startedAtRef.current = new Date().toISOString();
     sessionIdRef.current = createSessionId();
     setSymptoms(INITIAL_SYMPTOMS);
     setScreeningResult(null);
     setCallRecorded(false);
+    setShowFirstAid(false);
+    setHasHelperSupport(false);
     setAttachNotice(null);
     setActionError(null);
   };
 
   const handleContinueSafe = () => {
-    const returnTo = route.params?.returnTo ?? 'ClassifyStart';
-    if (returnTo === 'MedicalRecordHistory') {
-      navigation.navigate('MedicalRecordHistory');
+    if (isPreLogin) {
+      navigateToReturnTarget(navigation, 'Login');
       return;
     }
-    navigation.navigate('ClassifyStart');
+    const returnTo = route.params?.returnTo ?? 'ClassifyStart';
+    navigateToReturnTarget(navigation, returnTo);
   };
+
+  const safeContinueLabel = isPreLogin
+    ? 'Quay lại đăng nhập'
+    : route.params?.returnTo === 'MedicalRecordHistory'
+    ? 'Quay lại lịch sử bệnh án'
+    : 'Tiếp tục phân loại triệu chứng';
 
   return (
     <ScreenContainer
       testID="red-alert-screening-screen"
-      edges={['left', 'right']}
+      edges={SCREEN_EDGES}
       isOffline={isOffline}
       showOfflineBanner
     >
       <ErrorBanner
         testID="red-alert-error-banner"
         message={actionError}
-        style={{ marginBottom: theme.spacing.md }}
+        style={styles.errorBanner}
       />
 
       {configQuery.isLoading && !configQuery.data ? (
@@ -217,25 +340,9 @@ export function RedAlertScreeningScreen({
           loadingMessage="Đang tải câu hỏi sàng lọc báo động đỏ..."
         />
       ) : screeningResult?.has_anaphylaxis_risk ? (
-        <View
-          testID="red-alert-danger-result"
-          style={{ gap: theme.spacing.md }}
-        >
-          <WarmCard
-            style={[
-              styles.dangerCard,
-              {
-                backgroundColor: theme.colors.dangerSurface,
-                borderColor: theme.colors.dangerBorder,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.resultHeader,
-                { marginBottom: theme.spacing.sm, gap: theme.spacing.sm },
-              ]}
-            >
+        <View testID="red-alert-danger-result" style={styles.sectionGap}>
+          <WarmCard style={styles.dangerCard}>
+            <View style={styles.resultHeader}>
               <AppIcon
                 name="shield-alert"
                 size={theme.icon.lg}
@@ -243,39 +350,14 @@ export function RedAlertScreeningScreen({
               />
               <StatusBadge label="Nguy cơ phản vệ cao" tone="danger" />
             </View>
-            <Text
-              style={{
-                color: theme.colors.dangerText,
-                fontSize: theme.typography.heading,
-                lineHeight: theme.typography.lineHeight.heading,
-                fontFamily: theme.typography.fontFamily.extrabold,
-                fontWeight: theme.typography.fontWeight.extrabold,
-              }}
-            >
+            <Text style={styles.dangerTitle}>
               {`Cần gọi cấp cứu ${emergencyPhone} ngay`}
             </Text>
-            <Text
-              style={{
-                color: theme.colors.dangerText,
-                fontSize: theme.typography.body,
-                lineHeight: theme.typography.lineHeight.body,
-                fontFamily: theme.typography.fontFamily.regular,
-                marginTop: theme.spacing.sm,
-              }}
-            >
+            <Text style={styles.dangerBody}>
               {activeConfig.emergency_warning_message}
             </Text>
             {attachNotice ? (
-              <Text
-                testID="red-alert-attach-notice"
-                style={{
-                  color: theme.colors.dangerText,
-                  fontSize: theme.typography.caption,
-                  lineHeight: theme.typography.lineHeight.caption,
-                  fontFamily: theme.typography.fontFamily.medium,
-                  marginTop: theme.spacing.sm,
-                }}
-              >
+              <Text testID="red-alert-attach-notice" style={styles.attachNotice}>
                 {attachNotice}
               </Text>
             ) : null}
@@ -283,10 +365,17 @@ export function RedAlertScreeningScreen({
 
           <LargeButton
             testID="red-alert-call-115-btn"
-            label={`Gọi cấp cứu ${emergencyPhone} ngay`}
+            label={`GỌI CẤP CỨU ${emergencyPhone}`}
             variant="danger"
             loading={emergencyCallMutation.isPending}
             onPress={() => emergencyCallMutation.mutate()}
+          />
+
+          <LargeButton
+            testID="red-alert-has-helper-btn"
+            label="Tôi đã có người hỗ trợ"
+            variant="surface"
+            onPress={handleHelperSupport}
           />
 
           {callRecorded ? (
@@ -298,6 +387,49 @@ export function RedAlertScreeningScreen({
             />
           ) : null}
 
+          {hasHelperSupport ? (
+            <AlertBox
+              testID="red-alert-helper-confirmed-banner"
+              tone="info"
+              title="Đã có người hỗ trợ bên cạnh"
+              message="Nhờ người hỗ trợ giữ liên lạc với 115, mở cửa đón xe cấp cứu và thực hiện các bước sơ cứu dưới đây."
+            />
+          ) : null}
+
+          {showFirstAid ? (
+            <WarmCard testID="red-alert-first-aid-panel" style={styles.firstAidCard}>
+              <View style={styles.firstAidHeader}>
+                <AppIcon
+                  name="activity"
+                  size={theme.icon.md}
+                  color={theme.colors.danger}
+                />
+                <Text style={styles.firstAidHeading}>
+                  Hướng dẫn sơ cứu trong lúc chờ 115
+                </Text>
+              </View>
+
+              <View style={styles.firstAidList}>
+                {FIRST_AID_STEPS.map(step => (
+                  <View key={step.id} style={styles.firstAidStep}>
+                    <Text style={styles.firstAidStepTitle}>{step.title}</Text>
+                    <Text style={styles.firstAidStepDetail}>{step.detail}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <LargeButton
+                testID="red-alert-open-map-btn"
+                label="Xem bản đồ / Chia sẻ vị trí cơ sở y tế"
+                variant="outline"
+                loading={isOpeningMap}
+                onPress={() => {
+                  handleOpenEmergencyMap().catch(() => undefined);
+                }}
+              />
+            </WarmCard>
+          ) : null}
+
           <LargeButton
             testID="red-alert-reset-btn"
             label="Sàng lọc lại"
@@ -306,7 +438,7 @@ export function RedAlertScreeningScreen({
           />
         </View>
       ) : screeningResult && !screeningResult.has_anaphylaxis_risk ? (
-        <View testID="red-alert-safe-result" style={{ gap: theme.spacing.md }}>
+        <View testID="red-alert-safe-result" style={styles.sectionGap}>
           <AlertBox
             tone="success"
             title="Chưa ghi nhận dấu hiệu phản vệ khẩn cấp"
@@ -318,11 +450,7 @@ export function RedAlertScreeningScreen({
 
           <LargeButton
             testID="red-alert-continue-classify-btn"
-            label={
-              route.params?.returnTo === 'MedicalRecordHistory'
-                ? 'Quay lại lịch sử bệnh án'
-                : 'Tiếp tục phân loại triệu chứng'
-            }
+            label={safeContinueLabel}
             onPress={handleContinueSafe}
           />
 
@@ -334,14 +462,14 @@ export function RedAlertScreeningScreen({
           />
         </View>
       ) : (
-        <View style={{ gap: theme.spacing.md }}>
+        <View style={styles.sectionGap}>
           <AlertBox
             tone="danger"
             title="Kiểm tra khẩn cấp trước khi khai báo"
             message={activeConfig.emergency_warning_message}
           />
 
-          <View style={{ gap: theme.spacing.smd }}>
+          <View style={styles.symptomList}>
             {activeConfig.questions.map((question, index) => {
               const checked = symptoms[question.key];
               return (
@@ -353,33 +481,18 @@ export function RedAlertScreeningScreen({
                   onPress={() => handleToggleSymptom(question.key)}
                   style={({ pressed }) => [
                     styles.symptomCard,
-                    {
-                      minHeight: theme.touchTarget.button,
-                      borderRadius: theme.radii.card,
-                      borderColor: checked
-                        ? theme.colors.danger
-                        : theme.colors.border,
-                      backgroundColor: checked
-                        ? theme.colors.dangerSurface
-                        : theme.colors.surface,
-                      padding: theme.spacing.md,
-                      gap: theme.spacing.smd,
-                      opacity: pressed ? 0.92 : 1,
-                    },
+                    checked
+                      ? styles.symptomCardChecked
+                      : styles.symptomCardDefault,
+                    pressed ? styles.symptomCardPressed : null,
                   ]}
                 >
                   <View
                     style={[
                       styles.checkboxBox,
-                      {
-                        borderRadius: theme.radii.xs,
-                        borderColor: checked
-                          ? theme.colors.danger
-                          : theme.colors.border,
-                        backgroundColor: checked
-                          ? theme.colors.danger
-                          : theme.colors.surface,
-                      },
+                      checked
+                        ? styles.checkboxBoxChecked
+                        : styles.checkboxBoxDefault,
                     ]}
                   >
                     {checked ? (
@@ -393,29 +506,23 @@ export function RedAlertScreeningScreen({
 
                   <View style={styles.symptomContent}>
                     <Text
-                      style={{
-                        color: checked
-                          ? theme.colors.dangerText
-                          : theme.colors.text,
-                        fontSize: theme.typography.label,
-                        lineHeight: theme.typography.lineHeight.label,
-                        fontFamily: theme.typography.fontFamily.bold,
-                        fontWeight: theme.typography.fontWeight.bold,
-                      }}
+                      style={[
+                        styles.symptomTitle,
+                        checked
+                          ? styles.symptomTitleChecked
+                          : styles.symptomTitleDefault,
+                      ]}
                     >
                       {`${index + 1}. ${question.question_text}`}
                     </Text>
                     {question.description ? (
                       <Text
-                        style={{
-                          color: checked
-                            ? theme.colors.dangerText
-                            : theme.colors.textMuted,
-                          fontSize: theme.typography.caption,
-                          lineHeight: theme.typography.lineHeight.caption,
-                          fontFamily: theme.typography.fontFamily.regular,
-                          marginTop: theme.spacing.xxs,
-                        }}
+                        style={[
+                          styles.symptomDesc,
+                          checked
+                            ? styles.symptomDescChecked
+                            : styles.symptomDescDefault,
+                        ]}
                       >
                         {question.description}
                       </Text>
@@ -453,28 +560,155 @@ export function RedAlertScreeningScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  dangerCard: {
-    borderWidth: 1.5,
-  },
-  resultHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  symptomCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    borderWidth: 1.5,
-  },
-  checkboxBox: {
-    width: 24,
-    height: 24,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  symptomContent: {
-    flex: 1,
-  },
-});
+function createStyles(theme: ThemeTokens) {
+  return StyleSheet.create({
+    errorBanner: {
+      marginBottom: theme.spacing.md,
+    },
+    sectionGap: {
+      gap: theme.spacing.md,
+    },
+    dangerCard: {
+      borderWidth: 1.5,
+      backgroundColor: theme.colors.dangerSurface,
+      borderColor: theme.colors.dangerBorder,
+    },
+    resultHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: theme.spacing.sm,
+      gap: theme.spacing.sm,
+    },
+    dangerTitle: {
+      color: theme.colors.dangerText,
+      fontSize: theme.typography.heading,
+      lineHeight: theme.typography.lineHeight.heading,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
+    },
+    dangerBody: {
+      color: theme.colors.dangerText,
+      fontSize: theme.typography.body,
+      lineHeight: theme.typography.lineHeight.body,
+      fontFamily: theme.typography.fontFamily.regular,
+      marginTop: theme.spacing.sm,
+    },
+    attachNotice: {
+      color: theme.colors.dangerText,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.medium,
+      marginTop: theme.spacing.sm,
+    },
+    firstAidCard: {
+      borderWidth: 1.5,
+      borderColor: theme.colors.warningBorder,
+      backgroundColor: theme.colors.warningSurface,
+      gap: theme.spacing.smd,
+    },
+    firstAidHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.sm,
+    },
+    firstAidHeading: {
+      flex: 1,
+      color: theme.colors.warningText,
+      fontSize: theme.typography.title,
+      lineHeight: theme.typography.lineHeight.title,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
+    },
+    firstAidList: {
+      gap: theme.spacing.smd,
+    },
+    firstAidStep: {
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.warningBorder,
+      borderRadius: theme.radii.md,
+      padding: theme.spacing.smd,
+      gap: theme.spacing.xxs,
+    },
+    firstAidStepTitle: {
+      color: theme.colors.text,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+    },
+    firstAidStepDetail: {
+      color: theme.colors.textSecondary,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.regular,
+    },
+    symptomList: {
+      gap: theme.spacing.smd,
+    },
+    symptomCard: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      borderWidth: 1.5,
+      minHeight: theme.touchTarget.button,
+      borderRadius: theme.radii.card,
+      padding: theme.spacing.md,
+      gap: theme.spacing.smd,
+    },
+    symptomCardDefault: {
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+    },
+    symptomCardChecked: {
+      borderColor: theme.colors.danger,
+      backgroundColor: theme.colors.dangerSurface,
+    },
+    symptomCardPressed: {
+      opacity: 0.92,
+    },
+    checkboxBox: {
+      width: 24,
+      height: 24,
+      borderWidth: 1.5,
+      borderRadius: theme.radii.xs,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 2,
+    },
+    checkboxBoxDefault: {
+      borderColor: theme.colors.border,
+      backgroundColor: theme.colors.surface,
+    },
+    checkboxBoxChecked: {
+      borderColor: theme.colors.danger,
+      backgroundColor: theme.colors.danger,
+    },
+    symptomContent: {
+      flex: 1,
+    },
+    symptomTitle: {
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+    },
+    symptomTitleDefault: {
+      color: theme.colors.text,
+    },
+    symptomTitleChecked: {
+      color: theme.colors.dangerText,
+    },
+    symptomDesc: {
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.regular,
+      marginTop: theme.spacing.xxs,
+    },
+    symptomDescDefault: {
+      color: theme.colors.textMuted,
+    },
+    symptomDescChecked: {
+      color: theme.colors.dangerText,
+    },
+  });
+}
