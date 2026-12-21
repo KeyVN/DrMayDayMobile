@@ -235,29 +235,13 @@ describe('formValidator', () => {
 
   it('skips required validation inside hidden sections and indexes firstInvalidSectionIndex against visible sections', () => {
     const baseAnswers: Record<string, DynamicFormAnswerValue> = {
-      [CHRONIC_B_QUESTION_IDS.b1OnsetDate]: {
-        question_id: CHRONIC_B_QUESTION_IDS.b1OnsetDate,
-        answer_value: '2026-10-01',
-      },
-      [CHRONIC_B_QUESTION_IDS.b1TotalWeeks]: {
-        question_id: CHRONIC_B_QUESTION_IDS.b1TotalWeeks,
+      [CHRONIC_B_QUESTION_IDS.b2TotalWeeks]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b2TotalWeeks,
         answer_value: '10',
-      },
-      [CHRONIC_B_QUESTION_IDS.b1EpisodePattern]: {
-        question_id: CHRONIC_B_QUESTION_IDS.b1EpisodePattern,
-        answer_value: 'daily',
       },
       [CHRONIC_B_QUESTION_IDS.b2Manifestation]: {
         question_id: CHRONIC_B_QUESTION_IDS.b2Manifestation,
         answer_value: CHRONIC_B_MANIFESTATION_VALUES.angioedemaOnly,
-      },
-      [CHRONIC_B_QUESTION_IDS.b2OnsetTriggerType]: {
-        question_id: CHRONIC_B_QUESTION_IDS.b2OnsetTriggerType,
-        answer_value: 'spontaneous',
-      },
-      [CHRONIC_B_QUESTION_IDS.b2SymptomFrequency]: {
-        question_id: CHRONIC_B_QUESTION_IDS.b2SymptomFrequency,
-        answer_value: '4_6_days',
       },
       [CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations]: {
         question_id: CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
@@ -267,21 +251,29 @@ describe('formValidator', () => {
         question_id: CHRONIC_B_QUESTION_IDS.b4AirwaySymptoms,
         answer_value: JSON.stringify(['none']),
       },
-      [CHRONIC_B_QUESTION_IDS.b4EpisodeDuration]: {
-        question_id: CHRONIC_B_QUESTION_IDS.b4EpisodeDuration,
+      [CHRONIC_B_QUESTION_IDS.b4Laterality]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b4Laterality,
+        answer_value: 'unilateral',
+      },
+      [CHRONIC_B_QUESTION_IDS.b4TotalEpisodesCount]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b4TotalEpisodesCount,
+        answer_value: '3',
+      },
+      [CHRONIC_B_QUESTION_IDS.b4HospitalVisitCount]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b4HospitalVisitCount,
+        answer_value: '1',
+      },
+      [CHRONIC_B_QUESTION_IDS.b4DurationWithoutMed]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b4DurationWithoutMed,
         answer_value: 'under_24h',
       },
-      [CHRONIC_B_QUESTION_IDS.b4PainBurning]: {
-        question_id: CHRONIC_B_QUESTION_IDS.b4PainBurning,
-        answer_value: 'tight_painful',
-      },
-      [CHRONIC_B_QUESTION_IDS.b4EpisodeFrequency]: {
-        question_id: CHRONIC_B_QUESTION_IDS.b4EpisodeFrequency,
-        answer_value: 'once',
+      [CHRONIC_B_QUESTION_IDS.b4Recent7DaysAas7Bridge]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b4Recent7DaysAas7Bridge,
+        answer_value: 'no',
       },
     };
 
-    // B.3 is hidden (angioedema_only), B.7 required fields missing
+    // B.1 is optional (empty), B.3 is hidden (angioedema_only), B.7 required fields missing
     // Visible order: B.1(0), B.2(1), B.4(2), B.5(3), B.6(4), B.7(5)
     const missingB7 = validateForm(
       CHRONIC_B_TEMPLATE_FALLBACK,
@@ -289,11 +281,11 @@ describe('formValidator', () => {
       'patient',
     );
     expect(missingB7.isValid).toBe(false);
-    expect(missingB7.errors[CHRONIC_B_QUESTION_IDS.b3WhealDuration]).toBeUndefined();
+    expect(missingB7.errors[CHRONIC_B_QUESTION_IDS.b3CurrentActive]).toBeUndefined();
     expect(missingB7.errors[CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy]).toBeTruthy();
     expect(missingB7.firstInvalidSectionIndex).toBe(5);
 
-    // Fill B.7 required -> valid even though B.3 required questions are empty
+    // Fill B.7 required -> valid even though B.1 is blank and B.3 required questions are empty
     const completeAngioOnly = validateForm(
       CHRONIC_B_TEMPLATE_FALLBACK,
       {

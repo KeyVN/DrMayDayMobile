@@ -560,24 +560,8 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       role: 'patient',
       initialAnswers: [
         {
-          question_id: CHRONIC_B_QUESTION_IDS.b1OnsetDate,
-          answer_value: '2026-10-01',
-        },
-        {
-          question_id: CHRONIC_B_QUESTION_IDS.b1TotalWeeks,
+          question_id: CHRONIC_B_QUESTION_IDS.b2TotalWeeks,
           answer_value: '8',
-        },
-        {
-          question_id: CHRONIC_B_QUESTION_IDS.b1EpisodePattern,
-          answer_value: 'daily',
-        },
-        {
-          question_id: CHRONIC_B_QUESTION_IDS.b2OnsetTriggerType,
-          answer_value: 'spontaneous',
-        },
-        {
-          question_id: CHRONIC_B_QUESTION_IDS.b2SymptomFrequency,
-          answer_value: '4_6_days',
         },
       ],
       onSubmit: jest.fn(),
@@ -587,14 +571,22 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(
       screen.getByTestId('dynamic-form-step-indicator').props.children,
     ).toBe('Bước 1 / 8');
+    expect(
+      screen.getByTestId('dynamic-form-section-title').props.children,
+    ).toBe('B.1. Chẩn đoán trước khi đến khám');
 
-    // Move to B.2
+    // Both B.1 text questions are optional -> advance straight to B.2 without entering anything
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
     expect(
       screen.getByTestId('dynamic-form-section-title').props.children,
-    ).toBe('B.2. Biểu hiện bệnh & định hướng phân nhóm');
+    ).toBe('B.2. Thời gian & biểu hiện bệnh');
+    expect(
+      screen.queryByTestId(
+        `question-card-${CHRONIC_B_QUESTION_IDS.b2ManifestationOrder}`,
+      ),
+    ).toBeNull();
 
-    // Select 'wheal_only' -> 9 steps, next step is B.3
+    // Select 'wheal_only' -> 9 steps, order question stays hidden, next step is B.3
     await fireEvent.press(
       screen.getByTestId(
         `question-${CHRONIC_B_QUESTION_IDS.b2Manifestation}-option-${CHRONIC_B_MANIFESTATION_VALUES.whealOnly}`,
@@ -603,10 +595,18 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(
       screen.getByTestId('dynamic-form-step-indicator').props.children,
     ).toBe('Bước 2 / 9');
+    expect(
+      screen.queryByTestId(
+        `question-card-${CHRONIC_B_QUESTION_IDS.b2ManifestationOrder}`,
+      ),
+    ).toBeNull();
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
     expect(
       screen.getByTestId('dynamic-form-section-title').props.children,
     ).toBe('B.3. Đặc điểm sẩn phù');
+    expect(
+      screen.getByTestId(`matrix-cards-${CHRONIC_B_QUESTION_IDS.b3LesionMatrix}`),
+    ).toBeTruthy();
 
     // Go back to B.2 and select 'angioedema_only' -> 9 steps, next step is B.4
     await fireEvent.press(screen.getByTestId('dynamic-form-prev-btn'));
@@ -623,7 +623,7 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       screen.getByTestId('dynamic-form-section-title').props.children,
     ).toBe('B.4. Đặc điểm phù mạch');
 
-    // Go back to B.2 and select 'both' -> 10 steps, next step is B.3
+    // Go back to B.2 and select 'both' -> 10 steps, order question visible, next step is B.3
     await fireEvent.press(screen.getByTestId('dynamic-form-prev-btn'));
     await fireEvent.press(
       screen.getByTestId(
@@ -633,6 +633,11 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(
       screen.getByTestId('dynamic-form-step-indicator').props.children,
     ).toBe('Bước 2 / 10');
+    expect(
+      screen.getByTestId(
+        `question-card-${CHRONIC_B_QUESTION_IDS.b2ManifestationOrder}`,
+      ),
+    ).toBeTruthy();
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
     expect(
       screen.getByTestId('dynamic-form-section-title').props.children,

@@ -214,9 +214,9 @@ describe('answerReducer', () => {
     });
     state = answerReducer(state, {
       type: 'SET_RADIO_ANSWER',
-      questionId: CHRONIC_B_QUESTION_IDS.b3WhealDuration,
-      optionId: 'cb-opt-b3-dur-1-24h',
-      optionValue: '1_to_24h',
+      questionId: CHRONIC_B_QUESTION_IDS.b3CurrentActive,
+      optionId: 'cb-opt-b3-act-yes',
+      optionValue: 'yes',
     });
     state = answerReducer(state, {
       type: 'TOGGLE_CHECKBOX_ANSWER',
@@ -240,7 +240,7 @@ describe('answerReducer', () => {
       'patient',
       state.answers,
     ).map(a => a.question_id);
-    expect(strippedWhealOnly).toContain(CHRONIC_B_QUESTION_IDS.b3WhealDuration);
+    expect(strippedWhealOnly).toContain(CHRONIC_B_QUESTION_IDS.b3CurrentActive);
     expect(strippedWhealOnly).not.toContain(
       CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
     );
@@ -253,15 +253,15 @@ describe('answerReducer', () => {
       optionValue: CHRONIC_B_MANIFESTATION_VALUES.angioedemaOnly,
     });
     expect(
-      state.answers[CHRONIC_B_QUESTION_IDS.b3WhealDuration]?.answer_value,
-    ).toBe('1_to_24h');
+      state.answers[CHRONIC_B_QUESTION_IDS.b3CurrentActive]?.answer_value,
+    ).toBe('yes');
     const strippedAngioOnly = stripHiddenAnswers(
       CHRONIC_B_TEMPLATE_FALLBACK,
       'patient',
       state.answers,
     ).map(a => a.question_id);
     expect(strippedAngioOnly).not.toContain(
-      CHRONIC_B_QUESTION_IDS.b3WhealDuration,
+      CHRONIC_B_QUESTION_IDS.b3CurrentActive,
     );
     expect(strippedAngioOnly).toContain(
       CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
