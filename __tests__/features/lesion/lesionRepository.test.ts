@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query';
-import { apiClient } from '../../../src/core/api/apiClient';
+import { apiClient, ApiError } from '../../../src/core/api/apiClient';
 import {
   resetMockLesionState,
   setMockLesionForcedError,
@@ -216,6 +216,30 @@ describe('lesionRepository', () => {
       err1005 = err;
     }
     expect(isCompletedMedicalRecordError(err1005)).toBe(true);
+  });
+
+  it('narrows isCompletedMedicalRecordError to completed/closed records and excludes 409/1005 child conflicts', () => {
+    const completedVn = new ApiError(
+      'Hồ sơ bệnh án đã hoàn tất, không thể chỉnh sửa tổn thương.',
+      { code: '1005', status: 409 },
+    );
+    const closedEn = new ApiError('Medical record is closed and locked.', {
+      code: '1005',
+      status: 409,
+    });
+    const childConflictVn = new ApiError(
+      'Đợt tổn thương vẫn còn vị trí hoặc hình ảnh đính kèm.',
+      { code: '1005', status: 409 },
+    );
+    const genericConflict = new ApiError(
+      'Thao tác bị xung đột hoặc dữ liệu đã tồn tại.',
+      { code: '1005', status: 409 },
+    );
+
+    expect(isCompletedMedicalRecordError(completedVn)).toBe(true);
+    expect(isCompletedMedicalRecordError(closedEn)).toBe(true);
+    expect(isCompletedMedicalRecordError(childConflictVn)).toBe(false);
+    expect(isCompletedMedicalRecordError(genericConflict)).toBe(false);
   });
 
   it('blocks writes when offline per ADR-0004', async () => {

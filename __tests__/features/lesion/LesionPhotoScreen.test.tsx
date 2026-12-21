@@ -21,6 +21,7 @@ import {
   AiPredictError,
   createAiPredictClient,
 } from '../../../src/features/ai-predict/api/aiPredictClient';
+import { mediaRepository } from '../../../src/features/media/api/mediaRepository';
 import { resetMockLesionState } from '../../../src/features/lesion/api/lesionMock';
 import * as lesionRepository from '../../../src/features/lesion/api/lesionRepository';
 import { LesionPhotoScreen } from '../../../src/features/lesion/screens/LesionPhotoScreen';
@@ -302,6 +303,36 @@ describe('LesionPhotoScreen — AI Predict Wiring & Fallback (EPIC-09b)', () => 
           hives_count: 11,
           local_auas: 2,
           annotated_url: null,
+        }),
+      );
+    });
+  });
+
+  it('passes record_id into media upload params when uploading from LesionPhotoScreen', async () => {
+    mockImageLibrarySelection('file:///tmp/lesion-record-id.jpg');
+    const uploadSpy = jest.spyOn(mediaRepository, 'uploadMedia');
+
+    const Wrapper = createWrapper(queryClient);
+    const screen = await render(
+      <Wrapper>
+        <LesionPhotoScreen locationId="loc-001" episodeId="ep-001" />
+      </Wrapper>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('media-picker-library-btn')).toBeTruthy();
+    });
+    await fireEvent.press(screen.getByTestId('media-picker-library-btn'));
+
+    await waitFor(() => {
+      expect(uploadSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: expect.objectContaining({
+            record_id: 'mr-active-001',
+            category: 'lesion',
+            media_type: 'image',
+            purpose_category: 'lesion_photo',
+          }),
         }),
       );
     });

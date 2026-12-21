@@ -23,11 +23,22 @@ import {
   type AppIconName,
 } from '../../../core/ui';
 import {
+  launchCamera,
+  launchImageLibrary,
+  type ImagePickerResponse,
+} from 'react-native-image-picker';
+import {
   listLesionEpisodes,
   listLesionLocationsByEpisode,
   listLesionPhotosByLocation,
 } from '../../lesion/api/lesionRepository';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
+import {
+  requestCameraAccess,
+  requestLibraryAccess,
+  showCameraPermissionDenied,
+} from '../../media/services/mediaPermissions';
+import { checkUas7Eligibility } from '../../uas7/api/uas7Repository';
 import { PhotoComparisonCard } from '../components/PhotoComparisonCard';
 import {
   loadScreeningDraft,
@@ -121,11 +132,50 @@ export function PhotoComparisonScreeningScreen({
   const [newAttachmentId, setNewAttachmentId] = useState<string | null>(
     initialDraft?.newAttachmentId ?? null,
   );
+  const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
+  const [localPickerError, setLocalPickerError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<PhotoComparisonOutcome | null>(
     initialDraft?.outcome ?? null,
   );
   const [note, setNote] = useState<string>(initialDraft?.note ?? '');
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchActiveRecordId() {
+      try {
+        const eligibility = await checkUas7Eligibility();
+        if (!active) {
+          return;
+        }
+        const resolved = eligibility?.active_record_id;
+        setActiveRecordId(
+          resolved != null && String(resolved).trim() !== ''
+            ? String(resolved).trim()
+            : null,
+        );
+      } catch {
+        if (active) {
+          setActiveRecordId(null);
+        }
+      }
+    }
+
+    fetchActiveRecordId();
+
+    return () => {
+      active = false;
+    };
+  }, [isOffline]);
+
+  const uploadParams = useMemo(
+    () => ({
+      ...UPLOAD_PARAMS,
+      ...(activeRecordId ? { record_id: activeRecordId } : {}),
+    }),
+    [activeRecordId],
+  );
 
   useEffect(() => {
     let active = true;
@@ -221,6 +271,72 @@ export function PhotoComparisonScreeningScreen({
     [],
   );
 
+  const handleLocalPickerResponse = useCallback(
+    (response: ImagePickerResponse) => {
+      if (response.didCancel) {
+        return;
+      }
+      if (response.errorCode === 'permission') {
+        showCameraPermissionDenied();
+        return;
+      }
+      if (response.errorCode) {
+        setLocalPickerError(
+          response.errorMessage ??
+            'Không thể truy cập máy ảnh hoặc thư viện ảnh.',
+        );
+        return;
+      }
+      const asset = response.assets?.[0];
+      if (!asset?.uri) {
+        return;
+      }
+      setLocalPickerError(null);
+      setNewPhotoUri(asset.uri);
+      setNewAttachmentId(null);
+      setFormError(null);
+    },
+    [],
+  );
+
+  const handleLocalCameraPick = useCallback(async () => {
+    if (!(await requestCameraAccess())) {
+      return;
+    }
+    try {
+      const response = await launchCamera({
+        mediaType: 'photo',
+        saveToPhotos: false,
+        presentationStyle: 'fullScreen',
+        maxWidth: 1920,
+        maxHeight: 1920,
+        quality: 0.8,
+      });
+      handleLocalPickerResponse(response);
+    } catch {
+      setLocalPickerError('Không thể mở máy ảnh. Vui lòng thử lại.');
+    }
+  }, [handleLocalPickerResponse]);
+
+  const handleLocalLibraryPick = useCallback(async () => {
+    if (!(await requestLibraryAccess())) {
+      return;
+    }
+    try {
+      const response = await launchImageLibrary({
+        mediaType: 'photo',
+        selectionLimit: 1,
+        assetRepresentationMode: 'compatible',
+        maxWidth: 1920,
+        maxHeight: 1920,
+        quality: 0.8,
+      });
+      handleLocalPickerResponse(response);
+    } catch {
+      setLocalPickerError('Không thể mở thư viện ảnh. Vui lòng thử lại.');
+    }
+  }, [handleLocalPickerResponse]);
+
   const handleSelectOutcome = (value: PhotoComparisonOutcome) => {
     setOutcome(value);
     setFormError(null);
@@ -315,14 +431,52 @@ export function PhotoComparisonScreeningScreen({
         />
 
         <WarmCard testID="photo-comparison-picker-card">
-          <MediaPickerStrip
-            testID="photo-comparison-media-picker"
-            label="Chụp hoặc chọn ảnh tổn thương hôm nay"
-            maxFiles={1}
-            uploadParams={UPLOAD_PARAMS}
-            isOffline={isOffline}
-            onAttachmentsChange={handleAttachmentsChange}
-          />
+          {activeRecordId ? (
+            <MediaPickerStrip
+              testID="photo-comparison-media-picker"
+              label="Chụp hoặc chọn ảnh tổn thương hôm nay"
+              maxFiles={1}
+              uploadParams={uploadParams}
+              isOffline={isOffline}
+              onAttachmentsChange={handleAttachmentsChange}
+            />
+          ) : (
+            <View
+              testID="photo-comparison-local-picker"
+              style={styles.localPickerWrap}
+            >
+              <Text style={styles.questionTitle}>
+                Chụp hoặc chọn ảnh tổn thương hôm nay
+              </Text>
+              <AlertBox
+                testID="photo-comparison-local-notice"
+                tone="info"
+                message="Chưa có hồ sơ bệnh án hoạt động — ảnh sẽ được lưu tạm trên thiết bị để so sánh và bạn vẫn có thể tiếp tục."
+              />
+              {localPickerError ? (
+                <ErrorBanner
+                  testID="photo-comparison-local-picker-error"
+                  message={localPickerError}
+                />
+              ) : null}
+              <View style={styles.localPickerActions}>
+                <LargeButton
+                  testID="photo-comparison-local-camera-btn"
+                  label="Chụp ảnh"
+                  variant="secondary"
+                  onPress={handleLocalCameraPick}
+                  style={styles.localPickerBtn}
+                />
+                <LargeButton
+                  testID="photo-comparison-local-library-btn"
+                  label="Chọn từ thư viện"
+                  variant="secondary"
+                  onPress={handleLocalLibraryPick}
+                  style={styles.localPickerBtn}
+                />
+              </View>
+            </View>
+          )}
         </WarmCard>
 
         <WarmCard testID="photo-comparison-outcome-card">
@@ -542,6 +696,16 @@ function createStyles(theme: ThemeTokens) {
     },
     pressed: {
       opacity: 0.85,
+    },
+    localPickerWrap: {
+      gap: theme.spacing.sm,
+    },
+    localPickerActions: {
+      flexDirection: 'row',
+      gap: theme.spacing.sm,
+    },
+    localPickerBtn: {
+      flex: 1,
     },
   });
 }

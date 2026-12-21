@@ -311,12 +311,38 @@ function hasErrorCode(error: unknown, targetCode: string): boolean {
   return false;
 }
 
+function extractErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return `${error.message} ${error.normalized?.message ?? ''}`.toLowerCase();
+  }
+  if (error instanceof Error) {
+    return error.message.toLowerCase();
+  }
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    return String((error as { message?: unknown }).message ?? '').toLowerCase();
+  }
+  return '';
+}
+
+const CHILD_CONFLICT_PATTERN =
+  /(vị trí|ảnh con|hình ảnh đính kèm|đính kèm|đợt tổn thương.*còn|không thể xóa đợt|has existing|child|locations? or photos?)/i;
+
+const COMPLETED_RECORD_PATTERN =
+  /(hồ sơ.*(hoàn tất|đã đóng|đóng|khóa|chỉ đọc)|record.*(completed|closed|locked|read[- ]?only)|completed.*record|closed.*record)/i;
+
 export function isNoActiveMedicalRecordError(error: unknown): boolean {
   return hasErrorCode(error, '1004');
 }
 
 export function isCompletedMedicalRecordError(error: unknown): boolean {
-  return hasErrorCode(error, '1005');
+  if (!hasErrorCode(error, '1005')) {
+    return false;
+  }
+  const message = extractErrorMessage(error);
+  if (!message || CHILD_CONFLICT_PATTERN.test(message)) {
+    return false;
+  }
+  return COMPLETED_RECORD_PATTERN.test(message);
 }
 
 function assertOnlineForWrite(): void {
