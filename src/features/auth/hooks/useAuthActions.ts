@@ -56,7 +56,9 @@ export function useLoginMutation() {
           role: session.role,
           user: session.user,
         });
-        await attachPendingRedAlertBestEffort();
+        if (session.role === 'PATIENT') {
+          await attachPendingRedAlertBestEffort();
+        }
         return session;
       },
     },
@@ -78,7 +80,9 @@ export function useSignupMutation() {
           role: session.role,
           user: session.user,
         });
-        await attachPendingRedAlertBestEffort();
+        if (session.role === 'PATIENT') {
+          await attachPendingRedAlertBestEffort();
+        }
         return session;
       },
     },

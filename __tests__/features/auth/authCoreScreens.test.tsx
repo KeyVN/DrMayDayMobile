@@ -435,4 +435,45 @@ describe('Core Auth UI & AuthNavigator (LoginScreen, SignupScreen)', () => {
       tree!.unmount();
     });
   });
+
+  it('skips attaching pending red-alert session when a DOCTOR logs in', async () => {
+    savePendingRedAlertSession('ra-pending-doctor-skip-1');
+    jest.spyOn(authRepository, 'login').mockResolvedValueOnce({
+      token: 'jwt-doctor-skip',
+      role: 'DOCTOR',
+      user: {
+        id: 'doc-1',
+        fullName: 'BS. Nguyễn Văn D',
+        phone: '0988776655',
+        role: 'DOCTOR',
+      },
+    });
+    const attachSpy = jest.spyOn(triageRepository, 'attachRedAlertPatient');
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'login-identifier-input' })
+        .props.onChangeText('0988776655');
+      tree!.root
+        .findByProps({ testID: 'login-password-input' })
+        .props.onChangeText('Password@123');
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'login-submit-button' }).props.onPress();
+    });
+
+    expect(useSessionStore.getState().role).toBe('DOCTOR');
+    expect(attachSpy).not.toHaveBeenCalled();
+    expect(loadPendingRedAlertSession()).toBe('ra-pending-doctor-skip-1');
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
 });
