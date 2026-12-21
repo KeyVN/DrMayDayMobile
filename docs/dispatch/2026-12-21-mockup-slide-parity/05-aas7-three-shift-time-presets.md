@@ -4,7 +4,7 @@ title: 'Đồng bộ UI khung giờ 3 ca, disclaimer bản dịch & hướng d�
 type: task-brief
 wave: 1
 size: S
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/p3-w1-aas7-three-shifts

@@ -4,7 +4,7 @@ title: 'Hoàn thiện Slide 15 trên PreVisitReportScreen (B.9 chip tác dụng 
 type: task-brief
 wave: 1
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p3-w1-previsit-b9-b10

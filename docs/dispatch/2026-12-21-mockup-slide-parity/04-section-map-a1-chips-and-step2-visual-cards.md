@@ -4,7 +4,7 @@ title: 'Bản đồ tiến độ A.map/B.map, Chip nhanh A.1 & Thẻ trực quan
 type: task-brief
 wave: 2
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p3-w2-section-map-step2

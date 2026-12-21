@@ -4,7 +4,7 @@ title: 'Bước 0 trước đăng nhập, auto-attach sau login & Màn 0.3 hư�
 type: task-brief
 wave: 1
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p3-w1-prelogin-red-alert

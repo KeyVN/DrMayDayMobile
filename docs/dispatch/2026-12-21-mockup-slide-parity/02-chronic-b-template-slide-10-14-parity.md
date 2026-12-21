@@ -4,7 +4,7 @@ title: 'Đồng bộ 100% chronicBTemplateFallback.ts theo Slide 10–14 & scree
 type: task-brief
 wave: 1
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/p3-w1-chronic-b-parity
