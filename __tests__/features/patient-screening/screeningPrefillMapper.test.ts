@@ -182,7 +182,9 @@ describe('screeningPrefillMapper', () => {
         CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
         CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergyDetail,
         CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+        CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail,
         CHRONIC_B_QUESTION_IDS.b7AtopicDiseases,
+        CHRONIC_B_QUESTION_IDS.b7AtopicDiseasesDetail,
       ]);
 
       expect(
@@ -235,18 +237,27 @@ describe('screeningPrefillMapper', () => {
         answer_text: 'yes',
       });
 
+      expect(
+        result.answers[CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail],
+      ).toEqual({
+        question_id: CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail,
+        answer_value: 'Sốc phản vệ thuốc kháng sinh',
+        answer_text: 'Sốc phản vệ thuốc kháng sinh',
+      });
+
       expect(result.answers[CHRONIC_B_QUESTION_IDS.b7AtopicDiseases]).toEqual({
         question_id: CHRONIC_B_QUESTION_IDS.b7AtopicDiseases,
-        answer_value: JSON.stringify([
-          'asthma',
-          'allergic_rhinitis',
-          'atopic_dermatitis',
-        ]),
-        answer_text: JSON.stringify([
-          'asthma',
-          'allergic_rhinitis',
-          'atopic_dermatitis',
-        ]),
+        question_option_id: 'cb-opt-b7-ato-yes',
+        answer_value: 'yes',
+        answer_text: 'yes',
+      });
+
+      expect(
+        result.answers[CHRONIC_B_QUESTION_IDS.b7AtopicDiseasesDetail],
+      ).toEqual({
+        question_id: CHRONIC_B_QUESTION_IDS.b7AtopicDiseasesDetail,
+        answer_value: 'Hen phế quản, Viêm mũi dị ứng, Viêm da cơ địa',
+        answer_text: 'Hen phế quản, Viêm mũi dị ứng, Viêm da cơ địa',
       });
     });
 
@@ -272,9 +283,10 @@ describe('screeningPrefillMapper', () => {
       });
     });
 
-    it('does not falsely set drug/food allergy to yes when only insect or other trigger is filled', () => {
+    it('does not falsely set drug/food allergy or atopic disease to yes for unrelated inputs', () => {
       const allergyTriggers = createEmptyAllergyTriggersDraft();
       allergyTriggers.insect.suspectedAgent = 'Ong vò vẽ';
+      allergyTriggers.comorbidities = ['copd', 'cardiovascular'];
 
       const result = buildScreeningPrefillAnswers(
         createBaseSession({ allergyTriggers }),
@@ -283,6 +295,53 @@ describe('screeningPrefillMapper', () => {
 
       expect(result.prefilledQuestionIds).toEqual([]);
       expect(result.answers).toEqual({});
+    });
+
+    it('keeps legacy checkbox atopic disease prefill format for server templates', () => {
+      const legacyTemplate: Template = {
+        id: 'tmpl-legacy-checkbox',
+        name: 'Legacy Chronic',
+        sections: [
+          {
+            id: 'sec-b7',
+            title: 'B.7',
+            filled_by: 'patient',
+            order: 1,
+            is_required: false,
+            questions: [
+              {
+                id: CHRONIC_B_QUESTION_IDS.b7AtopicDiseases,
+                question_text: 'Bệnh lý cơ địa',
+                question_type: 'checkbox',
+                allow_image: false,
+                is_required: false,
+                options: [
+                  {
+                    id: 'opt-asthma',
+                    option_value: 'asthma',
+                    option_label: 'Hen phế quản',
+                    trigger_image_upload: false,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      const allergyTriggers = createEmptyAllergyTriggersDraft();
+      allergyTriggers.comorbidities = ['asthma', 'copd'];
+
+      const result = buildScreeningPrefillAnswers(
+        createBaseSession({ allergyTriggers }),
+        legacyTemplate,
+      );
+
+      expect(result.answers[CHRONIC_B_QUESTION_IDS.b7AtopicDiseases]).toEqual({
+        question_id: CHRONIC_B_QUESTION_IDS.b7AtopicDiseases,
+        answer_value: JSON.stringify(['asthma']),
+        answer_text: JSON.stringify(['asthma']),
+      });
     });
   });
 
@@ -308,8 +367,9 @@ describe('screeningPrefillMapper', () => {
         },
         [CHRONIC_B_QUESTION_IDS.b7AtopicDiseases]: {
           question_id: CHRONIC_B_QUESTION_IDS.b7AtopicDiseases,
-          answer_value: JSON.stringify(['asthma']),
-          answer_text: JSON.stringify(['asthma']),
+          question_option_id: 'cb-opt-b7-ato-yes',
+          answer_value: 'yes',
+          answer_text: 'yes',
         },
       };
 
@@ -329,8 +389,8 @@ describe('screeningPrefillMapper', () => {
           question_id: CHRONIC_B_QUESTION_IDS.b3WhealPhoto,
           attachments: [],
         },
-        [CHRONIC_B_QUESTION_IDS.b1TotalWeeks]: {
-          question_id: CHRONIC_B_QUESTION_IDS.b1TotalWeeks,
+        [CHRONIC_B_QUESTION_IDS.b2TotalWeeks]: {
+          question_id: CHRONIC_B_QUESTION_IDS.b2TotalWeeks,
           answer_value: '12',
           answer_text: '12',
         },
@@ -353,8 +413,8 @@ describe('screeningPrefillMapper', () => {
         prefillAnswers[CHRONIC_B_QUESTION_IDS.b7AtopicDiseases],
       );
       // Extra draft keys remain intact
-      expect(merged[CHRONIC_B_QUESTION_IDS.b1TotalWeeks]).toEqual(
-        draftAnswers[CHRONIC_B_QUESTION_IDS.b1TotalWeeks],
+      expect(merged[CHRONIC_B_QUESTION_IDS.b2TotalWeeks]).toEqual(
+        draftAnswers[CHRONIC_B_QUESTION_IDS.b2TotalWeeks],
       );
     });
 

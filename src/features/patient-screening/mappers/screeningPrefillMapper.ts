@@ -1,9 +1,10 @@
 import type { MediaAttachment } from '../../../contracts/media.contract';
-import type {
-  AllergyTriggerGroupDraft,
-  AllergyTriggerGroupKey,
-  PatientScreeningSession,
-  ScreeningBranchType,
+import {
+  SCREENING_COMORBIDITIES,
+  type AllergyTriggerGroupDraft,
+  type AllergyTriggerGroupKey,
+  type PatientScreeningSession,
+  type ScreeningBranchType,
 } from '../../../contracts/patientScreening.contract';
 import type {
   DynamicFormAnswerValue,
@@ -44,6 +45,10 @@ const DEFAULT_ATOPIC_DISEASE_KEYS = new Set<string>([
   'allergic_rhinitis',
   'atopic_dermatitis',
 ]);
+
+const COMORBIDITY_LABELS = new Map<string, string>(
+  SCREENING_COMORBIDITIES.map(item => [item.key, item.label]),
+);
 
 function normalizeForMatch(raw?: string | null): string {
   if (!raw) {
@@ -255,7 +260,7 @@ export function buildScreeningPrefillAnswers(
     }
   }
 
-  // B.7 anaphylaxis history
+  // B.7 anaphylaxis history + detail
   const b7AnaphylaxisId = CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory;
   const b7AnaphylaxisQuestion = questionsById.get(b7AnaphylaxisId);
   if (
@@ -279,33 +284,94 @@ export function buildScreeningPrefillAnswers(
     );
   }
 
-  // B.7 atopic diseases (intersect with template options when available)
+  const b7AnaphylaxisDetailId = CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail;
+  const anaphylaxisDetail = allergy.anaphylaxisTriggerDetail.trim();
+  if (
+    allergy.hasAnaphylaxisHistory === 'yes' &&
+    anaphylaxisDetail &&
+    questionsById.has(b7AnaphylaxisDetailId)
+  ) {
+    recordPrefill(
+      b7AnaphylaxisDetailId,
+      {
+        question_id: b7AnaphylaxisDetailId,
+        answer_text: anaphylaxisDetail,
+        answer_value: anaphylaxisDetail,
+      },
+      'Chi tiết phản vệ (B.7)',
+    );
+  }
+
+  // B.7 atopic diseases (radio Có/Không/Không rõ + detail for Slide 10–14;
+  // keeps checkbox JSON array compatibility for legacy/server checkbox templates)
   const b7AtopicId = CHRONIC_B_QUESTION_IDS.b7AtopicDiseases;
   const b7AtopicQuestion = questionsById.get(b7AtopicId);
   if (b7AtopicQuestion && allergy.comorbidities.length > 0) {
-    const allowedValues =
-      b7AtopicQuestion.options && b7AtopicQuestion.options.length > 0
-        ? new Set(b7AtopicQuestion.options.map(option => option.option_value))
-        : DEFAULT_ATOPIC_DISEASE_KEYS;
+    if (b7AtopicQuestion.question_type === 'checkbox') {
+      const allowedValues =
+        b7AtopicQuestion.options && b7AtopicQuestion.options.length > 0
+          ? new Set(b7AtopicQuestion.options.map(option => option.option_value))
+          : DEFAULT_ATOPIC_DISEASE_KEYS;
 
-    const matchedAtopic: string[] = [];
-    for (const key of allergy.comorbidities) {
-      if (allowedValues.has(key) && !matchedAtopic.includes(key)) {
-        matchedAtopic.push(key);
+      const matchedAtopic: string[] = [];
+      for (const key of allergy.comorbidities) {
+        if (allowedValues.has(key) && !matchedAtopic.includes(key)) {
+          matchedAtopic.push(key);
+        }
       }
-    }
 
-    if (matchedAtopic.length > 0) {
-      const serialized = JSON.stringify(matchedAtopic);
-      recordPrefill(
-        b7AtopicId,
-        {
-          question_id: b7AtopicId,
-          answer_value: serialized,
-          answer_text: serialized,
-        },
-        'Bệnh lý cơ địa (B.7)',
-      );
+      if (matchedAtopic.length > 0) {
+        const serialized = JSON.stringify(matchedAtopic);
+        recordPrefill(
+          b7AtopicId,
+          {
+            question_id: b7AtopicId,
+            answer_value: serialized,
+            answer_text: serialized,
+          },
+          'Bệnh lý cơ địa (B.7)',
+        );
+      }
+    } else {
+      const matchedAtopic: string[] = [];
+      for (const key of allergy.comorbidities) {
+        if (
+          DEFAULT_ATOPIC_DISEASE_KEYS.has(key) &&
+          !matchedAtopic.includes(key)
+        ) {
+          matchedAtopic.push(key);
+        }
+      }
+
+      if (matchedAtopic.length > 0) {
+        const matchedOption = findOptionByValue(b7AtopicQuestion, 'yes');
+        recordPrefill(
+          b7AtopicId,
+          {
+            question_id: b7AtopicId,
+            question_option_id: matchedOption?.id ?? null,
+            answer_value: 'yes',
+            answer_text: 'yes',
+          },
+          'Bệnh lý cơ địa (B.7)',
+        );
+
+        const b7AtopicDetailId = CHRONIC_B_QUESTION_IDS.b7AtopicDiseasesDetail;
+        if (questionsById.has(b7AtopicDetailId)) {
+          const detailText = matchedAtopic
+            .map(key => COMORBIDITY_LABELS.get(key) ?? key)
+            .join(', ');
+          recordPrefill(
+            b7AtopicDetailId,
+            {
+              question_id: b7AtopicDetailId,
+              answer_text: detailText,
+              answer_value: detailText,
+            },
+            'Chi tiết bệnh lý cơ địa (B.7)',
+          );
+        }
+      }
     }
   }
 
