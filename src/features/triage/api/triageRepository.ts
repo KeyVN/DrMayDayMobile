@@ -143,6 +143,11 @@ const nullableNumericIdSchema = z
     return Number.isFinite(parsed) ? parsed : null;
   });
 
+const nullableBooleanDefaultFalse = zodStringBoolean
+  .nullable()
+  .optional()
+  .transform(v => v ?? false);
+
 const redAlertScreeningSchema: z.ZodType<RedAlertScreeningResponse> = z.object({
   screening_id: numericIdSchema,
   application_session_id: z.string(),
@@ -154,8 +159,8 @@ const redAlertScreeningSchema: z.ZodType<RedAlertScreeningResponse> = z.object({
   has_abdominal_pain_or_persistent_vomiting: zodStringBoolean,
   has_anaphylaxis_risk: zodStringBoolean,
   routing_result: z.string().default(''),
-  confirmed_emergency_call: zodStringBoolean.optional().default(false),
-  emergency_call_button_pressed: zodStringBoolean.optional().default(false),
+  confirmed_emergency_call: nullableBooleanDefaultFalse,
+  emergency_call_button_pressed: nullableBooleanDefaultFalse,
   emergency_phone_number: z
     .string()
     .nullable()
@@ -279,9 +284,14 @@ export async function listRedAlerts(
   return redAlertScreeningListSchema.parse(data);
 }
 
+/**
+ * Attaches a pre-login red-alert screening to the authenticated patient.
+ * Path parameter MUST be `application_session_id` (UUID), not numeric `screening_id`.
+ */
 export async function attachRedAlertPatient(
-  sessionId: string,
+  applicationSessionId: string,
 ): Promise<RedAlertScreeningResponse> {
+  const sessionId = applicationSessionId.trim();
   const encodedId = encodeURIComponent(sessionId);
   if (isMockEnabled('triage')) {
     return redAlertScreeningSchema.parse(attachRedAlertPatientMock(sessionId));
@@ -297,10 +307,15 @@ export async function attachRedAlertPatient(
   return redAlertScreeningSchema.parse(data);
 }
 
+/**
+ * Records emergency call interaction for a red-alert screening.
+ * Path parameter MUST be `application_session_id` (UUID), not numeric `screening_id`.
+ */
 export async function recordEmergencyCall(
-  sessionId: string,
+  applicationSessionId: string,
   payload: UpdateEmergencyCallRequest,
 ): Promise<RedAlertScreeningResponse> {
+  const sessionId = applicationSessionId.trim();
   const encodedId = encodeURIComponent(sessionId);
   if (isMockEnabled('triage')) {
     return redAlertScreeningSchema.parse(

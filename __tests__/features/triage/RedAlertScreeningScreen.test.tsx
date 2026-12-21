@@ -139,7 +139,9 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
 
     expect(attachSpy).toHaveBeenCalledTimes(1);
 
-    await fireEvent.press(screen.getByTestId('red-alert-continue-classify-btn'));
+    await fireEvent.press(
+      screen.getByTestId('red-alert-continue-classify-btn'),
+    );
     expect(mockNavigation.navigate).toHaveBeenCalledWith('ClassifyStart');
   });
 
@@ -296,9 +298,13 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
     });
 
     expect(attachSpy).not.toHaveBeenCalled();
-    expect(loadPendingRedAlertSession()).toMatch(/^ra-/);
+    expect(loadPendingRedAlertSession()).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
 
-    await fireEvent.press(screen.getByTestId('red-alert-continue-classify-btn'));
+    await fireEvent.press(
+      screen.getByTestId('red-alert-continue-classify-btn'),
+    );
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Login');
     clearPendingRedAlertSession();
   });
@@ -363,7 +369,9 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
 
     await waitFor(() => {
       expect(openUrlSpy).toHaveBeenCalledWith(
-        expect.stringContaining('https://www.google.com/maps/search/?api=1&query='),
+        expect.stringContaining(
+          'https://www.google.com/maps/search/?api=1&query=',
+        ),
       );
     });
   });
@@ -391,7 +399,9 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByTestId('red-alert-symptom-has_lip_tongue_or_throat_swelling'),
+        screen.getByTestId(
+          'red-alert-symptom-has_lip_tongue_or_throat_swelling',
+        ),
       ).toBeTruthy();
     });
 

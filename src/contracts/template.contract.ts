@@ -22,6 +22,7 @@ export type OrganTierKey =
   | 'compared_to_baseline';
 
 export type QuestionType =
+  | 'label'
   | 'text'
   | 'number'
   | 'date'

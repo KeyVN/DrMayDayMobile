@@ -92,9 +92,12 @@ const FIRST_AID_STEPS: readonly FirstAidStep[] = [
   },
 ];
 
-function createSessionId(): string {
-  const random = Math.random().toString(36).slice(2, 10);
-  return `ra-${Date.now()}-${random}`;
+export function createSessionId(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => {
+    const rand = Math.floor(Math.random() * 16);
+    const val = ch === 'x' ? rand : (rand % 4) + 8;
+    return val.toString(16);
+  });
 }
 
 function navigateToReturnTarget(
@@ -357,7 +360,10 @@ export function RedAlertScreeningScreen({
               {activeConfig.emergency_warning_message}
             </Text>
             {attachNotice ? (
-              <Text testID="red-alert-attach-notice" style={styles.attachNotice}>
+              <Text
+                testID="red-alert-attach-notice"
+                style={styles.attachNotice}
+              >
                 {attachNotice}
               </Text>
             ) : null}
@@ -397,7 +403,10 @@ export function RedAlertScreeningScreen({
           ) : null}
 
           {showFirstAid ? (
-            <WarmCard testID="red-alert-first-aid-panel" style={styles.firstAidCard}>
+            <WarmCard
+              testID="red-alert-first-aid-panel"
+              style={styles.firstAidCard}
+            >
               <View style={styles.firstAidHeader}>
                 <AppIcon
                   name="activity"

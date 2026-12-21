@@ -6,7 +6,7 @@ import {
   type MediaAttachment,
   type MediaUploadParams,
 } from '../../../contracts/media.contract';
-import { apiClient } from '../../../core/api/apiClient';
+import { ApiError, apiClient } from '../../../core/api/apiClient';
 import { zodOptionalStringNumber } from '../../../core/api/zodCoercion';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import {
@@ -220,19 +220,60 @@ export const mediaRepository = {
 
   /**
    * GET /api/v1/attachments/{attachment_id}: Get Attachment metadata by id.
+   * When `recordId` is provided, prefers `GET /api/v1/attachments?record_id=`
+   * because the team backend returns HTTP 405 on single-item `GET /attachments/{id}`.
    */
-  async getMediaAttachment(attachmentId: string): Promise<MediaAttachment> {
+  async getMediaAttachment(
+    attachmentId: string,
+    options?: { recordId?: string },
+  ): Promise<MediaAttachment> {
     if (isMockEnabled('media')) {
       return getMediaAttachmentMock(attachmentId);
     }
 
-    const response = await apiClient.get<SlideApiEnvelope<RawMediaAttachment>>(
-      `/api/v1/attachments/${encodeURIComponent(attachmentId)}`,
-    );
+    if (options?.recordId) {
+      const attachments = await mediaRepository.listAttachments(
+        options.recordId,
+      );
+      const matched = attachments.find(
+        item =>
+          item.id === String(attachmentId) ||
+          item.attachment_id === String(attachmentId),
+      );
+      if (matched) {
+        return matched;
+      }
+      throw new ApiError('Không tìm thấy tệp đính kèm trong hồ sơ.', {
+        code: '1004',
+        status: 404,
+      });
+    }
 
-    const payload =
-      response.data?.data ?? (response.data as unknown as RawMediaAttachment);
-    return normalizeMediaAttachment(payload);
+    try {
+      const response = await apiClient.get<
+        SlideApiEnvelope<RawMediaAttachment>
+      >(`/api/v1/attachments/${encodeURIComponent(attachmentId)}`);
+
+      const payload =
+        response.data?.data ?? (response.data as unknown as RawMediaAttachment);
+      return normalizeMediaAttachment(payload);
+    } catch (error) {
+      const status =
+        error instanceof ApiError
+          ? error.status ?? error.normalized?.httpStatus
+          : (error as { response?: { status?: number } })?.response?.status;
+      if (status === 405) {
+        throw new ApiError(
+          'Máy chủ không hỗ trợ GET /api/v1/attachments/{id} (HTTP 405); vui lòng dùng listAttachments(recordId).',
+          {
+            code: '1001',
+            status: 405,
+            raw: error,
+          },
+        );
+      }
+      throw error;
+    }
   },
 
   /**

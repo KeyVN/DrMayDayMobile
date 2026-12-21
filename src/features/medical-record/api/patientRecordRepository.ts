@@ -29,8 +29,11 @@ import { getSessionState } from '../../../core/session/sessionStore';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
 import {
   mediaAttachmentSchema,
+  templateRepository,
   templateSchema,
 } from '../../dynamic-form/api/templateRepository';
+import { ACUTE_A_TEMPLATE_FALLBACK } from '../../dynamic-form/templates/acuteATemplateFallback';
+import { CHRONIC_B_TEMPLATE_FALLBACK } from '../../dynamic-form/templates/chronicBTemplateFallback';
 import {
   classifyTemplateMock,
   createMedicalRecordMock,
@@ -415,23 +418,97 @@ export interface ClassifyAnswerInput {
   option_value?: string;
 }
 
+function isClassifyEndpointNotFoundError(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    const httpStatus = error.status ?? error.normalized?.httpStatus;
+    return (
+      httpStatus === 404 ||
+      httpStatus === 405 ||
+      error.code === '1004' ||
+      error.normalized?.code === '1004'
+    );
+  }
+  const maybeStatus = (error as { response?: { status?: number } })?.response
+    ?.status;
+  return maybeStatus === 404 || maybeStatus === 405;
+}
+
+async function resolveFallbackClassifyResult(
+  answers: ClassifyAnswerInput[],
+): Promise<ClassifyTemplateResult> {
+  const isAcute = answers.some(item => {
+    const val = `${item.option_value ?? ''} ${
+      item.option_id ?? ''
+    }`.toLowerCase();
+    return (
+      val.includes('acute') ||
+      val.includes('cap') ||
+      val.includes('lt_6w') ||
+      val.includes('opt-cq-3')
+    );
+  });
+
+  try {
+    const liveTemplates = await templateRepository.getTemplates();
+    const matched = liveTemplates.find(tmpl => {
+      const key = `${tmpl.id} ${tmpl.name}`.toLowerCase();
+      return isAcute
+        ? key.includes('cap') || key.includes('cấp') || key.includes('acute')
+        : key.includes('man') || key.includes('mãn') || key.includes('chronic');
+    });
+    if (matched) {
+      return classifyResultSchema.parse({
+        template_id: matched.id,
+        template_name: matched.name,
+        reason: isAcute
+          ? 'Phân loại tự động nhánh Cấp (< 6 tuần) từ danh mục biểu mẫu.'
+          : 'Phân loại tự động nhánh Mãn (≥ 6 tuần) từ danh mục biểu mẫu.',
+      });
+    }
+  } catch {
+    // Fall back to embedded CAP/MAN fallback templates if /templates/all is unreachable.
+  }
+
+  const fallbackTemplate = isAcute
+    ? ACUTE_A_TEMPLATE_FALLBACK
+    : CHRONIC_B_TEMPLATE_FALLBACK;
+  return classifyResultSchema.parse({
+    template_id: fallbackTemplate.id,
+    template_name: fallbackTemplate.name,
+    reason: isAcute
+      ? 'Sử dụng biểu mẫu dự phòng nhánh Cấp (< 6 tuần).'
+      : 'Sử dụng biểu mẫu dự phòng nhánh Mãn (≥ 6 tuần).',
+  });
+}
+
 export const patientRecordRepository = {
   /**
    * `medrec01`: Fetch classification questions before creating a Medical Record.
+   * Falls back to canonical 6-week CAP/MAN questions when backend returns 404/1004.
    */
   async getClassifyQuestions(): Promise<ClassifyQuestion[]> {
     if (isMockEnabled('medicalRecord')) {
       return z.array(classifyQuestionSchema).parse(getClassifyQuestionsMock());
     }
 
-    const response = await apiClient.get<SlideApiEnvelope<ClassifyQuestion[]>>(
-      '/api/v1/medical-records/classify-questions',
-    );
-    return z.array(classifyQuestionSchema).parse(response.data.data);
+    try {
+      const response = await apiClient.get<
+        SlideApiEnvelope<ClassifyQuestion[]>
+      >('/api/v1/medical-records/classify-questions');
+      return z.array(classifyQuestionSchema).parse(response.data.data);
+    } catch (error) {
+      if (isClassifyEndpointNotFoundError(error)) {
+        return z
+          .array(classifyQuestionSchema)
+          .parse(getClassifyQuestionsMock());
+      }
+      throw error;
+    }
   },
 
   /**
    * `medrec02`: Submit classification answers to resolve the appropriate `Template`.
+   * Falls back to live `/templates/all` or embedded CAP/MAN template when backend returns 404/1004.
    */
   async classifyTemplate(
     answers: ClassifyAnswerInput[],
@@ -442,10 +519,17 @@ export const patientRecordRepository = {
       return classifyResultSchema.parse(classifyTemplateMock(answers));
     }
 
-    const response = await apiClient.post<
-      SlideApiEnvelope<ClassifyTemplateResult>
-    >('/api/v1/medical-records/classify', { answers });
-    return classifyResultSchema.parse(response.data.data);
+    try {
+      const response = await apiClient.post<
+        SlideApiEnvelope<ClassifyTemplateResult>
+      >('/api/v1/medical-records/classify', { answers });
+      return classifyResultSchema.parse(response.data.data);
+    } catch (error) {
+      if (isClassifyEndpointNotFoundError(error)) {
+        return resolveFallbackClassifyResult(answers);
+      }
+      throw error;
+    }
   },
 
   /**

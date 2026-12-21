@@ -45,6 +45,7 @@ export type { AnswerImageLink, LinkAnswerImageInput } from './templateMock';
 const idSchema = z.union([z.string(), z.number()]).transform(String);
 
 const questionTypeSchema: z.ZodType<QuestionType> = z.enum([
+  'label',
   'text',
   'number',
   'date',
@@ -215,26 +216,28 @@ const coercedAnswerValueSchema = z
     }
   });
 
-export const formRecordResponseSchema: z.ZodType<FormRecordResponse> = z.object({
-  medical_record_id: idSchema,
-  patient_id: z
-    .union([idSchema, z.null()])
-    .optional()
-    .transform(v => v ?? null),
-  record_type: z.string().default('chronic'),
-  template_id: idSchema,
-  assigned_doctor_id: z
-    .union([idSchema, z.null()])
-    .optional()
-    .transform(v => v ?? null),
-  created_by: z
-    .union([idSchema, z.null()])
-    .optional()
-    .transform(v => v ?? null),
-  status: z.string().default('draft'),
-  instructions: z.string().nullable().optional(),
-  created_at: z.string().nullable().optional(),
-});
+export const formRecordResponseSchema: z.ZodType<FormRecordResponse> = z.object(
+  {
+    medical_record_id: idSchema,
+    patient_id: z
+      .union([idSchema, z.null()])
+      .optional()
+      .transform(v => v ?? null),
+    record_type: z.string().default('chronic'),
+    template_id: idSchema,
+    assigned_doctor_id: z
+      .union([idSchema, z.null()])
+      .optional()
+      .transform(v => v ?? null),
+    created_by: z
+      .union([idSchema, z.null()])
+      .optional()
+      .transform(v => v ?? null),
+    status: z.string().default('draft'),
+    instructions: z.string().nullable().optional(),
+    created_at: z.string().nullable().optional(),
+  },
+);
 
 export const answerResponseSchema: z.ZodType<AnswerResponse> = z.object({
   id: idSchema,
@@ -272,6 +275,9 @@ function extractArrayPayload(raw: unknown): unknown[] {
   }
   if (typeof data === 'object' && data !== null) {
     const record = data as Record<string, unknown>;
+    if (Array.isArray(record.content)) {
+      return record.content;
+    }
     if (Array.isArray(record.items)) {
       return record.items;
     }
@@ -282,8 +288,105 @@ function extractArrayPayload(raw: unknown): unknown[] {
   return [];
 }
 
+function normalizeRawOption(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) {
+    return raw;
+  }
+  const opt = raw as Record<string, unknown>;
+  return {
+    ...opt,
+    id: opt.id ?? opt.option_id,
+    option_label: opt.option_label ?? opt.option_text ?? opt.option_value ?? '',
+    trigger_image_upload: opt.trigger_image_upload ?? false,
+  };
+}
+
+function normalizeShowIfAnswer(
+  raw: unknown,
+): string | string[] | null | undefined {
+  if (raw === undefined || raw === null) {
+    return raw;
+  }
+  if (typeof raw === 'string') {
+    return raw;
+  }
+  if (Array.isArray(raw)) {
+    return raw.map(String);
+  }
+  if (typeof raw === 'object') {
+    const record = raw as Record<string, unknown>;
+    if (Array.isArray(record.values)) {
+      return record.values.map(String);
+    }
+    if (Array.isArray(record.value)) {
+      return record.value.map(String);
+    }
+    if (record.value !== undefined && record.value !== null) {
+      return String(record.value);
+    }
+  }
+  return String(raw);
+}
+
+function normalizeRawQuestion(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) {
+    return raw;
+  }
+  const q = raw as Record<string, unknown>;
+  const rawOptions = Array.isArray(q.options)
+    ? q.options.map(normalizeRawOption)
+    : q.options;
+  return {
+    ...q,
+    id: q.id ?? q.question_id,
+    question_type: q.question_type ?? q.type_question,
+    allow_image: q.allow_image ?? false,
+    is_required: q.is_required ?? false,
+    ...(q.show_if_answer !== undefined
+      ? { show_if_answer: normalizeShowIfAnswer(q.show_if_answer) }
+      : {}),
+    ...(rawOptions !== undefined ? { options: rawOptions } : {}),
+  };
+}
+
+function normalizeRawSection(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) {
+    return raw;
+  }
+  const sec = raw as Record<string, unknown>;
+  const rawQuestions = Array.isArray(sec.questions)
+    ? sec.questions.map(normalizeRawQuestion)
+    : sec.questions;
+  const filledBy =
+    typeof sec.filled_by === 'string'
+      ? sec.filled_by.trim().toLowerCase()
+      : sec.filled_by;
+  return {
+    ...sec,
+    id: sec.id ?? sec.section_id,
+    filled_by: filledBy ?? 'patient',
+    is_required: sec.is_required ?? false,
+    ...(rawQuestions !== undefined ? { questions: rawQuestions } : {}),
+  };
+}
+
+function normalizeRawTemplate(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null) {
+    return raw;
+  }
+  const tmpl = raw as Record<string, unknown>;
+  const rawSections = Array.isArray(tmpl.sections)
+    ? tmpl.sections.map(normalizeRawSection)
+    : tmpl.sections;
+  return {
+    ...tmpl,
+    id: tmpl.id ?? tmpl.code_template ?? tmpl.template_id,
+    ...(rawSections !== undefined ? { sections: rawSections } : {}),
+  };
+}
+
 export function parseTemplate(raw: unknown): Template {
-  return templateSchema.parse(raw);
+  return templateSchema.parse(normalizeRawTemplate(raw));
 }
 
 export const templateRepository = {
@@ -302,7 +405,7 @@ export const templateRepository = {
           ).data,
         );
 
-    return z.array(templateSchema).parse(rawList);
+    return z.array(templateSchema).parse(rawList.map(normalizeRawTemplate));
   },
 
   /**
@@ -311,13 +414,13 @@ export const templateRepository = {
   async getTemplateById(templateId: string): Promise<Template> {
     if (isMockEnabled('template')) {
       const raw = await getTemplateByIdMock(templateId);
-      return templateSchema.parse(raw);
+      return parseTemplate(raw);
     }
 
     const response = await apiClient.get<SlideApiEnvelope<unknown>>(
       `/api/v1/templates/${encodeURIComponent(templateId)}`,
     );
-    return templateSchema.parse(unwrapEnvelopeData(response.data));
+    return parseTemplate(unwrapEnvelopeData(response.data));
   },
 
   /**
@@ -399,7 +502,7 @@ export const templateRepository = {
     );
     return z
       .array(templateSectionSchema)
-      .parse(extractArrayPayload(response.data));
+      .parse(extractArrayPayload(response.data).map(normalizeRawSection));
   },
 
   /**
@@ -416,7 +519,7 @@ export const templateRepository = {
     );
     return z
       .array(templateQuestionSchema)
-      .parse(extractArrayPayload(response.data));
+      .parse(extractArrayPayload(response.data).map(normalizeRawQuestion));
   },
 
   /**

@@ -24,7 +24,8 @@ export const NOTIFICATION_OFFLINE_ERROR_MESSAGE =
 
 export const NOTIFICATION_QUERY_KEYS = {
   all: ['notifications'] as const,
-  list: (page = 1, limit = 20) => ['notifications', 'list', { page, limit }] as const,
+  list: (page = 1, limit = 20) =>
+    ['notifications', 'list', { page, limit }] as const,
 };
 
 const deviceTokenPayloadSchema = z.object({
@@ -52,24 +53,45 @@ export const notificationItemSchema: z.ZodType<NotificationItem> = z.object({
   updated_at: z.string().nullable().optional(),
 });
 
-const rawPaginatedNotificationsSchema = z.object({
-  items: z.array(notificationItemSchema),
-  page: zodStringNumber,
-  page_size: zodOptionalStringNumber.optional(),
-  limit: zodOptionalStringNumber.optional(),
-  total_items: zodOptionalStringNumber.optional(),
-  total_records: zodOptionalStringNumber.optional(),
-  total_pages: zodOptionalStringNumber.optional(),
-});
+const rawPaginatedNotificationsSchema = z
+  .object({
+    items: z.array(notificationItemSchema).optional(),
+    content: z.array(notificationItemSchema).optional(),
+    page: zodStringNumber.optional(),
+    page_size: zodOptionalStringNumber.optional(),
+    limit: zodOptionalStringNumber.optional(),
+    size: zodOptionalStringNumber.optional(),
+    total_items: zodOptionalStringNumber.optional(),
+    total_records: zodOptionalStringNumber.optional(),
+    total_elements: zodOptionalStringNumber.optional(),
+    totalElements: zodOptionalStringNumber.optional(),
+    total_pages: zodOptionalStringNumber.optional(),
+    totalPages: zodOptionalStringNumber.optional(),
+    last: zodStringBoolean.optional(),
+  })
+  .refine(
+    raw => Array.isArray(raw.items) || Array.isArray(raw.content),
+    'Thiếu danh sách thông báo (items hoặc content).',
+  );
 
-const paginatedNotificationsSchema: z.ZodType<PaginatedResponse<NotificationItem>> =
-  rawPaginatedNotificationsSchema.transform(raw => ({
-    items: raw.items,
-    page: raw.page,
-    limit: raw.page_size ?? raw.limit ?? raw.items.length,
-    total_records: raw.total_items ?? raw.total_records ?? raw.items.length,
-    ...(raw.total_pages !== undefined ? { total_pages: raw.total_pages } : {}),
-  }));
+const paginatedNotificationsSchema: z.ZodType<
+  PaginatedResponse<NotificationItem>
+> = rawPaginatedNotificationsSchema.transform(raw => {
+  const list = raw.items ?? raw.content ?? [];
+  const totalPages = raw.total_pages ?? raw.totalPages;
+  return {
+    items: list,
+    page: raw.page ?? 1,
+    limit: raw.page_size ?? raw.limit ?? raw.size ?? list.length,
+    total_records:
+      raw.total_items ??
+      raw.total_records ??
+      raw.total_elements ??
+      raw.totalElements ??
+      list.length,
+    ...(totalPages !== undefined ? { total_pages: totalPages } : {}),
+  };
+});
 
 function unwrapEnvelopeData(raw: unknown): unknown {
   if (typeof raw === 'object' && raw !== null && 'data' in raw) {
@@ -150,7 +172,11 @@ export async function markNotificationAsRead(
 
   const rawResponse = useMock
     ? await mockMarkNotificationAsRead(id)
-    : (await apiClient.put(`/api/v1/notifications/${encodeURIComponent(id)}/read`)).data;
+    : (
+        await apiClient.put(
+          `/api/v1/notifications/${encodeURIComponent(id)}/read`,
+        )
+      ).data;
 
   const data = unwrapEnvelopeData(rawResponse);
   return notificationItemSchema.parse(data);

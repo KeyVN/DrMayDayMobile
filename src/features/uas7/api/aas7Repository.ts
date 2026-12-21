@@ -55,6 +55,11 @@ const optionalScoreLevelSchema: z.ZodType<Aas7ScoreLevel> = z
 
 const stringIdSchema = z.union([z.string(), z.number()]).transform(String);
 
+const nullableOptionalStringIdSchema = stringIdSchema
+  .nullable()
+  .optional()
+  .transform(value => value ?? undefined);
+
 export function calculateDailyAasScore(
   hasSwellingEpisode: boolean,
   discomfortLevel: Aas7ScoreLevel = 0,
@@ -71,11 +76,11 @@ export function calculateDailyAasScore(
 }
 
 const rawAasScoreBaseSchema = z.object({
-  aas_id: stringIdSchema.optional(),
-  aas7_score_id: stringIdSchema.optional(),
-  record_id: stringIdSchema.optional(),
-  chronic_record_id: stringIdSchema.optional(),
-  patient_id: stringIdSchema.optional(),
+  aas_id: nullableOptionalStringIdSchema,
+  aas7_score_id: nullableOptionalStringIdSchema,
+  record_id: nullableOptionalStringIdSchema,
+  chronic_record_id: nullableOptionalStringIdSchema,
+  patient_id: nullableOptionalStringIdSchema,
   tracking_date: z.string(),
   has_swelling_episode: zodStringBoolean,
   onset_at: z.string().nullable().optional(),
@@ -319,16 +324,16 @@ export async function createAas7Score(
       : null,
     discomfort_level: payload.has_swelling_episode
       ? payload.discomfort_level ?? 0
-      : 0,
+      : null,
     activity_limitation: payload.has_swelling_episode
       ? payload.activity_limitation ?? 0
-      : 0,
+      : null,
     appearance_impact: payload.has_swelling_episode
       ? payload.appearance_impact ?? 0
-      : 0,
+      : null,
     overall_severity: payload.has_swelling_episode
       ? payload.overall_severity ?? 0
-      : 0,
+      : null,
   };
 
   const useMock = options?.useMock ?? isMockEnabled('uas7');
@@ -402,16 +407,16 @@ export async function updateAas7Score(
       : null,
     discomfort_level: payload.has_swelling_episode
       ? payload.discomfort_level ?? 0
-      : 0,
+      : null,
     activity_limitation: payload.has_swelling_episode
       ? payload.activity_limitation ?? 0
-      : 0,
+      : null,
     appearance_impact: payload.has_swelling_episode
       ? payload.appearance_impact ?? 0
-      : 0,
+      : null,
     overall_severity: payload.has_swelling_episode
       ? payload.overall_severity ?? 0
-      : 0,
+      : null,
   };
 
   const useMock = options?.useMock ?? isMockEnabled('uas7');
