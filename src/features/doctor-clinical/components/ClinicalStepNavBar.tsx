@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -71,6 +72,12 @@ export function ClinicalStepNavBar({
   style,
 }: ClinicalStepNavBarProps): React.JSX.Element {
   const theme = useTheme();
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(
+    null,
+  );
+  const pillLayoutsRef = useRef<Record<string, { x: number; width: number }>>(
+    {},
+  );
   const normalizedCurrent: ClinicalStepRouteName =
     currentStep === 'DoctorRecordReviewSign' ? 'DoctorFollowUp' : currentStep;
 
@@ -82,11 +89,39 @@ export function ClinicalStepNavBar({
 
   const visibleSteps = CLINICAL_STEPS.filter(step => !hiddenSet.has(step.key));
 
+  const scrollToActiveStep = useCallback((stepKey: ClinicalStepRouteName) => {
+    const layout = pillLayoutsRef.current[stepKey];
+    if (!layout || typeof scrollViewRef.current?.scrollTo !== 'function') {
+      return;
+    }
+    scrollViewRef.current.scrollTo({
+      x: Math.max(0, layout.x - 16),
+      animated: false,
+    });
+  }, []);
+
+  useEffect(() => {
+    scrollToActiveStep(normalizedCurrent);
+  }, [normalizedCurrent, scrollToActiveStep]);
+
+  const handlePillLayout = useCallback(
+    (stepKey: ClinicalStepRouteName) => (event: LayoutChangeEvent) => {
+      const { x, width } = event.nativeEvent.layout;
+      pillLayoutsRef.current[stepKey] = { x, width };
+      if (stepKey === normalizedCurrent) {
+        scrollToActiveStep(stepKey);
+      }
+    },
+    [normalizedCurrent, scrollToActiveStep],
+  );
+
   return (
     <ScrollView
+      ref={scrollViewRef}
       testID={testID}
       horizontal
       showsHorizontalScrollIndicator={false}
+      style={styles.scrollView}
       contentContainerStyle={[styles.scrollContent, style]}
     >
       {visibleSteps.map(step => {
@@ -108,6 +143,7 @@ export function ClinicalStepNavBar({
           <Pressable
             key={step.key}
             testID={`clinical-step-${step.key}`}
+            onLayout={handlePillLayout(step.key)}
             onPress={() => onSelectStep?.(step)}
             accessibilityRole="button"
             accessibilityLabel={step.label}
@@ -149,6 +185,10 @@ export function ClinicalStepNavBar({
 }
 
 const styles = StyleSheet.create({
+  scrollView: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
   scrollContent: {
     flexDirection: 'row',
     alignItems: 'center',

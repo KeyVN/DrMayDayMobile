@@ -275,18 +275,39 @@ const stopMedicationPlanSchema: z.ZodType<StopMedicationPlan> = z.preprocess(
   }),
 );
 
-const attachmentSchema: z.ZodType<RecordAttachmentItem> = z.object({
-  attachment_id: idSchema,
-  record_id: idSchema,
-  ten_tep_goc: optionalNullableString,
-  duong_dan_url: z.string(),
-  dinh_dang_tep: optionalNullableString,
-  loai_phuong_tien: optionalNullableString,
-  dung_luong_byte: optionalNullableNumber,
-  phan_loai_muc_dich: optionalNullableString,
-  mo_ta_tep: optionalNullableString,
-  thoi_diem_tao: optionalNullableString,
-});
+const attachmentSchema: z.ZodType<RecordAttachmentItem> = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      attachment_id: obj.attachment_id ?? obj.id,
+      record_id: obj.record_id,
+      ten_tep_goc: obj.ten_tep_goc ?? obj.original_file_name ?? obj.file_name,
+      duong_dan_url: obj.duong_dan_url ?? obj.file_url ?? obj.url,
+      dinh_dang_tep: obj.dinh_dang_tep ?? obj.file_format,
+      loai_phuong_tien: obj.loai_phuong_tien ?? obj.media_type ?? obj.mime_type,
+      dung_luong_byte: obj.dung_luong_byte ?? obj.file_size_bytes,
+      phan_loai_muc_dich: obj.phan_loai_muc_dich ?? obj.purpose_category,
+      mo_ta_tep: obj.mo_ta_tep ?? obj.file_description,
+      thoi_diem_tao: obj.thoi_diem_tao ?? obj.created_at,
+    };
+  },
+  z.object({
+    attachment_id: idSchema,
+    record_id: idSchema,
+    ten_tep_goc: optionalNullableString,
+    duong_dan_url: z.string(),
+    dinh_dang_tep: optionalNullableString,
+    loai_phuong_tien: optionalNullableString,
+    dung_luong_byte: optionalNullableNumber,
+    phan_loai_muc_dich: optionalNullableString,
+    mo_ta_tep: optionalNullableString,
+    thoi_diem_tao: optionalNullableString,
+  }),
+);
 
 function validateLabResultsPayload(payload: UpsertLabResultsPayload): void {
   if (

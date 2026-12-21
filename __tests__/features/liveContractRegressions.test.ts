@@ -20,9 +20,11 @@ import {
 } from '../../src/features/clinical/api/clinicalRepository';
 import {
   getLegacyPrescriptions,
+  getRecordAttachments,
   getStopMedicationInstructions,
   upsertStopMedicationInstructions,
 } from '../../src/features/doctor-clinical/api/clinicalCatalogRepository';
+import { formatWhealCharacteristicLabel } from '../../src/features/doctor-clinical/screens/DoctorWhealScreen';
 import {
   getDoctorMedicalRecordSummary,
   listDoctorPendingRecords,
@@ -859,6 +861,76 @@ describe('Live API contract regressions (160.191.46.107:8090)', () => {
       expect(detail.status).toBe('draft');
       expect(detail.template_id).toBe('');
       expect(detail.answers).toEqual([]);
+    });
+
+    it('parses live GET /api/v1/attachments in getRecordAttachments for both English and Vietnamese server keys', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          message: 'Thành công',
+          data: [
+            {
+              attachment_id: 11,
+              record_id: 3,
+              original_file_name: 'lesion-arm.jpg',
+              file_url: 'http://160.191.46.107:9000/drmayday/lesion-arm.jpg',
+              file_format: 'jpg',
+              media_type: 'image/jpeg',
+              file_size_bytes: 4096,
+              purpose_category: 'patient_photo',
+              file_description: 'Cẳng tay phải',
+              created_at: '2026-12-20T09:15:00Z',
+            },
+            {
+              attachment_id: '12',
+              record_id: '3',
+              ten_tep_goc: 'legacy-photo.png',
+              duong_dan_url: 'https://cdn.example.com/legacy-photo.png',
+              dinh_dang_tep: 'png',
+              loai_phuong_tien: 'image/png',
+              dung_luong_byte: 2048,
+              phan_loai_muc_dich: 'clinical_photo',
+              mo_ta_tep: 'Ảnh bác sĩ chụp',
+              thoi_diem_tao: '2026-12-20T10:00:00Z',
+            },
+          ],
+        },
+      } as never);
+
+      const items = await getRecordAttachments('3');
+      expect(items).toHaveLength(2);
+      expect(items[0]).toMatchObject({
+        attachment_id: '11',
+        record_id: '3',
+        ten_tep_goc: 'lesion-arm.jpg',
+        duong_dan_url: 'http://160.191.46.107:9000/drmayday/lesion-arm.jpg',
+        dinh_dang_tep: 'jpg',
+        loai_phuong_tien: 'image/jpeg',
+        dung_luong_byte: 4096,
+        phan_loai_muc_dich: 'patient_photo',
+        mo_ta_tep: 'Cẳng tay phải',
+        thoi_diem_tao: '2026-12-20T09:15:00Z',
+      });
+      expect(items[1]).toMatchObject({
+        attachment_id: '12',
+        record_id: '3',
+        ten_tep_goc: 'legacy-photo.png',
+        duong_dan_url: 'https://cdn.example.com/legacy-photo.png',
+      });
+    });
+
+    it('normalizes unaccented Vietnamese wheal characteristic labels for display', () => {
+      expect(formatWhealCharacteristicLabel('Hình dang tron / bau duc')).toBe(
+        'Hình dạng tròn / bầu dục',
+      );
+      expect(formatWhealCharacteristicLabel('Hinh dang dia ly')).toBe(
+        'Hình dạng địa lý',
+      );
+      expect(formatWhealCharacteristicLabel('Mau do hong')).toBe('Màu đỏ hồng');
+      expect(formatWhealCharacteristicLabel('Sẩn phù rải rác')).toBe(
+        'Sẩn phù rải rác',
+      );
     });
   });
 });

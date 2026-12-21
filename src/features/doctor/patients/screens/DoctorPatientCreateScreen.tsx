@@ -127,11 +127,14 @@ export function DoctorPatientCreateScreen({
     },
     onError: error => {
       setCreatedSuccessName(null);
-      setSubmitError(
+      const rawMessage =
         error instanceof Error
           ? error.message
-          : 'Không thể tạo mới bệnh nhân. Vui lòng thử lại.',
-      );
+          : 'Không thể tạo mới bệnh nhân. Vui lòng thử lại.';
+      const friendlyMessage = /an unexpected error occurred/i.test(rawMessage)
+        ? 'Hệ thống tạm thời gặp sự cố khi tạo bệnh nhân. Vui lòng thử lại sau.'
+        : rawMessage;
+      setSubmitError(friendlyMessage);
     },
   });
 
@@ -198,12 +201,6 @@ export function DoctorPatientCreateScreen({
           Nhập thông tin hành chính, địa chỉ và BHYT để mở lượt khám mày đay.
         </Text>
       </WarmCard>
-
-      <ErrorBanner
-        message={submitError}
-        testID="doctor-patient-create-error"
-        style={{ marginBottom: theme.spacing.md }}
-      />
 
       {createdSuccessName ? (
         <AlertBox
@@ -556,6 +553,12 @@ export function DoctorPatientCreateScreen({
           )}
         />
       </WarmCard>
+
+      <ErrorBanner
+        message={submitError}
+        testID="doctor-patient-create-error"
+        style={{ marginBottom: theme.spacing.md }}
+      />
 
       <LargeButton
         label="Lưu hồ sơ bệnh nhân"

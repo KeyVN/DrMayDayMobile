@@ -266,6 +266,18 @@ function deriveCompletedSteps(
  * `CAP` (`upsertAcuteExamFindings`) branching, patient answer prefill,
  * 4 disease-activity MetricTiles, and offline local_draft persistence.
  */
+const WHEAL_CHARACTERISTIC_LABEL_MAP: Record<string, string> = {
+  'hinh dang tron / bau duc': 'Hình dạng tròn / bầu dục',
+  'hình dang tron / bau duc': 'Hình dạng tròn / bầu dục',
+  'hinh dang dia ly': 'Hình dạng địa lý',
+  'mau do hong': 'Màu đỏ hồng',
+};
+
+export function formatWhealCharacteristicLabel(raw: string): string {
+  const normalized = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+  return WHEAL_CHARACTERISTIC_LABEL_MAP[normalized] ?? raw;
+}
+
 export function DoctorWhealScreen({
   route,
   navigation,
@@ -1330,7 +1342,9 @@ export function DoctorWhealScreen({
                 <FilterChip
                   key={item.wheal_characteristic_id}
                   testID={`wheal-characteristic-chip-${item.wheal_characteristic_id}`}
-                  label={item.characteristic_name}
+                  label={formatWhealCharacteristicLabel(
+                    item.characteristic_name,
+                  )}
                   selected={isSelected}
                   tone="teal"
                   disabled={isEditBlocked}

@@ -254,7 +254,7 @@ describe('DoctorRecordReviewSignScreen (3-step state machine)', () => {
 
     expect(
       collectText(tree.root.findByProps({ testID: 'sign-assumption-alert' })),
-    ).toContain('Assumption');
+    ).toContain('Lưu ý');
     expect(findInputByTestId(tree, 'sign-doctor-name-input').props.value).toBe(
       'BS. Trần Minh Khoa',
     );

@@ -1271,7 +1271,7 @@ export function DoctorCinduTestScreen({
           <AlertBox
             testID="cindu-seven-groups-alert"
             tone="info"
-            title="Đủ 7 nhóm theo requirement"
+            title="7 nhóm nghiệm pháp kích thích chuẩn"
             message="Da vẽ nổi, lạnh, cholinergic, nóng, áp lực chậm, ánh sáng, nước — chỉ hiển thị các test được chọn."
             style={{ marginBottom: theme.spacing.md }}
           />

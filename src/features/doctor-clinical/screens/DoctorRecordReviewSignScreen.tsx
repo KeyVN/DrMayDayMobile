@@ -878,7 +878,7 @@ export function DoctorRecordReviewSignScreen({
           <AlertBox
             testID="sign-assumption-alert"
             tone="warn"
-            title="Assumption:"
+            title="Lưu ý:"
             message="Chữ ký/PIN chỉ minh họa UX. Cơ chế ký điện tử thật phải theo hạ tầng và quy định của bệnh viện."
             style={{ marginBottom: theme.spacing.sm }}
           />
@@ -979,7 +979,7 @@ export function DoctorRecordReviewSignScreen({
               >
                 {signatureData
                   ? `Đã ký xác nhận (${doctorName.trim() || 'Bác sĩ'})`
-                  : '✎ Chạm để ký'}
+                  : 'Chạm để ký'}
               </Text>
             </Pressable>
 

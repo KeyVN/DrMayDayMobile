@@ -232,10 +232,10 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
     queryClient.clear();
   });
 
-  it('renders #error HIS sync failure view with AlertBox and recovers on Retry when getDoctorSchedule rejects once', async () => {
+  it('renders #error HIS sync failure view with localized Vietnamese message when server returns raw English 500 error and recovers on Retry', async () => {
     const scheduleSpy = jest
       .spyOn(doctorScheduleRepository, 'getDoctorSchedule')
-      .mockRejectedValueOnce(new Error('HIS timeout'));
+      .mockRejectedValueOnce(new Error('An unexpected error occurred'));
 
     const { element, navigation, queryClient } = renderScheduleScreen();
     let tree!: ReactTestRenderer.ReactTestRenderer;
@@ -248,9 +248,13 @@ describe('DoctorScheduleScreen (V3 #schedule & #error)', () => {
     expect(
       tree.root.findAllByProps({ testID: 'doctor-schedule-his-error' }).length,
     ).toBeGreaterThan(0);
-    expect(
-      tree.root.findAllByProps({ testID: 'doctor-schedule-his-alert' }).length,
-    ).toBeGreaterThan(0);
+    const alertNodes = tree.root.findAllByProps({
+      testID: 'doctor-schedule-his-alert',
+    });
+    expect(alertNodes.length).toBeGreaterThan(0);
+    const renderedAlertText = JSON.stringify(alertNodes[0].props);
+    expect(renderedAlertText).not.toContain('An unexpected error occurred');
+    expect(renderedAlertText).toContain('Hệ thống HIS đang gặp sự cố tạm thời');
 
     // Retry restores normal timeline
     scheduleSpy.mockRestore();

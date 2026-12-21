@@ -81,6 +81,19 @@ function formatDisplayDate(dateStr?: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
+function formatHisErrorMessage(
+  rawMessage: string | null | undefined,
+  syncTime: string,
+): string {
+  if (!rawMessage || !rawMessage.trim()) {
+    return `Bản nháp cục bộ được lưu lúc ${syncTime}.`;
+  }
+  if (/an unexpected error occurred/i.test(rawMessage)) {
+    return 'Hệ thống HIS đang gặp sự cố tạm thời. Vui lòng thử lại sau.';
+  }
+  return rawMessage;
+}
+
 function formatSyncTime(isoString?: string | null): string {
   if (!isoString) {
     return 'vừa xong';
@@ -231,11 +244,12 @@ function DoctorScheduleContent({
 
   if (hasHisSyncError) {
     const syncTime = formatSyncTime(storedHisState?.lastSyncedAt);
-    const errorMessage =
+    const rawErrorMessage =
       storedHisState?.errorMessage ??
       (scheduleQuery.error instanceof Error
         ? scheduleQuery.error.message
-        : `Bản nháp cục bộ được lưu lúc ${syncTime}.`);
+        : null);
+    const errorMessage = formatHisErrorMessage(rawErrorMessage, syncTime);
 
     return (
       <ScreenContainer
@@ -581,6 +595,7 @@ const styles = StyleSheet.create({
   topbar: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
   },
   iconButton: {
     width: 52,
