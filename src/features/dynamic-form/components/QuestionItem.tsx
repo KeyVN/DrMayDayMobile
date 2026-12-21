@@ -85,18 +85,26 @@ function QuestionItemComponent({
     [question, answer],
   );
 
+  const normalizedRecordId =
+    typeof medicalRecordId === 'string' && medicalRecordId.trim().length > 0
+      ? medicalRecordId.trim()
+      : undefined;
+
   const isMedicationList =
     question.question_type === 'medication_list' ||
     question.question_type === 'repeatable_list';
   const isMatrixCards = question.question_type === 'matrix_cards';
 
-  const shouldLoadSavedImages =
+  const shouldShowImagePicker =
     isMedicationList ||
     question.question_type === 'image_upload' ||
     question.allow_image ||
     triggeredOptions.length > 0;
 
-  const showImageSection = !isMedicationList && shouldLoadSavedImages;
+  const shouldLoadSavedImages =
+    shouldShowImagePicker && Boolean(normalizedRecordId);
+
+  const showImageSection = !isMedicationList && shouldShowImagePicker;
 
   const activeOptionValue = triggeredOptions[0]?.option_value ?? null;
 
@@ -126,19 +134,20 @@ function QuestionItemComponent({
     newRef.current = [];
     savedRef.current = [];
     setSavedLinks([]);
+    setLinkError(null);
     linkIdMapRef.current.clear();
-  }, [medicalRecordId, question.id]);
+  }, [normalizedRecordId, question.id]);
 
   // Nạp ảnh đã lưu
   useEffect(() => {
-    if (!shouldLoadSavedImages) {
+    if (!shouldLoadSavedImages || !normalizedRecordId) {
       return;
     }
     let active = true;
     templateRepository
       .getAnswerImages({
         question_id: question.id,
-        medical_record_id: medicalRecordId,
+        medical_record_id: normalizedRecordId,
       })
       .then(links => {
         if (!active) {
@@ -146,7 +155,7 @@ function QuestionItemComponent({
         }
         const old = links.filter(
           l =>
-            l.medical_record_id === medicalRecordId &&
+            l.medical_record_id === normalizedRecordId &&
             !linkIdMapRef.current.has(l.attachment_id),
         );
         savedRef.current = old;
@@ -164,7 +173,7 @@ function QuestionItemComponent({
     return () => {
       active = false;
     };
-  }, [medicalRecordId, question.id, shouldLoadSavedImages, publish]);
+  }, [normalizedRecordId, question.id, shouldLoadSavedImages, publish]);
 
   const removeSaved = useCallback(
     async (linkId: string) => {

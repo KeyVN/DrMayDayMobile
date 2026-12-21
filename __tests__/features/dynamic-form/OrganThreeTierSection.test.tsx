@@ -221,4 +221,114 @@ describe('OrganThreeTierSection', () => {
     ).toBeTruthy();
     await screen.unmount();
   });
+
+  it('triggers red alert for live CAP_TU_KHAI respiratory options missing red_alert_values', async () => {
+    const onRedAlertTrigger = jest.fn();
+    const liveSection: TemplateSection = {
+      id: 'live-a3',
+      title: 'A.3. Hô hấp',
+      filled_by: 'patient',
+      order: 3,
+      is_required: true,
+      layout_variant: 'organ_3tier',
+      questions: [
+        {
+          id: 'live-q-resp',
+          question_text: 'Triệu chứng hô hấp hiện tại',
+          question_type: 'checkbox',
+          allow_image: false,
+          is_required: true,
+          order: 1,
+          organ_tier: 'current_symptoms',
+          options: [
+            {
+              id: 'opt-1',
+              option_value: '101',
+              option_label: 'Khó thở',
+              trigger_image_upload: false,
+            },
+            {
+              id: 'opt-2',
+              option_value: '102',
+              option_label: 'Thở khò khè',
+              trigger_image_upload: false,
+            },
+            {
+              id: 'opt-3',
+              option_value: '103',
+              option_label: 'Tiếng rít thanh quản',
+              trigger_image_upload: false,
+            },
+            {
+              id: 'opt-4',
+              option_value: '104',
+              option_label: 'Nghẹn họng / khó nuốt',
+              trigger_image_upload: false,
+            },
+            {
+              id: 'opt-5',
+              option_value: '105',
+              option_label: 'Sưng môi lưỡi',
+              trigger_image_upload: false,
+            },
+            {
+              id: 'opt-6',
+              option_value: '106',
+              option_label: 'Không khó thở',
+              trigger_image_upload: false,
+            },
+          ],
+        },
+      ],
+    };
+
+    const negatedView = await renderSection({
+      section: liveSection,
+      questions: liveSection.questions,
+      answers: {
+        'live-q-resp': {
+          question_id: 'live-q-resp',
+          answer_value: JSON.stringify(['106']),
+        },
+      },
+      onRedAlertTrigger,
+    });
+    expect(
+      negatedView.queryByTestId('organ-three-tier-red-alert-banner'),
+    ).toBeNull();
+    await negatedView.unmount();
+
+    for (const [optVal, expectedLabel] of [
+      ['101', 'Khó thở'],
+      ['102', 'Thở khò khè'],
+      ['103', 'Tiếng rít thanh quản'],
+      ['104', 'Nghẹn họng / khó nuốt'],
+      ['105', 'Sưng môi lưỡi'],
+    ] as const) {
+      onRedAlertTrigger.mockClear();
+      const view = await renderSection({
+        section: liveSection,
+        questions: liveSection.questions,
+        answers: {
+          'live-q-resp': {
+            question_id: 'live-q-resp',
+            answer_value: JSON.stringify([optVal]),
+          },
+        },
+        onRedAlertTrigger,
+      });
+
+      expect(
+        view.getByTestId('organ-three-tier-red-alert-banner'),
+      ).toBeTruthy();
+      expect(
+        view.getByTestId('organ-three-tier-red-alert-message'),
+      ).toHaveTextContent(new RegExp(expectedLabel));
+      await fireEvent.press(view.getByTestId('organ-three-tier-red-alert-btn'));
+      expect(onRedAlertTrigger).toHaveBeenCalledWith(
+        `Cảnh báo đỏ (A.3. Hô hấp): ${expectedLabel}`,
+      );
+      await view.unmount();
+    }
+  });
 });

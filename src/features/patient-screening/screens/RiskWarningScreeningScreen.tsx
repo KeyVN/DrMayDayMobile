@@ -162,9 +162,9 @@ export function RiskWarningScreeningScreen({
               đánh giá ngay, không tự theo dõi tại nhà
             </Text>
             <Text style={styles.highRiskBody}>
-              Hệ thống phát hiện {result.reasons.length} căn cứ cần bác sĩ thăm
-              khám trực tiếp. Vui lòng xem chi tiết bên dưới và chủ động đến cơ
-              sở y tế phù hợp.
+              Dr Mày Đay phát hiện {result.reasons.length} căn cứ cần bác sĩ
+              thăm khám trực tiếp. Vui lòng xem chi tiết bên dưới và chủ động
+              đến cơ sở y tế phù hợp.
             </Text>
           </WarmCard>
         ) : (
@@ -177,7 +177,7 @@ export function RiskWarningScreeningScreen({
             <View style={styles.badgeRow}>
               <StatusBadge
                 testID="risk-warning-level-badge"
-                label="Chưa ghi nhận yếu tố nguy cơ cao"
+                label="Nguy cơ thông thường"
                 tone="ok"
                 icon="check-circle"
               />
@@ -190,9 +190,9 @@ export function RiskWarningScreeningScreen({
               Chưa ghi nhận yếu tố nguy cơ cao
             </Text>
             <Text style={styles.standardBody}>
-              Từ thông tin sàng lọc hiện có, chưa phát hiện yếu tố nguy cơ nhập
-              viện. Bạn có thể tiếp tục khai báo bệnh án hoặc kiểm tra cơ sở y
-              tế gần nhất khi cần.
+              Từ thông tin sàng lọc trên Dr Mày Đay, chưa phát hiện yếu tố nguy
+              cơ nhập viện. Bạn có thể tiếp tục khai báo bệnh án hoặc kiểm tra
+              cơ sở y tế gần nhất khi cần.
             </Text>
           </WarmCard>
         )}
@@ -213,8 +213,10 @@ export function RiskWarningScreeningScreen({
                 <Text style={styles.reasonsTitle}>Căn cứ cảnh báo</Text>
               </View>
               <StatusBadge
+                testID="risk-warning-reasons-count-badge"
                 label={`${result.reasons.length} yếu tố`}
-                tone="warning"
+                tone="danger"
+                style={styles.inlineBadge}
               />
             </View>
 
@@ -230,6 +232,7 @@ export function RiskWarningScreeningScreen({
                     <StatusBadge
                       label={SOURCE_LABELS[reason.source]}
                       tone="neutral"
+                      style={styles.inlineBadge}
                     />
                   </View>
                   <Text style={styles.reasonItemDetail}>{reason.detail}</Text>
@@ -341,7 +344,12 @@ function createStyles(theme: ThemeTokens) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
       gap: theme.spacing.sm,
+    },
+    inlineBadge: {
+      alignSelf: 'flex-start',
+      flexShrink: 0,
     },
     reasonsTitleRow: {
       flexDirection: 'row',

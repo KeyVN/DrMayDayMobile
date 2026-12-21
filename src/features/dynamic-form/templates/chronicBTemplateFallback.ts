@@ -271,7 +271,7 @@ export const CHRONIC_B_TEMPLATE_FALLBACK: Template = {
           id: CHRONIC_B_QUESTION_IDS.b3WhealPhoto,
           section_id: 'cb-sec-b3',
           question_text:
-            'B.3a. Ảnh chụp tổn thương sẩn phù (dùng lại ảnh Bước 3 nếu có)',
+            'B.3b. Ảnh chụp tổn thương sẩn phù (dùng lại ảnh Bước 3 nếu có)',
           question_type: 'image_upload',
           allow_image: true,
           is_required: false,
@@ -282,7 +282,7 @@ export const CHRONIC_B_TEMPLATE_FALLBACK: Template = {
         {
           id: CHRONIC_B_QUESTION_IDS.b3WhealLocations,
           section_id: 'cb-sec-b3',
-          question_text: 'B.3a. Các vị trí thường xuất hiện sẩn phù',
+          question_text: 'B.3c. Các vị trí thường xuất hiện sẩn phù',
           question_type: 'checkbox',
           allow_image: false,
           is_required: true,
@@ -336,7 +336,7 @@ export const CHRONIC_B_TEMPLATE_FALLBACK: Template = {
           id: CHRONIC_B_QUESTION_IDS.b3WhealCircumstances,
           section_id: 'cb-sec-b3',
           question_text:
-            'B.3b. Hoàn cảnh xuất hiện sẩn phù (chọn tất cả mục phù hợp)',
+            'B.3d. Hoàn cảnh xuất hiện sẩn phù (chọn tất cả mục phù hợp)',
           question_type: 'checkbox',
           allow_image: false,
           is_required: false,
@@ -431,7 +431,7 @@ export const CHRONIC_B_TEMPLATE_FALLBACK: Template = {
         {
           id: CHRONIC_B_QUESTION_IDS.b3MostFrequentCircumstance,
           section_id: 'cb-sec-b3',
-          question_text: 'B.3b. Nhóm hoàn cảnh nào xảy ra thường xuyên hơn?',
+          question_text: 'B.3e. Nhóm hoàn cảnh nào xảy ra thường xuyên hơn?',
           question_type: 'radio',
           allow_image: false,
           is_required: false,
@@ -471,7 +471,7 @@ export const CHRONIC_B_TEMPLATE_FALLBACK: Template = {
           id: CHRONIC_B_QUESTION_IDS.b3LesionMatrix,
           section_id: 'cb-sec-b3',
           question_text:
-            'B.3c. Đặc điểm nốt sẩn phù theo tình trạng dùng thuốc (Không thuốc / Có thuốc)',
+            'B.3f. Đặc điểm nốt sẩn phù theo tình trạng dùng thuốc (Không thuốc / Có thuốc)',
           question_type: 'matrix_cards',
           allow_image: false,
           is_required: false,
@@ -482,7 +482,7 @@ export const CHRONIC_B_TEMPLATE_FALLBACK: Template = {
         {
           id: CHRONIC_B_QUESTION_IDS.b3AggravatingFactors,
           section_id: 'cb-sec-b3',
-          question_text: 'B.3d. Yếu tố làm nốt sẩn phù nặng hơn',
+          question_text: 'B.3g. Yếu tố làm nốt sẩn phù nặng hơn',
           question_type: 'checkbox',
           allow_image: false,
           is_required: false,

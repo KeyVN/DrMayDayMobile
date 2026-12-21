@@ -102,6 +102,13 @@ describe('RiskWarningScreeningScreen', () => {
     );
 
     expect(screen.getByTestId('risk-warning-high-card')).toBeTruthy();
+    expect(screen.getByTestId('risk-warning-level-badge')).toHaveTextContent(
+      'Nguy cơ cao',
+    );
+    expect(
+      screen.getByTestId('risk-warning-reasons-count-badge'),
+    ).toHaveTextContent('3 yếu tố');
+    expect(screen.getByText(/Dr Mày Đay phát hiện 3 căn cứ/)).toBeTruthy();
     expect(screen.getByTestId('risk-warning-reasons-card')).toBeTruthy();
     expect(screen.getByTestId('risk-reason-item-anaphylaxis_history')).toBeTruthy();
     expect(screen.getByTestId('risk-reason-item-high_risk_comorbidity')).toBeTruthy();
@@ -241,6 +248,12 @@ describe('RiskWarningScreeningScreen', () => {
     );
 
     expect(screen.getByTestId('risk-warning-standard-card')).toBeTruthy();
+    expect(screen.getByTestId('risk-warning-level-badge')).toHaveTextContent(
+      'Nguy cơ thông thường',
+    );
+    expect(
+      screen.getByText(/Từ thông tin sàng lọc trên Dr Mày Đay/),
+    ).toBeTruthy();
     expect(screen.queryByTestId('risk-warning-reasons-card')).toBeNull();
     expect(screen.getByText(RISK_ASSESSMENT_DISCLAIMER)).toBeTruthy();
 
