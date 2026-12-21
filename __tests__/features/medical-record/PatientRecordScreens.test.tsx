@@ -219,6 +219,94 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
         }),
       );
     });
+
+    it('shows 3 lesion visual guide cards and updates branch preview immediately without blind guessing', async () => {
+      await render(
+        wrapWithProviders(
+          <ClassifyStartScreen navigation={mockNavigation} route={route} />,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('classify-option-opt-cq-1')).toBeTruthy();
+      });
+
+      // Visual cards for 3 lesion types (Slide 5)
+      expect(screen.getByTestId('classify-lesion-guide-card')).toBeTruthy();
+      expect(screen.getByTestId('classify-lesion-card-wheal')).toBeTruthy();
+      expect(screen.getByTestId('classify-lesion-card-angioedema')).toBeTruthy();
+      expect(screen.getByTestId('classify-lesion-card-both')).toBeTruthy();
+      expect(screen.getByText('Mày đay')).toBeTruthy();
+      expect(screen.getByText('Phù mạch')).toBeTruthy();
+      expect(screen.getByText('Cả hai')).toBeTruthy();
+
+      // Selecting only symptom type (no duration/branch marker) must NOT guess a branch
+      expect(screen.queryByTestId('classify-branch-preview')).toBeNull();
+      await fireEvent.press(screen.getByTestId('classify-option-opt-cq-1'));
+      expect(screen.queryByTestId('classify-branch-preview')).toBeNull();
+
+      // Selecting < 6 weeks shows Acute Branch A preview
+      await fireEvent.press(screen.getByTestId('classify-option-opt-cq-3'));
+      expect(screen.getByTestId('classify-branch-preview')).toBeTruthy();
+      expect(
+        screen.getByText('Nhánh dự kiến: Nhánh A — Mày đay cấp (< 6 tuần)'),
+      ).toBeTruthy();
+
+      // Switching to >= 6 weeks updates preview to Chronic Branch B
+      await fireEvent.press(screen.getByTestId('classify-option-opt-cq-4'));
+      expect(
+        screen.getByText(
+          'Nhánh dự kiến: Nhánh B — Mày đay mạn tính (≥ 6 tuần)',
+        ),
+      ).toBeTruthy();
+    });
+
+    it('falls back to template_id marker when backend classify options use custom wording', async () => {
+      jest
+        .spyOn(patientRecordRepository, 'getClassifyQuestions')
+        .mockResolvedValueOnce([
+          {
+            id: 'cq-custom',
+            question_text: 'Tình trạng khởi phát hiện tại?',
+            order: 1,
+            template_id: 'tmpl-generic',
+            options: [
+              {
+                id: 'opt-custom-a',
+                option_value: 'short_episode',
+                option_label: 'Đợt bệnh mới xảy ra gần đây',
+                template_id: 'tmpl-acute-a-v2',
+              },
+              {
+                id: 'opt-custom-b',
+                option_value: 'unmarked',
+                option_label: 'Chưa rõ thời gian',
+                template_id: 'tmpl-generic',
+              },
+            ],
+          },
+        ]);
+
+      await render(
+        wrapWithProviders(
+          <ClassifyStartScreen navigation={mockNavigation} route={route} />,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('classify-option-opt-custom-a')).toBeTruthy();
+      });
+
+      await fireEvent.press(screen.getByTestId('classify-option-opt-custom-b'));
+      expect(screen.queryByTestId('classify-branch-preview')).toBeNull();
+
+      await fireEvent.press(screen.getByTestId('classify-option-opt-custom-a'));
+      expect(
+        screen.getByText('Nhánh dự kiến: Nhánh A — Mày đay cấp (< 6 tuần)'),
+      ).toBeTruthy();
+    });
   });
 
   describe('CreateMedicalRecordScreen', () => {
@@ -456,7 +544,7 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
 
       expect(
         screen.getByText(
-          'Đã điền sẵn 6 mục từ Bước 3 — chỉ cần kiểm tra hoặc sửa nếu cần.',
+          'Đã điền sẵn 7 mục từ Bước 3 — chỉ cần kiểm tra hoặc sửa nếu cần.',
         ),
       ).toBeTruthy();
 

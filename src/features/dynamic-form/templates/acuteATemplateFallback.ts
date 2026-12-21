@@ -15,6 +15,7 @@ export const ACUTE_A_RESPIRATORY_RED_ALERT_VALUES = [
  */
 export const ACUTE_A_QUESTION_IDS = {
   // A.1 Thời gian diễn biến
+  a1OnsetQuickPreset: 'aa-a1-onset-quick-preset',
   a1OnsetDate: 'aa-a1-onset-date',
   a1DurationDays: 'aa-a1-duration-days',
   a1EpisodeProgression: 'aa-a1-episode-progression',
@@ -140,13 +141,61 @@ export const ACUTE_A_TEMPLATE_FALLBACK: Template = {
       layout_variant: 'standard',
       questions: [
         {
+          id: ACUTE_A_QUESTION_IDS.a1OnsetQuickPreset,
+          section_id: 'aa-sec-a1',
+          question_text: 'Chọn nhanh mốc thời gian bắt đầu đợt này',
+          question_type: 'radio',
+          allow_image: false,
+          is_required: false,
+          order: 1,
+          help_text:
+            'Chọn nhanh mốc gần đúng để đỡ phải gõ chữ; bạn có thể chọn ngày cụ thể ở mục bên dưới nếu nhớ rõ.',
+          options: [
+            {
+              id: 'aa-opt-a1-quick-today',
+              option_value: 'today',
+              option_label: 'Hôm nay',
+              trigger_image_upload: false,
+              order: 1,
+            },
+            {
+              id: 'aa-opt-a1-quick-2d',
+              option_value: '2_days_ago',
+              option_label: '2 ngày trước',
+              trigger_image_upload: false,
+              order: 2,
+            },
+            {
+              id: 'aa-opt-a1-quick-1w',
+              option_value: '1_week_ago',
+              option_label: '1 tuần',
+              trigger_image_upload: false,
+              order: 3,
+            },
+            {
+              id: 'aa-opt-a1-quick-2-3w',
+              option_value: '2_to_3_weeks_ago',
+              option_label: '2–3 tuần',
+              trigger_image_upload: false,
+              order: 4,
+            },
+            {
+              id: 'aa-opt-a1-quick-4-6w',
+              option_value: '4_to_6_weeks_ago',
+              option_label: '4–6 tuần',
+              trigger_image_upload: false,
+              order: 5,
+            },
+          ],
+        },
+        {
           id: ACUTE_A_QUESTION_IDS.a1OnsetDate,
           section_id: 'aa-sec-a1',
           question_text: 'Ngày bắt đầu xuất hiện triệu chứng đợt này',
           question_type: 'date',
           allow_image: false,
           is_required: true,
-          order: 1,
+          order: 2,
         },
         {
           id: ACUTE_A_QUESTION_IDS.a1DurationDays,
@@ -155,7 +204,7 @@ export const ACUTE_A_TEMPLATE_FALLBACK: Template = {
           question_type: 'number',
           allow_image: false,
           is_required: true,
-          order: 2,
+          order: 3,
           help_text: 'Mày đay cấp thường kéo dài dưới 6 tuần (42 ngày).',
         },
         {
@@ -165,7 +214,7 @@ export const ACUTE_A_TEMPLATE_FALLBACK: Template = {
           question_type: 'radio',
           allow_image: false,
           is_required: true,
-          order: 3,
+          order: 4,
           options: [
             {
               id: 'aa-opt-a1-prog-new',

@@ -21,8 +21,9 @@ import type {
   DynamicFormWizardProps,
 } from '../../../contracts/template.contract';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme } from '../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import {
+  AppIcon,
   LargeButton,
   OfflineBanner,
   StateView,
@@ -48,6 +49,11 @@ import {
 } from '../engine/visibilityEngine';
 import { OrganThreeTierSection } from './OrganThreeTierSection';
 import { QuestionItem } from './QuestionItem';
+import {
+  SectionMapSheet,
+  type SectionMapItem,
+  type SectionMapItemStatus,
+} from './SectionMapSheet';
 
 export interface DynamicFormWizardDraftState {
   answers: Record<string, DynamicFormAnswerValue>;
@@ -80,6 +86,17 @@ function formatDraftTime(iso?: string | null): string | null {
   const hours = String(date.getHours()).padStart(2, '0');
   const minutes = String(date.getMinutes()).padStart(2, '0');
   return `${hours}:${minutes}`;
+}
+
+function isQuestionAnswered(answer?: DynamicFormAnswerValue): boolean {
+  if (!answer) {
+    return false;
+  }
+  if (answer.attachments && answer.attachments.length > 0) {
+    return true;
+  }
+  const raw = (answer.answer_text ?? answer.answer_value ?? '').trim();
+  return raw.length > 0 && raw !== '[]';
 }
 
 /**
@@ -138,6 +155,8 @@ export function DynamicFormWizard({
       : 0,
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isMapOpen, setIsMapOpen] = useState(false);
+  const themedStyles = useMemo(() => createMapButtonStyles(theme), [theme]);
   const isDraftDirtyRef = useRef(false);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -339,6 +358,72 @@ export function DynamicFormWizard({
     scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
   }, [safeStepIndex]);
 
+  const handleSelectSection = useCallback(
+    (targetIndex: number) => {
+      const clamped = Math.min(
+        Math.max(0, targetIndex),
+        Math.max(0, visibleSections.length - 1),
+      );
+      if (!readOnly && clamped !== safeStepIndex) {
+        isDraftDirtyRef.current = true;
+      }
+      setStepIndex(clamped);
+      scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
+    },
+    [readOnly, safeStepIndex, visibleSections.length],
+  );
+
+  const sectionMapItems = useMemo<SectionMapItem[]>(() => {
+    return visibleSections.map((section, index) => {
+      let status: SectionMapItemStatus;
+      if (index === safeStepIndex) {
+        status = 'current';
+      } else {
+        const secQuestions = getVisibleQuestionsForSection(
+          section,
+          questionsById,
+          state.answers,
+        );
+        const hasRequired = secQuestions.some(q => q.is_required);
+        const validation = validateSection(
+          section,
+          questionsById,
+          state.answers,
+          role,
+          false,
+          true,
+        );
+        const hasAnyAnswer = secQuestions.some(q =>
+          isQuestionAnswered(state.answers[q.id]),
+        );
+        status =
+          validation.isValid && (hasRequired || hasAnyAnswer)
+            ? 'completed'
+            : 'pending';
+      }
+
+      const isPatientReadOnlyForDoctor =
+        role === 'doctor' &&
+        section.filled_by === 'patient' &&
+        !allowEditPatientSections;
+
+      return {
+        id: section.id,
+        index,
+        title: section.title,
+        status,
+        readOnlyLabel: isPatientReadOnlyForDoctor ? 'Chỉ đọc' : undefined,
+      };
+    });
+  }, [
+    allowEditPatientSections,
+    questionsById,
+    role,
+    safeStepIndex,
+    state.answers,
+    visibleSections,
+  ]);
+
   const handleFormSubmit = useCallback(async () => {
     if (readOnly || isOffline) {
       return;
@@ -379,6 +464,7 @@ export function DynamicFormWizard({
   const showPrevButton = !isEmpty && !isFirstStep;
   const showActionButton = !isEmpty && (!isLastStep || !readOnly);
   const showFooter = showPrevButton || showActionButton;
+  const showMapButton = !isEmpty && visibleSections.length > 1;
   const formattedDraftTime = formatDraftTime(
     draftUpdatedAt ?? initialDraft?.updatedAt,
   );
@@ -435,47 +521,68 @@ export function DynamicFormWizard({
           >
             {`Bước ${safeStepIndex + 1} / ${visibleSections.length}`}
           </Text>
-          {showDraftBar ? (
-            <View style={styles.draftMetaGroup}>
-              {formattedDraftTime ? (
-                <Text
-                  testID="dynamic-form-draft-saved-label"
-                  style={[
-                    styles.tabularNums,
-                    {
-                      color: theme.colors.textMuted,
-                      fontSize: theme.typography.caption,
-                      lineHeight: theme.typography.lineHeight.caption,
-                      fontFamily: theme.typography.fontFamily.medium,
-                    },
-                  ]}
-                >
-                  {`Đã lưu nháp ${formattedDraftTime}`}
-                </Text>
-              ) : null}
-              {onClearDraft && formattedDraftTime ? (
-                <Pressable
-                  testID="dynamic-form-clear-draft-btn"
-                  accessibilityRole="button"
-                  accessibilityLabel="Xóa nháp làm lại"
-                  onPress={handleClearDraft}
-                  style={styles.clearDraftButton}
-                >
+          <View style={themedStyles.stepActionsGroup}>
+            {showDraftBar ? (
+              <View style={styles.draftMetaGroup}>
+                {formattedDraftTime ? (
                   <Text
-                    style={{
-                      color: theme.colors.danger,
-                      fontSize: theme.typography.caption,
-                      lineHeight: theme.typography.lineHeight.caption,
-                      fontFamily: theme.typography.fontFamily.semibold,
-                      fontWeight: theme.typography.fontWeight.semibold,
-                    }}
+                    testID="dynamic-form-draft-saved-label"
+                    style={[
+                      styles.tabularNums,
+                      {
+                        color: theme.colors.textMuted,
+                        fontSize: theme.typography.caption,
+                        lineHeight: theme.typography.lineHeight.caption,
+                        fontFamily: theme.typography.fontFamily.medium,
+                      },
+                    ]}
                   >
-                    Xóa nháp làm lại
+                    {`Đã lưu nháp ${formattedDraftTime}`}
                   </Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
+                ) : null}
+                {onClearDraft && formattedDraftTime ? (
+                  <Pressable
+                    testID="dynamic-form-clear-draft-btn"
+                    accessibilityRole="button"
+                    accessibilityLabel="Xóa nháp làm lại"
+                    onPress={handleClearDraft}
+                    style={styles.clearDraftButton}
+                  >
+                    <Text
+                      style={{
+                        color: theme.colors.danger,
+                        fontSize: theme.typography.caption,
+                        lineHeight: theme.typography.lineHeight.caption,
+                        fontFamily: theme.typography.fontFamily.semibold,
+                        fontWeight: theme.typography.fontWeight.semibold,
+                      }}
+                    >
+                      Xóa nháp làm lại
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            {showMapButton ? (
+              <Pressable
+                testID="dynamic-form-map-btn"
+                accessibilityRole="button"
+                accessibilityLabel="Mở bản đồ phần câu hỏi"
+                onPress={() => setIsMapOpen(true)}
+                style={({ pressed }) => [
+                  themedStyles.mapButton,
+                  pressed ? themedStyles.mapButtonPressed : null,
+                ]}
+              >
+                <AppIcon
+                  name="layers"
+                  size={15}
+                  color={theme.colors.primary}
+                />
+                <Text style={themedStyles.mapButtonLabel}>Bản đồ phần</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
         <View
           testID="dynamic-form-progress-track"
@@ -619,11 +726,21 @@ export function DynamicFormWizard({
     </View>
   ) : null;
 
+  const sectionMapNode = showMapButton ? (
+    <SectionMapSheet
+      visible={isMapOpen}
+      items={sectionMapItems}
+      onSelect={handleSelectSection}
+      onClose={() => setIsMapOpen(false)}
+    />
+  ) : null;
+
   if (disableInnerScroll) {
     return (
       <View testID="dynamic-form-wizard" style={styles.inlineContainer}>
         {bodyContent}
         {footerNode}
+        {sectionMapNode}
       </View>
     );
   }
@@ -657,6 +774,7 @@ export function DynamicFormWizard({
       </KeyboardScrollContext.Provider>
 
       {footerNode}
+      {sectionMapNode}
     </View>
   );
 }
@@ -713,3 +831,36 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 });
+
+function createMapButtonStyles(theme: ThemeTokens) {
+  return StyleSheet.create({
+    stepActionsGroup: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.sm,
+      flexWrap: 'wrap',
+    },
+    mapButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: theme.touchTarget.min,
+      paddingHorizontal: theme.spacing.smd,
+      gap: theme.spacing.xs,
+      borderRadius: theme.radii.pill,
+      borderWidth: 1,
+      borderColor: theme.colors.primaryBorder,
+      backgroundColor: theme.colors.primarySoft,
+    },
+    mapButtonPressed: {
+      opacity: 0.85,
+    },
+    mapButtonLabel: {
+      color: theme.colors.primary,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+    },
+  });
+}
