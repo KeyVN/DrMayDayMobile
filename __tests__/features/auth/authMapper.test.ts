@@ -359,6 +359,7 @@ describe('authMapper', () => {
           email: '  e@drmayday.vn  ',
           password: 'Password@123',
           confirm_password: 'Password@123',
+          gender: 'Nữ',
           role: 'PATIENT',
         }),
       ).toEqual({
@@ -367,6 +368,7 @@ describe('authMapper', () => {
         username: 'e@drmayday.vn',
         password: 'Password@123',
         confirm_password: 'Password@123',
+        gender: 'Nu',
       });
     });
   });

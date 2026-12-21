@@ -141,6 +141,9 @@ export function PhotoComparisonScreeningScreen({
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isOffline) {
+      return;
+    }
     let active = true;
 
     async function fetchActiveRecordId() {
@@ -508,8 +511,8 @@ export function PhotoComparisonScreeningScreen({
                 ? isDanger
                   ? theme.colors.danger
                   : isSuccess
-                    ? theme.colors.success
-                    : theme.colors.primary
+                  ? theme.colors.success
+                  : theme.colors.primary
                 : theme.colors.textMuted;
 
               const labelStyle = [
@@ -567,10 +570,7 @@ export function PhotoComparisonScreeningScreen({
           </View>
         </WarmCard>
 
-        <ErrorBanner
-          testID="photo-comparison-form-error"
-          message={formError}
-        />
+        <ErrorBanner testID="photo-comparison-form-error" message={formError} />
 
         <LargeButton
           testID="photo-comparison-continue-btn"

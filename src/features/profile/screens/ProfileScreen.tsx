@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -30,10 +37,7 @@ import { AvatarBadge, StatusBadge } from '../../../core/ui/V3Badges';
 import { KeyValueRow } from '../../../core/ui/V3DataDisplay';
 import { WarmCard } from '../../../core/ui/WarmCard';
 import { useLogoutMutation } from '../../auth/hooks/useAuthActions';
-import {
-  requestLibraryAccess,
-  showCameraPermissionDenied,
-} from '../../media/services/mediaPermissions';
+import { requestLibraryAccess } from '../../media/services/mediaPermissions';
 import {
   createProfileFormSchema,
   type ProfileFormValues,
@@ -221,8 +225,7 @@ export function ProfileScreen({
       setSuccessMessage('Cập nhật ảnh đại diện thành công.');
       queryClient.setQueryData<PatientProfile | undefined>(
         PROFILE_QUERY_KEY,
-        prev =>
-          prev ? { ...prev, avatarUrl: response.avatar_url } : prev,
+        prev => (prev ? { ...prev, avatarUrl: response.avatar_url } : prev),
       );
       queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
     },
@@ -281,7 +284,19 @@ export function ProfileScreen({
         return;
       }
       if (response.errorCode === 'permission') {
-        showCameraPermissionDenied();
+        Alert.alert(
+          'Chưa có quyền thư viện ảnh',
+          'Vui lòng bật quyền truy cập Ảnh cho ứng dụng trong Cài đặt để chọn ảnh đại diện.',
+          [
+            { text: 'Để sau', style: 'cancel' },
+            {
+              text: 'Mở Cài đặt',
+              onPress: () => {
+                Linking.openSettings().catch(() => {});
+              },
+            },
+          ],
+        );
         return;
       }
       if (response.errorCode) {
@@ -301,6 +316,9 @@ export function ProfileScreen({
         uri: asset.uri,
         name: asset.fileName ?? 'avatar.jpg',
         type: asset.type ?? 'image/jpeg',
+        ...(typeof asset.fileSize === 'number'
+          ? { fileSize: asset.fileSize }
+          : {}),
       });
     } catch {
       setSuccessMessage(null);
@@ -315,7 +333,12 @@ export function ProfileScreen({
     setSuccessMessage(null);
     setSubmitError(null);
     deleteAvatarMutation.mutate();
-  }, [isOffline, isAvatarMutating, profileQuery.data?.avatarUrl, deleteAvatarMutation]);
+  }, [
+    isOffline,
+    isAvatarMutating,
+    profileQuery.data?.avatarUrl,
+    deleteAvatarMutation,
+  ]);
 
   const onSubmit = handleSubmit(values => {
     setSuccessMessage(null);
@@ -453,7 +476,10 @@ export function ProfileScreen({
               <Pressable
                 testID="profile-avatar-upload-button"
                 accessibilityRole="button"
-                accessibilityLabel={hasAvatar ? 'Đổi ảnh đại diện' : 'Tải ảnh đại diện'}
+                accessibilityLabel={
+                  hasAvatar ? 'Đổi ảnh đại diện' : 'Tải ảnh đại diện'
+                }
+                hitSlop={8}
                 disabled={isOffline || isAvatarMutating}
                 onPress={handlePickAvatar}
                 style={({ pressed }) => [
@@ -463,17 +489,13 @@ export function ProfileScreen({
                   pressed && styles.avatarActionButtonPressed,
                 ]}
               >
-                <AppIcon
-                  name="camera"
-                  size={15}
-                  color={theme.colors.primary}
-                />
+                <AppIcon name="camera" size={15} color={theme.colors.primary} />
                 <Text style={styles.avatarActionText}>
                   {uploadAvatarMutation.isPending
                     ? 'Đang tải ảnh...'
                     : hasAvatar
-                      ? 'Đổi ảnh'
-                      : 'Tải ảnh lên'}
+                    ? 'Đổi ảnh'
+                    : 'Tải ảnh lên'}
                 </Text>
               </Pressable>
 
@@ -482,6 +504,7 @@ export function ProfileScreen({
                   testID="profile-avatar-delete-button"
                   accessibilityRole="button"
                   accessibilityLabel="Xóa ảnh đại diện"
+                  hitSlop={8}
                   disabled={isOffline || isAvatarMutating}
                   onPress={handleDeleteAvatar}
                   style={({ pressed }) => [
@@ -492,134 +515,306 @@ export function ProfileScreen({
                   ]}
                 >
                   <Text style={styles.avatarDeleteText}>
-                    {deleteAvatarMutation.isPending
-                      ? 'Đang xóa...'
-                      : 'Xóa ảnh'}
+                    {deleteAvatarMutation.isPending ? 'Đang xóa...' : 'Xóa ảnh'}
                   </Text>
                 </Pressable>
               ) : null}
             </View>
 
-          <View style={styles.summaryDivider} />
+            <View style={styles.summaryDivider} />
 
-          {isDoctor ? (
-            <>
-              <KeyValueRow
-                testID="profile-summary-branch-row"
-                label="Chi nhánh công tác"
-                value={selectedBranchName ?? 'Chưa gắn chi nhánh'}
-              />
-              <KeyValueRow
-                label="Khu vực"
-                value={profileQuery.data?.cityAddress || 'Chưa cập nhật'}
-                showDivider={false}
-              />
-            </>
-          ) : (
-            <>
-              <KeyValueRow
-                testID="profile-summary-branch-row"
-                label="Năm sinh"
-                value={
-                  profileQuery.data?.yearOfBirth
-                    ? String(profileQuery.data.yearOfBirth)
-                    : 'Chưa cập nhật'
-                }
-              />
-              <KeyValueRow
-                label="Số thẻ BHYT"
-                value={
-                  profileQuery.data?.healthInsuranceNumber || 'Chưa cập nhật'
-                }
-                showDivider={false}
-              />
-            </>
-          )}
-        </WarmCard>
+            {isDoctor ? (
+              <>
+                <KeyValueRow
+                  testID="profile-summary-branch-row"
+                  label="Chi nhánh công tác"
+                  value={selectedBranchName ?? 'Chưa gắn chi nhánh'}
+                />
+                <KeyValueRow
+                  label="Khu vực"
+                  value={profileQuery.data?.cityAddress || 'Chưa cập nhật'}
+                  showDivider={false}
+                />
+              </>
+            ) : (
+              <>
+                <KeyValueRow
+                  testID="profile-summary-branch-row"
+                  label="Năm sinh"
+                  value={
+                    profileQuery.data?.yearOfBirth
+                      ? String(profileQuery.data.yearOfBirth)
+                      : 'Chưa cập nhật'
+                  }
+                />
+                <KeyValueRow
+                  label="Số thẻ BHYT"
+                  value={
+                    profileQuery.data?.healthInsuranceNumber || 'Chưa cập nhật'
+                  }
+                  showDivider={false}
+                />
+              </>
+            )}
+          </WarmCard>
 
-        {successMessage ? (
-          <AlertBox
-            testID="profile-save-success"
-            tone="success"
-            message={successMessage}
+          {successMessage ? (
+            <AlertBox
+              testID="profile-save-success"
+              tone="success"
+              message={successMessage}
+              style={styles.bannerGap}
+            />
+          ) : null}
+
+          <ErrorBanner
+            message={submitError}
+            testID="profile-save-error"
             style={styles.bannerGap}
           />
-        ) : null}
 
-        <ErrorBanner
-          message={submitError}
-          testID="profile-save-error"
-          style={styles.bannerGap}
-        />
+          <WarmCard style={styles.groupCard}>
+            <Text style={styles.sectionTitle}>Thông tin cá nhân</Text>
 
-        <WarmCard style={styles.groupCard}>
-          <Text style={styles.sectionTitle}>Thông tin cá nhân</Text>
-
-          <Controller
-            control={control}
-            name="fullName"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-fullName"
-                label="Họ và tên"
-                required
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Nhập họ và tên"
-                errorMessage={errors.fullName?.message}
-                containerStyle={styles.fieldGap}
-              />
-            )}
-          />
-
-          <View style={styles.fieldGap}>
-            <Text style={styles.fieldLabel}>Giới tính</Text>
             <Controller
               control={control}
-              name="gender"
-              render={({ field: { value, onChange } }) => (
-                <SegmentedControl
-                  options={GENDER_OPTIONS}
+              name="fullName"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormField
+                  testID="profile-input-fullName"
+                  label="Họ và tên"
+                  required
                   value={value}
-                  onChange={onChange}
-                  variant="grid"
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Nhập họ và tên"
+                  errorMessage={errors.fullName?.message}
+                  containerStyle={styles.fieldGap}
                 />
               )}
             />
-          </View>
 
-          <Controller
-            control={control}
-            name="yearOfBirth"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-yearOfBirth"
-                label="Năm sinh"
-                keyboardType="number-pad"
-                maxLength={4}
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                errorMessage={errors.yearOfBirth?.message}
-                containerStyle={!isDoctor ? styles.fieldGap : undefined}
-              />
-            )}
-          />
-
-          {!isDoctor ? (
-            <>
+            <View style={styles.fieldGap}>
+              <Text style={styles.fieldLabel}>Giới tính</Text>
               <Controller
                 control={control}
-                name="career"
+                name="gender"
+                render={({ field: { value, onChange } }) => (
+                  <SegmentedControl
+                    options={GENDER_OPTIONS}
+                    value={value}
+                    onChange={onChange}
+                    variant="grid"
+                  />
+                )}
+              />
+            </View>
+
+            <Controller
+              control={control}
+              name="yearOfBirth"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormField
+                  testID="profile-input-yearOfBirth"
+                  label="Năm sinh"
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  errorMessage={errors.yearOfBirth?.message}
+                  containerStyle={!isDoctor ? styles.fieldGap : undefined}
+                />
+              )}
+            />
+
+            {!isDoctor ? (
+              <>
+                <Controller
+                  control={control}
+                  name="career"
+                  render={({ field: { value, onChange, onBlur } }) => (
+                    <FormField
+                      testID="profile-input-career"
+                      label="Nghề nghiệp"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      placeholder="Nhập nghề nghiệp"
+                      containerStyle={styles.fieldGap}
+                    />
+                  )}
+                />
+
+                <Controller
+                  control={control}
+                  name="ethnic"
+                  render={({ field: { value, onChange, onBlur } }) => (
+                    <FormField
+                      testID="profile-input-ethnic"
+                      label="Dân tộc"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                    />
+                  )}
+                />
+              </>
+            ) : null}
+          </WarmCard>
+
+          <WarmCard style={styles.groupCard}>
+            <Text style={styles.sectionTitle}>
+              {isDoctor ? 'Địa chỉ liên hệ' : 'Địa chỉ & Công việc'}
+            </Text>
+
+            <Controller
+              control={control}
+              name="hamletAddress"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormField
+                  testID="profile-input-hamletAddress"
+                  label="Số nhà / Thôn / Xóm"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Số nhà, đường, thôn/xóm"
+                  containerStyle={styles.fieldGap}
+                />
+              )}
+            />
+
+            <Controller
+              control={control}
+              name="communeAddress"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormField
+                  testID="profile-input-communeAddress"
+                  label="Phường / Xã / Quận"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Phường/Xã/Quận/Huyện"
+                  containerStyle={styles.fieldGap}
+                />
+              )}
+            />
+
+            <Controller
+              control={control}
+              name="cityAddress"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormField
+                  testID="profile-input-cityAddress"
+                  label="Tỉnh / Thành phố"
+                  value={value}
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  placeholder="Tỉnh/Thành phố"
+                  containerStyle={!isDoctor ? styles.fieldGap : undefined}
+                />
+              )}
+            />
+
+            {!isDoctor ? (
+              <Controller
+                control={control}
+                name="workPlace"
                 render={({ field: { value, onChange, onBlur } }) => (
                   <FormField
-                    testID="profile-input-career"
-                    label="Nghề nghiệp"
+                    testID="profile-input-workPlace"
+                    label="Nơi làm việc / Học tập"
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
-                    placeholder="Nhập nghề nghiệp"
+                    placeholder="Nhập nơi làm việc"
+                  />
+                )}
+              />
+            ) : null}
+          </WarmCard>
+
+          {isDoctor ? (
+            <WarmCard
+              testID="profile-doctor-work-card"
+              style={styles.groupCard}
+            >
+              <Text style={styles.sectionTitle}>Thông tin công tác</Text>
+              <Text style={styles.branchSummaryText}>
+                {selectedBranchName
+                  ? `Chi nhánh hiện tại: ${selectedBranchName}`
+                  : 'Chưa gắn chi nhánh công tác'}
+              </Text>
+
+              {branchesQuery.isLoading ? (
+                <Text style={styles.branchHint}>
+                  Đang tải danh sách chi nhánh...
+                </Text>
+              ) : branches.length === 0 ? (
+                <Text style={styles.branchHint}>
+                  Chưa có danh sách chi nhánh khả dụng.
+                </Text>
+              ) : (
+                <View style={styles.branchList}>
+                  {branches.map(branch => {
+                    const selected = selectedBranchId === branch.branchId;
+                    return (
+                      <Pressable
+                        key={branch.branchId}
+                        testID={`profile-branch-option-${branch.branchId}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={`Chọn chi nhánh ${branch.branchName}`}
+                        onPress={() => setSelectedBranchId(branch.branchId)}
+                        style={({ pressed }) => [
+                          styles.branchOption,
+                          selected && styles.branchOptionSelected,
+                          pressed && styles.branchOptionPressed,
+                        ]}
+                      >
+                        <View style={styles.branchOptionInfo}>
+                          <Text
+                            style={[
+                              styles.branchOptionTitle,
+                              selected && styles.branchOptionTitleSelected,
+                            ]}
+                          >
+                            {branch.branchName}
+                          </Text>
+                          {branch.address ? (
+                            <Text style={styles.branchOptionAddress}>
+                              {branch.address}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {selected ? (
+                          <AppIcon
+                            name="check-circle"
+                            size={18}
+                            color={theme.colors.primary}
+                          />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </WarmCard>
+          ) : (
+            <WarmCard style={styles.groupCard}>
+              <Text style={styles.sectionTitle}>BHYT & Liên hệ khẩn cấp</Text>
+
+              <Controller
+                control={control}
+                name="healthInsuranceNumber"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <FormField
+                    testID="profile-input-healthInsuranceNumber"
+                    label="Số thẻ BHYT"
+                    autoCapitalize="characters"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
                     containerStyle={styles.fieldGap}
                   />
                 )}
@@ -627,238 +822,67 @@ export function ProfileScreen({
 
               <Controller
                 control={control}
-                name="ethnic"
+                name="healthInsuranceValidate"
                 render={({ field: { value, onChange, onBlur } }) => (
-                  <FormField
-                    testID="profile-input-ethnic"
-                    label="Dân tộc"
+                  <DatePickerField
+                    testID="profile-input-healthInsuranceValidate"
+                    label="Hạn sử dụng thẻ BHYT"
+                    clearable
                     value={value}
-                    onChangeText={onChange}
+                    onChange={onChange}
                     onBlur={onBlur}
+                    errorMessage={errors.healthInsuranceValidate?.message}
+                    containerStyle={styles.fieldGap}
                   />
                 )}
               />
-            </>
-          ) : null}
-        </WarmCard>
 
-        <WarmCard style={styles.groupCard}>
-          <Text style={styles.sectionTitle}>
-            {isDoctor ? 'Địa chỉ liên hệ' : 'Địa chỉ & Công việc'}
-          </Text>
-
-          <Controller
-            control={control}
-            name="hamletAddress"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-hamletAddress"
-                label="Số nhà / Thôn / Xóm"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Số nhà, đường, thôn/xóm"
-                containerStyle={styles.fieldGap}
+              <Controller
+                control={control}
+                name="nextOfKinName"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <FormField
+                    testID="profile-input-nextOfKinName"
+                    label="Họ tên người thân"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Nhập họ tên người liên hệ khẩn cấp"
+                    containerStyle={styles.fieldGap}
+                  />
+                )}
               />
-            )}
+
+              <Controller
+                control={control}
+                name="nextOfKinPhone"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <FormField
+                    testID="profile-input-nextOfKinPhone"
+                    label="SĐT người thân"
+                    keyboardType="phone-pad"
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    errorMessage={errors.nextOfKinPhone?.message}
+                  />
+                )}
+              />
+            </WarmCard>
+          )}
+
+          <LargeButton
+            testID="profile-save-button"
+            label="Lưu hồ sơ"
+            onPress={onSubmit}
+            loading={updateMutation.isPending}
+            disabled={isOffline}
+            style={styles.saveButton}
           />
 
-          <Controller
-            control={control}
-            name="communeAddress"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-communeAddress"
-                label="Phường / Xã / Quận"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Phường/Xã/Quận/Huyện"
-                containerStyle={styles.fieldGap}
-              />
-            )}
-          />
-
-          <Controller
-            control={control}
-            name="cityAddress"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <FormField
-                testID="profile-input-cityAddress"
-                label="Tỉnh / Thành phố"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                placeholder="Tỉnh/Thành phố"
-                containerStyle={!isDoctor ? styles.fieldGap : undefined}
-              />
-            )}
-          />
-
-          {!isDoctor ? (
-            <Controller
-              control={control}
-              name="workPlace"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormField
-                  testID="profile-input-workPlace"
-                  label="Nơi làm việc / Học tập"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  placeholder="Nhập nơi làm việc"
-                />
-              )}
-            />
-          ) : null}
-        </WarmCard>
-
-        {isDoctor ? (
-          <WarmCard testID="profile-doctor-work-card" style={styles.groupCard}>
-            <Text style={styles.sectionTitle}>Thông tin công tác</Text>
-            <Text style={styles.branchSummaryText}>
-              {selectedBranchName
-                ? `Chi nhánh hiện tại: ${selectedBranchName}`
-                : 'Chưa gắn chi nhánh công tác'}
-            </Text>
-
-            {branchesQuery.isLoading ? (
-              <Text style={styles.branchHint}>
-                Đang tải danh sách chi nhánh...
-              </Text>
-            ) : branches.length === 0 ? (
-              <Text style={styles.branchHint}>
-                Chưa có danh sách chi nhánh khả dụng.
-              </Text>
-            ) : (
-              <View style={styles.branchList}>
-                {branches.map(branch => {
-                  const selected = selectedBranchId === branch.branchId;
-                  return (
-                    <Pressable
-                      key={branch.branchId}
-                      testID={`profile-branch-option-${branch.branchId}`}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`Chọn chi nhánh ${branch.branchName}`}
-                      onPress={() => setSelectedBranchId(branch.branchId)}
-                      style={({ pressed }) => [
-                        styles.branchOption,
-                        selected && styles.branchOptionSelected,
-                        pressed && styles.branchOptionPressed,
-                      ]}
-                    >
-                      <View style={styles.branchOptionInfo}>
-                        <Text
-                          style={[
-                            styles.branchOptionTitle,
-                            selected && styles.branchOptionTitleSelected,
-                          ]}
-                        >
-                          {branch.branchName}
-                        </Text>
-                        {branch.address ? (
-                          <Text style={styles.branchOptionAddress}>
-                            {branch.address}
-                          </Text>
-                        ) : null}
-                      </View>
-                      {selected ? (
-                        <AppIcon
-                          name="check-circle"
-                          size={18}
-                          color={theme.colors.primary}
-                        />
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-          </WarmCard>
-        ) : (
-          <WarmCard style={styles.groupCard}>
-            <Text style={styles.sectionTitle}>BHYT & Liên hệ khẩn cấp</Text>
-
-            <Controller
-              control={control}
-              name="healthInsuranceNumber"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormField
-                  testID="profile-input-healthInsuranceNumber"
-                  label="Số thẻ BHYT"
-                  autoCapitalize="characters"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  containerStyle={styles.fieldGap}
-                />
-              )}
-            />
-
-            <Controller
-              control={control}
-              name="healthInsuranceValidate"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <DatePickerField
-                  testID="profile-input-healthInsuranceValidate"
-                  label="Hạn sử dụng thẻ BHYT"
-                  clearable
-                  value={value}
-                  onChange={onChange}
-                  onBlur={onBlur}
-                  errorMessage={errors.healthInsuranceValidate?.message}
-                  containerStyle={styles.fieldGap}
-                />
-              )}
-            />
-
-            <Controller
-              control={control}
-              name="nextOfKinName"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormField
-                  testID="profile-input-nextOfKinName"
-                  label="Họ tên người thân"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  placeholder="Nhập họ tên người liên hệ khẩn cấp"
-                  containerStyle={styles.fieldGap}
-                />
-              )}
-            />
-
-            <Controller
-              control={control}
-              name="nextOfKinPhone"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormField
-                  testID="profile-input-nextOfKinPhone"
-                  label="SĐT người thân"
-                  keyboardType="phone-pad"
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  errorMessage={errors.nextOfKinPhone?.message}
-                />
-              )}
-            />
-          </WarmCard>
-        )}
-
-        <LargeButton
-          testID="profile-save-button"
-          label="Lưu hồ sơ"
-          onPress={onSubmit}
-          loading={updateMutation.isPending}
-          disabled={isOffline}
-          style={styles.saveButton}
-        />
-
-        {accountActions}
-      </View>
-    </ScreenContainer>
+          {accountActions}
+        </View>
+      </ScreenContainer>
     </View>
   );
 }

@@ -1,4 +1,10 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   FlatList,
   Pressable,
@@ -231,9 +237,18 @@ export function NotificationListScreen({
 
   const totalPages = notificationsQuery.data?.total_pages ?? 1;
 
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const handlePressNotification = useCallback(
     async (item: NotificationItem) => {
       setActionError(null);
+      const initialToken = getSessionState().token;
 
       if (!isOffline && !item.is_read) {
         try {
@@ -241,6 +256,10 @@ export function NotificationListScreen({
         } catch {
           // Error is handled by onError; continue to deep-link if possible
         }
+      }
+
+      if (!isMountedRef.current || getSessionState().token !== initialToken) {
+        return;
       }
 
       const sessionRole = getSessionState().role;
@@ -257,12 +276,18 @@ export function NotificationListScreen({
             Boolean(item.reference_id && item.reference_id.trim().length > 0)));
 
       let resolvedRecordId: string | null | undefined;
-      if (needsRecordResolve) {
+      if (needsRecordResolve && !isOffline) {
         try {
           const recordList = await patientRecordRepository.getMyMedicalRecords({
             page: 1,
             limit: 50,
           });
+          if (
+            !isMountedRef.current ||
+            getSessionState().token !== initialToken
+          ) {
+            return;
+          }
           resolvedRecordId = findRecordIdForNotification(
             recordList.items,
             descriptor,
@@ -270,6 +295,12 @@ export function NotificationListScreen({
         } catch {
           resolvedRecordId = null;
         }
+      } else if (needsRecordResolve) {
+        resolvedRecordId = null;
+      }
+
+      if (!isMountedRef.current || getSessionState().token !== initialToken) {
+        return;
       }
 
       const routeResult = deepLinkRouter.open(

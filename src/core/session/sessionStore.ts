@@ -231,21 +231,40 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     });
   },
   clearSessionAndSensitiveCache: async (reason, noticeType = 'error') => {
-    await clearToken();
-    await clearRefreshToken();
-    clearMedicalCache();
-    runSensitiveCacheClearers();
-    queryClient.clear();
-    set({
-      token: null,
-      refreshToken: null,
-      role: null,
-      user: null,
-      isHydrated: true,
-      isLoggingOut: false,
-      sessionExpiredMessage: reason ?? null,
-      sessionNoticeType: noticeType,
-    });
+    try {
+      try {
+        await clearToken();
+      } catch {
+        // Ensure logout/session clear never gets stuck if Keychain fails
+      }
+      try {
+        await clearRefreshToken();
+      } catch {
+        // Ignore Keychain failure and still clear in-memory session
+      }
+      try {
+        clearMedicalCache();
+      } catch {
+        // Ignore MMKV clear failure and still clear in-memory session
+      }
+      try {
+        runSensitiveCacheClearers();
+      } catch {
+        // Ignore callback failure and still clear in-memory session
+      }
+      queryClient.clear();
+    } finally {
+      set({
+        token: null,
+        refreshToken: null,
+        role: null,
+        user: null,
+        isHydrated: true,
+        isLoggingOut: false,
+        sessionExpiredMessage: reason ?? null,
+        sessionNoticeType: noticeType,
+      });
+    }
   },
 }));
 

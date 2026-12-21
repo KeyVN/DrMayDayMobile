@@ -47,7 +47,11 @@ import {
   getVisibleQuestionsForSection,
   isSectionReadOnlyForRole,
 } from '../engine/visibilityEngine';
-import { OrganThreeTierSection } from './OrganThreeTierSection';
+import {
+  detectRedAlertMatch,
+  OrganThreeTierSection,
+  RedAlertBanner,
+} from './OrganThreeTierSection';
 import { QuestionItem } from './QuestionItem';
 import {
   SectionMapSheet,
@@ -468,8 +472,7 @@ export function DynamicFormWizard({
   const formattedDraftTime = formatDraftTime(
     draftUpdatedAt ?? initialDraft?.updatedAt,
   );
-  const showDraftBar =
-    !readOnly && Boolean(formattedDraftTime);
+  const showDraftBar = !readOnly && Boolean(formattedDraftTime);
 
   const currentSectionCodeMatch = currentSection
     ? /^([A-Z]\.(\d+))(?:\.\s*|\s+)/.exec(currentSection.title.trim())
@@ -483,11 +486,22 @@ export function DynamicFormWizard({
     currentSectionCodeNumber !== null &&
     currentSectionCodeNumber !== safeStepIndex + 1;
   const stepIndicatorText = hasStepCodeMismatch
-    ? `Bước ${safeStepIndex + 1} / ${visibleSections.length} · ${currentSectionCode}`
+    ? `Bước ${safeStepIndex + 1} / ${
+        visibleSections.length
+      } · ${currentSectionCode}`
     : `Bước ${safeStepIndex + 1} / ${visibleSections.length}`;
   const stepIndicatorAccessibilityLabel = hasStepCodeMismatch
-    ? `Bước ${safeStepIndex + 1} trên ${visibleSections.length}, mục ${currentSectionCode}`
+    ? `Bước ${safeStepIndex + 1} trên ${
+        visibleSections.length
+      }, mục ${currentSectionCode}`
     : `Bước ${safeStepIndex + 1} trên ${visibleSections.length}`;
+
+  const fallbackRedAlertMatch = useMemo(() => {
+    if (!currentSection || currentSection.layout_variant === 'organ_3tier') {
+      return null;
+    }
+    return detectRedAlertMatch(currentSection, visibleQuestions, state.answers);
+  }, [currentSection, state.answers, visibleQuestions]);
 
   const handleFooterLayout = (event: LayoutChangeEvent) => {
     const nextHeight = Math.round(event.nativeEvent.layout.height);
@@ -535,11 +549,7 @@ export function DynamicFormWizard({
                 pressed ? themedStyles.mapButtonPressed : null,
               ]}
             >
-              <AppIcon
-                name="layers"
-                size={15}
-                color={theme.colors.primary}
-              />
+              <AppIcon name="layers" size={15} color={theme.colors.primary} />
               <Text numberOfLines={1} style={themedStyles.mapButtonLabel}>
                 Bản đồ phần
               </Text>
@@ -624,21 +634,31 @@ export function DynamicFormWizard({
           onRedAlertTrigger={onRedAlertTrigger}
         />
       ) : (
-        visibleQuestions.map(question => (
-          <QuestionItem
-            key={question.id}
-            question={question}
-            answer={state.answers[question.id]}
-            readOnly={isCurrentSectionReadOnly}
-            isOffline={isOffline}
-            medicalRecordId={medicalRecordId}
-            errorMessage={errors[question.id]}
-            onTextChange={handleTextChange}
-            onRadioSelect={handleRadioSelect}
-            onCheckboxToggle={handleCheckboxToggle}
-            onAttachmentsChange={handleAttachmentsChange}
-          />
-        ))
+        <>
+          {fallbackRedAlertMatch ? (
+            <View style={themedStyles.fallbackRedAlertWrap}>
+              <RedAlertBanner
+                match={fallbackRedAlertMatch}
+                onRedAlertTrigger={onRedAlertTrigger}
+              />
+            </View>
+          ) : null}
+          {visibleQuestions.map(question => (
+            <QuestionItem
+              key={question.id}
+              question={question}
+              answer={state.answers[question.id]}
+              readOnly={isCurrentSectionReadOnly}
+              isOffline={isOffline}
+              medicalRecordId={medicalRecordId}
+              errorMessage={errors[question.id]}
+              onTextChange={handleTextChange}
+              onRadioSelect={handleRadioSelect}
+              onCheckboxToggle={handleCheckboxToggle}
+              onAttachmentsChange={handleAttachmentsChange}
+            />
+          ))}
+        </>
       )}
     </>
   );
@@ -856,6 +876,9 @@ function createMapButtonStyles(theme: ThemeTokens) {
     },
     readOnlyBadge: {
       marginTop: theme.spacing.xs,
+    },
+    fallbackRedAlertWrap: {
+      marginBottom: theme.spacing.md,
     },
     mapButton: {
       flexShrink: 0,

@@ -67,12 +67,12 @@ const ORGAN_SYSTEM_LABELS: Record<OrganSystemKey, string> = {
   gastrointestinal: 'Tiêu hóa',
 };
 
-interface RedAlertMatch {
+export interface RedAlertMatch {
   labels: string[];
   reason: string;
 }
 
-const RESPIRATORY_RED_ALERT_PATTERNS: readonly RegExp[] = [
+const UNIVERSAL_AIRWAY_RED_ALERT_PATTERNS: readonly RegExp[] = [
   /\bkho tho\b/,
   /\btho kho khe\b/,
   /\bkho khe\b/,
@@ -84,6 +84,9 @@ const RESPIRATORY_RED_ALERT_PATTERNS: readonly RegExp[] = [
   /\bdyspnea\b/,
   /\bwheez(?:e|ing)\b/,
   /\bstridor\b/,
+];
+
+const CONTEXT_ONLY_RESPIRATORY_PATTERNS: readonly RegExp[] = [
   /\bthroat\b/,
   /\blarynx\b/,
 ];
@@ -106,13 +109,20 @@ function normalizeClinicalText(raw?: string | null): string {
 
 function hasKeywordMatch(
   raw: string | undefined,
+  includeContextPatterns: boolean,
 ): { matched: boolean; negated: boolean } {
   const normalized = normalizeClinicalText(raw);
   if (!normalized) {
     return { matched: false, negated: false };
   }
+  const patterns = includeContextPatterns
+    ? [
+        ...UNIVERSAL_AIRWAY_RED_ALERT_PATTERNS,
+        ...CONTEXT_ONLY_RESPIRATORY_PATTERNS,
+      ]
+    : UNIVERSAL_AIRWAY_RED_ALERT_PATTERNS;
   let sawNegated = false;
-  for (const pattern of RESPIRATORY_RED_ALERT_PATTERNS) {
+  for (const pattern of patterns) {
     const match = pattern.exec(normalized);
     if (!match) {
       continue;
@@ -142,7 +152,7 @@ function isRespiratoryContext(
   return /\b(?:ho hap|duong tho|respiratory)\b/.test(questionText);
 }
 
-function detectRedAlertMatch(
+export function detectRedAlertMatch(
   section: TemplateSection,
   questions: readonly TemplateQuestion[],
   answers: Record<string, DynamicFormAnswerValue>,
@@ -154,10 +164,14 @@ function detectRedAlertMatch(
     const redValues = question.red_alert_values;
     const redSet = new Set(redValues ?? []);
     const hasExplicitRedConfig = redSet.size > 0;
-    const shouldCheckRespiratoryFallback =
-      !hasExplicitRedConfig && isRespiratoryContext(section, question);
+    const isRespContext = isRespiratoryContext(section, question);
+    const shouldCheckAirwayFallback =
+      !hasExplicitRedConfig &&
+      (isRespContext ||
+        question.question_type === 'checkbox' ||
+        question.question_type === 'radio');
 
-    if (!hasExplicitRedConfig && !shouldCheckRespiratoryFallback) {
+    if (!hasExplicitRedConfig && !shouldCheckAirwayFallback) {
       continue;
     }
 
@@ -169,12 +183,12 @@ function detectRedAlertMatch(
       )?.option_label;
 
       let isMatch = redSet.has(value);
-      if (!isMatch && shouldCheckRespiratoryFallback) {
-        const labelCheck = hasKeywordMatch(optionLabel);
+      if (!isMatch && shouldCheckAirwayFallback) {
+        const labelCheck = hasKeywordMatch(optionLabel, isRespContext);
         if (labelCheck.matched) {
           isMatch = true;
         } else if (!labelCheck.negated) {
-          isMatch = hasKeywordMatch(value).matched;
+          isMatch = hasKeywordMatch(value, isRespContext).matched;
         }
       }
 
@@ -202,6 +216,59 @@ function detectRedAlertMatch(
     labels: matchedLabels,
     reason: `Cảnh báo đỏ (${organLabel}): ${matchedLabels.join(', ')}`,
   };
+}
+
+export function RedAlertBanner({
+  match,
+  onRedAlertTrigger,
+}: {
+  match: RedAlertMatch;
+  onRedAlertTrigger?: (reason: string) => void;
+}): React.JSX.Element {
+  const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+
+  return (
+    <View
+      testID="organ-three-tier-red-alert-banner"
+      accessibilityRole="alert"
+      style={styles.redAlertCard}
+    >
+      <View pointerEvents="none" style={styles.redAlertAccentBar} />
+      <View style={styles.redAlertHeader}>
+        <AppIcon
+          name="shield-alert"
+          size={theme.icon.md}
+          color={theme.colors.danger}
+        />
+        <Text style={styles.redAlertTitle}>
+          Cảnh báo đỏ đường thở / phản vệ
+        </Text>
+      </View>
+      <Text
+        testID="organ-three-tier-red-alert-message"
+        style={styles.redAlertMessage}
+      >
+        {`Bạn đã chọn dấu hiệu nguy hiểm: ${match.labels.join(
+          ', ',
+        )}. Đây có thể là biểu hiện phản vệ cấp — hãy gọi 115 hoặc đến cơ sở y tế gần nhất ngay lập tức.`}
+      </Text>
+      {onRedAlertTrigger ? (
+        <Pressable
+          testID="organ-three-tier-red-alert-btn"
+          accessibilityRole="button"
+          accessibilityLabel="Mở sàng lọc báo động đỏ"
+          onPress={() => onRedAlertTrigger(match.reason)}
+          style={({ pressed }) => [
+            styles.redAlertButton,
+            pressed ? styles.redAlertButtonPressed : null,
+          ]}
+        >
+          <Text style={styles.redAlertButtonText}>Mở sàng lọc báo động đỏ</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
 
 /**
@@ -246,12 +313,12 @@ export function OrganThreeTierSection({
       }
     }
 
-    const active = TIER_ORDER.filter(
-      tier => grouped[tier.key].length > 0,
-    ).map(tier => ({
-      ...tier,
-      items: grouped[tier.key],
-    }));
+    const active = TIER_ORDER.filter(tier => grouped[tier.key].length > 0).map(
+      tier => ({
+        ...tier,
+        items: grouped[tier.key],
+      }),
+    );
 
     return { visibleTiers: active, ungroupedQuestions: rest };
   }, [questions]);
@@ -287,10 +354,7 @@ export function OrganThreeTierSection({
       style={styles.container}
     >
       {organLabel ? (
-        <View
-          testID="organ-three-tier-system-badge"
-          style={styles.organBadge}
-        >
+        <View testID="organ-three-tier-system-badge" style={styles.organBadge}>
           <AppIcon
             name="layers"
             size={theme.icon.sm}
@@ -303,45 +367,10 @@ export function OrganThreeTierSection({
       ) : null}
 
       {redAlertMatch ? (
-        <View
-          testID="organ-three-tier-red-alert-banner"
-          accessibilityRole="alert"
-          style={styles.redAlertCard}
-        >
-          <View pointerEvents="none" style={styles.redAlertAccentBar} />
-          <View style={styles.redAlertHeader}>
-            <AppIcon
-              name="shield-alert"
-              size={theme.icon.md}
-              color={theme.colors.danger}
-            />
-            <Text style={styles.redAlertTitle}>
-              Cảnh báo đỏ đường thở / phản vệ
-            </Text>
-          </View>
-          <Text
-            testID="organ-three-tier-red-alert-message"
-            style={styles.redAlertMessage}
-          >
-            {`Bạn đã chọn dấu hiệu nguy hiểm: ${redAlertMatch.labels.join(', ')}. Đây có thể là biểu hiện phản vệ cấp — hãy gọi 115 hoặc đến cơ sở y tế gần nhất ngay lập tức.`}
-          </Text>
-          {onRedAlertTrigger ? (
-            <Pressable
-              testID="organ-three-tier-red-alert-btn"
-              accessibilityRole="button"
-              accessibilityLabel="Mở sàng lọc báo động đỏ"
-              onPress={() => onRedAlertTrigger(redAlertMatch.reason)}
-              style={({ pressed }) => [
-                styles.redAlertButton,
-                pressed ? styles.redAlertButtonPressed : null,
-              ]}
-            >
-              <Text style={styles.redAlertButtonText}>
-                Mở sàng lọc báo động đỏ
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <RedAlertBanner
+          match={redAlertMatch}
+          onRedAlertTrigger={onRedAlertTrigger}
+        />
       ) : null}
 
       {visibleTiers.map(tier => (

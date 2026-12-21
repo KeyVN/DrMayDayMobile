@@ -195,7 +195,7 @@ export function LesionEpisodeListScreen({
         <AlertBox
           testID="lesion-no-active-record-banner"
           tone="danger"
-          message="Bạn chưa có hồ sơ bệnh án đang hoạt động (1004). Vui lòng tạo hồ sơ trước khi ghi nhận tổn thương."
+          message="Bạn chưa có hồ sơ bệnh án đang hoạt động. Vui lòng tạo hồ sơ trước khi ghi nhận tổn thương."
           style={{ marginBottom: theme.spacing.md }}
         />
       ) : null}
@@ -204,7 +204,7 @@ export function LesionEpisodeListScreen({
         <AlertBox
           testID="lesion-completed-lock-banner"
           tone="warn"
-          message="Hồ sơ bệnh án đã hoàn tất (1005). Chế độ chỉ đọc — không thể tạo mới hoặc chỉnh sửa đợt bùng phát."
+          message="Hồ sơ bệnh án đã hoàn tất. Chế độ chỉ đọc — không thể tạo mới hoặc chỉnh sửa đợt bùng phát."
           style={{ marginBottom: theme.spacing.md }}
         />
       ) : null}

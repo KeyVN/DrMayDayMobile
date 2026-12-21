@@ -282,7 +282,7 @@ export function LesionEpisodeFormScreen({
                     },
                   ]}
                 >
-                  {unit === 'hour' ? 'Giờ (hour)' : 'Ngày (day)'}
+                  {unit === 'hour' ? 'Giờ' : 'Ngày'}
                 </Text>
               </Pressable>
             );

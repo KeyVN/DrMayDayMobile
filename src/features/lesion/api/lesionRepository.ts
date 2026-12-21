@@ -328,21 +328,27 @@ const CHILD_CONFLICT_PATTERN =
   /(vị trí|ảnh con|hình ảnh đính kèm|đính kèm|đợt tổn thương.*còn|không thể xóa đợt|has existing|child|locations? or photos?)/i;
 
 const COMPLETED_RECORD_PATTERN =
-  /(hồ sơ.*(hoàn tất|đã đóng|đóng|khóa|chỉ đọc)|record.*(completed|closed|locked|read[- ]?only)|completed.*record|closed.*record)/i;
+  /((hồ sơ|bệnh án).*(hoàn tất|đã đóng|đóng|khóa|chỉ đọc)|record.*(completed|closed|locked|read[- ]?only)|completed.*record|closed.*record)/i;
 
 export function isNoActiveMedicalRecordError(error: unknown): boolean {
   return hasErrorCode(error, '1004');
 }
 
 export function isCompletedMedicalRecordError(error: unknown): boolean {
-  if (!hasErrorCode(error, '1005')) {
+  if (!hasErrorCode(error, '1005') && !hasErrorCode(error, '1010')) {
     return false;
   }
   const message = extractErrorMessage(error);
-  if (!message || CHILD_CONFLICT_PATTERN.test(message)) {
+  if (!message) {
     return false;
   }
-  return COMPLETED_RECORD_PATTERN.test(message);
+  if (COMPLETED_RECORD_PATTERN.test(message)) {
+    return true;
+  }
+  if (CHILD_CONFLICT_PATTERN.test(message)) {
+    return false;
+  }
+  return false;
 }
 
 function assertOnlineForWrite(): void {

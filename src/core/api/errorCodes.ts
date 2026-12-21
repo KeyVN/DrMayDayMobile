@@ -218,7 +218,7 @@ export function mapBackendErrorCode(
   if (SLIDE_CODE_SET.has(key)) {
     return key as StandardSlideErrorCode;
   }
-  if (key in BACKEND_TO_SLIDE_CODE_MAP) {
+  if (Object.prototype.hasOwnProperty.call(BACKEND_TO_SLIDE_CODE_MAP, key)) {
     return BACKEND_TO_SLIDE_CODE_MAP[key];
   }
   return 'UNKNOWN';

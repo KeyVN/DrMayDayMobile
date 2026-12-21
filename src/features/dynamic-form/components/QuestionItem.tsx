@@ -201,7 +201,7 @@ function QuestionItemComponent({
               question.max_images
           ) {
             setLinkError(
-              `Mã lỗi 1008: Vượt quá số lượng ảnh tối đa (${question.max_images}).`,
+              `Vượt quá số lượng ảnh tối đa (${question.max_images}).`,
             );
             return;
           }
@@ -235,7 +235,7 @@ function QuestionItemComponent({
         } catch (err) {
           setLinkError(
             err instanceof ApiError
-              ? `Mã lỗi ${err.code}: ${err.message}`
+              ? err.message
               : 'Không thể cập nhật ảnh của câu trả lời.',
           );
         }

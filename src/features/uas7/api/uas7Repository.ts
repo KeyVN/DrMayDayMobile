@@ -24,7 +24,6 @@ import { getSessionState } from '../../../core/session/sessionStore';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
 import {
   calculateDailyTotal,
-  formatLocalScoreDate,
   hasSubmittedForDate,
   isValidScoreDate,
   isValidScoreLevel,
@@ -58,7 +57,8 @@ export const UAS7_QUERY_KEYS = {
   eligibility: () => ['uas7', 'eligibility'] as const,
   history: (params?: Uas7HistoryParams & { patient_id?: string }) =>
     ['uas7', 'history', params ?? {}] as const,
-  cycles: (patientId?: string) => ['uas7', 'cycles', patientId ?? 'me'] as const,
+  cycles: (patientId?: string) =>
+    ['uas7', 'cycles', patientId ?? 'me'] as const,
   cycleDetail: (cycleId: string) => ['uas7', 'cycle-detail', cycleId] as const,
 };
 
@@ -121,12 +121,18 @@ const uas7EligibilitySchema: z.ZodType<Uas7EligibilityResponse> = z
 
 const uas7ScoreResponseSchema: z.ZodType<Uas7ScoreResponse> = z
   .object({
-    uas7_id: z.union([z.string().min(1), z.number()]).transform(String).optional(),
+    uas7_id: z
+      .union([z.string().min(1), z.number()])
+      .transform(String)
+      .optional(),
     uas7_score_id: z
       .union([z.string().min(1), z.number()])
       .transform(String)
       .optional(),
-    id: z.union([z.string().min(1), z.number()]).transform(String).optional(),
+    id: z
+      .union([z.string().min(1), z.number()])
+      .transform(String)
+      .optional(),
     record_id: optionalStringIdSchema,
     chronic_record_id: optionalStringIdSchema,
     medical_record_id: optionalStringIdSchema,
@@ -174,12 +180,18 @@ const uas7ScoreResponseSchema: z.ZodType<Uas7ScoreResponse> = z
 
 const uas7HistoryEntrySchema: z.ZodType<Uas7HistoryEntry> = z
   .object({
-    uas7_id: z.union([z.string().min(1), z.number()]).transform(String).optional(),
+    uas7_id: z
+      .union([z.string().min(1), z.number()])
+      .transform(String)
+      .optional(),
     uas7_score_id: z
       .union([z.string().min(1), z.number()])
       .transform(String)
       .optional(),
-    id: z.union([z.string().min(1), z.number()]).transform(String).optional(),
+    id: z
+      .union([z.string().min(1), z.number()])
+      .transform(String)
+      .optional(),
     record_id: optionalStringIdSchema,
     chronic_record_id: optionalStringIdSchema,
     medical_record_id: optionalStringIdSchema,
@@ -245,7 +257,11 @@ const uas7CycleSchema: z.ZodType<Uas7CycleResponse> = z.object({
   end_date: z.string(),
   cycle_status: z.string(),
   eligible_day_count: zodStringNumber.transform(v => Math.trunc(v)),
-  created_at: z.string().nullable().optional().transform(v => v ?? null),
+  created_at: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(v => v ?? null),
   updated_at: z.string().nullable().optional(),
 });
 
@@ -256,7 +272,11 @@ const uas7CycleDetailSchema: z.ZodType<Uas7CycleDetailResponse> = z.object({
   end_date: z.string(),
   cycle_status: z.string(),
   eligible_day_count: zodStringNumber.transform(v => Math.trunc(v)),
-  created_at: z.string().nullable().optional().transform(v => v ?? null),
+  created_at: z
+    .string()
+    .nullable()
+    .optional()
+    .transform(v => v ?? null),
   updated_at: z.string().nullable().optional(),
   logs: z.array(uas7ScoreResponseSchema).default([]),
 });
@@ -394,6 +414,16 @@ export interface Uas7HistoryQueryParams extends Uas7HistoryParams {
   patient_id?: string;
 }
 
+const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function formatVietnamScoreDate(date: Date): string {
+  const vn = new Date(date.getTime() + VIETNAM_OFFSET_MS);
+  const year = vn.getUTCFullYear();
+  const month = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(vn.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 /**
  * `GET /api/v1/uas7-scores/eligibility` — Check whether Patient is eligible for daily UAS7 scoring.
  */
@@ -401,7 +431,7 @@ export async function checkUas7Eligibility(
   options?: Uas7RepositoryOptions,
 ): Promise<Uas7EligibilityResponse> {
   const useMock = options?.useMock ?? isMockEnabled('uas7');
-  const localDate = options?.date ?? formatLocalScoreDate(new Date());
+  const localDate = options?.date ?? formatVietnamScoreDate(new Date());
   const rawResponse = useMock
     ? await mockCheckUas7Eligibility()
     : (
@@ -597,7 +627,9 @@ export async function getUas7History(
   const useMock = options?.useMock ?? isMockEnabled('uas7');
   if (useMock) {
     const rawResponse = await mockGetUas7History(params);
-    const parsed = z.array(uas7HistoryEntrySchema).parse(extractArray(rawResponse));
+    const parsed = z
+      .array(uas7HistoryEntrySchema)
+      .parse(extractArray(rawResponse));
     return sortEntriesByDateAsc(parsed);
   }
 
@@ -627,7 +659,9 @@ export async function getUas7History(
     )
   ).data;
 
-  const parsed = z.array(uas7HistoryEntrySchema).parse(extractArray(rawResponse));
+  const parsed = z
+    .array(uas7HistoryEntrySchema)
+    .parse(extractArray(rawResponse));
   return sortEntriesByDateAsc(parsed);
 }
 
@@ -651,7 +685,9 @@ export async function getUas7Cycles(
     ? await mockGetUas7Cycles(resolvedPatientId || undefined)
     : (
         await apiClient.get(
-          `/api/v1/patients/${encodeURIComponent(resolvedPatientId)}/uas7-cycles`,
+          `/api/v1/patients/${encodeURIComponent(
+            resolvedPatientId,
+          )}/uas7-cycles`,
         )
       ).data;
 
@@ -696,7 +732,9 @@ export async function createUas7Cycle(
     ? await mockCreateUas7Cycle(resolvedPatientId, payload)
     : (
         await apiClient.post(
-          `/api/v1/patients/${encodeURIComponent(resolvedPatientId)}/uas7-cycles`,
+          `/api/v1/patients/${encodeURIComponent(
+            resolvedPatientId,
+          )}/uas7-cycles`,
           payload,
         )
       ).data;

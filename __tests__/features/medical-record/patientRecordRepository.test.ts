@@ -410,9 +410,13 @@ describe('patientRecordRepository (EPIC-06)', () => {
     const err1003 = new ApiError('', { code: '1003', status: 403 });
     const err1001 = new ApiError('', { code: '1001', status: 400 });
     expect(isMedicalRecordConflictError(err1005)).toBe(true);
-    expect(getPatientRecordErrorMessage(err1005)).toContain('hồ sơ đang hoạt động');
+    expect(getPatientRecordErrorMessage(err1005)).toContain(
+      'hồ sơ đang hoạt động',
+    );
     expect(getPatientRecordErrorMessage(err1005)).not.toContain('Mã 1005');
-    expect(getPatientRecordErrorMessage(err1003)).toContain('không dành cho bệnh nhân');
+    expect(getPatientRecordErrorMessage(err1003)).toContain(
+      'không dành cho bệnh nhân',
+    );
     expect(getPatientRecordErrorMessage(err1003)).not.toContain('Mã 1003');
     expect(getPatientRecordErrorMessage(err1001)).toContain('không hợp lệ');
     expect(getPatientRecordErrorMessage(err1001)).not.toContain('Mã 1001');
@@ -578,7 +582,9 @@ describe('patientRecordRepository (EPIC-06)', () => {
           },
         },
       })
-      .mockRejectedValueOnce(new ApiError('Not found', { code: '1004', status: 404 }))
+      .mockRejectedValueOnce(
+        new ApiError('Not found', { code: '1004', status: 404 }),
+      )
       .mockResolvedValueOnce({
         data: {
           code: '1000',
@@ -749,5 +755,96 @@ describe('patientRecordRepository (EPIC-06)', () => {
     );
     expect(rxs).toHaveLength(1);
     expect(rxs[0].id).toBe('rx-9');
+  });
+
+  it('normalizes id-keyed live detail payload statuses and returns empty labs when a record has no exams', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest.spyOn(apiClient, 'get');
+
+    getSpy
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            id: 909,
+            record_type: 'CAP',
+            status: 'ACTIVE',
+            patient_id: null,
+            created_at: null,
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: { code: '1000', data: [] },
+      });
+
+    const detail = await patientRecordRepository.getMedicalRecordDetail('909');
+    expect(detail.id).toBe('909');
+    expect(detail.status).toBe('in_progress');
+    expect(detail.patient_id).toBe('');
+
+    getSpy.mockResolvedValueOnce({
+      data: { code: '1000', data: [] },
+    });
+    const emptyLabs =
+      await patientRecordRepository.getLabRequestsByMedicalRecord('909');
+    expect(emptyLabs).toEqual([]);
+
+    const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          medical_record_id: 910,
+          patient_id: 77,
+          record_type: 'CAP',
+          template_id: 'CAP_TU_KHAI',
+          status: 'pending',
+          created_at: '2026-12-22T05:30:00Z',
+        },
+      },
+    });
+    const created = await patientRecordRepository.createMedicalRecord(
+      {
+        patient_id: '77',
+        template_id: 'CAP_TU_KHAI',
+        status: 'pending',
+        answers: [
+          {
+            question_id: 'CAP_A3_TRIEU_CHUNG',
+            answer_value: JSON.stringify(['kho_tho']),
+            answer_text: JSON.stringify(['kho_tho']),
+          },
+          {
+            question_id: 'CAP_A9_TIEN_SU_GIA_DINH',
+            question_option_id: 'opt-khong',
+            answer_value: 'khong',
+            answer_text: 'khong',
+          },
+        ],
+      },
+      {
+        useFormBuilderEndpoint: true,
+        templateName: 'Bệnh án Mày đay Cấp tính',
+      },
+    );
+    expect(created.id).toBe('910');
+    expect(postSpy).toHaveBeenCalledWith(
+      '/api/v1/medical_records',
+      expect.objectContaining({
+        answers: [
+          expect.objectContaining({
+            question_id: 'CAP_A3_TRIEU_CHUNG',
+            answer_value: ['kho_tho'],
+            answer_text: null,
+          }),
+          expect.objectContaining({
+            question_id: 'CAP_A9_TIEN_SU_GIA_DINH',
+            question_option_id: 'opt-khong',
+            answer_value: 'khong',
+            answer_text: null,
+          }),
+        ],
+      }),
+    );
   });
 });

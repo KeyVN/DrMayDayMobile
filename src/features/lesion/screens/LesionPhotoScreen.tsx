@@ -247,9 +247,17 @@ export function LesionPhotoScreen({
   const deleteMutation = useMutation({
     mutationFn: (photoId: string) => deleteLesionPhoto(photoId),
     onSuccess: () => {
+      setSubmitError(null);
       queryClient.invalidateQueries({
         queryKey: LESION_QUERY_KEYS.photos(locationId),
       });
+    },
+    onError: error => {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : 'Không thể xóa ảnh tổn thương. Vui lòng thử lại.',
+      );
     },
   });
 

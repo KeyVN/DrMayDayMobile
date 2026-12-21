@@ -290,4 +290,26 @@ describe('sessionStore & QueryPersistProvider (ADR-0003 & ADR-0004)', () => {
     expect(getSessionState().sessionExpiredMessage).toBeNull();
     expect(getSessionState().sessionNoticeType).toBe('error');
   });
+
+  it('always clears in-memory session and resets isLoggingOut even if Keychain throws', async () => {
+    const Keychain = require('react-native-keychain');
+    await useSessionStore.getState().setSession({
+      token: 'jwt-active',
+      refreshToken: 'refresh-active',
+      role: 'PATIENT',
+      user: { id: 'p-2', role: 'PATIENT', fullName: 'Patient 2' },
+    });
+    useSessionStore.getState().setLoggingOut(true);
+    Keychain.resetGenericPassword.mockRejectedValueOnce(
+      new Error('Keychain locked'),
+    );
+
+    await expect(clearSessionAndSensitiveCache()).resolves.toBeUndefined();
+
+    const next = getSessionState();
+    expect(next.token).toBeNull();
+    expect(next.refreshToken).toBeNull();
+    expect(next.role).toBeNull();
+    expect(next.isLoggingOut).toBe(false);
+  });
 });

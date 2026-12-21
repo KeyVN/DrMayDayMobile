@@ -215,7 +215,22 @@ export function mapRegisterRequestToBackendPayload(
   for (const key of optionalKeys) {
     const rawValue = dto[key];
     if (typeof rawValue === 'string' && rawValue.trim().length > 0) {
-      payload[key] = rawValue.trim();
+      const trimmed = rawValue.trim();
+      if (key === 'gender') {
+        const normalizedGender = trimmed
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase();
+        if (normalizedGender === 'nu' || normalizedGender === 'female') {
+          payload[key] = 'Nu';
+        } else if (normalizedGender === 'nam' || normalizedGender === 'male') {
+          payload[key] = 'Nam';
+        } else {
+          payload[key] = trimmed;
+        }
+      } else {
+        payload[key] = trimmed;
+      }
     }
   }
 

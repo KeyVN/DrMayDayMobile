@@ -481,7 +481,10 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     const onClearDraft = jest.fn();
     const updatedAt = '2026-12-20T09:05:00.000Z';
     const expectedDate = new Date(updatedAt);
-    const expectedTime = `${String(expectedDate.getHours()).padStart(2, '0')}:${String(expectedDate.getMinutes()).padStart(2, '0')}`;
+    const expectedTime = `${String(expectedDate.getHours()).padStart(
+      2,
+      '0',
+    )}:${String(expectedDate.getMinutes()).padStart(2, '0')}`;
 
     const screen = await renderWizard({
       template: standardTemplate,
@@ -605,7 +608,9 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       screen.getByTestId('dynamic-form-section-title').props.children,
     ).toBe('B.3. Đặc điểm sẩn phù');
     expect(
-      screen.getByTestId(`matrix-cards-${CHRONIC_B_QUESTION_IDS.b3LesionMatrix}`),
+      screen.getByTestId(
+        `matrix-cards-${CHRONIC_B_QUESTION_IDS.b3LesionMatrix}`,
+      ),
     ).toBeTruthy();
 
     // Go back to B.2 and select 'angioedema_only' -> 9 steps, next step is B.4
@@ -681,7 +686,9 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(
       screen.getByTestId('dynamic-form-step-indicator').props.children,
     ).toBe('Bước 1 / 9');
-    expect(screen.queryByTestId('organ-three-tier-section-aa-sec-a1')).toBeNull();
+    expect(
+      screen.queryByTestId('organ-three-tier-section-aa-sec-a1'),
+    ).toBeNull();
 
     // Advance to A.2 Da -> 2 tiers (no related_history)
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
@@ -706,7 +713,9 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       screen.getByTestId('organ-three-tier-section-aa-sec-a3'),
     ).toBeTruthy();
     expect(screen.getByTestId('organ-tier-card-related_history')).toBeTruthy();
-    expect(screen.queryByTestId('organ-three-tier-red-alert-banner')).toBeNull();
+    expect(
+      screen.queryByTestId('organ-three-tier-red-alert-banner'),
+    ).toBeNull();
 
     await fireEvent.press(
       screen.getByTestId(
@@ -789,12 +798,8 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
 
     await fireEvent.press(screen.getByTestId('dynamic-form-map-btn'));
     expect(screen.getByTestId('section-map-sheet')).toBeTruthy();
-    expect(
-      screen.getByTestId('section-map-sheet-item-cb-sec-b3'),
-    ).toBeTruthy();
-    expect(
-      screen.getByTestId('section-map-sheet-item-cb-sec-b4'),
-    ).toBeTruthy();
+    expect(screen.getByTestId('section-map-sheet-item-cb-sec-b3')).toBeTruthy();
+    expect(screen.getByTestId('section-map-sheet-item-cb-sec-b4')).toBeTruthy();
     expect(
       screen.getByTestId('section-map-sheet-status-cb-sec-b1'),
     ).toHaveTextContent('Đang điền');
@@ -951,12 +956,64 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       view.getByTestId('section-map-sheet-item-cb-sec-b10'),
     );
 
-    expect(
-      view.getByTestId('dynamic-form-step-indicator').props.children,
-    ).toBe('Bước 9 / 9 · B.10');
-    expect(
-      view.getByTestId('dynamic-form-section-title').props.children,
-    ).toBe('B.10. Ảnh theo dõi tái khám');
+    expect(view.getByTestId('dynamic-form-step-indicator').props.children).toBe(
+      'Bước 9 / 9 · B.10',
+    );
+    expect(view.getByTestId('dynamic-form-section-title').props.children).toBe(
+      'B.10. Ảnh theo dõi tái khám',
+    );
+    await view.unmount();
+  });
+
+  it('triggers respiratory red alert banner on live CAP_TU_KHAI sections without layout_variant', async () => {
+    const onRedAlertTrigger = jest.fn();
+    const liveCapTemplate: Template = {
+      id: 'CAP_TU_KHAI',
+      name: 'Bệnh án Mày đay Cấp tính',
+      sections: [
+        {
+          id: 'live-sec-a3',
+          title: 'A.3. Biểu hiện hô hấp',
+          filled_by: 'patient',
+          order: 1,
+          is_required: true,
+          questions: [
+            {
+              id: 'live-q-a3',
+              question_text: 'Bạn có triệu chứng đường thở không?',
+              question_type: 'checkbox',
+              allow_image: false,
+              is_required: true,
+              order: 1,
+              options: [
+                {
+                  id: 'opt-breath',
+                  option_value: '201',
+                  option_label: 'Khó thở',
+                  trigger_image_upload: false,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const view = await renderWizard({
+      template: liveCapTemplate,
+      role: 'patient',
+      onRedAlertTrigger,
+      onSubmit: jest.fn(),
+    });
+
+    expect(view.queryByTestId('organ-three-tier-red-alert-banner')).toBeNull();
+    await fireEvent.press(view.getByTestId('question-live-q-a3-option-201'));
+
+    expect(view.getByTestId('organ-three-tier-red-alert-banner')).toBeTruthy();
+    await fireEvent.press(view.getByTestId('organ-three-tier-red-alert-btn'));
+    expect(onRedAlertTrigger).toHaveBeenCalledWith(
+      'Cảnh báo đỏ (A.3. Biểu hiện hô hấp): Khó thở',
+    );
     await view.unmount();
   });
 });

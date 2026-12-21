@@ -25,7 +25,6 @@ import {
   zodOptionalStringNumber,
   zodStringNumber,
 } from '../../../core/api/zodCoercion';
-import type { CreateFormRecordRequest } from '../../../contracts/template.contract';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { getSessionState } from '../../../core/session/sessionStore';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
@@ -177,9 +176,7 @@ export interface PatientPrescriptionDetail extends PrescriptionRecord {
   stop_instructions?: PatientPrescriptionStopInstruction[];
 }
 
-export function getRecordTypeLabel(
-  recordType?: string | null,
-): string | null {
+export function getRecordTypeLabel(recordType?: string | null): string | null {
   const normalized = (recordType ?? '').trim().toUpperCase();
   if (!normalized) {
     return null;
@@ -467,6 +464,7 @@ function normalizeDetailPayload(raw: unknown): unknown {
   if ('id' in obj && obj.id !== undefined) {
     return {
       ...obj,
+      patient_id: obj.patient_id ?? '',
       ...(recordType !== null ? { record_type: recordType } : {}),
       ...(doctorName !== null ? { assigned_doctor_name: doctorName } : {}),
       ...(templateName !== null && !extractOptionalString(obj.template_name)
@@ -476,6 +474,11 @@ function normalizeDetailPayload(raw: unknown): unknown {
       typeof obj.template_id === 'number'
         ? {}
         : { template_id: '' }),
+      status: normalizeRecordStatus(
+        typeof obj.status === 'string' ? obj.status : null,
+      ),
+      created_at: createdAt,
+      answers: Array.isArray(obj.answers) ? obj.answers : [],
     };
   }
   if (
@@ -490,10 +493,7 @@ function normalizeDetailPayload(raw: unknown): unknown {
       template_name: templateName,
       record_type: recordType,
       assigned_doctor_id:
-        obj.assigned_doctor_id ??
-        obj.doctor_id ??
-        doctorObj?.doctor_id ??
-        null,
+        obj.assigned_doctor_id ?? obj.doctor_id ?? doctorObj?.doctor_id ?? null,
       assigned_doctor_name: doctorName,
       status: normalizeRecordStatus(
         typeof obj.status === 'string' ? obj.status : null,
@@ -523,20 +523,16 @@ export function getPatientRecordErrorMessage(error: unknown): string | null {
     );
   }
   if (error.code === '1003') {
-    return (
-      error.message || 'Mục biểu mẫu này không dành cho bệnh nhân.'
-    );
+    return error.message || 'Mục biểu mẫu này không dành cho bệnh nhân.';
   }
   if (error.code === '1001') {
     return (
-      error.message ||
-      'Dữ liệu câu trả lời hoặc loại bệnh án không hợp lệ.'
+      error.message || 'Dữ liệu câu trả lời hoặc loại bệnh án không hợp lệ.'
     );
   }
   if (error.code === '1010') {
     return (
-      error.message ||
-      'Hồ sơ đã hoàn tất hoặc bị khóa, không thể chỉnh sửa.'
+      error.message || 'Hồ sơ đã hoàn tất hoặc bị khóa, không thể chỉnh sửa.'
     );
   }
   return error.message || null;
@@ -886,6 +882,50 @@ function isZodError(error: unknown): boolean {
   );
 }
 
+function serializeFormBuilderAnswerValue(
+  raw: string | null | undefined,
+): string | string[] | null {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.map(item => String(item));
+      }
+    } catch {
+      // Keep original string when not valid JSON array
+    }
+  }
+  return raw;
+}
+
+function serializeFormBuilderAnswers(
+  answers: MedicalRecordCreatePayload['answers'],
+): Array<{
+  question_id: string;
+  question_option_id?: string | null;
+  answer_text: string | null;
+  answer_value: string | string[] | null;
+}> {
+  return answers.map(item => {
+    const serializedValue = serializeFormBuilderAnswerValue(item.answer_value);
+    const isMirroredSelectionText =
+      (Array.isArray(serializedValue) || Boolean(item.question_option_id)) &&
+      item.answer_text === item.answer_value;
+    return {
+      question_id: item.question_id,
+      ...(item.question_option_id !== undefined
+        ? { question_option_id: item.question_option_id }
+        : {}),
+      answer_text: isMirroredSelectionText ? null : item.answer_text ?? null,
+      answer_value: serializedValue,
+    };
+  });
+}
+
 export const patientRecordRepository = {
   /**
    * `medrec01`: Fetch classification questions before creating a Medical Record.
@@ -966,16 +1006,11 @@ export const patientRecordRepository = {
         templateId: payload.template_id,
         templateName: options.templateName,
       });
-      const formPayload: CreateFormRecordRequest = {
+      const formPayload = {
         template_id: payload.template_id,
         loai_benh_an: loaiBenhAn,
         ...(patientId ? { patient_id: patientId } : {}),
-        answers: payload.answers.map(item => ({
-          question_id: item.question_id,
-          question_option_id: item.question_option_id ?? null,
-          answer_text: item.answer_text ?? null,
-          answer_value: item.answer_value ?? null,
-        })),
+        answers: serializeFormBuilderAnswers(payload.answers),
       };
       const response = await apiClient.post<SlideApiEnvelope<unknown>>(
         '/api/v1/medical_records',
@@ -1221,7 +1256,10 @@ export const patientRecordRepository = {
 
     const response = await apiClient.put<SlideApiEnvelope<unknown>>(
       `/api/v1/medical_records/${encodeURIComponent(medicalRecordId)}/answers`,
-      payload,
+      {
+        ...payload,
+        answers: serializeFormBuilderAnswers(payload.answers),
+      },
     );
     const data = response.data.data;
     if (Array.isArray(data)) {
@@ -1272,7 +1310,7 @@ export const patientRecordRepository = {
         examIds = [];
       }
       if (examIds.length === 0) {
-        examIds = [medicalRecordId];
+        return [];
       }
     }
 
