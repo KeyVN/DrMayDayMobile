@@ -10,7 +10,12 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { resetMockAas7State } from '../../../src/features/uas7/api/aas7Mock';
 import { resetMockUas7State } from '../../../src/features/uas7/api/uas7Mock';
-import { Aas7DiaryScreen } from '../../../src/features/uas7/screens/Aas7DiaryScreen';
+import {
+  Aas7DiaryScreen,
+  AAS7_TIME_SHIFTS,
+  resolveShiftForTime,
+} from '../../../src/features/uas7/screens/Aas7DiaryScreen';
+import * as aas7Repository from '../../../src/features/uas7/api/aas7Repository';
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -209,5 +214,130 @@ describe('Aas7DiaryScreen', () => {
       tree.unmount();
     });
     client.clear();
+  });
+
+  it('renders translation disclaimer and appendix selection guide', async () => {
+    const { tree, client } = await renderScreen();
+
+    const disclaimer = tree.root.findByProps({
+      testID: 'aas7-translation-disclaimer',
+    });
+    expect(disclaimer).toBeTruthy();
+
+    const guide = tree.root.findByProps({ testID: 'aas7-appendix-guide' });
+    expect(guide).toBeTruthy();
+
+    const text = collectText(tree);
+    expect(text).toContain(
+      'Cấu trúc suy luận theo AAS7 chuẩn — cần đối chiếu bản dịch chính thức trước khi dùng.',
+    );
+    expect(text).toContain('Hướng dẫn chọn phụ lục');
+    expect(text).toContain(
+      'Có sẩn phù → UAS7 · Có phù mạch → AAS7 · Có cả hai → cả hai phụ lục, cùng 7 ngày.',
+    );
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
+  it('maps the three Slide 16 shift chips to HH:mm and syncs active chip on manual input', async () => {
+    const createSpy = jest.spyOn(aas7Repository, 'createAas7Score');
+    const { tree, client } = await renderScreen();
+
+    const toggle = tree.root.findByProps({ testID: 'aas7-swelling-toggle' });
+    await act(async () => {
+      toggle.props.onValueChange(true);
+    });
+
+    const onsetInput = tree.root.findByProps({ testID: 'aas7-onset-input' });
+    const shift0To8 = tree.root.findByProps({
+      testID: 'aas7-shift-0-8',
+      accessibilityRole: 'button',
+    });
+    const shift8To16 = tree.root.findByProps({
+      testID: 'aas7-shift-8-16',
+      accessibilityRole: 'button',
+    });
+    const shift16To24 = tree.root.findByProps({
+      testID: 'aas7-shift-16-24',
+      accessibilityRole: 'button',
+    });
+
+    // Default onsetAt is '09:00' -> shift 8h–16h active without overwriting value
+    expect(onsetInput.props.value).toBe('09:00');
+    expect(shift8To16.props.accessibilityState.selected).toBe(true);
+    expect(shift0To8.props.accessibilityState.selected).toBe(false);
+    expect(shift16To24.props.accessibilityState.selected).toBe(false);
+
+    // Tap each shift chip and verify default HH:mm mapping
+    for (const shift of AAS7_TIME_SHIFTS) {
+      await act(async () => {
+        tree.root
+          .findByProps({
+            testID: shift.testID,
+            accessibilityRole: 'button',
+          })
+          .props.onPress();
+      });
+      expect(
+        tree.root.findByProps({ testID: 'aas7-onset-input' }).props.value,
+      ).toBe(shift.defaultTime);
+      expect(
+        tree.root.findByProps({
+          testID: shift.testID,
+          accessibilityRole: 'button',
+        }).props.accessibilityState.selected,
+      ).toBe(true);
+    }
+
+    // Manual input '23:30' activates 16h–0h and preserves exact HH:mm in payload
+    await act(async () => {
+      tree.root
+        .findByProps({ testID: 'aas7-onset-input' })
+        .props.onChangeText('23:30');
+    });
+    expect(
+      tree.root.findByProps({
+        testID: 'aas7-shift-16-24',
+        accessibilityRole: 'button',
+      }).props.accessibilityState.selected,
+    ).toBe(true);
+
+    await act(async () => {
+      tree.root
+        .findByProps({
+          testID: 'aas7-submit-button',
+          accessibilityRole: 'button',
+        })
+        .props.onPress();
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ onset_at: '23:30' }),
+      expect.anything(),
+    );
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
+  it('resolves shift boundaries accurately via resolveShiftForTime', () => {
+    expect(resolveShiftForTime('00:00')).toBe('0-8');
+    expect(resolveShiftForTime('07:59')).toBe('0-8');
+    expect(resolveShiftForTime('08:00')).toBe('8-16');
+    expect(resolveShiftForTime('09:00')).toBe('8-16');
+    expect(resolveShiftForTime('15:59')).toBe('8-16');
+    expect(resolveShiftForTime('16:00')).toBe('16-24');
+    expect(resolveShiftForTime('22:15')).toBe('16-24');
+    expect(resolveShiftForTime('23:30')).toBe('16-24');
+    expect(resolveShiftForTime('')).toBeNull();
+    expect(resolveShiftForTime('25:00')).toBeNull();
+    expect(resolveShiftForTime('12:60')).toBeNull();
   });
 });

@@ -60,7 +60,60 @@ const APPEARANCE_OPTIONS = STANDARD_SEVERITY_OPTIONS;
 
 const OVERALL_OPTIONS = STANDARD_SEVERITY_OPTIONS;
 
-const ONSET_PRESETS = ['06:00', '09:00', '12:00', '18:00', '21:00'] as const;
+export interface Aas7TimeShift {
+  id: '0-8' | '8-16' | '16-24';
+  label: string;
+  defaultTime: string;
+  testID: string;
+  startHour: number;
+  endHour: number;
+}
+
+export const AAS7_TIME_SHIFTS: readonly Aas7TimeShift[] = [
+  {
+    id: '0-8',
+    label: '0h – 8h',
+    defaultTime: '04:00',
+    testID: 'aas7-shift-0-8',
+    startHour: 0,
+    endHour: 8,
+  },
+  {
+    id: '8-16',
+    label: '8h – 16h',
+    defaultTime: '12:00',
+    testID: 'aas7-shift-8-16',
+    startHour: 8,
+    endHour: 16,
+  },
+  {
+    id: '16-24',
+    label: '16h – 0h',
+    defaultTime: '20:00',
+    testID: 'aas7-shift-16-24',
+    startHour: 16,
+    endHour: 24,
+  },
+];
+
+export function resolveShiftForTime(time: string): Aas7TimeShift['id'] | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+  if (!match) {
+    return null;
+  }
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return null;
+  }
+  if (hour < 8) {
+    return '0-8';
+  }
+  if (hour < 16) {
+    return '8-16';
+  }
+  return '16-24';
+}
 
 export type Aas7DiaryScreenProps = Partial<
   NativeStackScreenProps<Uas7StackParamList, 'Aas7Diary'>
@@ -342,6 +395,7 @@ export function Aas7DiaryScreen({
 
   const isDisabled = isOffline || saveMutation.isPending;
   const formattedDate = formatDisplayDate(selectedDate);
+  const activeShiftId = useMemo(() => resolveShiftForTime(onsetAt), [onsetAt]);
   const recentHistory = useMemo(
     () => [...(historyQuery.data ?? [])].reverse(),
     [historyQuery.data],
@@ -409,6 +463,41 @@ export function Aas7DiaryScreen({
             {`${dailyAasScore}/12`}
           </Text>
         </View>
+      </WarmCard>
+
+      <AlertBox
+        testID="aas7-translation-disclaimer"
+        tone="info"
+        message="Cấu trúc suy luận theo AAS7 chuẩn — cần đối chiếu bản dịch chính thức trước khi dùng."
+        style={styles.cardSpacingMd}
+      />
+
+      <WarmCard testID="aas7-appendix-guide" style={styles.cardSpacingMd}>
+        <Text
+          style={[
+            styles.guideTitle,
+            {
+              color: theme.colors.text,
+              fontSize: theme.typography.label,
+              fontFamily: theme.typography.fontFamily.bold,
+            },
+          ]}
+        >
+          Hướng dẫn chọn phụ lục
+        </Text>
+        <Text
+          style={[
+            styles.guideBody,
+            {
+              color: theme.colors.textSecondary,
+              fontSize: theme.typography.caption,
+              fontFamily: theme.typography.fontFamily.regular,
+            },
+          ]}
+        >
+          Có sẩn phù → UAS7 · Có phù mạch → AAS7 · Có cả hai → cả hai phụ lục,
+          cùng 7 ngày.
+        </Text>
       </WarmCard>
 
       {isUpdateMode ? (
@@ -508,17 +597,18 @@ export function Aas7DiaryScreen({
             >
               Thời điểm khởi phát
             </Text>
-            <View
-              style={[styles.presetRow, { marginBottom: theme.spacing.sm }]}
-            >
-              {ONSET_PRESETS.map(preset => {
-                const selected = onsetAt === preset;
+            <View style={[styles.presetRow, styles.presetRowSpacing]}>
+              {AAS7_TIME_SHIFTS.map(shift => {
+                const selected = activeShiftId === shift.id;
                 return (
                   <Pressable
-                    key={preset}
-                    testID={`aas7-onset-preset-${preset.replace(':', '')}`}
+                    key={shift.id}
+                    testID={shift.testID}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Khung giờ ${shift.label}`}
+                    accessibilityState={{ selected, disabled: isDisabled }}
                     disabled={isDisabled}
-                    onPress={() => setOnsetAt(preset)}
+                    onPress={() => setOnsetAt(shift.defaultTime)}
                     style={[
                       styles.presetChip,
                       {
@@ -546,7 +636,7 @@ export function Aas7DiaryScreen({
                         },
                       ]}
                     >
-                      {preset}
+                      {shift.label}
                     </Text>
                   </Pressable>
                 );
@@ -736,13 +826,28 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontWeight: '700',
   },
+  cardSpacingMd: {
+    marginBottom: 16,
+  },
+  guideTitle: {
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  guideBody: {
+    lineHeight: 20,
+  },
   presetRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
+  presetRowSpacing: {
+    marginBottom: 12,
+  },
   presetChip: {
+    flex: 1,
     minHeight: 48,
+    alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     paddingHorizontal: 14,
