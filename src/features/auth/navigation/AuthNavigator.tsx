@@ -7,6 +7,7 @@ import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { OtpResetPasswordScreen } from '../screens/OtpResetPasswordScreen';
 import { SignupScreen } from '../screens/SignupScreen';
+import { RedAlertScreeningScreen } from '../../triage/screens/RedAlertScreeningScreen';
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
 
@@ -37,6 +38,11 @@ export function AuthNavigator(): React.JSX.Element {
         name="OtpResetPassword"
         component={OtpResetPasswordScreen}
         options={{ title: 'Đặt lại mật khẩu' }}
+      />
+      <Stack.Screen
+        name="RedAlertScreening"
+        component={RedAlertScreeningScreen}
+        options={{ title: 'Sàng lọc báo động đỏ' }}
       />
     </Stack.Navigator>
   );

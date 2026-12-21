@@ -14,7 +14,26 @@ import {
   useSessionStore,
 } from '../../../core/session/sessionStore';
 import { queryClient } from '../../../core/storage/QueryPersistProvider';
+import { triageRepository } from '../../triage/api/triageRepository';
+import {
+  clearPendingRedAlertSession,
+  loadPendingRedAlertSession,
+} from '../../triage/storage/pendingRedAlertStore';
 import { authRepository, type AuthMessageResult } from '../api/authRepository';
+
+async function attachPendingRedAlertBestEffort(): Promise<void> {
+  const pendingSessionId = loadPendingRedAlertSession();
+  if (!pendingSessionId) {
+    return;
+  }
+
+  try {
+    await triageRepository.attachRedAlertPatient(pendingSessionId);
+    clearPendingRedAlertSession();
+  } catch {
+    // Best-effort attach must never block login or signup on network/1005 errors.
+  }
+}
 
 export function getAuthErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -37,6 +56,7 @@ export function useLoginMutation() {
           role: session.role,
           user: session.user,
         });
+        await attachPendingRedAlertBestEffort();
         return session;
       },
     },
@@ -58,6 +78,7 @@ export function useSignupMutation() {
           role: session.role,
           user: session.user,
         });
+        await attachPendingRedAlertBestEffort();
         return session;
       },
     },

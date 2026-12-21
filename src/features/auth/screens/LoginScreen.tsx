@@ -109,6 +109,38 @@ export function LoginScreen({
         style={styles.bannerGap}
       />
 
+      <Pressable
+        testID="login-red-alert-btn"
+        accessibilityRole="button"
+        accessibilityLabel="Kiểm tra dấu hiệu nguy hiểm"
+        onPress={() =>
+          navigation.navigate('RedAlertScreening', { returnTo: 'Login' })
+        }
+        style={({ pressed }) => [
+          styles.redAlertEntry,
+          pressed ? styles.redAlertEntryPressed : null,
+        ]}
+      >
+        <View style={styles.redAlertIconWrap}>
+          <AppIcon
+            name="shield-alert"
+            size={theme.icon.md}
+            color={theme.colors.danger}
+          />
+        </View>
+        <View style={styles.redAlertCopy}>
+          <Text style={styles.redAlertTitle}>Kiểm tra dấu hiệu nguy hiểm</Text>
+          <Text style={styles.redAlertSubtitle}>
+            Sàng lọc khẩn cấp phản vệ trước khi đăng nhập
+          </Text>
+        </View>
+        <AppIcon
+          name="chevron-right"
+          size={theme.icon.md}
+          color={theme.colors.danger}
+        />
+      </Pressable>
+
       <View style={styles.formSection}>
         <Controller
           control={control}
@@ -256,6 +288,49 @@ function createStyles(theme: ThemeTokens) {
     },
     bannerGap: {
       marginBottom: theme.spacing.md,
+    },
+    redAlertEntry: {
+      minHeight: theme.touchTarget.button,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.smd,
+      paddingHorizontal: theme.spacing.smd,
+      paddingVertical: theme.spacing.smd,
+      marginBottom: theme.spacing.md,
+      borderRadius: theme.radii.card,
+      borderWidth: 1.5,
+      borderColor: theme.colors.dangerBorder,
+      backgroundColor: theme.colors.dangerSurface,
+    },
+    redAlertEntryPressed: {
+      opacity: 0.9,
+    },
+    redAlertIconWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: theme.radii.pill,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.dangerBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    redAlertCopy: {
+      flex: 1,
+    },
+    redAlertTitle: {
+      color: theme.colors.dangerText,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+    },
+    redAlertSubtitle: {
+      color: theme.colors.dangerText,
+      fontSize: theme.typography.small,
+      lineHeight: theme.typography.lineHeight.small,
+      fontFamily: theme.typography.fontFamily.regular,
+      marginTop: theme.spacing.xxs,
     },
     formSection: {
       width: '100%',
