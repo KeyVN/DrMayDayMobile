@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { launchImageLibrary } from 'react-native-image-picker';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type {
+  AvatarUploadFile,
   BranchSummary,
   PatientProfile,
   SlideGender,
@@ -20,6 +22,7 @@ import { DatePickerField } from '../../../core/ui/DatePickerField';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
+import { OfflineBanner } from '../../../core/ui/OfflineBanner';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { SegmentedControl } from '../../../core/ui/SegmentedControl';
 import { StateView } from '../../../core/ui/StateView';
@@ -28,15 +31,21 @@ import { KeyValueRow } from '../../../core/ui/V3DataDisplay';
 import { WarmCard } from '../../../core/ui/WarmCard';
 import { useLogoutMutation } from '../../auth/hooks/useAuthActions';
 import {
+  requestLibraryAccess,
+  showCameraPermissionDenied,
+} from '../../media/services/mediaPermissions';
+import {
   createProfileFormSchema,
   type ProfileFormValues,
 } from '../api/profileMapper';
 import {
   BRANCHES_QUERY_KEY,
+  deleteProfileAvatar,
   getProfile,
   listBranches,
   PROFILE_QUERY_KEY,
   updateProfile,
+  uploadProfileAvatar,
 } from '../api/profileRepository';
 
 export type ProfileScreenProps = NativeStackScreenProps<
@@ -205,6 +214,109 @@ export function ProfileScreen({
     },
   });
 
+  const uploadAvatarMutation = useMutation({
+    mutationFn: (file: AvatarUploadFile) => uploadProfileAvatar(file),
+    onSuccess: response => {
+      setSubmitError(null);
+      setSuccessMessage('Cập nhật ảnh đại diện thành công.');
+      queryClient.setQueryData<PatientProfile | undefined>(
+        PROFILE_QUERY_KEY,
+        prev =>
+          prev ? { ...prev, avatarUrl: response.avatar_url } : prev,
+      );
+      queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
+    },
+    onError: error => {
+      setSuccessMessage(null);
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Không thể tải ảnh đại diện. Vui lòng thử lại.';
+      setSubmitError(message);
+    },
+  });
+
+  const deleteAvatarMutation = useMutation({
+    mutationFn: () => deleteProfileAvatar(),
+    onSuccess: () => {
+      setSubmitError(null);
+      setSuccessMessage('Đã xóa ảnh đại diện.');
+      queryClient.setQueryData<PatientProfile | undefined>(
+        PROFILE_QUERY_KEY,
+        prev => (prev ? { ...prev, avatarUrl: null } : prev),
+      );
+      queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
+    },
+    onError: error => {
+      setSuccessMessage(null);
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Không thể xóa ảnh đại diện. Vui lòng thử lại.';
+      setSubmitError(message);
+    },
+  });
+
+  const isAvatarMutating =
+    uploadAvatarMutation.isPending || deleteAvatarMutation.isPending;
+
+  const handlePickAvatar = useCallback(async () => {
+    if (isOffline || isAvatarMutating) {
+      return;
+    }
+    const granted = await requestLibraryAccess();
+    if (!granted) {
+      return;
+    }
+    try {
+      const response = await launchImageLibrary({
+        mediaType: 'photo',
+        selectionLimit: 1,
+        assetRepresentationMode: 'compatible',
+        maxWidth: 1024,
+        maxHeight: 1024,
+        quality: 0.8,
+      });
+      if (response.didCancel) {
+        return;
+      }
+      if (response.errorCode === 'permission') {
+        showCameraPermissionDenied();
+        return;
+      }
+      if (response.errorCode) {
+        setSuccessMessage(null);
+        setSubmitError(
+          response.errorMessage ?? 'Không thể truy cập thư viện ảnh.',
+        );
+        return;
+      }
+      const asset = response.assets?.find(item => Boolean(item.uri));
+      if (!asset?.uri) {
+        return;
+      }
+      setSuccessMessage(null);
+      setSubmitError(null);
+      uploadAvatarMutation.mutate({
+        uri: asset.uri,
+        name: asset.fileName ?? 'avatar.jpg',
+        type: asset.type ?? 'image/jpeg',
+      });
+    } catch {
+      setSuccessMessage(null);
+      setSubmitError('Không thể mở thư viện ảnh. Vui lòng thử lại.');
+    }
+  }, [isOffline, isAvatarMutating, uploadAvatarMutation]);
+
+  const handleDeleteAvatar = useCallback(() => {
+    if (isOffline || isAvatarMutating || !profileQuery.data?.avatarUrl) {
+      return;
+    }
+    setSuccessMessage(null);
+    setSubmitError(null);
+    deleteAvatarMutation.mutate();
+  }, [isOffline, isAvatarMutating, profileQuery.data?.avatarUrl, deleteAvatarMutation]);
+
   const onSubmit = handleSubmit(values => {
     setSuccessMessage(null);
     setSubmitError(null);
@@ -296,32 +408,97 @@ export function ProfileScreen({
     sessionUser?.fullName?.trim() ||
     (isDoctor ? 'Bác sĩ Dr Mày Đay' : 'Bệnh nhân Dr Mày Đay');
 
+  const hasAvatar = Boolean(profileQuery.data?.avatarUrl?.trim());
+
   return (
-    <ScreenContainer testID="profile-home-screen" edges={PROFILE_SCREEN_EDGES}>
-      <View style={styles.section}>
-        <WarmCard testID="profile-summary-card" style={styles.summaryCard}>
-          <View style={styles.summaryHeader}>
-            <AvatarBadge
-              testID="profile-avatar-badge"
-              name={summaryName}
-              variant="doctor"
-              size={52}
-            />
-            <View style={styles.summaryHeaderInfo}>
-              <Text style={styles.summaryName}>{summaryName}</Text>
-              <Text style={styles.summaryMeta} numberOfLines={1}>
-                {isDoctor
-                  ? selectedBranchName ?? 'Cập nhật chi nhánh công tác'
-                  : profileQuery.data?.fullAddress ||
-                    'Quản lý thông tin hành chính & BHYT'}
-              </Text>
+    <View style={styles.root}>
+      <OfflineBanner
+        isOffline={isOffline}
+        message="Đang ngoại tuyến — chỉ xem hồ sơ đã lưu."
+        testID="profile-offline-banner"
+        style={styles.pinnedOfflineBanner}
+      />
+      <ScreenContainer
+        testID="profile-home-screen"
+        edges={PROFILE_SCREEN_EDGES}
+        showOfflineBanner={false}
+      >
+        <View style={styles.section}>
+          <WarmCard testID="profile-summary-card" style={styles.summaryCard}>
+            <View style={styles.summaryHeader}>
+              <AvatarBadge
+                testID="profile-avatar-badge"
+                name={summaryName}
+                imageUrl={profileQuery.data?.avatarUrl}
+                variant={isDoctor ? 'doctor' : 'patient'}
+                size={52}
+              />
+              <View style={styles.summaryHeaderInfo}>
+                <Text style={styles.summaryName}>{summaryName}</Text>
+                <Text style={styles.summaryMeta} numberOfLines={2}>
+                  {isDoctor
+                    ? selectedBranchName ?? 'Cập nhật chi nhánh công tác'
+                    : profileQuery.data?.fullAddress ||
+                      'Quản lý thông tin hành chính & BHYT'}
+                </Text>
+              </View>
+              <StatusBadge
+                testID="profile-role-badge"
+                label={isDoctor ? 'Bác sĩ' : 'Bệnh nhân'}
+                tone={isDoctor ? 'teal' : 'info'}
+              />
             </View>
-            <StatusBadge
-              testID="profile-role-badge"
-              label={isDoctor ? 'Bác sĩ' : 'Bệnh nhân'}
-              tone={isDoctor ? 'teal' : 'info'}
-            />
-          </View>
+
+            <View style={styles.avatarActionsRow}>
+              <Pressable
+                testID="profile-avatar-upload-button"
+                accessibilityRole="button"
+                accessibilityLabel={hasAvatar ? 'Đổi ảnh đại diện' : 'Tải ảnh đại diện'}
+                disabled={isOffline || isAvatarMutating}
+                onPress={handlePickAvatar}
+                style={({ pressed }) => [
+                  styles.avatarActionButton,
+                  (isOffline || isAvatarMutating) &&
+                    styles.avatarActionButtonDisabled,
+                  pressed && styles.avatarActionButtonPressed,
+                ]}
+              >
+                <AppIcon
+                  name="camera"
+                  size={15}
+                  color={theme.colors.primary}
+                />
+                <Text style={styles.avatarActionText}>
+                  {uploadAvatarMutation.isPending
+                    ? 'Đang tải ảnh...'
+                    : hasAvatar
+                      ? 'Đổi ảnh'
+                      : 'Tải ảnh lên'}
+                </Text>
+              </Pressable>
+
+              {hasAvatar ? (
+                <Pressable
+                  testID="profile-avatar-delete-button"
+                  accessibilityRole="button"
+                  accessibilityLabel="Xóa ảnh đại diện"
+                  disabled={isOffline || isAvatarMutating}
+                  onPress={handleDeleteAvatar}
+                  style={({ pressed }) => [
+                    styles.avatarDeleteButton,
+                    (isOffline || isAvatarMutating) &&
+                      styles.avatarActionButtonDisabled,
+                    pressed && styles.avatarActionButtonPressed,
+                  ]}
+                >
+                  <Text style={styles.avatarDeleteText}>
+                    {deleteAvatarMutation.isPending
+                      ? 'Đang xóa...'
+                      : 'Xóa ảnh'}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
 
           <View style={styles.summaryDivider} />
 
@@ -682,11 +859,23 @@ export function ProfileScreen({
         {accountActions}
       </View>
     </ScreenContainer>
+    </View>
   );
 }
 
 function createStyles(theme: ThemeTokens) {
   return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: theme.colors.background,
+    },
+    pinnedOfflineBanner: {
+      marginHorizontal: theme.spacing.md,
+      marginTop: theme.spacing.sm,
+      paddingVertical: theme.spacing.sm,
+      paddingHorizontal: theme.spacing.smd,
+      paddingLeft: theme.spacing.smd + 3,
+    },
     section: {
       width: '100%',
     },
@@ -701,6 +890,53 @@ function createStyles(theme: ThemeTokens) {
     summaryHeaderInfo: {
       flex: 1,
       minWidth: 0,
+    },
+    avatarActionsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.sm,
+      marginTop: theme.spacing.smd,
+    },
+    avatarActionButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.xs,
+      minHeight: 38,
+      paddingHorizontal: theme.spacing.smd,
+      paddingVertical: theme.spacing.xs,
+      borderRadius: theme.radii.pill,
+      borderWidth: 1,
+      borderColor: theme.colors.primary,
+      backgroundColor: theme.colors.primarySoft,
+    },
+    avatarDeleteButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: 38,
+      paddingHorizontal: theme.spacing.smd,
+      paddingVertical: theme.spacing.xs,
+      borderRadius: theme.radii.pill,
+      borderWidth: 1,
+      borderColor: theme.colors.dangerBorder,
+      backgroundColor: theme.colors.dangerSurface,
+    },
+    avatarActionButtonDisabled: {
+      opacity: 0.5,
+    },
+    avatarActionButtonPressed: {
+      opacity: 0.85,
+    },
+    avatarActionText: {
+      color: theme.colors.primary,
+      fontSize: theme.typography.caption,
+      fontFamily: theme.typography.fontFamily.semibold,
+      fontWeight: theme.typography.fontWeight.semibold,
+    },
+    avatarDeleteText: {
+      color: theme.colors.danger,
+      fontSize: theme.typography.caption,
+      fontFamily: theme.typography.fontFamily.semibold,
+      fontWeight: theme.typography.fontWeight.semibold,
     },
     summaryName: {
       color: theme.colors.text,

@@ -318,26 +318,26 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
     });
 
     it('maps UpdateProfilePayload to /profile/person (unaccented Nu, preserved DOB) and /profile/patient', () => {
-      expect(
-        mapProfileToPersonUpdateDto(
-          {
-            fullName: 'Trần Thị Mai',
-            gender: 'female',
-            yearOfBirth: 1990,
-            hamletAddress: '12 Nguyễn Trãi',
-            communeAddress: 'Thanh Xuân',
-            cityAddress: 'Hà Nội',
-          },
-          { previousDateOfBirth: '1990-05-12' },
-        ),
-      ).toEqual({
+      const personDto = mapProfileToPersonUpdateDto(
+        {
+          fullName: 'Trần Thị Mai',
+          gender: 'female',
+          yearOfBirth: 1990,
+          hamletAddress: '12 Nguyễn Trãi',
+          communeAddress: 'Thanh Xuân',
+          cityAddress: 'Hà Nội',
+        },
+        { previousDateOfBirth: '1990-05-12' },
+      );
+      expect(personDto).toEqual({
         full_name: 'Trần Thị Mai',
         gender: 'Nu',
         date_of_birth: '1990-05-12',
-        address_line: '12 Nguyễn Trãi',
+        street_address: '12 Nguyễn Trãi',
         ward_commune: 'Thanh Xuân',
         province_city: 'Hà Nội',
       });
+      expect('address_line' in personDto).toBe(false);
 
       expect(
         mapProfileToPersonUpdateDto({
@@ -349,7 +349,13 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
       });
 
       expect(normalizeBackendOccupation('Công nhân')).toBe('Cong nhan');
-      expect(normalizeBackendOccupation('Lập trình viên')).toBe('Khac');
+      expect(normalizeBackendOccupation('Lập trình viên')).toBe(
+        'Lập trình viên',
+      );
+      expect(normalizeBackendOccupation('  Kỹ sư phần mềm  ')).toBe(
+        'Kỹ sư phần mềm',
+      );
+      expect(normalizeBackendOccupation('   ')).toBe('Khac');
 
       expect(
         mapProfileToPatientUpdateDto(
