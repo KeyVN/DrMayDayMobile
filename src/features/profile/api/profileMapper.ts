@@ -74,7 +74,8 @@ export type BackendOccupation =
   | 'Nong dan'
   | 'Hoc sinh - Sinh vien'
   | 'Can bo cong chuc'
-  | 'Khac';
+  | 'Khac'
+  | (string & {});
 
 export interface BackendPersonUpdateDto {
   full_name?: string;
@@ -83,7 +84,7 @@ export interface BackendPersonUpdateDto {
   phone_number?: string;
   province_city?: string;
   ward_commune?: string;
-  address_line?: string;
+  street_address?: string;
 }
 
 export interface BackendPatientUpdateDto {
@@ -609,8 +610,12 @@ const OCCUPATION_ALIASES: Record<string, BackendOccupation> = {
 export function normalizeBackendOccupation(
   career: string | null | undefined,
 ): BackendOccupation {
-  const normalized = career?.trim().toLowerCase() ?? '';
-  return OCCUPATION_ALIASES[normalized] ?? 'Khac';
+  const trimmed = career?.trim() ?? '';
+  if (!trimmed) {
+    return 'Khac';
+  }
+  const normalized = trimmed.toLowerCase();
+  return OCCUPATION_ALIASES[normalized] ?? trimmed;
 }
 
 /**
@@ -648,9 +653,9 @@ export function mapProfileToPersonUpdateDto(
     }
   }
 
-  const addressLine = normalizeNullableString(payload.hamletAddress);
-  if (addressLine) {
-    dto.address_line = addressLine;
+  const streetAddress = normalizeNullableString(payload.hamletAddress);
+  if (streetAddress) {
+    dto.street_address = streetAddress;
   }
 
   const wardCommune = normalizeNullableString(payload.communeAddress);

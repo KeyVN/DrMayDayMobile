@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import {
+  Image,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -728,6 +729,61 @@ describe('V3 Warm Paper & Ink Primitives', () => {
             typeof node.type === 'string' && node.props.testID === 'toast-off',
         ).length,
       ).toBe(0);
+
+      await act(async () => {
+        tree.unmount();
+      });
+    });
+
+    it('renders AvatarBadge image when imageUrl is provided and falls back to initials on empty/error', async () => {
+      const tree = await renderWithTheme(
+        <>
+          <AvatarBadge
+            testID="avatar-img"
+            name="Nguyễn Minh An"
+            imageUrl="https://example.com/avatar.jpg"
+            variant="patient"
+            size={52}
+          />
+          <AvatarBadge
+            name="Trần Bình"
+            imageUrl="https://example.com/no-testid.jpg"
+            variant="patient"
+          />
+          <AvatarBadge
+            testID="avatar-blank-url"
+            name="Lê Hoa"
+            imageUrl="   "
+            variant="patient"
+          />
+        </>,
+      );
+
+      const avatarImage = tree.root.findByProps({
+        testID: 'avatar-img-image',
+      });
+      expect(avatarImage.props.source).toEqual({
+        uri: 'https://example.com/avatar.jpg',
+      });
+
+      // Fallback when image fails to load
+      await act(async () => {
+        avatarImage.props.onError();
+      });
+      const fallbackAvatar = findStyledByTestId(tree, 'avatar-img');
+      expect(fallbackAvatar.findByType(Text).props.children).toBe('MA');
+      expect(
+        tree.root.findAllByProps({ testID: 'avatar-img-image' }).length,
+      ).toBe(0);
+
+      // Avatar without testID still renders an Image
+      expect(tree.root.findAllByType(Image).length).toBe(1);
+
+      // Whitespace-only imageUrl falls back immediately to initials
+      expect(
+        findStyledByTestId(tree, 'avatar-blank-url').findByType(Text).props
+          .children,
+      ).toBe('LH');
 
       await act(async () => {
         tree.unmount();

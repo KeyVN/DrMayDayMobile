@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  Image,
   StyleSheet,
   Text,
   View,
@@ -170,6 +171,7 @@ export type AvatarBadgeVariant = 'doctor' | 'patient';
 export interface AvatarBadgeProps {
   initials?: string;
   name?: string;
+  imageUrl?: string | null;
   variant?: AvatarBadgeVariant;
   size?: number;
   testID?: string;
@@ -198,12 +200,14 @@ function deriveInitials(name?: string): string {
 export function AvatarBadge({
   initials,
   name,
+  imageUrl,
   variant = 'patient',
   size = 48,
   testID,
   style,
 }: AvatarBadgeProps): React.JSX.Element {
   const theme = useTheme();
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const displayInitials = (initials ?? deriveInitials(name)).toUpperCase();
   const isDoctor = variant === 'doctor';
   const backgroundColor = isDoctor
@@ -214,6 +218,9 @@ export function AvatarBadge({
     : theme.colors.primary;
   const borderRadius = Math.round(size / 3);
   const fontSize = size <= 40 ? 12 : Math.round(size * 0.32);
+  const trimmedImageUrl = imageUrl?.trim() || null;
+  const showImage =
+    trimmedImageUrl !== null && failedImageUrl !== trimmedImageUrl;
 
   return (
     <View
@@ -230,16 +237,26 @@ export function AvatarBadge({
         style,
       ]}
     >
-      <Text
-        style={{
-          color: textColor,
-          fontSize,
-          fontFamily: theme.typography.fontFamily.extrabold,
-          fontWeight: theme.typography.fontWeight.extrabold,
-        }}
-      >
-        {displayInitials}
-      </Text>
+      {showImage ? (
+        <Image
+          testID={testID ? `${testID}-image` : undefined}
+          source={{ uri: trimmedImageUrl }}
+          resizeMode="cover"
+          onError={() => setFailedImageUrl(trimmedImageUrl)}
+          style={styles.avatarImage}
+        />
+      ) : (
+        <Text
+          style={{
+            color: textColor,
+            fontSize,
+            fontFamily: theme.typography.fontFamily.extrabold,
+            fontWeight: theme.typography.fontWeight.extrabold,
+          }}
+        >
+          {displayInitials}
+        </Text>
+      )}
     </View>
   );
 }
@@ -264,5 +281,10 @@ const styles = StyleSheet.create({
   avatar: {
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
 });

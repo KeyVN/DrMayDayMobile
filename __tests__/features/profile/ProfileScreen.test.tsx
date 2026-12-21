@@ -2,11 +2,14 @@ import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as ImagePicker from 'react-native-image-picker';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import { defaultThemeTokens } from '../../../src/core/theme/tokens';
 import * as sessionStore from '../../../src/core/session/sessionStore';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import * as QueryPersistProvider from '../../../src/core/storage/QueryPersistProvider';
 import { authRepository } from '../../../src/features/auth/api/authRepository';
+import * as mediaPermissions from '../../../src/features/media/services/mediaPermissions';
 import * as profileRepository from '../../../src/features/profile/api/profileRepository';
 import { ProfileScreen } from '../../../src/features/profile/screens/ProfileScreen';
 import type {
@@ -338,11 +341,122 @@ describe('ProfileScreen', () => {
       accessibilityRole: 'button',
     });
     expect(saveButton.props.disabled).toBe(true);
+    expect(
+      tree.root.findAllByProps({ testID: 'profile-offline-banner' }).length,
+    ).toBeGreaterThan(0);
+    const uploadButton = tree.root.findByProps({
+      testID: 'profile-avatar-upload-button',
+      accessibilityRole: 'button',
+    });
+    expect(uploadButton.props.disabled).toBe(true);
 
     await act(async () => {
       tree.unmount();
     });
     queryClient.clear();
+  });
+
+  it('uses patient AvatarBadge variant, allows up to 2 lines for header address, and uploads/deletes avatar', async () => {
+    const profileWithAvatar: PatientProfile = {
+      ...sampleProfile,
+      avatarUrl: 'https://example.com/initial-avatar.jpg',
+    };
+    jest
+      .spyOn(profileRepository, 'getProfile')
+      .mockResolvedValue(profileWithAvatar);
+    jest.spyOn(mediaPermissions, 'requestLibraryAccess').mockResolvedValue(true);
+    const uploadSpy = jest
+      .spyOn(profileRepository, 'uploadProfileAvatar')
+      .mockResolvedValue({
+        avatar_url: 'https://example.com/updated-avatar.jpg',
+      });
+    const deleteSpy = jest
+      .spyOn(profileRepository, 'deleteProfileAvatar')
+      .mockResolvedValue(undefined);
+    const pickerSpy = jest
+      .spyOn(ImagePicker, 'launchImageLibrary')
+      .mockResolvedValueOnce({ didCancel: true })
+      .mockResolvedValueOnce({
+        assets: [
+          {
+            uri: 'file:///tmp/new-avatar.jpg',
+            fileName: 'new-avatar.jpg',
+            type: 'image/jpeg',
+          },
+        ],
+      });
+
+    const navigation = { navigate: jest.fn() };
+    const { tree, queryClient } = await renderProfileScreen(navigation);
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+    try {
+      const { StyleSheet } = require('react-native');
+      const avatarView = tree.root
+        .findAllByProps({ testID: 'profile-avatar-badge' })
+        .find(node => Boolean(node.props.style));
+      expect(StyleSheet.flatten(avatarView!.props.style).backgroundColor).toBe(
+        defaultThemeTokens.colors.primarySoft,
+      );
+
+      // Header address allows 2 lines instead of truncating to 1
+      const addressNode = tree.root.findByProps({
+        children: sampleProfile.fullAddress,
+      });
+      expect(addressNode.props.numberOfLines).toBe(2);
+
+      // Image is rendered
+      expect(
+        tree.root.findByProps({ testID: 'profile-avatar-badge-image' }).props
+          .source,
+      ).toEqual({ uri: 'https://example.com/initial-avatar.jpg' });
+
+      const uploadBtn = tree.root.findByProps({
+        testID: 'profile-avatar-upload-button',
+        accessibilityRole: 'button',
+      });
+
+      // Cancelled pick does not mutate or report error
+      await act(async () => {
+        uploadBtn.props.onPress();
+      });
+      await flushMicrotasks();
+      expect(pickerSpy).toHaveBeenCalledTimes(1);
+      expect(uploadSpy).not.toHaveBeenCalled();
+
+      // Valid pick uploads and invalidates profile query
+      await act(async () => {
+        uploadBtn.props.onPress();
+      });
+      await flushMicrotasks();
+      expect(uploadSpy).toHaveBeenCalledWith({
+        uri: 'file:///tmp/new-avatar.jpg',
+        name: 'new-avatar.jpg',
+        type: 'image/jpeg',
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: profileRepository.PROFILE_QUERY_KEY,
+      });
+
+      // Delete avatar clears it and invalidates profile query
+      const deleteBtn = tree.root.findByProps({
+        testID: 'profile-avatar-delete-button',
+        accessibilityRole: 'button',
+      });
+      await act(async () => {
+        deleteBtn.props.onPress();
+      });
+      await flushMicrotasks();
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: profileRepository.PROFILE_QUERY_KEY,
+      });
+    } finally {
+      await act(async () => {
+        tree.unmount();
+      });
+      queryClient.clear();
+    }
   });
 
   it('keeps NotificationSettings, ChangePassword, and Logout accessible when profile fetch fails', async () => {
