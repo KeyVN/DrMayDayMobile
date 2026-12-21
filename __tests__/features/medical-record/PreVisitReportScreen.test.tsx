@@ -14,10 +14,14 @@ import {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ApiError } from '../../../src/core/api/apiClient';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import * as lesionRepository from '../../../src/features/lesion/api/lesionRepository';
 import { resetPreVisitReportMockStore } from '../../../src/features/medical-record/api/preVisitReportMock';
 import { preVisitReportRepository } from '../../../src/features/medical-record/api/preVisitReportRepository';
 import {
+  PREVISIT_REASSURANCE_MESSAGE,
   PreVisitReportScreen,
+  composeSideEffectsDescription,
+  parseSideEffectsDescription,
   type PreVisitReportScreenProps,
 } from '../../../src/features/medical-record/screens/PreVisitReportScreen';
 
@@ -223,6 +227,161 @@ describe('PreVisitReportScreen (B.9)', () => {
         screen.getByTestId('previsit-submit-btn').props.accessibilityState
           ?.disabled,
       ).toBe(true);
+    });
+  });
+
+  it('shows B.9a reassurance message, syncs B.9b side-effect chips bidirectionally, and embeds B.10 timeline', async () => {
+    // Pure helper round-trip checks
+    expect(
+      parseSideEffectsDescription('Buồn ngủ, Khô miệng — hơi mệt buổi sáng'),
+    ).toEqual({
+      selectedLabels: ['Buồn ngủ', 'Khô miệng'],
+      note: 'hơi mệt buổi sáng',
+    });
+    expect(
+      composeSideEffectsDescription(
+        ['Đau đầu', 'Buồn ngủ'],
+        'hơi chóng mặt',
+      ),
+    ).toBe('Buồn ngủ, Đau đầu — hơi chóng mặt');
+
+    jest
+      .spyOn(lesionRepository, 'listLesionEpisodes')
+      .mockRejectedValueOnce(new Error('Photo service offline'));
+    const upsertSpy = jest.spyOn(
+      preVisitReportRepository,
+      'upsertPreVisitReport',
+    );
+
+    const route: PreVisitReportScreenProps['route'] = {
+      key: 'PreVisit-chips',
+      name: 'PreVisitReport',
+      params: {
+        examId: 'exam-chips',
+        medicalRecordId: 'mr-001',
+        followUpDate: '2026-12-28',
+      },
+    };
+
+    await render(
+      wrapWithProviders(
+        <PreVisitReportScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-reassurance-box')).toBeTruthy();
+      expect(screen.getByText(PREVISIT_REASSURANCE_MESSAGE)).toBeTruthy();
+      expect(screen.getByTestId('previsit-photo-timeline-card')).toBeTruthy();
+      expect(screen.getByTestId('previsit-photo-timeline-error')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('adherence-option-regular'));
+    await fireEvent.press(screen.getByTestId('response-option-improved_well'));
+
+    // Enable side effects and tap 2 chips
+    await fireEvent(
+      screen.getByTestId('previsit-side-effects-switch'),
+      'valueChange',
+      true,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('side-effect-chip-sleepiness')).toBeTruthy();
+      expect(screen.getByTestId('side-effect-chip-dry_mouth')).toBeTruthy();
+      expect(screen.getByTestId('side-effect-chip-headache')).toBeTruthy();
+      expect(screen.getByTestId('side-effect-chip-weight_gain')).toBeTruthy();
+      expect(screen.getByTestId('side-effect-chip-other')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('side-effect-chip-sleepiness'));
+    await fireEvent.press(screen.getByTestId('side-effect-chip-headache'));
+    expect(
+      screen.getByTestId('side-effects-description-input').props.value,
+    ).toBe('Buồn ngủ, Đau đầu');
+
+    // Append custom note and ensure chips stay selected
+    await fireEvent.changeText(
+      screen.getByTestId('side-effects-description-input'),
+      'Buồn ngủ, Đau đầu — hơi mệt buổi sáng',
+    );
+    expect(
+      screen.getByTestId('side-effect-chip-sleepiness').props.accessibilityState
+        ?.selected,
+    ).toBe(true);
+    expect(
+      screen.getByTestId('side-effect-chip-headache').props.accessibilityState
+        ?.selected,
+    ).toBe(true);
+    expect(
+      screen.getByTestId('side-effect-chip-dry_mouth').props.accessibilityState
+        ?.selected,
+    ).toBe(false);
+
+    // Photo API error MUST NOT block B.9 submit
+    await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
+    await waitFor(() => {
+      expect(upsertSpy).toHaveBeenCalledWith('exam-chips', {
+        medication_adherence: 'regular',
+        non_adherence_reasons: [],
+        non_adherence_other_reason: null,
+        has_side_effects: true,
+        side_effects_description: 'Buồn ngủ, Đau đầu — hơi mệt buổi sáng',
+        treatment_response: 'improved_well',
+        question_for_doctor: null,
+      });
+      expect(screen.getByTestId('previsit-success-banner')).toBeTruthy();
+    });
+  });
+
+  it('pre-selects matching side-effect chips when hydrating existing report from server', async () => {
+    jest
+      .spyOn(preVisitReportRepository, 'getPreVisitReport')
+      .mockResolvedValueOnce({
+        report_id: 'rep-hydrate',
+        exam_id: 'exam-hydrate',
+        record_id: 'mr-001',
+        follow_up_date: '2026-12-30',
+        medication_adherence: 'regular',
+        non_adherence_reasons: [],
+        non_adherence_other_reason: null,
+        has_side_effects: true,
+        side_effects_description: 'Buồn ngủ, Khô miệng — hơi mệt buổi sáng',
+        treatment_response: 'partially_improved',
+        question_for_doctor: null,
+        locked: false,
+      });
+
+    const route: PreVisitReportScreenProps['route'] = {
+      key: 'PreVisit-hydrate',
+      name: 'PreVisitReport',
+      params: {
+        examId: 'exam-hydrate',
+        medicalRecordId: 'mr-001',
+        followUpDate: '2026-12-30',
+      },
+    };
+
+    await render(
+      wrapWithProviders(
+        <PreVisitReportScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('side-effect-chip-sleepiness').props
+          .accessibilityState?.selected,
+      ).toBe(true);
+      expect(
+        screen.getByTestId('side-effect-chip-dry_mouth').props
+          .accessibilityState?.selected,
+      ).toBe(true);
+      expect(
+        screen.getByTestId('side-effect-chip-headache').props.accessibilityState
+          ?.selected,
+      ).toBe(false);
     });
   });
 });

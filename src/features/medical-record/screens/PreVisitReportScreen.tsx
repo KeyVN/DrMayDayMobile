@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme } from '../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import {
   AlertBox,
   AppIcon,
@@ -30,6 +30,7 @@ import {
   preVisitReportRepository,
   type PreVisitReportResponse,
 } from '../api/preVisitReportRepository';
+import { PreVisitPhotoTimelineCard } from '../components/PreVisitPhotoTimelineCard';
 
 export type PreVisitReportScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
@@ -39,12 +40,100 @@ export type PreVisitReportScreenProps = NativeStackScreenProps<
 export const PRE_VISIT_REPORT_QUERY_KEY = (examId: string) =>
   ['pre-visit-report', examId] as const;
 
+export const SIDE_EFFECT_CHIP_OPTIONS = [
+  { value: 'sleepiness', label: 'Buồn ngủ' },
+  { value: 'dry_mouth', label: 'Khô miệng' },
+  { value: 'headache', label: 'Đau đầu' },
+  { value: 'weight_gain', label: 'Tăng cân' },
+  { value: 'other', label: 'Khác' },
+] as const;
+
+export const PREVISIT_REASSURANCE_MESSAGE =
+  'Trả lời thật giúp bác sĩ điều chỉnh phác đồ đúng — không ai đánh giá bạn.';
+
+const SIDE_EFFECT_SEPARATOR = ' — ';
+
+export function parseSideEffectsDescription(
+  description: string | null | undefined,
+): { selectedLabels: string[]; note: string } {
+  const raw = (description ?? '').trim();
+  if (!raw) {
+    return { selectedLabels: [], note: '' };
+  }
+
+  const labelByLower = new Map<string, string>(
+    SIDE_EFFECT_CHIP_OPTIONS.map(option => [
+      option.label.toLowerCase(),
+      option.label,
+    ]),
+  );
+
+  const separatorIndex = raw.indexOf(SIDE_EFFECT_SEPARATOR);
+  const head = separatorIndex >= 0 ? raw.slice(0, separatorIndex) : raw;
+  const tail =
+    separatorIndex >= 0 ? raw.slice(separatorIndex + SIDE_EFFECT_SEPARATOR.length).trim() : '';
+
+  const selectedSet = new Set<string>();
+  const unmatchedParts: string[] = [];
+
+  for (const part of head.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const matched = labelByLower.get(trimmed.toLowerCase());
+    if (matched) {
+      selectedSet.add(matched);
+    } else {
+      unmatchedParts.push(trimmed);
+    }
+  }
+
+  const noteParts = [...unmatchedParts];
+  if (tail) {
+    noteParts.push(tail);
+  }
+
+  const selectedLabels = SIDE_EFFECT_CHIP_OPTIONS.filter(option =>
+    selectedSet.has(option.label),
+  ).map(option => option.label);
+
+  return {
+    selectedLabels,
+    note: noteParts.join(', '),
+  };
+}
+
+export function composeSideEffectsDescription(
+  selectedLabels: readonly string[],
+  note: string,
+): string {
+  const selectedSet = new Set(selectedLabels);
+  const orderedLabels = SIDE_EFFECT_CHIP_OPTIONS.filter(option =>
+    selectedSet.has(option.label),
+  ).map(option => option.label);
+  const trimmedNote = note.trim();
+
+  if (orderedLabels.length > 0 && trimmedNote) {
+    return `${orderedLabels.join(', ')}${SIDE_EFFECT_SEPARATOR}${trimmedNote}`;
+  }
+  if (orderedLabels.length > 0) {
+    return orderedLabels.join(', ');
+  }
+  return trimmedNote;
+}
+
 export function PreVisitReportScreen({
   route,
 }: PreVisitReportScreenProps): React.JSX.Element {
   const theme = useTheme();
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const queryClient = useQueryClient();
-  const { examId, followUpDate: routeFollowUpDate } = route.params;
+  const {
+    examId,
+    medicalRecordId,
+    followUpDate: routeFollowUpDate,
+  } = route.params;
   const { isOffline } = useNetworkStatus();
 
   const [medicationAdherence, setMedicationAdherence] = useState<string>('');
@@ -133,6 +222,24 @@ export function PreVisitReportScreen({
   );
   const showNonAdherenceSection =
     Boolean(medicationAdherence) && medicationAdherence !== 'regular';
+
+  const selectedSideEffectLabels = useMemo(
+    () => parseSideEffectsDescription(sideEffectsDescription).selectedLabels,
+    [sideEffectsDescription],
+  );
+
+  const toggleSideEffectChip = (label: string) => {
+    if (isReadOnly) {
+      return;
+    }
+    const parsed = parseSideEffectsDescription(sideEffectsDescription);
+    const nextLabels = parsed.selectedLabels.includes(label)
+      ? parsed.selectedLabels.filter(item => item !== label)
+      : [...parsed.selectedLabels, label];
+    setSideEffectsDescription(
+      composeSideEffectsDescription(nextLabels, parsed.note),
+    );
+  };
 
   const toggleNonAdherenceReason = (value: string) => {
     if (isReadOnly) {
@@ -310,6 +417,12 @@ export function PreVisitReportScreen({
         >
           1. Mức độ tuân thủ dùng thuốc *
         </Text>
+        <AlertBox
+          testID="previsit-reassurance-box"
+          tone="info"
+          message={PREVISIT_REASSURANCE_MESSAGE}
+          style={dynamicStyles.reassuranceBox}
+        />
         <View
           style={[
             styles.chipWrap,
@@ -426,17 +539,35 @@ export function PreVisitReportScreen({
         </View>
 
         {hasSideEffects ? (
-          <FormField
-            testID="side-effects-description-input"
-            label="Mô tả tác dụng phụ"
-            required
-            placeholder="Ví dụ: Buồn ngủ nhẹ sau khi uống thuốc sáng..."
-            value={sideEffectsDescription}
-            onChangeText={setSideEffectsDescription}
-            editable={!isReadOnly}
-            multiline
-            containerStyle={{ marginTop: theme.spacing.sm }}
-          />
+          <View style={dynamicStyles.sideEffectsDetails}>
+            <Text style={dynamicStyles.sideEffectsChipLabel}>
+              Chọn nhanh tác dụng phụ (có thể chọn nhiều)
+            </Text>
+            <View style={dynamicStyles.sideEffectsChipWrap}>
+              {SIDE_EFFECT_CHIP_OPTIONS.map(option => (
+                <FilterChip
+                  key={option.value}
+                  testID={`side-effect-chip-${option.value}`}
+                  label={option.label}
+                  tone="ink"
+                  selected={selectedSideEffectLabels.includes(option.label)}
+                  disabled={isReadOnly}
+                  onPress={() => toggleSideEffectChip(option.label)}
+                />
+              ))}
+            </View>
+            <FormField
+              testID="side-effects-description-input"
+              label="Mô tả tác dụng phụ"
+              required
+              placeholder="Ví dụ: Buồn ngủ nhẹ sau khi uống thuốc sáng..."
+              value={sideEffectsDescription}
+              onChangeText={setSideEffectsDescription}
+              editable={!isReadOnly}
+              multiline
+              containerStyle={dynamicStyles.sideEffectsInputContainer}
+            />
+          </View>
         ) : null}
       </WarmCard>
 
@@ -485,6 +616,12 @@ export function PreVisitReportScreen({
         />
       </WarmCard>
 
+      <PreVisitPhotoTimelineCard
+        medicalRecordId={existingReport?.record_id ?? medicalRecordId}
+        isOffline={isOffline}
+        readOnly={isLocked}
+      />
+
       <LargeButton
         testID="previsit-submit-btn"
         label={
@@ -529,3 +666,29 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 });
+
+function createDynamicStyles(theme: ThemeTokens) {
+  return StyleSheet.create({
+    reassuranceBox: {
+      marginTop: theme.spacing.sm,
+    },
+    sideEffectsDetails: {
+      marginTop: theme.spacing.sm,
+    },
+    sideEffectsChipLabel: {
+      color: theme.colors.textSecondary,
+      fontSize: theme.typography.caption,
+      fontFamily: theme.typography.fontFamily.medium,
+      fontWeight: theme.typography.fontWeight.medium,
+    },
+    sideEffectsChipWrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: theme.spacing.xs,
+      marginTop: theme.spacing.xs,
+    },
+    sideEffectsInputContainer: {
+      marginTop: theme.spacing.sm,
+    },
+  });
+}
