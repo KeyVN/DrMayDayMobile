@@ -55,8 +55,10 @@ export interface SessionState {
   role: UserRole | null;
   user: SessionUser | null;
   isHydrated: boolean;
+  isLoggingOut: boolean;
   sessionExpiredMessage: string | null;
   sessionNoticeType: SessionNoticeType;
+  setLoggingOut: (loggingOut: boolean) => void;
   hydrateSession: () => Promise<void>;
   setSession: (payload: {
     token: string;
@@ -122,8 +124,10 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   role: null,
   user: null,
   isHydrated: true,
+  isLoggingOut: false,
   sessionExpiredMessage: null,
   sessionNoticeType: 'error',
+  setLoggingOut: loggingOut => set({ isLoggingOut: loggingOut }),
   hydrateSession: async () => {
     try {
       await initializeMedicalEncryptionKey();
@@ -197,6 +201,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       role,
       user,
       isHydrated: true,
+      isLoggingOut: false,
       sessionExpiredMessage: null,
       sessionNoticeType: 'error',
     });
@@ -237,6 +242,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       role: null,
       user: null,
       isHydrated: true,
+      isLoggingOut: false,
       sessionExpiredMessage: reason ?? null,
       sessionNoticeType: noticeType,
     });
@@ -245,6 +251,10 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
 export function getSessionState(): SessionState {
   return useSessionStore.getState();
+}
+
+export function setSessionLoggingOut(loggingOut: boolean): void {
+  useSessionStore.getState().setLoggingOut(loggingOut);
 }
 
 export async function updateSessionTokens(payload: {

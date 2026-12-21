@@ -3,16 +3,18 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { UserRole } from '../../../contracts/auth.contract';
 import type { AuthStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import { AppIcon } from '../../../core/ui/AppIcon';
+import { DatePickerField } from '../../../core/ui/DatePickerField';
+import { getTodayYmd } from '../../../core/ui/dateUtils';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { SegmentedControl } from '../../../core/ui/SegmentedControl';
+import { useSafeAreaInsetsSafe } from '../../../core/ui/useKeyboardAvoidance';
 import { WarmCard } from '../../../core/ui/WarmCard';
 import { getAuthErrorMessage, useSignupMutation } from '../hooks';
 import {
@@ -24,16 +26,22 @@ type SignupScreenProps = NativeStackScreenProps<AuthStackParamList, 'Signup'>;
 
 const STACK_SCREEN_EDGES = ['left', 'right', 'bottom'] as const;
 
-const ROLE_OPTIONS: Array<{ value: UserRole; label: string; testID: string }> =
-  [
-    { value: 'PATIENT', label: 'Bệnh nhân', testID: 'signup-role-patient' },
-    { value: 'DOCTOR', label: 'Bác sĩ', testID: 'signup-role-doctor' },
-  ];
+type SignupGender = 'Nam' | 'Nữ';
+
+const GENDER_OPTIONS: Array<{
+  value: SignupGender;
+  label: string;
+  testID: string;
+}> = [
+  { value: 'Nam', label: 'Nam', testID: 'signup-gender-male' },
+  { value: 'Nữ', label: 'Nữ', testID: 'signup-gender-female' },
+];
 
 export function SignupScreen({
   navigation,
 }: SignupScreenProps): React.JSX.Element {
   const theme = useTheme();
+  const insets = useSafeAreaInsetsSafe();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { isOffline } = useNetworkStatus();
   const signupMutation = useSignupMutation();
@@ -51,6 +59,8 @@ export function SignupScreen({
       full_name: '',
       phone: '',
       email: '',
+      date_of_birth: '',
+      gender: 'Nam',
       password: '',
       confirm_password: '',
       role: 'PATIENT',
@@ -64,9 +74,11 @@ export function SignupScreen({
         full_name: values.full_name.trim(),
         phone: values.phone.trim(),
         email: values.email?.trim() || undefined,
+        date_of_birth: values.date_of_birth?.trim() || undefined,
+        gender: values.gender,
         password: values.password,
         confirm_password: values.confirm_password,
-        role: values.role,
+        role: 'PATIENT',
       });
     } catch (error) {
       setSubmitError(getAuthErrorMessage(error));
@@ -74,11 +86,16 @@ export function SignupScreen({
   };
 
   return (
-    <ScreenContainer testID="auth-signup-screen" edges={STACK_SCREEN_EDGES}>
+    <ScreenContainer
+      testID="auth-signup-screen"
+      edges={STACK_SCREEN_EDGES}
+      keyboardVerticalOffset={insets.top + 56}
+    >
       <View style={styles.header}>
         <Text style={styles.title}>Tạo tài khoản mới</Text>
         <Text style={styles.subtitle}>
-          Đăng ký để bắt đầu khai báo y tế và theo dõi bệnh án
+          Đăng ký tài khoản bệnh nhân để bắt đầu khai báo y tế và theo dõi bệnh
+          án
         </Text>
       </View>
 
@@ -89,22 +106,6 @@ export function SignupScreen({
       />
 
       <WarmCard testID="signup-form-card" style={styles.formCard}>
-        <Controller
-          control={control}
-          name="role"
-          render={({ field: { onChange, value } }) => (
-            <View style={styles.fieldGap}>
-              <Text style={styles.roleLabel}>Vai trò tài khoản *</Text>
-              <SegmentedControl
-                options={ROLE_OPTIONS}
-                value={value}
-                onChange={onChange}
-                variant="grid"
-              />
-            </View>
-          )}
-        />
-
         <Controller
           control={control}
           name="full_name"
@@ -139,6 +140,42 @@ export function SignupScreen({
               errorMessage={errors.phone?.message}
               containerStyle={styles.fieldGap}
             />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="date_of_birth"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <DatePickerField
+              testID="signup-dob-input"
+              label="Ngày sinh (tùy chọn)"
+              placeholder="Chọn ngày sinh"
+              value={value ?? ''}
+              onChange={onChange}
+              onBlur={onBlur}
+              maxDate={getTodayYmd()}
+              clearable
+              errorMessage={errors.date_of_birth?.message}
+              containerStyle={styles.fieldGap}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="gender"
+          render={({ field: { onChange, value } }) => (
+            <View style={styles.fieldGap}>
+              <Text style={styles.fieldLabel}>Giới tính</Text>
+              <SegmentedControl
+                testID="signup-gender-control"
+                options={GENDER_OPTIONS}
+                value={value ?? 'Nam'}
+                onChange={onChange}
+                variant="grid"
+              />
+            </View>
           )}
         />
 
@@ -296,7 +333,7 @@ function createStyles(theme: ThemeTokens) {
     lastFieldGap: {
       marginBottom: theme.spacing.lg,
     },
-    roleLabel: {
+    fieldLabel: {
       color: theme.colors.text,
       fontSize: theme.typography.label,
       lineHeight: theme.typography.lineHeight.label,
@@ -315,6 +352,7 @@ function createStyles(theme: ThemeTokens) {
       alignItems: 'center',
       justifyContent: 'center',
       marginTop: theme.spacing.md,
+      marginBottom: theme.spacing.lg,
     },
     backLinkPrompt: {
       color: theme.colors.textSecondary,

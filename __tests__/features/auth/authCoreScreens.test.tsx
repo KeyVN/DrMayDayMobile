@@ -8,6 +8,8 @@ import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { AuthNavigator } from '../../../src/features/auth/navigation/AuthNavigator';
 import { authRepository } from '../../../src/features/auth/api/authRepository';
 import { resetAuthMockState } from '../../../src/features/auth/api/authMock';
+import { useLogoutMutation } from '../../../src/features/auth/hooks';
+import { apiClient } from '../../../src/core/api/apiClient';
 import { triageRepository } from '../../../src/features/triage/api/triageRepository';
 import {
   loadPendingRedAlertSession,
@@ -471,6 +473,196 @@ describe('Core Auth UI & AuthNavigator (LoginScreen, SignupScreen)', () => {
     expect(useSessionStore.getState().role).toBe('DOCTOR');
     expect(attachSpy).not.toHaveBeenCalled();
     expect(loadPendingRedAlertSession()).toBe('ra-pending-doctor-skip-1');
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('hides doctor role selector on SignupScreen and submits date_of_birth, gender, and PATIENT role', async () => {
+    const signupSpy = jest.spyOn(authRepository, 'signup').mockResolvedValue({
+      token: 'jwt-patient-signup',
+      role: 'PATIENT',
+      user: {
+        id: '99',
+        role: 'PATIENT',
+        fullName: 'Trần Thị Hoa',
+        phone: '0955667788',
+      },
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'login-signup-button' }).props.onPress();
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'signup-role-doctor' }).length,
+    ).toBe(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'signup-role-patient' }).length,
+    ).toBe(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'signup-dob-input' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'signup-gender-control' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-fullname-input' })
+        .props.onChangeText('Trần Thị Hoa');
+      tree!.root
+        .findByProps({ testID: 'signup-phone-input' })
+        .props.onChangeText('0955667788');
+      const dobInput = tree!.root
+        .findAllByProps({ testID: 'signup-dob-input' })
+        .find(node => typeof node.props.onChangeText === 'function');
+      expect(dobInput).toBeTruthy();
+      dobInput!.props.onChangeText('1995-08-20');
+      tree!.root
+        .findByProps({ testID: 'signup-gender-female' })
+        .props.onPress();
+      tree!.root
+        .findByProps({ testID: 'signup-password-input' })
+        .props.onChangeText('Password@123');
+      tree!.root
+        .findByProps({ testID: 'signup-confirm-password-input' })
+        .props.onChangeText('Password@123');
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-submit-button' })
+        .props.onPress();
+    });
+
+    expect(signupSpy).toHaveBeenCalledWith({
+      full_name: 'Trần Thị Hoa',
+      phone: '0955667788',
+      email: undefined,
+      date_of_birth: '1995-08-20',
+      gender: 'Nữ',
+      password: 'Password@123',
+      confirm_password: 'Password@123',
+      role: 'PATIENT',
+    });
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('does not show a red error banner on LoginScreen after active logout with concurrent 401', async () => {
+    const originalAdapter = apiClient.defaults.adapter;
+    let resolveLogout!: () => void;
+    const logoutGate = new Promise<void>(resolve => {
+      resolveLogout = resolve;
+    });
+
+    await useSessionStore.getState().setSession({
+      token: 'active-token',
+      refreshToken: 'active-refresh',
+      role: 'PATIENT',
+      user: { id: 'p-logout', role: 'PATIENT' },
+    });
+
+    apiClient.defaults.adapter = async config => {
+      if (config.url === '/api/v1/auth/logout') {
+        await logoutGate;
+        return {
+          data: { code: 1000, message: 'OK', data: null },
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      }
+      throw Object.assign(new Error('Unauthorized'), {
+        isAxiosError: true,
+        config,
+        response: {
+          status: 401,
+          statusText: 'Unauthorized',
+          headers: {},
+          config,
+          data: { code: '1008', message: 'Verification failed or expired' },
+        },
+      });
+    };
+
+    let triggerLogout!: () => Promise<void>;
+    function LogoutProbe() {
+      const logoutMutation = useLogoutMutation();
+      triggerLogout = () => logoutMutation.mutateAsync();
+      return null;
+    }
+
+    let probeTree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      probeTree = ReactTestRenderer.create(<LogoutProbe />);
+    });
+
+    try {
+      let logoutPromise!: Promise<void>;
+      await act(async () => {
+        logoutPromise = triggerLogout();
+        await Promise.resolve();
+      });
+      expect(useSessionStore.getState().isLoggingOut).toBe(true);
+
+      // Concurrent background request returns 401 while logging out
+      await expect(apiClient.get('/api/v1/profile')).rejects.toThrow();
+
+      resolveLogout();
+      await act(async () => {
+        await logoutPromise;
+      });
+    } finally {
+      apiClient.defaults.adapter = originalAdapter;
+    }
+
+    expect(useSessionStore.getState().token).toBeNull();
+    expect(useSessionStore.getState().isLoggingOut).toBe(false);
+    expect(useSessionStore.getState().sessionExpiredMessage).toBeNull();
+
+    let loginTree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      loginTree = renderAuthNavigator();
+    });
+
+    expect(
+      loginTree!.root
+        .findAllByProps({ testID: 'login-error-banner' })
+        .filter(node => typeof node.type === 'string').length,
+    ).toBe(0);
+    expect(
+      loginTree!.root
+        .findAllByProps({ testID: 'login-success-banner' })
+        .filter(node => typeof node.type === 'string').length,
+    ).toBe(0);
+
+    await act(async () => {
+      loginTree!.unmount();
+      probeTree!.unmount();
+    });
+  });
+
+  it('adds bottom padding to LoginScreen footer so signup CTA is not clipped', async () => {
+    const { StyleSheet } = require('react-native');
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    const signupBtn = tree!.root.findByProps({ testID: 'login-signup-button' });
+    const footerStyle = StyleSheet.flatten(signupBtn.parent?.props.style);
+    expect(footerStyle?.paddingBottom).toBeGreaterThanOrEqual(24);
 
     await act(async () => {
       tree!.unmount();

@@ -248,7 +248,6 @@ function createStyles(theme: ThemeTokens) {
     screenContent: {
       paddingHorizontal: 22,
       paddingTop: 32,
-      paddingBottom: theme.spacing.lg,
     },
     header: {
       marginBottom: 22,
@@ -384,11 +383,13 @@ function createStyles(theme: ThemeTokens) {
     footerLinks: {
       alignItems: 'center',
       marginTop: theme.spacing.md,
+      paddingBottom: theme.spacing.lg,
     },
     linkButton: {
       minHeight: theme.touchTarget.min,
       justifyContent: 'center',
       paddingHorizontal: theme.spacing.smd,
+      paddingVertical: theme.spacing.sm,
     },
     signupPromptText: {
       color: theme.colors.textSecondary,

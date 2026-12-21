@@ -1,7 +1,36 @@
 import { z } from 'zod';
+import { ApiError } from '../../../core/api/apiClient';
+import { normalizeApiError } from '../../../core/api/errorCodes';
 
 export const VN_PHONE_REGEX = /^(0|\+84)[0-9]{9}$/;
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const DATE_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+const FRIENDLY_SERVER_500_MESSAGE =
+  'Lỗi hệ thống máy chủ. Vui lòng thử lại sau.';
+
+export function getAuthRecoveryErrorMessage(error: unknown): string {
+  const normalized =
+    error instanceof ApiError && error.normalized
+      ? error.normalized
+      : normalizeApiError(error);
+  const status =
+    error instanceof ApiError
+      ? error.status ?? normalized.httpStatus
+      : normalized.httpStatus;
+  const code =
+    error instanceof ApiError
+      ? String(error.code ?? normalized.code ?? '')
+      : String(normalized.code ?? '');
+
+  if (status === 500 || code === '1012') {
+    return FRIENDLY_SERVER_500_MESSAGE;
+  }
+
+  return error instanceof ApiError
+    ? error.normalized?.message ?? error.message
+    : normalized.message;
+}
 
 export function isPhoneIdentifier(value: string): boolean {
   return VN_PHONE_REGEX.test(value.trim());
@@ -57,9 +86,18 @@ export const signupFormSchema = z
         val => !val || isEmailIdentifier(val),
         'Địa chỉ email không hợp lệ.',
       ),
+    date_of_birth: z
+      .string()
+      .trim()
+      .optional()
+      .refine(
+        val => !val || DATE_YMD_REGEX.test(val),
+        'Ngày sinh không hợp lệ.',
+      ),
+    gender: z.enum(['Nam', 'Nữ']).optional(),
     password: z.string().min(6, 'Mật khẩu phải có ít nhất 6 ký tự.'),
     confirm_password: z.string().min(1, 'Vui lòng nhập lại mật khẩu xác nhận.'),
-    role: z.enum(['PATIENT', 'DOCTOR']),
+    role: z.literal('PATIENT'),
   })
   .refine(data => data.password === data.confirm_password, {
     path: ['confirm_password'],

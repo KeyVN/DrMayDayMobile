@@ -200,10 +200,70 @@ describe('authRepository & JWT security integration', () => {
 
     expect(response.message).toBe('Đặt lại mật khẩu thành công');
     expect(capturedResetBody).toEqual({
-      phone: '0912345678',
+      phone_number: '0912345678',
       reset_token: '123456',
       new_password: 'NewPassword@123',
       confirm_password: 'NewPassword@123',
+    });
+    expect('phone' in (capturedResetBody as Record<string, unknown>)).toBe(
+      false,
+    );
+  });
+
+  it('sends phone_number without legacy phone key on forgot-password and returns Vietnamese message on HTTP 500', async () => {
+    let capturedForgotBody: unknown;
+
+    apiClient.defaults.adapter = createMockAxiosAdapter(async config => {
+      if (config.url === '/api/v1/auth/forgot-password') {
+        capturedForgotBody =
+          typeof config.data === 'string'
+            ? JSON.parse(config.data)
+            : config.data;
+        return {
+          status: 200,
+          data: {
+            code: 1000,
+            message: 'Đã gửi mã OTP',
+            data: null,
+          },
+        };
+      }
+      throw new Error(`Unexpected URL: ${config.url}`);
+    });
+
+    const okResult = await authRepository.forgotPassword({
+      phone: '0912345678',
+    });
+    expect(okResult.message).toBe('Đã gửi mã OTP');
+    expect(capturedForgotBody).toEqual({ phone_number: '0912345678' });
+    expect('phone' in (capturedForgotBody as Record<string, unknown>)).toBe(
+      false,
+    );
+
+    apiClient.defaults.adapter = createMockAxiosAdapter(async () => ({
+      status: 500,
+      data: { code: 500, message: 'Internal Server Error' },
+    }));
+
+    await expect(
+      authRepository.forgotPassword({ phone: '0912345678' }),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 500,
+      message: 'Lỗi hệ thống máy chủ. Vui lòng thử lại sau.',
+    });
+
+    await expect(
+      authRepository.resetPassword({
+        phone: '0912345678',
+        otp: '123456',
+        new_password: 'NewPassword@123',
+        confirm_password: 'NewPassword@123',
+      }),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 500,
+      message: 'Lỗi hệ thống máy chủ. Vui lòng thử lại sau.',
     });
   });
 
