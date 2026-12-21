@@ -96,10 +96,14 @@ export function getPreVisitReportErrorMessage(error: unknown): string {
 
   if (error.code === '1005') {
     const normalized = error.message.toUpperCase();
-    if (normalized.includes('FOLLOW_UP') || error.status === 400) {
-      return 'Lần khám này chưa có lịch hẹn tái khám nên chưa thể gửi báo cáo trước tái khám (Mã 1005).';
+    if (
+      normalized.includes('FOLLOW_UP') ||
+      normalized.includes('CHƯA CÓ LỊCH HẸN') ||
+      error.status === 400
+    ) {
+      return 'Lần khám này chưa có lịch hẹn tái khám nên chưa thể gửi báo cáo trước tái khám.';
     }
-    return 'Báo cáo trước tái khám đã bị khóa vì bác sĩ đã mở phiên tái khám (Mã 1005).';
+    return 'Báo cáo trước tái khám đã bị khóa vì bác sĩ đã mở phiên tái khám.';
   }
 
   return error.message || 'Không thể xử lý báo cáo trước tái khám.';

@@ -410,9 +410,261 @@ describe('patientRecordRepository (EPIC-06)', () => {
     const err1003 = new ApiError('', { code: '1003', status: 403 });
     const err1001 = new ApiError('', { code: '1001', status: 400 });
     expect(isMedicalRecordConflictError(err1005)).toBe(true);
-    expect(getPatientRecordErrorMessage(err1005)).toContain('1005');
-    expect(getPatientRecordErrorMessage(err1003)).toContain('1003');
-    expect(getPatientRecordErrorMessage(err1001)).toContain('1001');
+    expect(getPatientRecordErrorMessage(err1005)).toContain('hồ sơ đang hoạt động');
+    expect(getPatientRecordErrorMessage(err1005)).not.toContain('Mã 1005');
+    expect(getPatientRecordErrorMessage(err1003)).toContain('không dành cho bệnh nhân');
+    expect(getPatientRecordErrorMessage(err1003)).not.toContain('Mã 1003');
+    expect(getPatientRecordErrorMessage(err1001)).toContain('không hợp lệ');
+    expect(getPatientRecordErrorMessage(err1001)).not.toContain('Mã 1001');
+  });
+
+  it('routes patient flow createMedicalRecord to POST /api/v1/medical_records with CAP/MAN while keeping doctor flow intact', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          medical_record_id: 901,
+          patient_id: 'pat-1',
+          record_type: 'CAP',
+          template_id: 'tmpl-acute-a',
+          status: 'pending',
+          created_at: '2026-12-22T09:00:00Z',
+        },
+      },
+    });
+
+    const created = await patientRecordRepository.createMedicalRecord(
+      {
+        template_id: 'tmpl-acute-a',
+        status: 'pending',
+        answers: [
+          {
+            question_id: 'q-1',
+            question_option_id: null,
+            answer_text: 'Đau rát',
+            answer_value: 'burn',
+          },
+        ],
+      },
+      {
+        useFormBuilderEndpoint: true,
+        templateName: 'Phiếu khám mày đay cấp tính (Nhánh A)',
+      },
+    );
+
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/medical_records', {
+      template_id: 'tmpl-acute-a',
+      loai_benh_an: 'CAP',
+      patient_id: 'pat-1',
+      answers: [
+        {
+          question_id: 'q-1',
+          question_option_id: null,
+          answer_text: 'Đau rát',
+          answer_value: 'burn',
+        },
+      ],
+    });
+    expect(created.id).toBe('901');
+    expect(created.record_type).toBe('CAP');
+    expect(created.answers).toHaveLength(1);
+  });
+
+  it('parses real prescription payloads, fetches stop-instructions by prescription_id, and merges labs across all exams skipping 404', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest.spyOn(apiClient, 'get');
+
+    // Prescriptions with server-native fields (prescription_id, custom_medicine_name, missing frequency)
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          items: [
+            {
+              prescription_id: 42,
+              record_id: 701,
+              prescribed_date: '2026-12-20',
+              treatment_notes: 'Tái khám sau 2 tuần',
+              stop_medication_next_time: true,
+              medications_to_stop_before_follow_up: 'Ngừng Cetirizine 3 ngày',
+              items: [
+                {
+                  prescription_item_id: 501,
+                  custom_medicine_name: 'Bilastine 20mg',
+                  dosage: '1 viên',
+                  duration: '14 ngày',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    const rxs = await patientRecordRepository.getPrescriptionsByMedicalRecord(
+      '701',
+    );
+    expect(rxs).toHaveLength(1);
+    expect(rxs[0]).toMatchObject({
+      id: '42',
+      medical_record_id: '701',
+      note: 'Tái khám sau 2 tuần',
+      treatment_notes: 'Tái khám sau 2 tuần',
+      stop_medication_next_time: true,
+      medications_to_stop_before_follow_up: 'Ngừng Cetirizine 3 ngày',
+      created_at: '2026-12-20',
+    });
+    expect(rxs[0].items[0]).toMatchObject({
+      id: '501',
+      medicine_name: 'Bilastine 20mg',
+      dosage: '1 viên',
+      frequency: '',
+      duration: '14 ngày',
+    });
+
+    // Stop instructions strictly by prescription_id (no record_id)
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          prescription_id: 42,
+          instructions: [
+            {
+              instruction_id: 7,
+              medication_to_stop: 'Cetirizine 10mg',
+              stop_from_date: '2027-01-01',
+              duration_off_days: 3,
+              purpose: 'Làm test da',
+            },
+          ],
+        },
+      },
+    });
+    const stopItems =
+      await patientRecordRepository.getStopInstructionsByPrescription('42');
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/stop-instructions', {
+      params: { prescription_id: 42 },
+    });
+    expect(stopItems).toEqual([
+      {
+        id: '7',
+        medication_to_stop: 'Cetirizine 10mg',
+        stop_from_date: '2027-01-01',
+        duration_off_days: 3,
+        purpose: 'Làm test da',
+        other_purpose_details: null,
+      },
+    ]);
+
+    // Lab results across multiple exams: exam 1 has results, exam 2 returns 404, exam 3 has results
+    getSpy
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [{ exam_id: 1 }, { exam_id: 2 }, { exam_id: 3 }],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            lab_result_id: 11,
+            record_id: 701,
+            exam_id: 1,
+            wbc: 7.4,
+            crp: 2.1,
+            total_ige: 115,
+            performed_at: '2026-12-01T08:00:00Z',
+          },
+        },
+      })
+      .mockRejectedValueOnce(new ApiError('Not found', { code: '1004', status: 404 }))
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            lab_result_id: 13,
+            record_id: 701,
+            exam_id: 3,
+            total_ige: 180,
+            performed_at: '2026-12-20T08:00:00Z',
+          },
+        },
+      });
+
+    const mergedLabs =
+      await patientRecordRepository.getLabRequestsByMedicalRecord('701');
+    expect(mergedLabs.map(l => l.id)).toEqual(['11', '13']);
+    expect(mergedLabs[0].items.map(i => i.result_value)).toEqual([
+      '7.4 G/L',
+      '2.1 mg/L',
+      '115 IU/mL',
+    ]);
+    expect(mergedLabs[1].items[0].result_value).toBe('180 IU/mL');
+  });
+
+  it('maps doctor_name fallback and CAP/MAN labels in history & detail hydration', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest.spyOn(apiClient, 'get');
+
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: [
+          {
+            record_id: 801,
+            record_type: 'MAN',
+            exam_id: 901,
+            status: 'closed',
+            exam_date: '2026-12-10',
+            doctor: { doctor_id: 5, doctor_name: 'BS. Lê Văn C' },
+          },
+        ],
+      },
+    });
+    const history = await patientRecordRepository.getMyMedicalRecords();
+    expect(history.items[0]).toMatchObject({
+      id: '801',
+      status: 'completed',
+      template_name: 'Mày đay mạn tính',
+      assigned_doctor_name: 'BS. Lê Văn C',
+      created_at: '2026-12-10',
+    });
+
+    getSpy
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            record_id: 802,
+            record_type: 'CAP',
+            template_id: null,
+            status: 'active',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [
+            {
+              exam_id: 902,
+              record_id: 802,
+              exam_date: '2026-12-18',
+              doctor: { doctor_id: 7, doctor_name: 'BS. Phạm D' },
+            },
+          ],
+        },
+      });
+    const detail = await patientRecordRepository.getMedicalRecordDetail('802');
+    expect(detail).toMatchObject({
+      id: '802',
+      status: 'in_progress',
+      template_id: '',
+      template_name: 'Mày đay cấp tính',
+      assigned_doctor_name: 'BS. Phạm D',
+      created_at: '2026-12-18',
+    });
   });
 
   it('hydrates follow-up/exam fields via GET /api/v1/exams and normalizes OpenAPI LabResultResponse & paginated prescriptions', async () => {

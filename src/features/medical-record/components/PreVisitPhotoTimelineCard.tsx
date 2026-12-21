@@ -343,6 +343,12 @@ export function PreVisitPhotoTimelineCard({
             testID="previsit-media-picker-strip"
             label={`Ảnh mới — ${selectedTypeLabel}`}
             uploadParams={{
+              ...(medicalRecordId
+                ? {
+                    record_id: medicalRecordId,
+                    medical_record_id: medicalRecordId,
+                  }
+                : {}),
               category: 'lesion',
               media_type: 'image',
               purpose_category: 'lesion_photo',
@@ -383,6 +389,7 @@ function createStyles(theme: ThemeTokens) {
       flex: 1,
     },
     title: {
+      flex: 1,
       color: theme.colors.text,
       fontSize: theme.typography.label,
       lineHeight: theme.typography.lineHeight.label,
@@ -392,6 +399,7 @@ function createStyles(theme: ThemeTokens) {
     subtitle: {
       color: theme.colors.textMuted,
       fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
       fontFamily: theme.typography.fontFamily.regular,
       marginTop: theme.spacing.xxs,
     },
@@ -401,6 +409,7 @@ function createStyles(theme: ThemeTokens) {
     sectionLabel: {
       color: theme.colors.textSecondary,
       fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
       fontFamily: theme.typography.fontFamily.medium,
       fontWeight: theme.typography.fontWeight.medium,
       marginBottom: theme.spacing.xs,
@@ -409,6 +418,8 @@ function createStyles(theme: ThemeTokens) {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: theme.spacing.xs,
+      paddingTop: 2,
+      paddingBottom: 4,
     },
     noticeBox: {
       marginTop: theme.spacing.sm,
@@ -471,17 +482,21 @@ function createStyles(theme: ThemeTokens) {
     groupTitle: {
       color: theme.colors.text,
       fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption + 2,
       fontFamily: theme.typography.fontFamily.bold,
       fontWeight: theme.typography.fontWeight.bold,
+      paddingBottom: 1,
     },
     groupDate: {
       color: theme.colors.textMuted,
       fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
       fontFamily: theme.typography.fontFamily.regular,
     },
     photoRow: {
       gap: theme.spacing.xs,
-      paddingVertical: 2,
+      paddingTop: 2,
+      paddingBottom: 6,
     },
     photoCard: {
       width: 112,
@@ -490,6 +505,7 @@ function createStyles(theme: ThemeTokens) {
       borderColor: theme.colors.borderSubtle,
       backgroundColor: theme.colors.surface,
       padding: 6,
+      paddingBottom: 8,
     },
     thumbnail: {
       width: '100%',
@@ -509,12 +525,15 @@ function createStyles(theme: ThemeTokens) {
     photoLocation: {
       color: theme.colors.text,
       fontSize: 12,
+      lineHeight: 18,
       fontFamily: theme.typography.fontFamily.semibold,
       fontWeight: theme.typography.fontWeight.semibold,
     },
     photoDate: {
       color: theme.colors.textMuted,
       fontSize: 11,
+      lineHeight: 16,
+      marginTop: 2,
       fontFamily: theme.typography.fontFamily.regular,
     },
     addPhotoButton: {

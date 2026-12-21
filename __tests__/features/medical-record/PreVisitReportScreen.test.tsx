@@ -221,8 +221,9 @@ describe('PreVisitReportScreen (B.9)', () => {
     await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('previsit-error-banner')).toBeTruthy();
       expect(screen.getByTestId('previsit-locked-banner')).toBeTruthy();
+      expect(screen.queryByTestId('previsit-error-banner')).toBeNull();
+      expect(screen.queryByText(/Mã 1005/)).toBeNull();
       expect(
         screen.getByTestId('previsit-submit-btn').props.accessibilityState
           ?.disabled,

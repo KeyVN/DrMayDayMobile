@@ -209,6 +209,9 @@ export function PreVisitReportScreen({
       setSuccessMessage(null);
       if (isPreVisitReportLockedError(err)) {
         setServerLocked(true);
+        setValidationError(null);
+        setActionError(null);
+        return;
       }
       setActionError(getPreVisitReportErrorMessage(err));
     },
@@ -333,30 +336,22 @@ export function PreVisitReportScreen({
       <OfflineBanner
         testID="previsit-offline-banner"
         isOffline={isOffline}
-        style={{ marginBottom: theme.spacing.sm }}
+        style={dynamicStyles.sectionSpacing}
       />
 
       <WarmCard
         testID="previsit-summary-card"
         accentColor={isLocked ? theme.colors.warning : theme.colors.primary}
-        style={{ marginBottom: theme.spacing.sm }}
+        style={dynamicStyles.sectionSpacing}
       >
-        <View style={[styles.headerRow, { gap: theme.spacing.sm }]}>
-          <View style={[styles.titleWithIcon, { gap: theme.spacing.xs }]}>
+        <View style={[styles.headerRow, dynamicStyles.headerRowGap]}>
+          <View style={[styles.titleWithIcon, dynamicStyles.titleRowGap]}>
             <AppIcon
               name="calendar"
               size={theme.icon.md}
               color={isLocked ? theme.colors.warning : theme.colors.primary}
             />
-            <Text
-              style={{
-                color: theme.colors.text,
-                fontSize: theme.typography.label,
-                lineHeight: theme.typography.lineHeight.label,
-                fontFamily: theme.typography.fontFamily.bold,
-                fontWeight: theme.typography.fontWeight.bold,
-              }}
-            >
+            <Text style={dynamicStyles.summaryTitle}>
               Báo cáo trước tái khám (B.9)
             </Text>
           </View>
@@ -369,7 +364,7 @@ export function PreVisitReportScreen({
           />
         </View>
 
-        <View style={{ marginTop: theme.spacing.xs }}>
+        <View style={dynamicStyles.kvGroup}>
           <KeyValueRow label="Mã lượt khám" value={examId} />
           <KeyValueRow
             label="Ngày hẹn tái khám"
@@ -383,15 +378,15 @@ export function PreVisitReportScreen({
         <AlertBox
           testID="previsit-locked-banner"
           tone="warn"
-          message="Bác sĩ đã mở phiên tái khám nên báo cáo trước tái khám đã được khóa (chỉ đọc). Bạn không thể chỉnh sửa hoặc gửi lại."
-          style={{ marginBottom: theme.spacing.sm }}
+          message="Báo cáo trước tái khám đã bị khóa vì bác sĩ đã mở phiên tái khám. Bạn chỉ có thể xem lại nội dung đã gửi."
+          style={dynamicStyles.sectionSpacing}
         />
       ) : null}
 
       <ErrorBanner
         testID="previsit-error-banner"
-        message={validationError ?? actionError}
-        style={{ marginBottom: theme.spacing.sm }}
+        message={isLocked ? null : validationError ?? actionError}
+        style={dynamicStyles.sectionSpacing}
       />
 
       {successMessage ? (
@@ -399,22 +394,15 @@ export function PreVisitReportScreen({
           testID="previsit-success-banner"
           tone="success"
           message={successMessage}
-          style={{ marginBottom: theme.spacing.sm }}
+          style={dynamicStyles.sectionSpacing}
         />
       ) : null}
 
       <WarmCard
         testID="previsit-adherence-card"
-        style={{ marginBottom: theme.spacing.sm }}
+        style={dynamicStyles.sectionSpacing}
       >
-        <Text
-          style={{
-            color: theme.colors.text,
-            fontSize: theme.typography.label,
-            fontFamily: theme.typography.fontFamily.bold,
-            fontWeight: theme.typography.fontWeight.bold,
-          }}
-        >
+        <Text style={dynamicStyles.cardTitle}>
           1. Mức độ tuân thủ dùng thuốc *
         </Text>
         <AlertBox
@@ -423,12 +411,7 @@ export function PreVisitReportScreen({
           message={PREVISIT_REASSURANCE_MESSAGE}
           style={dynamicStyles.reassuranceBox}
         />
-        <View
-          style={[
-            styles.chipWrap,
-            { gap: theme.spacing.sm, marginTop: theme.spacing.sm },
-          ]}
-        >
+        <View style={[styles.chipWrap, dynamicStyles.chipGroup]}>
           {MEDICATION_ADHERENCE_OPTIONS.map(option => (
             <FilterChip
               key={option.value}
@@ -451,24 +434,12 @@ export function PreVisitReportScreen({
         {showNonAdherenceSection ? (
           <View
             testID="previsit-non-adherence-section"
-            style={{ marginTop: theme.spacing.md }}
+            style={dynamicStyles.nonAdherenceSection}
           >
-            <Text
-              style={{
-                color: theme.colors.textSecondary,
-                fontSize: theme.typography.caption,
-                fontFamily: theme.typography.fontFamily.medium,
-                fontWeight: theme.typography.fontWeight.medium,
-              }}
-            >
+            <Text style={dynamicStyles.fieldLabel}>
               Lý do chưa dùng thuốc đều (có thể chọn nhiều)
             </Text>
-            <View
-              style={[
-                styles.chipWrap,
-                { gap: theme.spacing.xs, marginTop: theme.spacing.xs },
-              ]}
-            >
+            <View style={[styles.chipWrap, dynamicStyles.subChipGroup]}>
               {NON_ADHERENCE_REASON_OPTIONS.map(option => (
                 <FilterChip
                   key={option.value}
@@ -490,7 +461,7 @@ export function PreVisitReportScreen({
               onChangeText={setNonAdherenceOtherReason}
               editable={!isReadOnly}
               multiline
-              containerStyle={{ marginTop: theme.spacing.sm }}
+              containerStyle={dynamicStyles.fieldContainerTopSm}
             />
           </View>
         ) : null}
@@ -498,28 +469,14 @@ export function PreVisitReportScreen({
 
       <WarmCard
         testID="previsit-side-effects-card"
-        style={{ marginBottom: theme.spacing.sm }}
+        style={dynamicStyles.sectionSpacing}
       >
         <View style={styles.switchRow}>
           <View style={styles.switchLabelWrap}>
-            <Text
-              style={{
-                color: theme.colors.text,
-                fontSize: theme.typography.label,
-                fontFamily: theme.typography.fontFamily.bold,
-                fontWeight: theme.typography.fontWeight.bold,
-              }}
-            >
+            <Text style={dynamicStyles.cardTitle}>
               2. Có gặp tác dụng phụ không?
             </Text>
-            <Text
-              style={{
-                color: theme.colors.textMuted,
-                fontSize: theme.typography.caption,
-                fontFamily: theme.typography.fontFamily.regular,
-                marginTop: theme.spacing.xxs,
-              }}
-            >
+            <Text style={dynamicStyles.switchSubtitle}>
               Bật nếu bạn thấy buồn ngủ, chóng mặt, đau dạ dày hoặc triệu chứng
               bất thường.
             </Text>
@@ -573,24 +530,12 @@ export function PreVisitReportScreen({
 
       <WarmCard
         testID="previsit-response-card"
-        style={{ marginBottom: theme.spacing.sm }}
+        style={dynamicStyles.sectionSpacing}
       >
-        <Text
-          style={{
-            color: theme.colors.text,
-            fontSize: theme.typography.label,
-            fontFamily: theme.typography.fontFamily.bold,
-            fontWeight: theme.typography.fontWeight.bold,
-          }}
-        >
+        <Text style={dynamicStyles.cardTitle}>
           3. Mức độ đáp ứng điều trị *
         </Text>
-        <View
-          style={[
-            styles.chipWrap,
-            { gap: theme.spacing.sm, marginTop: theme.spacing.sm },
-          ]}
-        >
+        <View style={[styles.chipWrap, dynamicStyles.chipGroup]}>
           {TREATMENT_RESPONSE_OPTIONS.map(option => (
             <FilterChip
               key={option.value}
@@ -612,12 +557,12 @@ export function PreVisitReportScreen({
           onChangeText={setQuestionForDoctor}
           editable={!isReadOnly}
           multiline
-          containerStyle={{ marginTop: theme.spacing.md }}
+          containerStyle={dynamicStyles.fieldContainerTopMd}
         />
       </WarmCard>
 
       <PreVisitPhotoTimelineCard
-        medicalRecordId={existingReport?.record_id ?? medicalRecordId}
+        medicalRecordId={existingReport?.record_id || medicalRecordId}
         isOffline={isOffline}
         readOnly={isLocked}
       />
@@ -635,7 +580,7 @@ export function PreVisitReportScreen({
         loading={upsertMutation.isPending}
         disabled={isReadOnly}
         onPress={handleSubmit}
-        style={{ marginBottom: theme.spacing.lg }}
+        style={dynamicStyles.submitButton}
       />
     </ScreenContainer>
   );
@@ -669,6 +614,66 @@ const styles = StyleSheet.create({
 
 function createDynamicStyles(theme: ThemeTokens) {
   return StyleSheet.create({
+    sectionSpacing: {
+      marginBottom: theme.spacing.sm,
+    },
+    headerRowGap: {
+      gap: theme.spacing.sm,
+    },
+    titleRowGap: {
+      gap: theme.spacing.xs,
+    },
+    summaryTitle: {
+      flex: 1,
+      color: theme.colors.text,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+    },
+    kvGroup: {
+      marginTop: theme.spacing.xs,
+    },
+    cardTitle: {
+      color: theme.colors.text,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+    },
+    chipGroup: {
+      gap: theme.spacing.sm,
+      marginTop: theme.spacing.sm,
+      paddingVertical: 2,
+    },
+    subChipGroup: {
+      gap: theme.spacing.xs,
+      marginTop: theme.spacing.xs,
+      paddingVertical: 2,
+    },
+    nonAdherenceSection: {
+      marginTop: theme.spacing.md,
+    },
+    fieldLabel: {
+      color: theme.colors.textSecondary,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.medium,
+      fontWeight: theme.typography.fontWeight.medium,
+    },
+    fieldContainerTopSm: {
+      marginTop: theme.spacing.sm,
+    },
+    fieldContainerTopMd: {
+      marginTop: theme.spacing.md,
+    },
+    switchSubtitle: {
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.regular,
+      marginTop: theme.spacing.xxs,
+    },
     reassuranceBox: {
       marginTop: theme.spacing.sm,
     },
@@ -678,6 +683,7 @@ function createDynamicStyles(theme: ThemeTokens) {
     sideEffectsChipLabel: {
       color: theme.colors.textSecondary,
       fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
       fontFamily: theme.typography.fontFamily.medium,
       fontWeight: theme.typography.fontWeight.medium,
     },
@@ -686,9 +692,13 @@ function createDynamicStyles(theme: ThemeTokens) {
       flexWrap: 'wrap',
       gap: theme.spacing.xs,
       marginTop: theme.spacing.xs,
+      paddingVertical: 2,
     },
     sideEffectsInputContainer: {
       marginTop: theme.spacing.sm,
+    },
+    submitButton: {
+      marginBottom: theme.spacing.lg,
     },
   });
 }

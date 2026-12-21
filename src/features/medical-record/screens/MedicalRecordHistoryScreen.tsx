@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   MEDICAL_RECORD_STATUSES,
   type MedicalRecordStatus,
+  type MedicalRecordSummary,
 } from '../../../contracts/medicalRecord.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
-import { useTheme } from '../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import {
   FilterChip,
   LargeButton,
@@ -17,6 +18,7 @@ import {
   WarmCard,
 } from '../../../core/ui';
 import { RedAlertBanner } from '../../triage/components/RedAlertBanner';
+import { getRecordTypeLabel } from '../api/patientRecordRepository';
 import { MedicalRecordSummaryCard } from '../components/MedicalRecordSummaryCard';
 import { useMedicalRecordHistoryCache } from '../hooks/usePatientRecordCache';
 import { getMedicalRecordStatusLabel } from '../utils/medicalRecordStatus';
@@ -36,10 +38,30 @@ const FILTER_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
   })),
 ];
 
+function enrichRecordSummary(
+  record: MedicalRecordSummary,
+): MedicalRecordSummary {
+  const mappedLabel = getRecordTypeLabel(record.record_type);
+  const templateName = record.template_name?.trim() || mappedLabel || null;
+  const createdAt = record.created_at || record.exam_date || '';
+  if (
+    templateName === record.template_name &&
+    createdAt === record.created_at
+  ) {
+    return record;
+  }
+  return {
+    ...record,
+    template_name: templateName,
+    created_at: createdAt,
+  };
+}
+
 export function MedicalRecordHistoryScreen({
   navigation,
 }: MedicalRecordHistoryScreenProps): React.JSX.Element {
   const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('all');
 
   const activeFilter = selectedStatus === 'all' ? undefined : selectedStatus;
@@ -52,6 +74,11 @@ export function MedicalRecordHistoryScreen({
     isFromCache,
     refetch,
   } = useMedicalRecordHistoryCache(activeFilter);
+
+  const displayRecords = useMemo(
+    () => records.map(enrichRecordSummary),
+    [records],
+  );
 
   return (
     <ScreenContainer
@@ -67,48 +94,13 @@ export function MedicalRecordHistoryScreen({
             returnTo: 'ClassifyStart',
           })
         }
-        style={{ marginBottom: theme.spacing.md }}
+        style={styles.sectionSpacing}
       />
 
-      <WarmCard variant="hero" style={{ marginBottom: theme.spacing.md }}>
-        <Text
-          style={[
-            styles.heroEyebrow,
-            {
-              color: theme.colors.onSecondary,
-              fontSize: theme.typography.small,
-              fontFamily: theme.typography.fontFamily.bold,
-              fontWeight: theme.typography.fontWeight.bold,
-            },
-          ]}
-        >
-          Hồ sơ sức khỏe
-        </Text>
-        <Text
-          style={{
-            color: theme.colors.onSecondary,
-            fontSize: theme.typography.heading,
-            lineHeight: theme.typography.lineHeight.heading,
-            fontFamily: theme.typography.fontFamily.extrabold,
-            fontWeight: theme.typography.fontWeight.extrabold,
-            marginTop: theme.spacing.xs,
-          }}
-        >
-          Bệnh án mề đay
-        </Text>
-        <Text
-          style={[
-            styles.heroSubtitle,
-            {
-              color: theme.colors.onSecondary,
-              fontSize: theme.typography.caption,
-              lineHeight: theme.typography.lineHeight.caption,
-              fontFamily: theme.typography.fontFamily.regular,
-              marginTop: theme.spacing.xs,
-              marginBottom: theme.spacing.md,
-            },
-          ]}
-        >
+      <WarmCard variant="hero" style={styles.sectionSpacing}>
+        <Text style={styles.heroEyebrow}>Hồ sơ sức khỏe</Text>
+        <Text style={styles.heroTitle}>Bệnh án mề đay</Text>
+        <Text style={styles.heroSubtitle}>
           Khai báo triệu chứng trước khám và theo dõi chỉ dẫn từ bác sĩ.
         </Text>
         <LargeButton
@@ -121,20 +113,9 @@ export function MedicalRecordHistoryScreen({
       </WarmCard>
 
       {isFromCache ? (
-        <View style={[styles.cacheRow, { marginBottom: theme.spacing.sm }]}>
+        <View style={styles.cacheRow}>
           <StatusBadge label="Bộ nhớ đệm" tone="teal" />
-          <Text
-            testID="history-cache-indicator"
-            style={[
-              styles.cacheText,
-              {
-                color: theme.colors.textMuted,
-                fontSize: theme.typography.caption,
-                lineHeight: theme.typography.lineHeight.caption,
-                fontFamily: theme.typography.fontFamily.medium,
-              },
-            ]}
-          >
+          <Text testID="history-cache-indicator" style={styles.cacheText}>
             Đang hiển thị dữ liệu đã lưu trên thiết bị
           </Text>
         </View>
@@ -143,11 +124,8 @@ export function MedicalRecordHistoryScreen({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={[styles.filterScroll, { marginBottom: theme.spacing.md }]}
-        contentContainerStyle={[
-          styles.filterRow,
-          { gap: theme.spacing.sm, paddingRight: theme.spacing.md },
-        ]}
+        style={styles.filterScroll}
+        contentContainerStyle={styles.filterRow}
       >
         {FILTER_OPTIONS.map(option => (
           <FilterChip
@@ -164,9 +142,12 @@ export function MedicalRecordHistoryScreen({
       <SectionHeader
         title="Danh sách hồ sơ"
         rightAccessory={
-          <StatusBadge label={`${records.length} hồ sơ`} tone="neutral" />
+          <StatusBadge
+            label={`${displayRecords.length} hồ sơ`}
+            tone="neutral"
+          />
         }
-        style={{ marginBottom: theme.spacing.sm }}
+        style={styles.headerSpacing}
       />
 
       {isLoading ? (
@@ -184,7 +165,7 @@ export function MedicalRecordHistoryScreen({
             refetch().catch(() => undefined);
           }}
         />
-      ) : records.length === 0 ? (
+      ) : displayRecords.length === 0 ? (
         <StateView
           testID="history-state"
           status="empty"
@@ -196,8 +177,8 @@ export function MedicalRecordHistoryScreen({
           }
         />
       ) : (
-        <View style={{ gap: theme.spacing.smd }}>
-          {records.map((record, index) => (
+        <View style={styles.recordsList}>
+          {displayRecords.map((record, index) => (
             <MedicalRecordSummaryCard
               key={`${record.id}-${record.exam_id ?? index}`}
               testID={`history-record-card-${record.id}`}
@@ -215,29 +196,66 @@ export function MedicalRecordHistoryScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  heroEyebrow: {
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    opacity: 0.72,
-  },
-  heroSubtitle: {
-    opacity: 0.85,
-  },
-  cacheRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  cacheText: {
-    flex: 1,
-  },
-  filterScroll: {
-    flexGrow: 0,
-    flexShrink: 0,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-});
+function createStyles(theme: ThemeTokens) {
+  return StyleSheet.create({
+    sectionSpacing: {
+      marginBottom: theme.spacing.md,
+    },
+    headerSpacing: {
+      marginBottom: theme.spacing.sm,
+    },
+    heroEyebrow: {
+      letterSpacing: 1.2,
+      textTransform: 'uppercase',
+      opacity: 0.72,
+      color: theme.colors.onSecondary,
+      fontSize: theme.typography.small,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+    },
+    heroTitle: {
+      color: theme.colors.onSecondary,
+      fontSize: theme.typography.heading,
+      lineHeight: theme.typography.lineHeight.heading,
+      fontFamily: theme.typography.fontFamily.extrabold,
+      fontWeight: theme.typography.fontWeight.extrabold,
+      marginTop: theme.spacing.xs,
+    },
+    heroSubtitle: {
+      opacity: 0.85,
+      color: theme.colors.onSecondary,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.regular,
+      marginTop: theme.spacing.xs,
+      marginBottom: theme.spacing.md,
+    },
+    cacheRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: theme.spacing.sm,
+    },
+    cacheText: {
+      flex: 1,
+      color: theme.colors.textMuted,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.medium,
+    },
+    filterScroll: {
+      flexGrow: 0,
+      flexShrink: 0,
+      marginBottom: theme.spacing.md,
+    },
+    filterRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.sm,
+      paddingRight: theme.spacing.md,
+    },
+    recordsList: {
+      gap: theme.spacing.smd,
+    },
+  });
+}

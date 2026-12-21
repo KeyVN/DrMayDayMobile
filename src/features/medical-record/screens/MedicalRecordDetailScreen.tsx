@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -6,7 +6,7 @@ import type { RecordAnswerInput } from '../../../contracts/medicalRecord.contrac
 import type { DynamicFormAnswerValue } from '../../../contracts/template.contract';
 import { ApiError } from '../../../core/api/apiClient';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
-import { useTheme } from '../../../core/theme/ThemeProvider';
+import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import {
   AlertBox,
   AppIcon,
@@ -21,7 +21,12 @@ import {
 } from '../../../core/ui';
 import { DynamicFormWizard } from '../../dynamic-form/components/DynamicFormWizard';
 import { useTemplateCache } from '../../dynamic-form/hooks/useTemplateCache';
-import { patientRecordRepository } from '../api/patientRecordRepository';
+import { ACUTE_A_TEMPLATE_FALLBACK } from '../../dynamic-form/templates/acuteATemplateFallback';
+import { CHRONIC_B_TEMPLATE_FALLBACK } from '../../dynamic-form/templates/chronicBTemplateFallback';
+import {
+  getRecordTypeLabel,
+  patientRecordRepository,
+} from '../api/patientRecordRepository';
 import { MedicalRecordStatusBadge } from '../components/MedicalRecordStatusBadge';
 import {
   PATIENT_RECORD_QUERY_KEYS,
@@ -55,6 +60,7 @@ export function MedicalRecordDetailScreen({
   route,
 }: MedicalRecordDetailScreenProps): React.JSX.Element {
   const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const queryClient = useQueryClient();
   const { medicalRecordId } = route.params;
 
@@ -66,9 +72,25 @@ export function MedicalRecordDetailScreen({
   const { detail, isLoading, isError, error, isOffline, refetch } =
     useMedicalRecordDetailCache(medicalRecordId);
 
-  const templateCache = useTemplateCache(
-    detail && !detail.template ? detail.template_id : '',
-  );
+  const resolvedTemplateId = useMemo(() => {
+    if (!detail || detail.template) {
+      return '';
+    }
+    const explicitId = detail.template_id?.trim();
+    if (explicitId) {
+      return explicitId;
+    }
+    const normalizedType = (detail.record_type ?? '').trim().toUpperCase();
+    if (normalizedType === 'CAP' || normalizedType === 'ACUTE') {
+      return ACUTE_A_TEMPLATE_FALLBACK.id;
+    }
+    if (normalizedType === 'MAN' || normalizedType === 'CHRONIC') {
+      return CHRONIC_B_TEMPLATE_FALLBACK.id;
+    }
+    return '';
+  }, [detail]);
+
+  const templateCache = useTemplateCache(resolvedTemplateId);
   const resolvedTemplate = detail?.template ?? templateCache.template;
 
   const upsertMutation = useMutation({
@@ -82,7 +104,7 @@ export function MedicalRecordDetailScreen({
       setSaveSuccessMessage('Đã cập nhật câu trả lời bệnh án.');
       queryClient
         .invalidateQueries({
-          queryKey: PATIENT_RECORD_QUERY_KEYS.detail(medicalRecordId),
+          queryKey: PATIENT_RECORD_QUERY_KEYS.all,
         })
         .catch(() => undefined);
     },
@@ -93,7 +115,7 @@ export function MedicalRecordDetailScreen({
         (err.code === '1005' || err.status === 409)
       ) {
         setActionError(
-          'Hồ sơ đã hoàn tất hoặc đã hủy, không thể chỉnh sửa câu trả lời (Mã 1005).',
+          'Hồ sơ đã hoàn tất hoặc đã hủy, không thể chỉnh sửa câu trả lời.',
         );
         return;
       }
@@ -114,7 +136,7 @@ export function MedicalRecordDetailScreen({
     }
     if (detail && isMedicalRecordLockedForPatientEdit(detail.status)) {
       setActionError(
-        'Hồ sơ đã hoàn tất hoặc đã hủy, không thể chỉnh sửa câu trả lời (Mã 1005).',
+        'Hồ sơ đã hoàn tất hoặc đã hủy, không thể chỉnh sửa câu trả lời.',
       );
       return;
     }
@@ -172,47 +194,45 @@ export function MedicalRecordDetailScreen({
       detail.exam_id,
   );
   const formattedFollowUpDate = formatDisplayDate(detail.follow_up_date);
+  const displayCreatedDate = formatMedicalRecordDate(
+    detail.created_at || detail.exam_date,
+  );
+  const recordTitle =
+    detail.template_name?.trim() ||
+    getRecordTypeLabel(detail.record_type) ||
+    'Hồ sơ bệnh án';
 
   const headerContent = (
     <>
       <OfflineBanner
         testID="detail-offline-banner"
         isOffline={isOffline}
-        style={{ marginBottom: theme.spacing.sm }}
+        style={styles.bannerSpacing}
       />
 
       <WarmCard
         testID="detail-summary-card"
         accentColor={statusMeta.accentColor}
-        style={{ marginBottom: theme.spacing.sm }}
+        style={styles.bannerSpacing}
       >
-        <View style={[styles.summaryHeader, { gap: theme.spacing.sm }]}>
-          <Text
-            style={[
-              styles.title,
-              {
-                color: theme.colors.text,
-                fontSize: theme.typography.label,
-                lineHeight: theme.typography.lineHeight.label,
-                fontFamily: theme.typography.fontFamily.bold,
-                fontWeight: theme.typography.fontWeight.bold,
-              },
-            ]}
-          >
-            {detail.template_name ?? 'Hồ sơ bệnh án'}
-          </Text>
+        <View style={styles.summaryHeader}>
+          <Text style={styles.title}>{recordTitle}</Text>
           <MedicalRecordStatusBadge
             status={detail.status}
             testID="detail-status-badge"
           />
         </View>
 
-        <View style={{ marginTop: theme.spacing.xs }}>
+        <View style={styles.kvGroup}>
           <KeyValueRow
-            label="Mã hồ sơ · Ngày tạo"
-            value={`${detail.id} • ${formatMedicalRecordDate(
-              detail.created_at,
-            )}`}
+            label={
+              displayCreatedDate !== '—' ? 'Mã hồ sơ · Ngày tạo' : 'Mã hồ sơ'
+            }
+            value={
+              displayCreatedDate !== '—'
+                ? `${detail.id} • ${displayCreatedDate}`
+                : detail.id
+            }
           />
           <KeyValueRow
             label="Bác sĩ phụ trách"
@@ -222,40 +242,14 @@ export function MedicalRecordDetailScreen({
         </View>
 
         {detail.instructions ? (
-          <View
-            testID="detail-instructions"
-            style={[
-              styles.instructionsBox,
-              {
-                backgroundColor: theme.colors.primarySoft,
-                borderColor: theme.colors.infoTealBorder,
-                borderRadius: theme.radii.sm,
-                paddingHorizontal: theme.spacing.sm,
-                paddingVertical: theme.spacing.xs,
-                marginTop: theme.spacing.xs,
-              },
-            ]}
-          >
-            <Text
-              style={{
-                color: theme.colors.infoTealText,
-                fontSize: theme.typography.caption,
-                lineHeight: theme.typography.lineHeight.caption,
-                fontFamily: theme.typography.fontFamily.medium,
-                fontWeight: theme.typography.fontWeight.medium,
-              }}
-            >
+          <View testID="detail-instructions" style={styles.instructionsBox}>
+            <Text style={styles.instructionsText}>
               {`Chỉ dẫn y tế: ${detail.instructions}`}
             </Text>
           </View>
         ) : null}
 
-        <View
-          style={[
-            styles.clinicalActions,
-            { gap: theme.spacing.sm, marginTop: theme.spacing.smd },
-          ]}
-        >
+        <View style={styles.clinicalActions}>
           <LargeButton
             testID="detail-view-lab-btn"
             label="Xét nghiệm"
@@ -287,28 +281,20 @@ export function MedicalRecordDetailScreen({
         <WarmCard
           testID="detail-follow-up-card"
           accentColor={theme.colors.primary}
-          style={{ marginBottom: theme.spacing.sm }}
+          style={styles.bannerSpacing}
         >
-          <View style={[styles.followUpHeader, { gap: theme.spacing.xs }]}>
+          <View style={styles.followUpHeader}>
             <AppIcon
               name="calendar"
               size={theme.icon.md}
               color={theme.colors.primary}
             />
-            <Text
-              style={{
-                color: theme.colors.text,
-                fontSize: theme.typography.label,
-                lineHeight: theme.typography.lineHeight.label,
-                fontFamily: theme.typography.fontFamily.bold,
-                fontWeight: theme.typography.fontWeight.bold,
-              }}
-            >
+            <Text style={styles.followUpTitle}>
               Lịch hẹn tái khám & Dặn dò
             </Text>
           </View>
 
-          <View style={{ marginTop: theme.spacing.xs }}>
+          <View style={styles.kvGroup}>
             {formattedFollowUpDate ? (
               <KeyValueRow
                 label="Ngày hẹn tái khám"
@@ -333,27 +319,9 @@ export function MedicalRecordDetailScreen({
           {detail.instructions ? (
             <View
               testID="detail-follow-up-instructions"
-              style={[
-                styles.instructionsBox,
-                {
-                  backgroundColor: theme.colors.primarySoft,
-                  borderColor: theme.colors.infoTealBorder,
-                  borderRadius: theme.radii.sm,
-                  paddingHorizontal: theme.spacing.sm,
-                  paddingVertical: theme.spacing.xs,
-                  marginTop: theme.spacing.xs,
-                },
-              ]}
+              style={styles.instructionsBox}
             >
-              <Text
-                style={{
-                  color: theme.colors.infoTealText,
-                  fontSize: theme.typography.caption,
-                  lineHeight: theme.typography.lineHeight.caption,
-                  fontFamily: theme.typography.fontFamily.medium,
-                  fontWeight: theme.typography.fontWeight.medium,
-                }}
-              >
+              <Text style={styles.instructionsText}>
                 {`Dặn dò bác sĩ: ${detail.instructions}`}
               </Text>
             </View>
@@ -372,7 +340,7 @@ export function MedicalRecordDetailScreen({
                   followUpDate: detail.follow_up_date ?? null,
                 })
               }
-              style={{ marginTop: theme.spacing.smd }}
+              style={styles.preVisitBtn}
             />
           ) : null}
         </WarmCard>
@@ -387,14 +355,14 @@ export function MedicalRecordDetailScreen({
               ? 'Bệnh án đã hoàn tất — chỉ xem, không thể chỉnh sửa câu trả lời.'
               : 'Bệnh án đã hủy — chỉ xem, không thể chỉnh sửa câu trả lời.'
           }
-          style={{ marginBottom: theme.spacing.sm }}
+          style={styles.bannerSpacing}
         />
       ) : null}
 
       <ErrorBanner
         testID="detail-error-banner"
         message={actionError}
-        style={{ marginBottom: theme.spacing.sm }}
+        style={styles.bannerSpacing}
       />
 
       {saveSuccessMessage ? (
@@ -402,7 +370,7 @@ export function MedicalRecordDetailScreen({
           testID="detail-success-banner"
           tone="success"
           message={saveSuccessMessage}
-          style={{ marginBottom: theme.spacing.sm }}
+          style={styles.bannerSpacing}
         />
       ) : null}
     </>
@@ -434,7 +402,7 @@ export function MedicalRecordDetailScreen({
           <StateView
             testID="detail-template-fallback"
             status="empty"
-            emptyTitle="Chưa tải được mẫu biểu mẫu"
+            emptyTitle="Chưa có biểu mẫu chi tiết"
             emptyDescription={`Đã lưu ${detail.answers.length} câu trả lời cho hồ sơ này.`}
           />
         </>
@@ -443,27 +411,67 @@ export function MedicalRecordDetailScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  summaryHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  followUpHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  title: {
-    flex: 1,
-  },
-  instructionsBox: {
-    borderWidth: 1,
-  },
-  clinicalActions: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-  },
-  clinicalBtn: {
-    flex: 1,
-  },
-});
+function createStyles(theme: ThemeTokens) {
+  return StyleSheet.create({
+    bannerSpacing: {
+      marginBottom: theme.spacing.sm,
+    },
+    summaryHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: theme.spacing.sm,
+    },
+    followUpHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: theme.spacing.xs,
+    },
+    followUpTitle: {
+      color: theme.colors.text,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+    },
+    title: {
+      flex: 1,
+      color: theme.colors.text,
+      fontSize: theme.typography.label,
+      lineHeight: theme.typography.lineHeight.label,
+      fontFamily: theme.typography.fontFamily.bold,
+      fontWeight: theme.typography.fontWeight.bold,
+    },
+    kvGroup: {
+      marginTop: theme.spacing.xs,
+    },
+    instructionsBox: {
+      borderWidth: 1,
+      backgroundColor: theme.colors.primarySoft,
+      borderColor: theme.colors.infoTealBorder,
+      borderRadius: theme.radii.sm,
+      paddingHorizontal: theme.spacing.sm,
+      paddingVertical: theme.spacing.xs,
+      marginTop: theme.spacing.xs,
+    },
+    instructionsText: {
+      color: theme.colors.infoTealText,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.medium,
+      fontWeight: theme.typography.fontWeight.medium,
+    },
+    clinicalActions: {
+      flexDirection: 'row',
+      alignItems: 'stretch',
+      gap: theme.spacing.sm,
+      marginTop: theme.spacing.smd,
+    },
+    clinicalBtn: {
+      flex: 1,
+    },
+    preVisitBtn: {
+      marginTop: theme.spacing.smd,
+    },
+  });
+}

@@ -107,8 +107,12 @@ describe('preVisitReportRepository', () => {
     });
     expect(isPreVisitReportLockedError(lockedErr)).toBe(true);
     expect(getPreVisitReportErrorMessage(lockedErr)).toContain('khóa');
+    expect(getPreVisitReportErrorMessage(lockedErr)).not.toContain('Mã 1005');
     expect(getPreVisitReportErrorMessage(noFollowUpErr)).toContain(
       'chưa có lịch hẹn tái khám',
+    );
+    expect(getPreVisitReportErrorMessage(noFollowUpErr)).not.toContain(
+      'Mã 1005',
     );
   });
 

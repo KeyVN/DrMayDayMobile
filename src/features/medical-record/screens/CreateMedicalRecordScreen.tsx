@@ -178,11 +178,17 @@ export function CreateMedicalRecordScreen({
       if (!template) {
         throw new Error('Chưa có mẫu phiếu khám để nộp.');
       }
-      return patientRecordRepository.createMedicalRecord({
-        template_id: template.id,
-        status: submitStatus,
-        answers: mapAnswersToPayload(answers),
-      });
+      return patientRecordRepository.createMedicalRecord(
+        {
+          template_id: template.id,
+          status: submitStatus,
+          answers: mapAnswersToPayload(answers),
+        },
+        {
+          useFormBuilderEndpoint: true,
+          templateName: template.name,
+        },
+      );
     },
     onSuccess: created => {
       if (userId) {
@@ -248,20 +254,20 @@ export function CreateMedicalRecordScreen({
         options={SUBMISSION_MODES}
         value={submitStatus}
         onChange={setSubmitStatus}
-        style={{ marginBottom: theme.spacing.sm }}
+        style={styles.headerItemSpacing}
       />
 
       <ErrorBanner
         testID="create-record-error-banner"
         message={submitError}
-        style={{ marginBottom: theme.spacing.sm }}
+        style={styles.headerItemSpacing}
       />
 
       {prefill.prefilledQuestionIds.length > 0 ? (
         <AlertBox
           testID="create-record-prefill-banner"
           tone="info"
-          message={`Đã điền sẵn ${prefill.prefilledQuestionIds.length} mục từ Bước 3 — chỉ cần kiểm tra hoặc sửa nếu cần.`}
+          message={`Đã điền sẵn ${prefill.prefilledQuestionIds.length} mục từ bước sàng lọc (Bước 3: ảnh & yếu tố dị ứng) — bạn có thể kiểm tra hoặc chỉnh sửa trước khi nộp.`}
           style={styles.headerItemSpacing}
         />
       ) : null}

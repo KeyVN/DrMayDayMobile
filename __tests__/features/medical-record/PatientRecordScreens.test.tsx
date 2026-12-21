@@ -544,7 +544,7 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
 
       expect(
         screen.getByText(
-          'Đã điền sẵn 7 mục từ Bước 3 — chỉ cần kiểm tra hoặc sửa nếu cần.',
+          'Đã điền sẵn 7 mục từ bước sàng lọc (Bước 3: ảnh & yếu tố dị ứng) — bạn có thể kiểm tra hoặc chỉnh sửa trước khi nộp.',
         ),
       ).toBeTruthy();
 
@@ -824,8 +824,54 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('detail-error-banner')).toBeTruthy();
-        expect(screen.getByText(/Mã 1005/)).toBeTruthy();
+        expect(
+          screen.getByText(
+            'Hồ sơ đã hoàn tất hoặc đã hủy, không thể chỉnh sửa câu trả lời.',
+          ),
+        ).toBeTruthy();
+        expect(screen.queryByText(/Mã 1005/)).toBeNull();
       });
+      freshClient.clear();
+    });
+
+    it('falls back to MAN/CAP template when template_id is empty and avoids "3 • —" / "mẫu biểu mẫu"', async () => {
+      jest
+        .spyOn(patientRecordRepository, 'getMedicalRecordDetail')
+        .mockResolvedValueOnce({
+          id: '3',
+          patient_id: 'pat-1',
+          template_id: '',
+          template_name: null,
+          record_type: 'MAN',
+          assigned_doctor_name: 'BS. Nguyễn Minh',
+          status: 'in_progress',
+          created_at: '',
+          answers: [],
+        });
+
+      const route: MedicalRecordDetailScreenProps['route'] = {
+        key: 'Detail-fallback-man',
+        name: 'MedicalRecordDetail',
+        params: { medicalRecordId: '3' },
+      };
+      const freshClient = createTestQueryClient();
+      await render(
+        wrapWithProviders(
+          <MedicalRecordDetailScreen
+            navigation={mockNavigation}
+            route={route}
+          />,
+          freshClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Mày đay mạn tính')).toBeTruthy();
+        expect(screen.getByText('BS. Nguyễn Minh')).toBeTruthy();
+        expect(screen.getByTestId('dynamic-form-wizard')).toBeTruthy();
+      });
+      expect(screen.queryByText(/3 • —/)).toBeNull();
+      expect(screen.queryByText(/mẫu biểu mẫu/i)).toBeNull();
       freshClient.clear();
     });
   });
@@ -890,6 +936,105 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       expect(
         screen.getByText(/Hướng dẫn: Uống vào buổi tối sau ăn/),
       ).toBeTruthy();
+    });
+
+    it('displays stop instructions and never leaks raw Zod JSON error on prescription failure', async () => {
+      jest
+        .spyOn(patientRecordRepository, 'getPrescriptionsByMedicalRecord')
+        .mockResolvedValueOnce([
+          {
+            id: '42',
+            medical_record_id: 'mr-live',
+            note: 'Uống đều đặn',
+            treatment_notes: 'Uống đều đặn',
+            stop_medication_next_time: true,
+            medications_to_stop_before_follow_up: 'Ngừng thuốc trước 3 ngày',
+            created_at: '2026-12-20',
+            items: [
+              {
+                id: '501',
+                medicine_name: 'Bilastine 20mg',
+                dosage: '1 viên',
+                frequency: '',
+                duration: '14 ngày',
+              },
+            ],
+          },
+        ]);
+      const stopSpy = jest
+        .spyOn(patientRecordRepository, 'getStopInstructionsByPrescription')
+        .mockResolvedValueOnce([
+          {
+            id: '7',
+            medication_to_stop: 'Cetirizine 10mg',
+            stop_from_date: '2027-01-01',
+            duration_off_days: 3,
+            purpose: 'Test da',
+          },
+        ]);
+
+      const route: PatientPrescriptionScreenProps['route'] = {
+        key: 'Rx-live',
+        name: 'PatientPrescription',
+        params: { medicalRecordId: 'mr-live' },
+      };
+      const mockNavigation =
+        {} as unknown as PatientPrescriptionScreenProps['navigation'];
+      const view1 = await render(
+        wrapWithProviders(
+          <PatientPrescriptionScreen
+            navigation={mockNavigation}
+            route={route}
+          />,
+          queryClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('prescription-card-42')).toBeTruthy();
+        expect(
+          screen.getByTestId('prescription-stop-instructions-42'),
+        ).toBeTruthy();
+        expect(stopSpy).toHaveBeenCalledWith('42');
+      });
+      expect(screen.getByText(/Bilastine 20mg/)).toBeTruthy();
+      expect(
+        screen.getByText('Liều dùng: 1 viên • Thời gian: 14 ngày'),
+      ).toBeTruthy();
+      expect(screen.getByText(/Cetirizine 10mg/)).toBeTruthy();
+      await view1.unmount();
+
+      jest
+        .spyOn(patientRecordRepository, 'getPrescriptionsByMedicalRecord')
+        .mockRejectedValueOnce(
+          new Error(
+            '[{"code":"invalid_type","expected":"string","path":["id"]}]',
+          ),
+        );
+      const errClient = createTestQueryClient();
+      await render(
+        wrapWithProviders(
+          <PatientPrescriptionScreen
+            navigation={mockNavigation}
+            route={{
+              key: 'Rx-err',
+              name: 'PatientPrescription',
+              params: { medicalRecordId: 'mr-err' },
+            }}
+          />,
+          errClient,
+        ),
+      );
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            'Không thể hiển thị đơn thuốc do dữ liệu chưa đúng định dạng. Vui lòng thử lại sau.',
+          ),
+        ).toBeTruthy();
+      });
+      expect(screen.queryByText(/invalid_type/)).toBeNull();
+      errClient.clear();
     });
   });
 
