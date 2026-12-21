@@ -10,6 +10,7 @@ import {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import * as lesionRepository from '../../../src/features/lesion/api/lesionRepository';
+import * as mediaPickerStripModule from '../../../src/features/media/components/MediaPickerStrip';
 import { PreVisitPhotoTimelineCard } from '../../../src/features/medical-record/components/PreVisitPhotoTimelineCard';
 
 const initialMetrics = {
@@ -104,6 +105,7 @@ describe('PreVisitPhotoTimelineCard (B.10)', () => {
       ]);
 
     const onLesionTypeChange = jest.fn();
+    const stripSpy = jest.spyOn(mediaPickerStripModule, 'MediaPickerStrip');
 
     await render(
       wrapWithProviders(
@@ -137,6 +139,18 @@ describe('PreVisitPhotoTimelineCard (B.10)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('previsit-media-picker-strip')).toBeTruthy();
     });
+    expect(stripSpy).toHaveBeenCalled();
+    const lastCallProps =
+      stripSpy.mock.calls[stripSpy.mock.calls.length - 1][0];
+    expect(lastCallProps.uploadParams).toEqual(
+      expect.objectContaining({
+        record_id: 'mr-001',
+        medical_record_id: 'mr-001',
+        category: 'lesion',
+        media_type: 'image',
+        purpose_category: 'lesion_photo',
+      }),
+    );
   });
 
   it('renders empty state gracefully when there are no lesion photos', async () => {

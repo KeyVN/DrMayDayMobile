@@ -20,10 +20,12 @@ import {
   type MedicalRecordUpsertAnswersPayload,
 } from '../../../contracts/medicalRecord.contract';
 import { ApiError, apiClient } from '../../../core/api/apiClient';
+import { isNotFoundApiError } from '../../../core/api/errorCodes';
 import {
   zodOptionalStringNumber,
   zodStringNumber,
 } from '../../../core/api/zodCoercion';
+import type { CreateFormRecordRequest } from '../../../contracts/template.contract';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { getSessionState } from '../../../core/session/sessionStore';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
@@ -149,14 +151,122 @@ export const medicalRecordDetailSchema: z.ZodType<MedicalRecordDetail> =
     visit_summary: optionalNullableString,
   });
 
-const examDoctorSchema = z.object({
-  doctor_id: z
-    .union([idSchema, z.null()])
-    .optional()
-    .transform(v => v ?? null),
-  full_name: optionalNullableString,
-  specialty: optionalNullableString,
-});
+export interface CreateMedicalRecordOptions {
+  /** Use Form Builder endpoint `POST /api/v1/medical_records` (patient flow). */
+  useFormBuilderEndpoint?: boolean;
+  /** Explicit record type (`CAP` or `MAN`) when creating via Form Builder endpoint. */
+  loaiBenhAn?: 'CAP' | 'MAN';
+  /** Optional template name used to infer `CAP` / `MAN` when `loaiBenhAn` is omitted. */
+  templateName?: string;
+}
+
+export interface PatientPrescriptionStopInstruction {
+  id: string;
+  medication_to_stop: string;
+  stop_from_date?: string | null;
+  duration_off_days?: number | null;
+  purpose?: string | null;
+  other_purpose_details?: string | null;
+}
+
+export interface PatientPrescriptionDetail extends PrescriptionRecord {
+  prescription_status?: string | null;
+  treatment_notes?: string | null;
+  stop_medication_next_time?: boolean;
+  medications_to_stop_before_follow_up?: string | null;
+  stop_instructions?: PatientPrescriptionStopInstruction[];
+}
+
+export function getRecordTypeLabel(
+  recordType?: string | null,
+): string | null {
+  const normalized = (recordType ?? '').trim().toUpperCase();
+  if (!normalized) {
+    return null;
+  }
+  if (normalized === 'CAP' || normalized === 'ACUTE') {
+    return 'Mày đay cấp tính';
+  }
+  if (normalized === 'MAN' || normalized === 'CHRONIC') {
+    return 'Mày đay mạn tính';
+  }
+  return recordType?.trim() || null;
+}
+
+export function resolveLoaiBenhAn(input: {
+  loaiBenhAn?: 'CAP' | 'MAN';
+  templateId?: string;
+  templateName?: string;
+}): 'CAP' | 'MAN' {
+  if (input.loaiBenhAn === 'CAP' || input.loaiBenhAn === 'MAN') {
+    return input.loaiBenhAn;
+  }
+  const haystack = `${input.templateId ?? ''} ${
+    input.templateName ?? ''
+  }`.toLowerCase();
+  if (
+    haystack.includes('cap') ||
+    haystack.includes('cấp') ||
+    haystack.includes('acute') ||
+    haystack.includes('nhánh a') ||
+    haystack.includes('nhanh a')
+  ) {
+    return 'CAP';
+  }
+  if (
+    haystack.includes('man') ||
+    haystack.includes('mãn') ||
+    haystack.includes('chronic') ||
+    haystack.includes('nhánh b') ||
+    haystack.includes('nhanh b')
+  ) {
+    return 'MAN';
+  }
+  return 'MAN';
+}
+
+function toNumericIdIfPossible(id: string): string | number {
+  const trimmed = id.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const parsed = Number(trimmed);
+    if (Number.isSafeInteger(parsed)) {
+      return parsed;
+    }
+  }
+  return id;
+}
+
+function extractOptionalString(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  return null;
+}
+
+const examDoctorSchema = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      full_name:
+        extractOptionalString(obj.doctor_name) ??
+        extractOptionalString(obj.full_name) ??
+        null,
+    };
+  },
+  z.object({
+    doctor_id: z
+      .union([idSchema, z.null()])
+      .optional()
+      .transform(v => v ?? null),
+    full_name: optionalNullableString,
+    specialty: optionalNullableString,
+  }),
+);
 
 const examClinicSchema = z.object({
   clinic_id: z
@@ -221,9 +331,36 @@ export const examResponseSchema: z.ZodType<ExamResponse> = z.object({
 function normalizeRecordStatus(
   rawStatus: string | null | undefined,
 ): MedicalRecordStatus {
-  const normalized = (rawStatus ?? '').toLowerCase();
+  const normalized = (rawStatus ?? '').trim().toLowerCase();
   if ((MEDICAL_RECORD_STATUSES as readonly string[]).includes(normalized)) {
     return normalized as MedicalRecordStatus;
+  }
+  if (
+    normalized === 'closed' ||
+    normalized === 'done' ||
+    normalized === 'finished' ||
+    normalized === 'complete'
+  ) {
+    return 'completed';
+  }
+  if (normalized === 'canceled' || normalized === 'cancel') {
+    return 'cancelled';
+  }
+  if (
+    normalized === 'waiting' ||
+    normalized === 'submitted' ||
+    normalized === 'new'
+  ) {
+    return 'pending';
+  }
+  if (
+    normalized === 'active' ||
+    normalized === 'open' ||
+    normalized === 'ongoing' ||
+    normalized === 'in-progress' ||
+    normalized === 'in progress'
+  ) {
+    return 'in_progress';
   }
   return 'in_progress';
 }
@@ -264,17 +401,27 @@ function mapExamHistoryToSummary(
   entry: ExamHistoryResponse,
   fallbackPatientId: string,
 ): MedicalRecordSummary {
+  const rawRecord = entry as ExamHistoryResponse & {
+    doctor_name?: string | null;
+    created_at?: string | null;
+    template_id?: string | null;
+    template_name?: string | null;
+  };
   return {
     id: entry.record_id,
     patient_id: fallbackPatientId,
     patient_name: null,
-    template_id: '',
-    template_name: null,
+    template_id: rawRecord.template_id ?? '',
+    template_name:
+      rawRecord.template_name ?? getRecordTypeLabel(entry.record_type) ?? null,
     assigned_doctor_id: entry.doctor_id ?? entry.doctor?.doctor_id ?? null,
-    assigned_doctor_name: entry.doctor?.full_name ?? null,
+    assigned_doctor_name:
+      extractOptionalString(rawRecord.doctor_name) ??
+      extractOptionalString(entry.doctor?.full_name) ??
+      null,
     status: normalizeRecordStatus(entry.status),
     instructions: null,
-    created_at: entry.exam_date ?? '',
+    created_at: rawRecord.created_at || entry.exam_date || '',
     updated_at: null,
     completed_at: null,
     exam_id: entry.exam_id ?? null,
@@ -293,23 +440,65 @@ function normalizeDetailPayload(raw: unknown): unknown {
     return raw;
   }
   const obj = raw as Record<string, unknown>;
+  const recordType =
+    extractOptionalString(obj.record_type) ??
+    extractOptionalString(obj.loai_benh_an) ??
+    null;
+  const doctorObj =
+    obj.doctor && typeof obj.doctor === 'object'
+      ? (obj.doctor as Record<string, unknown>)
+      : null;
+  const doctorName =
+    extractOptionalString(obj.assigned_doctor_name) ??
+    extractOptionalString(obj.doctor_name) ??
+    extractOptionalString(doctorObj?.doctor_name) ??
+    extractOptionalString(doctorObj?.full_name) ??
+    null;
+  const templateName =
+    extractOptionalString(obj.template_name) ??
+    getRecordTypeLabel(recordType) ??
+    null;
+  const createdAt =
+    extractOptionalString(obj.created_at) ??
+    extractOptionalString(obj.first_examination_at) ??
+    extractOptionalString(obj.exam_date) ??
+    '';
+
   if ('id' in obj && obj.id !== undefined) {
-    return raw;
-  }
-  if ('record_id' in obj && obj.record_id !== undefined) {
     return {
       ...obj,
-      id: obj.record_id,
+      ...(recordType !== null ? { record_type: recordType } : {}),
+      ...(doctorName !== null ? { assigned_doctor_name: doctorName } : {}),
+      ...(templateName !== null && !extractOptionalString(obj.template_name)
+        ? { template_name: templateName }
+        : {}),
+      ...(typeof obj.template_id === 'string' ||
+      typeof obj.template_id === 'number'
+        ? {}
+        : { template_id: '' }),
+    };
+  }
+  if (
+    ('record_id' in obj && obj.record_id !== undefined) ||
+    ('medical_record_id' in obj && obj.medical_record_id !== undefined)
+  ) {
+    return {
+      ...obj,
+      id: obj.record_id ?? obj.medical_record_id,
       patient_id: obj.patient_id ?? '',
       template_id: obj.template_id ?? '',
+      template_name: templateName,
+      record_type: recordType,
+      assigned_doctor_id:
+        obj.assigned_doctor_id ??
+        obj.doctor_id ??
+        doctorObj?.doctor_id ??
+        null,
+      assigned_doctor_name: doctorName,
       status: normalizeRecordStatus(
         typeof obj.status === 'string' ? obj.status : null,
       ),
-      created_at:
-        (typeof obj.created_at === 'string' && obj.created_at) ||
-        (typeof obj.first_examination_at === 'string' &&
-          obj.first_examination_at) ||
-        '',
+      created_at: createdAt,
       answers: Array.isArray(obj.answers) ? obj.answers : [],
     };
   }
@@ -330,24 +519,24 @@ export function getPatientRecordErrorMessage(error: unknown): string | null {
   if (error.code === '1005') {
     return (
       error.message ||
-      'Bệnh nhân đã có hồ sơ đang hoạt động hoặc hồ sơ đã hoàn tất (Mã 1005).'
+      'Bệnh nhân đã có hồ sơ đang hoạt động hoặc hồ sơ đã hoàn tất.'
     );
   }
   if (error.code === '1003') {
     return (
-      error.message || 'Mục biểu mẫu này không dành cho bệnh nhân (Mã 1003).'
+      error.message || 'Mục biểu mẫu này không dành cho bệnh nhân.'
     );
   }
   if (error.code === '1001') {
     return (
       error.message ||
-      'Dữ liệu câu trả lời hoặc loại bệnh án không hợp lệ (Mã 1001).'
+      'Dữ liệu câu trả lời hoặc loại bệnh án không hợp lệ.'
     );
   }
   if (error.code === '1010') {
     return (
       error.message ||
-      'Hồ sơ đã hoàn tất hoặc bị khóa, không thể chỉnh sửa (Mã 1010).'
+      'Hồ sơ đã hoàn tất hoặc bị khóa, không thể chỉnh sửa.'
     );
   }
   return error.message || null;
@@ -383,23 +572,168 @@ export const patientLabRequestRecordSchema: z.ZodType<LabRequestRecord> =
     items: z.array(labRequestItemResultSchema),
   });
 
-const prescriptionItemSchema = z.object({
-  id: idSchema,
-  medicine_name: z.string(),
-  dosage: z.string(),
-  frequency: z.string(),
-  duration: z.string(),
-  instruction: optionalNullableString,
-});
+const prescriptionStopInstructionSchema: z.ZodType<PatientPrescriptionStopInstruction> =
+  z.preprocess(
+    raw => {
+      if (!raw || typeof raw !== 'object') {
+        return raw;
+      }
+      const obj = raw as Record<string, unknown>;
+      return {
+        id:
+          obj.id ??
+          obj.instruction_id ??
+          obj.chi_dan_id ??
+          `stop-${String(
+            obj.medication_to_stop ?? obj.thuoc_can_ngung ?? 'item',
+          )}`,
+        medication_to_stop:
+          extractOptionalString(obj.medication_to_stop) ??
+          extractOptionalString(obj.thuoc_can_ngung) ??
+          'Thuốc cần ngừng',
+        stop_from_date:
+          extractOptionalString(obj.stop_from_date) ??
+          extractOptionalString(obj.ngung_tu_ngay) ??
+          null,
+        duration_off_days:
+          obj.duration_off_days ?? obj.thoi_gian_ngung_ngay ?? null,
+        purpose:
+          extractOptionalString(obj.purpose) ??
+          extractOptionalString(obj.muc_dich) ??
+          null,
+        other_purpose_details:
+          extractOptionalString(obj.other_purpose_details) ??
+          extractOptionalString(obj.muc_dich_khac_ghi_ro) ??
+          null,
+      };
+    },
+    z.object({
+      id: idSchema,
+      medication_to_stop: z.string(),
+      stop_from_date: optionalNullableString,
+      duration_off_days: optionalNullableNumber,
+      purpose: optionalNullableString,
+      other_purpose_details: optionalNullableString,
+    }),
+  );
 
-export const patientPrescriptionRecordSchema: z.ZodType<PrescriptionRecord> =
+const prescriptionItemSchema = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      id:
+        obj.id ??
+        obj.prescription_item_id ??
+        obj.item_id ??
+        obj.chi_tiet_id ??
+        'item',
+      medicine_name:
+        extractOptionalString(obj.medicine_name) ??
+        extractOptionalString(obj.custom_medicine_name) ??
+        extractOptionalString(obj.ten_thuoc_bo_sung) ??
+        'Thuốc theo đơn',
+      dosage:
+        extractOptionalString(obj.dosage) ??
+        extractOptionalString(obj.lieu_dung) ??
+        '',
+      frequency: extractOptionalString(obj.frequency) ?? '',
+      duration:
+        extractOptionalString(obj.duration) ??
+        extractOptionalString(obj.thoi_gian_dung) ??
+        '',
+      instruction:
+        extractOptionalString(obj.instruction) ??
+        extractOptionalString(obj.note) ??
+        null,
+    };
+  },
   z.object({
     id: idSchema,
-    medical_record_id: idSchema,
-    note: optionalNullableString,
-    created_at: z.string(),
-    items: z.array(prescriptionItemSchema),
-  });
+    medicine_name: z.string(),
+    dosage: z.string().default(''),
+    frequency: z.string().default(''),
+    duration: z.string().default(''),
+    instruction: optionalNullableString,
+  }),
+);
+
+export const patientPrescriptionRecordSchema: z.ZodType<PatientPrescriptionDetail> =
+  z.preprocess(
+    raw => {
+      if (!raw || typeof raw !== 'object') {
+        return raw;
+      }
+      const obj = raw as Record<string, unknown>;
+      const rawItems = Array.isArray(obj.items)
+        ? obj.items.map((item, idx) => {
+            if (item && typeof item === 'object') {
+              const itemObj = item as Record<string, unknown>;
+              if (
+                itemObj.id === undefined &&
+                itemObj.prescription_item_id === undefined &&
+                itemObj.item_id === undefined &&
+                itemObj.chi_tiet_id === undefined
+              ) {
+                return { ...itemObj, id: `item-${idx + 1}` };
+              }
+            }
+            return item;
+          })
+        : [];
+      const treatmentNotes =
+        extractOptionalString(obj.treatment_notes) ??
+        extractOptionalString(obj.ghi_chu_dieu_tri) ??
+        null;
+      const note = extractOptionalString(obj.note) ?? treatmentNotes;
+      const createdAt =
+        extractOptionalString(obj.created_at) ??
+        extractOptionalString(obj.prescribed_date) ??
+        extractOptionalString(obj.ngay_ke_don) ??
+        '';
+      const stopMedicationNextTime =
+        typeof obj.stop_medication_next_time === 'boolean'
+          ? obj.stop_medication_next_time
+          : typeof obj.ngung_thuoc_lan_sau === 'boolean'
+          ? obj.ngung_thuoc_lan_sau
+          : undefined;
+      return {
+        id: obj.id ?? obj.prescription_id ?? '',
+        medical_record_id: obj.medical_record_id ?? obj.record_id ?? '',
+        note,
+        created_at: createdAt,
+        items: rawItems,
+        prescription_status:
+          extractOptionalString(obj.prescription_status) ??
+          extractOptionalString(obj.trang_thai_don) ??
+          null,
+        treatment_notes: treatmentNotes,
+        ...(stopMedicationNextTime !== undefined
+          ? { stop_medication_next_time: stopMedicationNextTime }
+          : {}),
+        medications_to_stop_before_follow_up:
+          extractOptionalString(obj.medications_to_stop_before_follow_up) ??
+          null,
+        ...(Array.isArray(obj.stop_instructions)
+          ? { stop_instructions: obj.stop_instructions }
+          : {}),
+      };
+    },
+    z.object({
+      id: idSchema,
+      medical_record_id: idSchema,
+      note: optionalNullableString,
+      created_at: z.string(),
+      items: z.array(prescriptionItemSchema),
+      prescription_status: optionalNullableString,
+      treatment_notes: optionalNullableString,
+      stop_medication_next_time: z.boolean().optional(),
+      medications_to_stop_before_follow_up: optionalNullableString,
+      stop_instructions: z.array(prescriptionStopInstructionSchema).optional(),
+    }),
+  );
 
 function assertOnlineForPatientRecordWrite(): void {
   if (isOfflineReadOnlyMode()) {
@@ -481,6 +815,77 @@ async function resolveFallbackClassifyResult(
   });
 }
 
+function normalizeLabResultPayload(
+  rawData: unknown,
+  medicalRecordId: string,
+  examId: string,
+): LabRequestRecord[] {
+  if (Array.isArray(rawData)) {
+    return z.array(patientLabRequestRecordSchema).parse(rawData);
+  }
+  if (rawData && typeof rawData === 'object') {
+    const record = rawData as Record<string, unknown>;
+    if (Array.isArray(record.items)) {
+      return z.array(patientLabRequestRecordSchema).parse(record.items);
+    }
+    if ('lab_result_id' in record || 'exam_id' in record) {
+      const labResultId = String(record.lab_result_id ?? record.id ?? examId);
+      const performedAt =
+        typeof record.performed_at === 'string'
+          ? record.performed_at
+          : typeof record.updated_at === 'string'
+          ? record.updated_at
+          : '';
+      const fields: Array<[string, unknown, string]> = [
+        ['WBC', record.wbc, 'G/L'],
+        ['CRP', record.crp, 'mg/L'],
+        ['IgE toàn phần', record.total_ige, 'IU/mL'],
+        ['ASST', record.autologous_serum_skin_test_result, ''],
+        ['Anti-TPO IgE', record.anti_tpo_ige_result, ''],
+        ['BAT', record.basophil_activation_test_result, ''],
+        ['Xét nghiệm khác', record.other_tests, ''],
+      ];
+      const items = fields
+        .filter(
+          ([, val]) =>
+            val !== undefined && val !== null && String(val).trim() !== '',
+        )
+        .map(([label, val, unit], idx) => ({
+          id: `${labResultId}-item-${idx + 1}`,
+          test_name: label,
+          description: null,
+          result_id: labResultId,
+          result_value: unit ? `${String(val)} ${unit}` : String(val),
+          result_note:
+            typeof record.other_lab_notes === 'string'
+              ? record.other_lab_notes
+              : null,
+          updated_at: performedAt || undefined,
+        }));
+      return [
+        {
+          id: labResultId,
+          medical_record_id: String(record.record_id ?? medicalRecordId),
+          note:
+            typeof record.other_lab_notes === 'string'
+              ? record.other_lab_notes
+              : null,
+          created_at: performedAt,
+          items,
+        },
+      ];
+    }
+  }
+  return [];
+}
+
+function isZodError(error: unknown): boolean {
+  return (
+    error instanceof z.ZodError ||
+    (error instanceof Error && error.name === 'ZodError')
+  );
+}
+
 export const patientRecordRepository = {
   /**
    * `medrec01`: Fetch classification questions before creating a Medical Record.
@@ -533,10 +938,14 @@ export const patientRecordRepository = {
   },
 
   /**
-   * `POST /api/v1/patients/{patient_id}/medical-records` (hyphen — Medical Record CRUD).
+   * Creates a Medical Record.
+   * - Patient flow (`options.useFormBuilderEndpoint === true`): `POST /api/v1/medical_records` (underscore — Form Builder)
+   *   sending `CreateFormRecordRequest { template_id, loai_benh_an: 'CAP' | 'MAN', patient_id, answers }`.
+   * - Doctor flow (default): `POST /api/v1/patients/{patient_id}/medical-records` (hyphen — Medical Record CRUD).
    */
   async createMedicalRecord(
     payload: MedicalRecordCreatePayload,
+    options?: CreateMedicalRecordOptions,
   ): Promise<MedicalRecordDetail> {
     assertOnlineForPatientRecordWrite();
 
@@ -550,6 +959,48 @@ export const patientRecordRepository = {
     }
 
     const patientId = resolvePatientId(payload.patient_id);
+
+    if (options?.useFormBuilderEndpoint) {
+      const loaiBenhAn = resolveLoaiBenhAn({
+        loaiBenhAn: options.loaiBenhAn,
+        templateId: payload.template_id,
+        templateName: options.templateName,
+      });
+      const formPayload: CreateFormRecordRequest = {
+        template_id: payload.template_id,
+        loai_benh_an: loaiBenhAn,
+        ...(patientId ? { patient_id: patientId } : {}),
+        answers: payload.answers.map(item => ({
+          question_id: item.question_id,
+          question_option_id: item.question_option_id ?? null,
+          answer_text: item.answer_text ?? null,
+          answer_value: item.answer_value ?? null,
+        })),
+      };
+      const response = await apiClient.post<SlideApiEnvelope<unknown>>(
+        '/api/v1/medical_records',
+        formPayload,
+      );
+      const normalized = normalizeDetailPayload(response.data.data);
+      const detailObj =
+        normalized && typeof normalized === 'object'
+          ? (normalized as Record<string, unknown>)
+          : {};
+      return medicalRecordDetailSchema.parse({
+        ...detailObj,
+        template_id: detailObj.template_id || payload.template_id,
+        record_type: detailObj.record_type ?? loaiBenhAn,
+        template_name:
+          detailObj.template_name ??
+          options.templateName ??
+          getRecordTypeLabel(loaiBenhAn),
+        answers:
+          Array.isArray(detailObj.answers) && detailObj.answers.length > 0
+            ? detailObj.answers
+            : payload.answers,
+      });
+    }
+
     const path = patientId
       ? `/api/v1/patients/${encodeURIComponent(patientId)}/medical-records`
       : '/api/v1/medical-records';
@@ -699,6 +1150,10 @@ export const patientRecordRepository = {
 
     const needsExamHydration =
       !detail.exam_id ||
+      !detail.assigned_doctor_name ||
+      !detail.created_at ||
+      !detail.exam_date ||
+      !detail.record_type ||
       (!detail.follow_up_date &&
         !detail.instructions &&
         !detail.next_visit_plan);
@@ -714,10 +1169,22 @@ export const patientRecordRepository = {
       if (!latestExam) {
         return detail;
       }
+      const recordType = detail.record_type ?? latestExam.record_type ?? null;
       return {
         ...detail,
         exam_id: detail.exam_id ?? latestExam.exam_id,
+        assigned_doctor_id:
+          detail.assigned_doctor_id ??
+          latestExam.doctor_id ??
+          latestExam.doctor?.doctor_id ??
+          null,
+        assigned_doctor_name:
+          detail.assigned_doctor_name ?? latestExam.doctor?.full_name ?? null,
+        record_type: recordType,
+        template_name:
+          detail.template_name ?? getRecordTypeLabel(recordType) ?? null,
         exam_date: detail.exam_date ?? latestExam.exam_date ?? null,
+        created_at: detail.created_at || latestExam.exam_date || '',
         visit_number: detail.visit_number ?? latestExam.visit_number ?? null,
         exam_session_type:
           detail.exam_session_type ?? latestExam.exam_session_type ?? null,
@@ -772,7 +1239,8 @@ export const patientRecordRepository = {
   },
 
   /**
-   * `GET /api/v1/lab-results?exam_id=`: Fetch lab results for an exam/record.
+   * `GET /api/v1/lab-results?exam_id=`: Fetch and merge lab results across all exam sessions
+   * for a Medical Record, silently skipping sessions that return 404/1004.
    * Supports both array payloads and OpenAPI single `LabResultResponse` objects.
    */
   async getLabRequestsByMedicalRecord(
@@ -785,107 +1253,135 @@ export const patientRecordRepository = {
         .parse(getLabRequestsByMedicalRecordMock(medicalRecordId));
     }
 
-    let examId = options?.examId;
-    if (!examId) {
+    let examIds: string[] = [];
+    if (options?.examId) {
+      examIds = [options.examId];
+    } else {
       try {
         const exams = await patientRecordRepository.getExamsByRecord(
           medicalRecordId,
         );
-        examId = exams[exams.length - 1]?.exam_id ?? medicalRecordId;
+        examIds = Array.from(
+          new Set(
+            exams
+              .map(exam => exam.exam_id?.trim())
+              .filter((id): id is string => Boolean(id)),
+          ),
+        );
       } catch {
-        examId = medicalRecordId;
+        examIds = [];
+      }
+      if (examIds.length === 0) {
+        examIds = [medicalRecordId];
       }
     }
 
-    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-      '/api/v1/lab-results',
-      { params: { exam_id: examId } },
+    const mergedById = new Map<string, LabRequestRecord>();
+    const results = await Promise.all(
+      examIds.map(async examId => {
+        try {
+          const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+            '/api/v1/lab-results',
+            { params: { exam_id: examId } },
+          );
+          return normalizeLabResultPayload(
+            response.data.data,
+            medicalRecordId,
+            examId,
+          );
+        } catch (error) {
+          if (isNotFoundApiError(error)) {
+            return [];
+          }
+          throw error;
+        }
+      }),
     );
-    const rawData = response.data.data;
-    if (Array.isArray(rawData)) {
-      return z.array(patientLabRequestRecordSchema).parse(rawData);
-    }
-    if (rawData && typeof rawData === 'object') {
-      const record = rawData as Record<string, unknown>;
-      if (Array.isArray(record.items)) {
-        return z.array(patientLabRequestRecordSchema).parse(record.items);
-      }
-      if ('lab_result_id' in record || 'exam_id' in record) {
-        const labResultId = String(record.lab_result_id ?? record.id ?? examId);
-        const performedAt =
-          typeof record.performed_at === 'string'
-            ? record.performed_at
-            : typeof record.updated_at === 'string'
-            ? record.updated_at
-            : '';
-        const fields: Array<[string, unknown, string]> = [
-          ['WBC', record.wbc, 'G/L'],
-          ['CRP', record.crp, 'mg/L'],
-          ['IgE toàn phần', record.total_ige, 'IU/mL'],
-          ['ASST', record.autologous_serum_skin_test_result, ''],
-          ['Anti-TPO IgE', record.anti_tpo_ige_result, ''],
-          ['BAT', record.basophil_activation_test_result, ''],
-          ['Xét nghiệm khác', record.other_tests, ''],
-        ];
-        const items = fields
-          .filter(
-            ([, val]) =>
-              val !== undefined && val !== null && String(val).trim() !== '',
-          )
-          .map(([label, val, unit], idx) => ({
-            id: `${labResultId}-item-${idx + 1}`,
-            test_name: label,
-            description: null,
-            result_id: labResultId,
-            result_value: unit ? `${String(val)} ${unit}` : String(val),
-            result_note:
-              typeof record.other_lab_notes === 'string'
-                ? record.other_lab_notes
-                : null,
-            updated_at: performedAt || undefined,
-          }));
-        return [
-          {
-            id: labResultId,
-            medical_record_id: String(record.record_id ?? medicalRecordId),
-            note:
-              typeof record.other_lab_notes === 'string'
-                ? record.other_lab_notes
-                : null,
-            created_at: performedAt,
-            items,
-          },
-        ];
+
+    for (const labList of results) {
+      for (const lab of labList) {
+        if (!mergedById.has(lab.id)) {
+          mergedById.set(lab.id, lab);
+        }
       }
     }
-    return [];
+    return Array.from(mergedById.values());
+  },
+
+  /**
+   * `GET /api/v1/stop-instructions?prescription_id=`: Fetch stop-medication instructions
+   * for a specific prescription (never sends `record_id`).
+   */
+  async getStopInstructionsByPrescription(
+    prescriptionId: string,
+  ): Promise<PatientPrescriptionStopInstruction[]> {
+    if (!prescriptionId.trim() || isMockEnabled('clinical')) {
+      return [];
+    }
+
+    try {
+      const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+        '/api/v1/stop-instructions',
+        { params: { prescription_id: toNumericIdIfPossible(prescriptionId) } },
+      );
+      const rawData = response.data.data;
+      const rawInstructions = Array.isArray(rawData)
+        ? rawData
+        : rawData &&
+          typeof rawData === 'object' &&
+          Array.isArray((rawData as { instructions?: unknown }).instructions)
+        ? (rawData as { instructions: unknown[] }).instructions
+        : [];
+      const parsed: PatientPrescriptionStopInstruction[] = [];
+      for (const item of rawInstructions) {
+        const result = prescriptionStopInstructionSchema.safeParse(item);
+        if (result.success) {
+          parsed.push(result.data);
+        }
+      }
+      return parsed;
+    } catch (error) {
+      if (isNotFoundApiError(error)) {
+        return [];
+      }
+      return [];
+    }
   },
 
   /**
    * `GET /api/v1/prescriptions?record_id=`: Fetch Prescriptions for a Medical Record.
-   * Supports both raw arrays and `{ items }` paginated envelopes.
+   * Supports both raw arrays and `{ items }` paginated envelopes and normalizes live server fields.
    */
   async getPrescriptionsByMedicalRecord(
     medicalRecordId: string,
-  ): Promise<PrescriptionRecord[]> {
+  ): Promise<PatientPrescriptionDetail[]> {
     if (isMockEnabled('clinical')) {
       return z
         .array(patientPrescriptionRecordSchema)
         .parse(getPrescriptionsByMedicalRecordMock(medicalRecordId));
     }
 
-    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-      '/api/v1/prescriptions',
-      { params: { record_id: medicalRecordId } },
-    );
-    const rawData = response.data.data;
-    const list = Array.isArray(rawData)
-      ? rawData
-      : rawData &&
-        typeof rawData === 'object' &&
-        Array.isArray((rawData as { items?: unknown }).items)
-      ? (rawData as { items: unknown[] }).items
-      : [];
-    return z.array(patientPrescriptionRecordSchema).parse(list);
+    try {
+      const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+        '/api/v1/prescriptions',
+        { params: { record_id: medicalRecordId } },
+      );
+      const rawData = response.data.data;
+      const list = Array.isArray(rawData)
+        ? rawData
+        : rawData &&
+          typeof rawData === 'object' &&
+          Array.isArray((rawData as { items?: unknown }).items)
+        ? (rawData as { items: unknown[] }).items
+        : [];
+      return z.array(patientPrescriptionRecordSchema).parse(list);
+    } catch (error) {
+      if (isZodError(error)) {
+        throw new Error(
+          'Không thể đọc dữ liệu đơn thuốc từ máy chủ. Vui lòng thử lại sau.',
+        );
+      }
+      throw error;
+    }
   },
 };
