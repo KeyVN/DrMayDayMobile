@@ -1,7 +1,11 @@
 import { CommonActions } from '@react-navigation/native';
 import { navigationRef } from '../../../src/core/navigation/navigationRef';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
-import { deepLinkRouter } from '../../../src/features/notifications/services/deepLinkRouter';
+import {
+  deepLinkRouter,
+  findRecordIdForNotification,
+  isPrescriptionNotification,
+} from '../../../src/features/notifications/services/deepLinkRouter';
 
 describe('deepLinkRouter', () => {
   beforeEach(() => {
@@ -350,5 +354,140 @@ describe('deepLinkRouter', () => {
         },
       });
     }
+  });
+
+  it('detects prescription notifications and routes them with resolved active_record_id', () => {
+    expect(
+      isPrescriptionNotification({
+        type: 'general',
+        referenceId: 'rx:99',
+      }),
+    ).toBe(true);
+    expect(
+      isPrescriptionNotification({
+        type: 'general',
+        referenceId: '15',
+        title: 'Đơn thuốc mới',
+        body: 'Bác sĩ vừa cập nhật đơn thuốc cho bạn.',
+      }),
+    ).toBe(true);
+    expect(
+      isPrescriptionNotification({
+        type: 'appointment',
+        referenceId: '2',
+        title: 'Nhắc lịch tái khám',
+      }),
+    ).toBe(false);
+
+    const resolvedRx = deepLinkRouter.open(
+      { type: 'general', referenceId: '15' },
+      {
+        title: 'Đơn thuốc mới',
+        body: 'Đã có toa thuốc mới.',
+        resolvedRecordId: 'mr-active-77',
+      },
+    );
+    expect(resolvedRx.ok).toBe(true);
+    if (resolvedRx.ok) {
+      expect(resolvedRx.params).toEqual({
+        screen: 'HomeRecords',
+        params: {
+          screen: 'PatientPrescription',
+          params: { medicalRecordId: 'mr-active-77' },
+        },
+      });
+    }
+
+    const unresolvedRx = deepLinkRouter.open(
+      { type: 'general', referenceId: 'rx:99' },
+      { resolvedRecordId: null },
+    );
+    expect(unresolvedRx.ok).toBe(true);
+    if (unresolvedRx.ok) {
+      expect(unresolvedRx.params).toEqual({
+        screen: 'HomeRecords',
+        params: { screen: 'MedicalRecordHistory' },
+      });
+    }
+  });
+
+  it('routes PATIENT appointment using resolved record_id and falls back safely when unresolved', () => {
+    const resolvedAppt = deepLinkRouter.open(
+      { type: 'appointment', referenceId: '2' },
+      { resolvedRecordId: 'mr-from-exam-2' },
+    );
+    expect(resolvedAppt.ok).toBe(true);
+    if (resolvedAppt.ok) {
+      expect(resolvedAppt.params).toEqual({
+        screen: 'HomeRecords',
+        params: {
+          screen: 'MedicalRecordDetail',
+          params: { medicalRecordId: 'mr-from-exam-2' },
+        },
+      });
+    }
+
+    const unresolvedAppt = deepLinkRouter.open(
+      { type: 'appointment', referenceId: '2' },
+      { resolvedRecordId: null },
+    );
+    expect(unresolvedAppt.ok).toBe(true);
+    if (unresolvedAppt.ok) {
+      expect(unresolvedAppt.params).toEqual({
+        screen: 'HomeRecords',
+        params: { screen: 'MedicalRecordHistory' },
+      });
+    }
+  });
+
+  it('resolves active record for prescription and exam_id -> record_id for appointment via findRecordIdForNotification', () => {
+    const records = [
+      { id: 'mr-completed', status: 'completed', exam_id: '1' },
+      { id: 'mr-active', status: 'in_progress', exam_id: '2' },
+    ];
+
+    expect(findRecordIdForNotification([], { type: 'appointment', referenceId: '2' })).toBeNull();
+    expect(
+      findRecordIdForNotification(records, {
+        type: 'general',
+        title: 'Đơn thuốc mới',
+      }),
+    ).toBe('mr-active');
+    expect(
+      findRecordIdForNotification(
+        [{ id: 'mr-only', status: 'completed', exam_id: '10' }],
+        { type: 'general', title: 'Đơn thuốc mới' },
+      ),
+    ).toBe('mr-only');
+    expect(
+      findRecordIdForNotification(records, {
+        type: 'appointment',
+        referenceId: '2',
+      }),
+    ).toBe('mr-active');
+    expect(
+      findRecordIdForNotification(records, {
+        type: 'appointment',
+        referenceId: 'mr-completed',
+      }),
+    ).toBe('mr-completed');
+    expect(
+      findRecordIdForNotification(records, {
+        type: 'appointment',
+        referenceId: '999',
+      }),
+    ).toBeNull();
+    expect(
+      findRecordIdForNotification(records, {
+        type: 'appointment',
+        referenceId: null,
+      }),
+    ).toBeNull();
+    expect(
+      findRecordIdForNotification(records, {
+        type: 'lab_result',
+        referenceId: 'mr-active',
+      }),
+    ).toBeNull();
   });
 });

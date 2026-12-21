@@ -13,7 +13,12 @@ import {
   resetMockUas7State,
   setMockUas7Eligibility,
 } from '../../../src/features/uas7/api/uas7Mock';
-import { submitUas7DailyScore } from '../../../src/features/uas7/api/uas7Repository';
+import * as uas7Repository from '../../../src/features/uas7/api/uas7Repository';
+import {
+  submitUas7DailyScore,
+  UAS7_DUPLICATE_ERROR_MESSAGE,
+  UAS7_QUERY_KEYS,
+} from '../../../src/features/uas7/api/uas7Repository';
 import { formatLocalScoreDate } from '../../../src/features/uas7/utils/uas7Calculator';
 import { Uas7DailyScoreScreen } from '../../../src/features/uas7/screens/Uas7DailyScoreScreen';
 
@@ -409,6 +414,46 @@ describe('Uas7DailyScoreScreen', () => {
       expect.objectContaining({
         medicalRecordId: 'mr-active-001',
         date: formatLocalScoreDate(new Date()),
+      }),
+    );
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
+  it('invalidates all uas7 queries with refetchType all on submit and displays Vietnamese message for 409/1005 conflict', async () => {
+    const { tree, client } = await renderScreen();
+    const invalidateSpy = jest.spyOn(client, 'invalidateQueries');
+
+    jest.spyOn(uas7Repository, 'submitUas7DailyScore').mockRejectedValueOnce(
+      Object.assign(new Error('Thao tác bị xung đột hoặc dữ liệu đã tồn tại.'), {
+        code: '1005',
+        status: 409,
+      }),
+    );
+
+    const submitBtn = tree.root.findByProps({
+      testID: 'uas7-submit-button',
+      accessibilityRole: 'button',
+    });
+    await act(async () => {
+      submitBtn.props.onPress();
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(collectText(tree)).toContain(UAS7_DUPLICATE_ERROR_MESSAGE);
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: ['uas7', 'history'],
+        refetchType: 'all',
+      }),
+    );
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: UAS7_QUERY_KEYS.eligibility(),
       }),
     );
 

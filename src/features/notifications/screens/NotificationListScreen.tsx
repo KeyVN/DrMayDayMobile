@@ -13,7 +13,9 @@ import type {
   NotificationItem,
   NotificationType,
 } from '../../../contracts/notification.contract';
+import { getSessionState } from '../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
+import { patientRecordRepository } from '../../medical-record/api/patientRecordRepository';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { FilterChip } from '../../../core/ui/FilterChip';
@@ -29,12 +31,21 @@ import {
   markNotificationAsRead,
   NOTIFICATION_QUERY_KEYS,
 } from '../api/notificationRepository';
-import { deepLinkRouter } from '../services/deepLinkRouter';
+import {
+  deepLinkRouter,
+  findRecordIdForNotification,
+  isPrescriptionNotification,
+} from '../services/deepLinkRouter';
 
 const DEFAULT_PAGE_SIZE = 20;
 const NOTIFICATION_SCREEN_EDGES = ['top', 'left', 'right'] as const;
 
-type NotificationFilter = 'all' | 'unread' | 'appointment' | 'lab_result';
+type NotificationFilter =
+  | 'all'
+  | 'unread'
+  | 'appointment'
+  | 'lab_result'
+  | 'prescription';
 
 const FILTER_OPTIONS: Array<{
   value: NotificationFilter;
@@ -43,6 +54,11 @@ const FILTER_OPTIONS: Array<{
 }> = [
   { value: 'all', label: 'Tất cả', testID: 'notification-filter-all' },
   { value: 'unread', label: 'Chưa đọc', testID: 'notification-filter-unread' },
+  {
+    value: 'prescription',
+    label: 'Đơn thuốc',
+    testID: 'notification-filter-prescription',
+  },
   {
     value: 'appointment',
     label: 'Lịch khám',
@@ -55,11 +71,26 @@ const FILTER_OPTIONS: Array<{
   },
 ];
 
-function getNotificationTypeMeta(type: NotificationType): {
+function getNotificationTypeMeta(item: {
+  type: NotificationType;
+  reference_id?: string | null;
+  title?: string | null;
+  body?: string | null;
+}): {
   label: string;
   tone: StatusBadgeTone;
 } {
-  switch (type) {
+  if (
+    isPrescriptionNotification({
+      type: item.type,
+      referenceId: item.reference_id,
+      title: item.title,
+      body: item.body,
+    })
+  ) {
+    return { label: 'Đơn thuốc', tone: 'wait' };
+  }
+  switch (item.type) {
     case 'appointment':
       return { label: 'Lịch khám', tone: 'info' };
     case 'lab_result':
@@ -183,6 +214,15 @@ export function NotificationListScreen({
         return items.filter(item => item.type === 'appointment');
       case 'lab_result':
         return items.filter(item => item.type === 'lab_result');
+      case 'prescription':
+        return items.filter(item =>
+          isPrescriptionNotification({
+            type: item.type,
+            referenceId: item.reference_id,
+            title: item.title,
+            body: item.body,
+          }),
+        );
       case 'all':
       default:
         return items;
@@ -203,10 +243,44 @@ export function NotificationListScreen({
         }
       }
 
-      const routeResult = deepLinkRouter.open({
+      const sessionRole = getSessionState().role;
+      const descriptor = {
         type: item.type,
         referenceId: item.reference_id,
-      });
+        title: item.title,
+        body: item.body,
+      };
+      const needsRecordResolve =
+        sessionRole === 'PATIENT' &&
+        (isPrescriptionNotification(descriptor) ||
+          (item.type === 'appointment' &&
+            Boolean(item.reference_id && item.reference_id.trim().length > 0)));
+
+      let resolvedRecordId: string | null | undefined;
+      if (needsRecordResolve) {
+        try {
+          const recordList = await patientRecordRepository.getMyMedicalRecords({
+            page: 1,
+            limit: 50,
+          });
+          resolvedRecordId = findRecordIdForNotification(
+            recordList.items,
+            descriptor,
+          );
+        } catch {
+          resolvedRecordId = null;
+        }
+      }
+
+      const routeResult = deepLinkRouter.open(
+        {
+          type: item.type,
+          referenceId: item.reference_id,
+        },
+        needsRecordResolve
+          ? { title: item.title, body: item.body, resolvedRecordId }
+          : { title: item.title, body: item.body },
+      );
 
       if (!routeResult.ok && routeResult.reason !== 'NAVIGATION_NOT_READY') {
         setActionError(routeResult.message);
@@ -229,7 +303,7 @@ export function NotificationListScreen({
   const renderItem = useCallback(
     ({ item }: { item: NotificationItem }) => {
       const isUnread = !item.is_read;
-      const typeMeta = getNotificationTypeMeta(item.type);
+      const typeMeta = getNotificationTypeMeta(item);
 
       return (
         <WarmCard
@@ -401,6 +475,7 @@ export function NotificationListScreen({
         keyExtractor={item => item.id}
         renderItem={renderItem}
         ListHeaderComponent={listHeader}
+        stickyHeaderIndices={[0]}
         ListEmptyComponent={listEmpty}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.listContent}
@@ -487,11 +562,13 @@ function createStyles(theme: ThemeTokens) {
     },
     filterScroll: {
       flexGrow: 0,
+      marginHorizontal: -theme.spacing.md,
       marginBottom: theme.spacing.smd,
     },
     filterRow: {
       gap: theme.spacing.sm,
-      paddingRight: theme.spacing.md,
+      paddingLeft: theme.spacing.md,
+      paddingRight: theme.spacing.xl,
     },
     listContent: {
       flexGrow: 1,

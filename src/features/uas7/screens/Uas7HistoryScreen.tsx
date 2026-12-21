@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -28,6 +28,7 @@ export type Uas7HistoryScreenProps = Partial<
 };
 
 export function Uas7HistoryScreen({
+  navigation,
   route,
   medicalRecordId,
   useMock,
@@ -69,6 +70,27 @@ export function Uas7HistoryScreen({
     queryFn: () => getUas7CycleDetail(activeCycleId, { useMock }),
     enabled: Boolean(activeCycleId),
   });
+
+  const { refetch: refetchHistory } = historyQuery;
+  const { refetch: refetchCycles } = cyclesQuery;
+  const { refetch: refetchCycleDetail } = cycleDetailQuery;
+
+  useEffect(() => {
+    const unsubscribe = navigation?.addListener?.('focus', () => {
+      refetchHistory();
+      refetchCycles();
+      if (activeCycleId) {
+        refetchCycleDetail();
+      }
+    });
+    return unsubscribe;
+  }, [
+    activeCycleId,
+    navigation,
+    refetchCycleDetail,
+    refetchCycles,
+    refetchHistory,
+  ]);
 
   const entriesNewestFirst = useMemo(
     () => [...(historyQuery.data ?? [])].reverse(),

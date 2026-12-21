@@ -15,6 +15,22 @@ export type DeepLinkFailureReason =
 export interface DeepLinkOpenOptions {
   role?: UserRole | null;
   targetRole?: UserRole;
+  title?: string | null;
+  body?: string | null;
+  resolvedRecordId?: string | null;
+}
+
+export interface NotificationRouteDescriptor {
+  type?: NotificationType;
+  referenceId?: string | null;
+  title?: string | null;
+  body?: string | null;
+}
+
+export interface RecordCandidate {
+  id: string;
+  status?: string | null;
+  exam_id?: string | null;
 }
 
 export type DeepLinkResolvedRoute =
@@ -48,6 +64,74 @@ const VALID_NOTIFICATION_TYPES = new Set<NotificationType>([
 
 const DOCTOR_ONLY_PREFIXES = ['doctor_case:', 'clinical_lab:', 'clinical_rx:'];
 const PATIENT_ONLY_PREFIXES = ['patient_lab:', 'uas7:', 'uas7_history:', 'rx:', 'prescription:'];
+const PRESCRIPTION_KEYWORDS = [
+  'đơn thuốc',
+  'toa thuốc',
+  'kê đơn',
+  'prescription',
+  'thuốc được kê',
+];
+
+/**
+ * Identifies whether a notification represents a prescription update
+ * (either via `rx:`/`prescription:` prefix or `general` title/body keywords).
+ */
+export function isPrescriptionNotification(
+  input: NotificationRouteDescriptor,
+): boolean {
+  const normalizedRef = input.referenceId?.trim().toLowerCase() ?? '';
+  if (
+    normalizedRef.startsWith('rx:') ||
+    normalizedRef.startsWith('prescription:')
+  ) {
+    return true;
+  }
+  if (input.type !== 'general') {
+    return false;
+  }
+  const combined = `${input.title ?? ''} ${input.body ?? ''}`.toLowerCase();
+  return PRESCRIPTION_KEYWORDS.some(keyword => combined.includes(keyword));
+}
+
+/**
+ * Resolves a patient medical record ID from a list of records for
+ * prescription (`active_record_id`) and appointment (`exam_id` → `record_id`)
+ * notifications without passing foreign IDs as `medicalRecordId`.
+ */
+export function findRecordIdForNotification(
+  records: readonly RecordCandidate[],
+  target: NotificationRouteDescriptor,
+): string | null {
+  if (records.length === 0) {
+    return null;
+  }
+  if (isPrescriptionNotification(target)) {
+    const active = records.find(
+      record =>
+        record.status === 'in_progress' ||
+        record.status === 'pending' ||
+        record.status === 'draft',
+    );
+    const chosen = active ?? records[0];
+    return chosen.id.trim().length > 0 ? chosen.id.trim() : null;
+  }
+  if (target.type === 'appointment') {
+    const cleanId = stripReferencePrefix(target.referenceId);
+    if (!cleanId) {
+      return null;
+    }
+    const byExam = records.find(record => record.exam_id === cleanId);
+    if (byExam) {
+      return byExam.id;
+    }
+    const byId = records.find(record => record.id === cleanId);
+    if (byId) {
+      return byId.id;
+    }
+    return null;
+  }
+  return null;
+}
 
 function inferTargetRoleFromReference(referenceId?: string | null): UserRole | null {
   if (!referenceId) {
@@ -82,19 +166,26 @@ function stripReferencePrefix(referenceId?: string | null): string | null {
 function resolvePatientRoute(
   type: NotificationType,
   rawReferenceId?: string | null,
+  options?: DeepLinkOpenOptions,
 ): DeepLinkResolvedRoute {
   const normalizedRef = rawReferenceId?.trim().toLowerCase() ?? '';
   const cleanId = stripReferencePrefix(rawReferenceId);
+  const hasExplicitResolvedId = Boolean(options && 'resolvedRecordId' in options);
+  const resolvedId =
+    options?.resolvedRecordId && options.resolvedRecordId.trim().length > 0
+      ? options.resolvedRecordId.trim()
+      : null;
 
   if (type === 'lab_result') {
-    if (cleanId) {
+    const labRecordId = hasExplicitResolvedId ? resolvedId : cleanId;
+    if (labRecordId) {
       return {
         rootScreen: 'PatientTabs',
         params: {
           screen: 'HomeRecords',
           params: {
             screen: 'PatientLabResult',
-            params: { medicalRecordId: cleanId },
+            params: { medicalRecordId: labRecordId },
           },
         },
       };
@@ -131,18 +222,60 @@ function resolvePatientRoute(
     };
   }
 
-  if (
-    (normalizedRef.startsWith('rx:') || normalizedRef.startsWith('prescription:')) &&
-    cleanId
-  ) {
+  const isPrescription = isPrescriptionNotification({
+    type,
+    referenceId: rawReferenceId,
+    title: options?.title,
+    body: options?.body,
+  });
+
+  if (isPrescription) {
+    const isPrefixedRx =
+      normalizedRef.startsWith('rx:') ||
+      normalizedRef.startsWith('prescription:');
+    const rxRecordId =
+      resolvedId ?? (!hasExplicitResolvedId && isPrefixedRx ? cleanId : null);
+
+    if (rxRecordId) {
+      return {
+        rootScreen: 'PatientTabs',
+        params: {
+          screen: 'HomeRecords',
+          params: {
+            screen: 'PatientPrescription',
+            params: { medicalRecordId: rxRecordId },
+          },
+        },
+      };
+    }
     return {
       rootScreen: 'PatientTabs',
       params: {
         screen: 'HomeRecords',
+        params: { screen: 'MedicalRecordHistory' },
+      },
+    };
+  }
+
+  if (type === 'appointment') {
+    const appointmentRecordId = hasExplicitResolvedId ? resolvedId : cleanId;
+    if (appointmentRecordId) {
+      return {
+        rootScreen: 'PatientTabs',
         params: {
-          screen: 'PatientPrescription',
-          params: { medicalRecordId: cleanId },
+          screen: 'HomeRecords',
+          params: {
+            screen: 'MedicalRecordDetail',
+            params: { medicalRecordId: appointmentRecordId },
+          },
         },
+      };
+    }
+    return {
+      rootScreen: 'PatientTabs',
+      params: {
+        screen: 'HomeRecords',
+        params: { screen: 'MedicalRecordHistory' },
       },
     };
   }
@@ -156,16 +289,6 @@ function resolvePatientRoute(
           screen: 'MedicalRecordDetail',
           params: { medicalRecordId: cleanId },
         },
-      },
-    };
-  }
-
-  if (type === 'appointment') {
-    return {
-      rootScreen: 'PatientTabs',
-      params: {
-        screen: 'HomeRecords',
-        params: { screen: 'MedicalRecordHistory' },
       },
     };
   }
@@ -320,7 +443,7 @@ export function openDeepLink(
 
   const resolved =
     sessionRole === 'PATIENT'
-      ? resolvePatientRoute(target.type, target.referenceId)
+      ? resolvePatientRoute(target.type, target.referenceId, options)
       : resolveDoctorRoute(target.type, target.referenceId);
 
   const dispatched =

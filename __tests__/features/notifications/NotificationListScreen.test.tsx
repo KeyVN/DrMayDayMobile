@@ -9,6 +9,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { navigationRef } from '../../../src/core/navigation/navigationRef';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
+import { CommonActions } from '@react-navigation/native';
+import { patientRecordRepository } from '../../../src/features/medical-record/api/patientRecordRepository';
 import {
   resetMockNotificationsState,
   setMockNotifications,
@@ -197,6 +199,95 @@ describe('NotificationListScreen', () => {
       expect(getByTestId('notification-flat-list')).toBeTruthy();
       expect(getByTestId('notification-filter-all')).toBeTruthy();
       expect(getByTestId('notification-state-empty')).toBeTruthy();
+    });
+
+    await unmount();
+    client.clear();
+  });
+
+  it('filters prescription notifications and resolves active_record_id / exam_id before navigating', async () => {
+    setMockNotifications([
+      {
+        id: 'notif-rx',
+        title: 'Đơn thuốc mới',
+        body: 'Bác sĩ đã kê đơn thuốc mới cho hồ sơ của bạn.',
+        type: 'general',
+        reference_id: 'rx:88',
+        is_read: '0',
+        created_at: '2026-11-26T10:00:00Z',
+      },
+      {
+        id: 'notif-appt',
+        title: 'Lịch hẹn khám',
+        body: 'Bạn có lịch khám mới.',
+        type: 'appointment',
+        reference_id: '2',
+        is_read: '0',
+        created_at: '2026-11-26T09:00:00Z',
+      },
+    ]);
+
+    jest.spyOn(patientRecordRepository, 'getMyMedicalRecords').mockResolvedValue({
+      items: [
+        {
+          id: 'mr-active-55',
+          patient_id: 'patient-1',
+          template_id: 'tpl-1',
+          status: 'in_progress',
+          exam_id: '2',
+          created_at: '2026-11-20T00:00:00Z',
+        },
+      ],
+      page: 1,
+      limit: 50,
+      total_records: 1,
+      total_pages: 1,
+    });
+
+    const { getByTestId, queryByTestId, unmount, client } =
+      await renderNotificationListScreen();
+
+    await waitFor(() => {
+      expect(getByTestId('notification-filter-prescription')).toBeTruthy();
+      expect(getByTestId('notification-item-notif-rx')).toBeTruthy();
+      expect(getByTestId('notification-item-notif-appt')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('notification-filter-prescription'));
+    await waitFor(() => {
+      expect(getByTestId('notification-item-notif-rx')).toBeTruthy();
+      expect(queryByTestId('notification-item-notif-appt')).toBeNull();
+    });
+
+    await fireEvent.press(getByTestId('notification-item-notif-rx'));
+    await waitFor(() => {
+      expect(navigationRef.dispatch).toHaveBeenCalledWith(
+        CommonActions.navigate('PatientTabs', {
+          screen: 'HomeRecords',
+          params: {
+            screen: 'PatientPrescription',
+            params: { medicalRecordId: 'mr-active-55' },
+          },
+        }),
+      );
+    });
+
+    await fireEvent.press(getByTestId('notification-filter-all'));
+    await waitFor(() => {
+      expect(getByTestId('notification-item-notif-appt')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('notification-item-notif-appt'));
+    await waitFor(() => {
+      expect(navigationRef.dispatch).toHaveBeenCalledWith(
+        CommonActions.navigate('PatientTabs', {
+          screen: 'HomeRecords',
+          params: {
+            screen: 'MedicalRecordDetail',
+            params: { medicalRecordId: 'mr-active-55' },
+          },
+        }),
+      );
     });
 
     await unmount();

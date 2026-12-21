@@ -229,12 +229,36 @@ describe('Aas7DiaryScreen', () => {
 
     const text = collectText(tree);
     expect(text).toContain(
-      'Cấu trúc suy luận theo AAS7 chuẩn — cần đối chiếu bản dịch chính thức trước khi dùng.',
+      'Thang điểm AAS7 chuẩn giúp theo dõi mức độ phù mạch hằng ngày.',
     );
+    expect(text).not.toContain('cần đối chiếu bản dịch chính thức');
     expect(text).toContain('Hướng dẫn chọn phụ lục');
     expect(text).toContain(
       'Có sẩn phù → UAS7 · Có phù mạch → AAS7 · Có cả hai → cả hai phụ lục, cùng 7 ngày.',
     );
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
+  it('uses short labels (Không, Nhẹ, Vừa, Nặng) for activity limitation buttons', async () => {
+    const { tree, client } = await renderScreen();
+
+    const toggle = tree.root.findByProps({ testID: 'aas7-swelling-toggle' });
+    await act(async () => {
+      toggle.props.onValueChange(true);
+    });
+
+    const expectedLabels = ['Không', 'Nhẹ', 'Vừa', 'Nặng'];
+    expectedLabels.forEach((label, index) => {
+      const btn = tree.root.findByProps({
+        testID: `aas7-activity-option-${index}`,
+        accessibilityRole: 'button',
+      });
+      expect(btn.props.accessibilityLabel).toContain(`- ${label}`);
+    });
 
     await act(async () => {
       tree.unmount();

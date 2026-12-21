@@ -75,7 +75,9 @@ describe('uas7Repository', () => {
       },
     });
     const live = await checkUas7Eligibility({ useMock: false });
-    expect(getSpy).toHaveBeenCalledWith('/api/v1/uas7-scores/eligibility');
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/uas7-scores/eligibility', {
+      params: { date: formatLocalScoreDate(new Date()) },
+    });
     expect(live).toMatchObject({
       eligible: true,
       is_eligible: true,
@@ -220,6 +222,38 @@ describe('uas7Repository', () => {
     expect(
       isDuplicateUas7Error(
         new ApiError('duplicate', { code: '1010', status: 409 }),
+      ),
+    ).toBe(true);
+    expect(
+      isDuplicateUas7Error(
+        new ApiError('Request conflicts with the current resource state', {
+          code: '1005',
+          status: 409,
+          normalized: {
+            code: '1005',
+            rawCode: '1005',
+            httpStatus: 409,
+            message: 'Request conflicts with the current resource state',
+            isAuthExpired: false,
+            retryable: false,
+          },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isDuplicateUas7Error(
+        new ApiError('Thao tác bị xung đột hoặc dữ liệu đã tồn tại.', {
+          code: '1005',
+          status: 409,
+          normalized: {
+            code: '1005',
+            rawCode: '1005',
+            httpStatus: 409,
+            message: 'Thao tác bị xung đột hoặc dữ liệu đã tồn tại.',
+            isAuthExpired: false,
+            retryable: false,
+          },
+        }),
       ),
     ).toBe(true);
     expect(

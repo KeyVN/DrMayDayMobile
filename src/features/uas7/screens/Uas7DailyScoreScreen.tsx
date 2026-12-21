@@ -373,13 +373,23 @@ export function Uas7DailyScoreScreen({
       setSuccessMode('create');
       setDuplicateLocked(true);
       setLastSubmittedTodayEntry(created);
-      await queryClient.invalidateQueries({ queryKey: UAS7_QUERY_KEYS.all });
+      await queryClient.invalidateQueries({
+        queryKey: UAS7_QUERY_KEYS.all,
+        refetchType: 'all',
+      });
     },
     onError: error => {
       setSuccessMode(null);
       if (isDuplicateUas7Error(error)) {
         setDuplicateLocked(true);
         setErrorMessage(UAS7_DUPLICATE_ERROR_MESSAGE);
+        queryClient.invalidateQueries({
+          queryKey: UAS7_QUERY_KEYS.eligibility(),
+        });
+        queryClient.invalidateQueries({
+          queryKey: ['uas7', 'history'],
+          refetchType: 'all',
+        });
         return;
       }
       setErrorMessage(
@@ -401,7 +411,10 @@ export function Uas7DailyScoreScreen({
         ...updated,
         note: todayEntry?.note ?? prev?.note ?? null,
       }));
-      await queryClient.invalidateQueries({ queryKey: UAS7_QUERY_KEYS.all });
+      await queryClient.invalidateQueries({
+        queryKey: UAS7_QUERY_KEYS.all,
+        refetchType: 'all',
+      });
     },
     onError: error => {
       setSuccessMode(null);
