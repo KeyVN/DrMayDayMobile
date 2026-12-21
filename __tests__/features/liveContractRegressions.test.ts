@@ -23,6 +23,12 @@ import {
   getStopMedicationInstructions,
   upsertStopMedicationInstructions,
 } from '../../src/features/doctor-clinical/api/clinicalCatalogRepository';
+import {
+  getDoctorMedicalRecordSummary,
+  listDoctorPendingRecords,
+} from '../../src/features/doctor/api/doctorPendingRepository';
+import { searchDoctorPatients } from '../../src/features/doctor/api/doctorPatientRepository';
+import { getDoctorCaseDetail } from '../../src/features/doctor/api/doctorCaseDetailRepository';
 import { ACUTE_A_TEMPLATE_FALLBACK } from '../../src/features/dynamic-form/templates/acuteATemplateFallback';
 import { CHRONIC_B_TEMPLATE_FALLBACK } from '../../src/features/dynamic-form/templates/chronicBTemplateFallback';
 
@@ -651,6 +657,208 @@ describe('Live API contract regressions (160.191.46.107:8090)', () => {
         }),
       );
       expect(res.has_anaphylaxis_risk).toBe(true);
+    });
+  });
+
+  describe('7. Doctor connection fixes & Patient E2E fixes (6 bugs)', () => {
+    it('unwraps Spring Page data.content and normalizes record_id/full_name/null template_id in listDoctorPendingRecords', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          message: 'Thành công',
+          data: {
+            content: [
+              {
+                full_name: 'Nguyen Van A',
+                patient_id: 2,
+                record_id: 3,
+                record_type: 'MAN',
+                status: 'draft',
+                template_id: null,
+              },
+            ],
+            number: 0,
+            size: 20,
+            totalElements: 1,
+            totalPages: 1,
+          },
+        },
+      } as never);
+
+      const page = await listDoctorPendingRecords({ page: 1, limit: 20 });
+      expect(page.items).toHaveLength(1);
+      expect(page.items[0].id).toBe('3');
+      expect(page.items[0].patient_id).toBe('2');
+      expect(page.items[0].patient_name).toBe('Nguyen Van A');
+      expect(page.total_records).toBe(1);
+      expect(page.page).toBe(1);
+    });
+
+    it('falls back to GET /api/v1/medical-records/{id} when /summary returns HTTP 500 (1012)', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const getSpy = jest.spyOn(apiClient, 'get');
+      getSpy
+        .mockRejectedValueOnce(
+          new ApiError('An unexpected error occurred', {
+            code: '1012',
+            status: 500,
+          }),
+        )
+        .mockResolvedValueOnce({
+          data: {
+            code: '1000',
+            data: {
+              record_id: 3,
+              patient_id: 2,
+              record_type: 'MAN',
+              status: 'draft',
+              template_id: null,
+            },
+          },
+        } as never)
+        .mockResolvedValueOnce({
+          data: {
+            code: '1000',
+            data: {
+              patient_id: 2,
+              full_name: 'Nguyen Van A',
+              phone: '0912345678',
+              health_insurance_number: 'DN4010123456789',
+            },
+          },
+        } as never);
+
+      const summary = await getDoctorMedicalRecordSummary('3');
+      expect(summary.id).toBe('3');
+      expect(summary.patient_id).toBe('2');
+      expect(summary.patient_name).toBe('Nguyen Van A');
+    });
+
+    it('aggregates unique patients from /medical-records + /doctor/patients/{id} when searchDoctorPatients has empty keyword', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const getSpy = jest.spyOn(apiClient, 'get');
+      getSpy
+        .mockResolvedValueOnce({
+          data: {
+            code: '1000',
+            data: {
+              content: [
+                {
+                  full_name: 'Nguyen Van A',
+                  patient_id: 2,
+                  record_id: 3,
+                  record_type: 'MAN',
+                  status: 'draft',
+                  template_id: null,
+                },
+              ],
+              number: 0,
+              size: 50,
+              totalElements: 1,
+              totalPages: 1,
+            },
+          },
+        } as never)
+        .mockResolvedValueOnce({
+          data: {
+            code: '1000',
+            data: {
+              patient_id: 2,
+              full_name: 'Nguyen Van A',
+              year_of_birth: 1990,
+              gender: 'Nu',
+              phone: '0912345678',
+              health_insurance_number: 'DN4010123456789',
+            },
+          },
+        } as never);
+
+      const page = await searchDoctorPatients({});
+      expect(page.items).toHaveLength(1);
+      expect(page.items[0].id).toBe('2');
+      expect(page.items[0].fullName).toBe('Nguyen Van A');
+      expect(page.items[0].healthInsuranceNumber).toBe('DN4010123456789');
+      expect(getSpy).not.toHaveBeenCalledWith(
+        '/api/v1/doctor/patients/search',
+        expect.anything(),
+      );
+    });
+
+    it('deduplicates multiple exams sharing the same record_id in getMyMedicalRecords', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [
+            {
+              exam_id: 1,
+              record_id: 3,
+              record_type: 'MAN',
+              status: 'draft',
+              exam_date: '2026-12-20',
+              visit_number: 1,
+            },
+            {
+              exam_id: 2,
+              record_id: 3,
+              record_type: 'MAN',
+              status: 'draft',
+              exam_date: '2026-12-21',
+              visit_number: 2,
+            },
+          ],
+        },
+      } as never);
+
+      const page = await patientRecordRepository.getMyMedicalRecords({
+        patient_id: '2',
+      });
+      expect(page.items).toHaveLength(1);
+      expect(page.items[0].id).toBe('3');
+      expect(page.items[0].visit_number).toBe(2);
+    });
+
+    it('returns embedded fallback template directly in getTemplateById without HTTP call for fallback IDs', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const getSpy = jest.spyOn(apiClient, 'get');
+
+      const chronic = await templateRepository.getTemplateById(
+        CHRONIC_B_TEMPLATE_FALLBACK.id,
+      );
+      expect(chronic.id).toBe(CHRONIC_B_TEMPLATE_FALLBACK.id);
+      expect(chronic.sections.length).toBeGreaterThan(0);
+
+      const acute = await templateRepository.getTemplateById(
+        ACUTE_A_TEMPLATE_FALLBACK.id,
+      );
+      expect(acute.id).toBe(ACUTE_A_TEMPLATE_FALLBACK.id);
+      expect(getSpy).not.toHaveBeenCalled();
+    });
+
+    it('parses live GET /api/v1/medical-records/3 in getDoctorCaseDetail when record_id is used, template_id is null, and created_at is omitted', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          message: 'Thành công',
+          data: {
+            diagnosis: { record_id: 3, record_type: 'MAN' },
+            patient_id: 2,
+            record_id: 3,
+            record_type: 'MAN',
+            status: 'draft',
+            template_id: null,
+          },
+        },
+      } as never);
+
+      const detail = await getDoctorCaseDetail('3');
+      expect(detail.id).toBe('3');
+      expect(detail.patient_id).toBe('2');
+      expect(detail.status).toBe('draft');
+      expect(detail.template_id).toBe('');
+      expect(detail.answers).toEqual([]);
     });
   });
 });

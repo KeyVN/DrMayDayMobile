@@ -14,6 +14,7 @@ import {
   normalizeBirthYearFilter,
   toBirthYearQueryParams,
 } from '../patients/utils/birthYearFilter';
+import { listDoctorPendingRecords } from './doctorPendingRepository';
 import {
   createDoctorPatientMock,
   getDoctorPatientDetailMock,
@@ -106,16 +107,14 @@ const doctorPatientDtoSchema = z.preprocess(
     full_name: z.string(),
     phone: z.string(),
     gender: doctorPatientGenderSchema,
-    year_of_birth: z
-      .union([z.number(), z.string()])
-      .transform(val => {
-        if (typeof val === 'number') {
-          return val;
-        }
-        const match = String(val).match(/\d{4}/);
-        const parsed = match ? Number(match[0]) : Number(val);
-        return Number.isFinite(parsed) ? parsed : 0;
-      }),
+    year_of_birth: z.union([z.number(), z.string()]).transform(val => {
+      if (typeof val === 'number') {
+        return val;
+      }
+      const match = String(val).match(/\d{4}/);
+      const parsed = match ? Number(match[0]) : Number(val);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }),
     career: optionalNullableString,
     ethnic: optionalNullableString,
     hamlet_address: optionalNullableString,
@@ -322,16 +321,109 @@ export async function searchDoctorPatients(
     };
   }
 
+  const trimmedKeyword = params.keyword?.trim();
+  if (!trimmedKeyword) {
+    const recordsPage = await listDoctorPendingRecords({
+      page: 1,
+      limit: 50,
+    });
+    const seenIds = new Set<string>();
+    const uniqueRecords = recordsPage.items.filter(rec => {
+      if (!rec.patient_id || seenIds.has(rec.patient_id)) {
+        return false;
+      }
+      seenIds.add(rec.patient_id);
+      return true;
+    });
+
+    const enrichedPatients: DoctorPatient[] = await Promise.all(
+      uniqueRecords.map(async (rec): Promise<DoctorPatient> => {
+        try {
+          const detail = await getDoctorPatientDetail(rec.patient_id);
+          return {
+            id: detail.patientId,
+            fullName: detail.fullName,
+            phone: detail.phone ?? '',
+            gender: detail.gender,
+            yearOfBirth: detail.yearOfBirth ?? 0,
+            career: detail.occupation,
+            ethnic: detail.ethnicity,
+            hamletAddress: detail.streetAddress,
+            communeAddress: detail.wardCommune,
+            cityAddress: detail.provinceCity,
+            workPlace: null,
+            healthInsuranceNumber: detail.healthInsuranceNumber,
+            healthInsuranceValidate: detail.healthInsuranceValidUntil,
+            nextOfKinName: detail.emergencyContactNameAndAddress,
+            nextOfKinPhone: detail.emergencyContactPhoneNumber,
+            firstVisit: false,
+            createdAt: rec.created_at || null,
+          };
+        } catch {
+          return {
+            id: rec.patient_id,
+            fullName: rec.patient_name ?? `Bệnh nhân #${rec.patient_id}`,
+            phone: '',
+            gender: 'other',
+            yearOfBirth: 0,
+            career: null,
+            ethnic: null,
+            hamletAddress: null,
+            communeAddress: null,
+            cityAddress: null,
+            workPlace: null,
+            healthInsuranceNumber: null,
+            healthInsuranceValidate: null,
+            nextOfKinName: null,
+            nextOfKinPhone: null,
+            firstVisit: false,
+            createdAt: rec.created_at || null,
+          };
+        }
+      }),
+    );
+
+    const filtered = enrichedPatients.filter(pat => {
+      if (
+        params.gender &&
+        params.gender !== 'all' &&
+        pat.gender !== params.gender
+      ) {
+        return false;
+      }
+      if (
+        yearFilter.minYear !== undefined &&
+        (pat.yearOfBirth <= 0 || pat.yearOfBirth < yearFilter.minYear)
+      ) {
+        return false;
+      }
+      if (
+        yearFilter.maxYear !== undefined &&
+        (pat.yearOfBirth <= 0 || pat.yearOfBirth > yearFilter.maxYear)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const startIdx = (page - 1) * pageSize;
+    const pagedItems = filtered.slice(startIdx, startIdx + pageSize);
+    return {
+      items: pagedItems,
+      page,
+      limit: pageSize,
+      total_records: filtered.length,
+      total_pages: resolveTotalPages(undefined, filtered.length, pageSize),
+    };
+  }
+
   const queryParams: Record<string, string | number> = {
     page,
     page_size: pageSize,
+    q: trimmedKeyword,
     ...toBirthYearQueryParams(yearFilter),
   };
 
-  const trimmedKeyword = params.keyword?.trim();
-  if (trimmedKeyword) {
-    queryParams.q = trimmedKeyword;
-  }
   if (params.gender && params.gender !== 'all') {
     queryParams.gender = params.gender;
   }

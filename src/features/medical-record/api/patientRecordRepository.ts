@@ -589,9 +589,18 @@ export const patientRecordRepository = {
 
     if (Array.isArray(rawData)) {
       const historyItems = z.array(examHistoryResponseSchema).parse(rawData);
-      const mapped = historyItems.map(item =>
+      const mappedAll = historyItems.map(item =>
         mapExamHistoryToSummary(item, patientId ?? ''),
       );
+      // Deduplicate by record_id, keeping the latest visit/exam per medical record.
+      const byRecordId = new Map<string, MedicalRecordSummary>();
+      for (const summary of mappedAll) {
+        const prev = byRecordId.get(summary.id);
+        if (!prev || (summary.visit_number ?? 0) >= (prev.visit_number ?? 0)) {
+          byRecordId.set(summary.id, summary);
+        }
+      }
+      const mapped = Array.from(byRecordId.values());
       const page = params?.page ?? 1;
       const limit = params?.limit ?? (mapped.length > 0 ? mapped.length : 20);
       const total_records = mapped.length;

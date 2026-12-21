@@ -52,20 +52,39 @@ const optionalNullableString = z
   .optional()
   .transform(value => (value === undefined ? null : value));
 
-const medicalRecordSummarySchema: z.ZodType<MedicalRecordSummary> = z.object({
-  id: idSchema,
-  patient_id: idSchema,
-  patient_name: optionalNullableString,
-  template_id: idSchema,
-  template_name: optionalNullableString,
-  assigned_doctor_id: idSchema.nullable().optional(),
-  assigned_doctor_name: optionalNullableString,
-  status: z.enum(MEDICAL_RECORD_STATUSES),
-  instructions: optionalNullableString,
-  created_at: z.string(),
-  updated_at: optionalNullableString,
-  completed_at: optionalNullableString,
-});
+const medicalRecordSummarySchema: z.ZodType<MedicalRecordSummary> =
+  z.preprocess(
+    raw => {
+      if (!raw || typeof raw !== 'object') {
+        return raw;
+      }
+      const obj = raw as Record<string, unknown>;
+      return {
+        ...obj,
+        id: obj.id ?? obj.record_id,
+        patient_name: obj.patient_name ?? obj.full_name ?? null,
+        template_id: obj.template_id ?? '',
+        created_at: obj.created_at ?? obj.exam_date ?? '',
+      };
+    },
+    z.object({
+      id: idSchema,
+      patient_id: idSchema,
+      patient_name: optionalNullableString,
+      template_id: z
+        .union([z.string(), z.number(), z.null()])
+        .optional()
+        .transform(v => (v == null ? '' : String(v))),
+      template_name: optionalNullableString,
+      assigned_doctor_id: idSchema.nullable().optional(),
+      assigned_doctor_name: optionalNullableString,
+      status: z.enum(MEDICAL_RECORD_STATUSES),
+      instructions: optionalNullableString,
+      created_at: z.string().default(''),
+      updated_at: optionalNullableString,
+      completed_at: optionalNullableString,
+    }),
+  );
 
 const medicalRecordAnswerSchema = z.object({
   id: idSchema.optional(),
@@ -95,10 +114,27 @@ const paginatedHistorySchema = z.preprocess(
       return raw;
     }
     const obj = raw as Record<string, unknown>;
+    const items = Array.isArray(obj.items)
+      ? obj.items
+      : Array.isArray(obj.content)
+      ? obj.content
+      : undefined;
+    const rawPage =
+      obj.page ??
+      (typeof obj.number === 'number' ? obj.number + 1 : undefined) ??
+      1;
     return {
       ...obj,
+      ...(items !== undefined ? { items } : {}),
+      page: rawPage,
       limit: obj.limit ?? obj.size ?? obj.page_size ?? 10,
-      total_records: obj.total_records ?? obj.total_items ?? 0,
+      total_records:
+        obj.total_records ??
+        obj.total_items ??
+        obj.totalElements ??
+        obj.total_elements ??
+        (Array.isArray(items) ? items.length : 0),
+      total_pages: obj.total_pages ?? obj.totalPages,
     };
   },
   z.object({

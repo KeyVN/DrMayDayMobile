@@ -70,10 +70,7 @@ export function MedicalRecordHistoryScreen({
         style={{ marginBottom: theme.spacing.md }}
       />
 
-      <WarmCard
-        variant="hero"
-        style={{ marginBottom: theme.spacing.md }}
-      >
+      <WarmCard variant="hero" style={{ marginBottom: theme.spacing.md }}>
         <Text
           style={[
             styles.heroEyebrow,
@@ -167,10 +164,7 @@ export function MedicalRecordHistoryScreen({
       <SectionHeader
         title="Danh sách hồ sơ"
         rightAccessory={
-          <StatusBadge
-            label={`${records.length} hồ sơ`}
-            tone="neutral"
-          />
+          <StatusBadge label={`${records.length} hồ sơ`} tone="neutral" />
         }
         style={{ marginBottom: theme.spacing.sm }}
       />
@@ -185,9 +179,7 @@ export function MedicalRecordHistoryScreen({
         <StateView
           testID="history-state"
           status="error"
-          errorMessage={
-            error?.message ?? 'Không thể tải danh sách bệnh án.'
-          }
+          errorMessage={error?.message ?? 'Không thể tải danh sách bệnh án.'}
           onRetry={() => {
             refetch().catch(() => undefined);
           }}
@@ -205,9 +197,9 @@ export function MedicalRecordHistoryScreen({
         />
       ) : (
         <View style={{ gap: theme.spacing.smd }}>
-          {records.map(record => (
+          {records.map((record, index) => (
             <MedicalRecordSummaryCard
-              key={record.id}
+              key={`${record.id}-${record.exam_id ?? index}`}
               testID={`history-record-card-${record.id}`}
               record={record}
               onPress={() =>

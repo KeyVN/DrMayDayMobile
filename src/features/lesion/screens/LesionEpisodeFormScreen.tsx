@@ -7,6 +7,7 @@ import {
   type LesionMedicationUnit,
 } from '../../../contracts/lesion.contract';
 import type { LesionStackParamList } from '../../../core/navigation/routeTypes';
+import { isMockEnabled } from '../../../core/config/mockConfig';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
@@ -55,7 +56,9 @@ export function LesionEpisodeFormScreen({
   const { isOffline } = useNetworkStatus();
 
   const medicalRecordId =
-    route?.params?.medicalRecordId ?? propMedicalRecordId ?? 'mr-active-001';
+    route?.params?.medicalRecordId ??
+    propMedicalRecordId ??
+    (isMockEnabled('lesion') ? 'mr-active-001' : '');
   const episodeId = route?.params?.episodeId ?? propEpisodeId;
   const isEditing = Boolean(episodeId);
 

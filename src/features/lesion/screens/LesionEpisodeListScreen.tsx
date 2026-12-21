@@ -18,6 +18,7 @@ import {
   WarmCard,
 } from '../../../core/ui';
 import { getMockMedicalRecordStatus } from '../api/lesionMock';
+import { checkUas7Eligibility } from '../../uas7/api/uas7Repository';
 import {
   deleteLesionEpisode,
   isCompletedMedicalRecordError,
@@ -25,6 +26,23 @@ import {
   LESION_QUERY_KEYS,
   listLesionEpisodes,
 } from '../api/lesionRepository';
+
+function formatEpisodeOccurredAt(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) {
+    return trimmed;
+  }
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yyyy = date.getFullYear();
+  const hh = String(date.getHours()).padStart(2, '0');
+  const min = String(date.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+}
 
 export interface LesionEpisodeListScreenProps
   extends Partial<
@@ -51,8 +69,25 @@ export function LesionEpisodeListScreen({
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
 
+  const explicitMedicalRecordId =
+    route?.params?.medicalRecordId ?? propMedicalRecordId;
+  const shouldResolveLiveRecordId =
+    !explicitMedicalRecordId && !isMockEnabled('lesion');
+
+  const eligibilityQuery = useQuery({
+    queryKey: ['lesion', 'active-record-eligibility'],
+    queryFn: () => checkUas7Eligibility(),
+    enabled: shouldResolveLiveRecordId,
+  });
+
+  const resolvedLiveRecordId =
+    eligibilityQuery.data?.active_record_id != null
+      ? String(eligibilityQuery.data.active_record_id)
+      : '';
+
   const medicalRecordId =
-    route?.params?.medicalRecordId ?? propMedicalRecordId ?? 'mr-active-001';
+    explicitMedicalRecordId ??
+    (isMockEnabled('lesion') ? 'mr-active-001' : resolvedLiveRecordId);
 
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [lockedByServer, setLockedByServer] = useState(false);
@@ -62,6 +97,7 @@ export function LesionEpisodeListScreen({
       medical_record_id: medicalRecordId,
     }),
     queryFn: () => listLesionEpisodes({ medical_record_id: medicalRecordId }),
+    enabled: Boolean(medicalRecordId),
   });
 
   const deleteMutation = useMutation({
@@ -83,7 +119,11 @@ export function LesionEpisodeListScreen({
   });
 
   const hasNoActiveRecord =
-    episodesQuery.isError && isNoActiveMedicalRecordError(episodesQuery.error);
+    (shouldResolveLiveRecordId &&
+      !eligibilityQuery.isLoading &&
+      !medicalRecordId) ||
+    (episodesQuery.isError &&
+      isNoActiveMedicalRecordError(episodesQuery.error));
 
   const isMockCompleted =
     isMockEnabled('lesion') &&
@@ -136,7 +176,16 @@ export function LesionEpisodeListScreen({
       edges={['left', 'right']}
     >
       <View style={[styles.topMetaRow, { marginBottom: theme.spacing.md }]}>
-        <StatusBadge tone="teal" label={`Hồ sơ: ${medicalRecordId}`} />
+        <StatusBadge
+          tone="teal"
+          label={
+            medicalRecordId
+              ? `Hồ sơ: ${medicalRecordId}`
+              : eligibilityQuery.isLoading
+              ? 'Đang tải hồ sơ...'
+              : 'Chưa có hồ sơ hoạt động'
+          }
+        />
       </View>
 
       {hasNoActiveRecord ? (
@@ -241,7 +290,7 @@ export function LesionEpisodeListScreen({
                   },
                 ]}
               >
-                {`Khởi phát: ${episode.occurred_at}`}
+                {`Khởi phát: ${formatEpisodeOccurredAt(episode.occurred_at)}`}
               </Text>
 
               {episode.context_tags.length > 0 ? (

@@ -175,7 +175,11 @@ describe('doctorPatientRepository (USE_MOCK.doctor = true)', () => {
       },
     });
 
-    const result = await searchDoctorPatients({ page: 1, limit: 10 });
+    const result = await searchDoctorPatients({
+      keyword: 'Lê Văn Công',
+      page: 1,
+      limit: 10,
+    });
 
     expect(result.total_pages).toBe(1);
     expect(result.items).toHaveLength(1);
@@ -240,9 +244,13 @@ describe('doctorPatientRepository (USE_MOCK.doctor = true)', () => {
       page: 2,
       limit: 5,
     });
-    expect(getSpy).toHaveBeenNthCalledWith(1, '/api/v1/doctor/patients/search', {
-      params: { q: 'Châu', page: 2, page_size: 5 },
-    });
+    expect(getSpy).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/doctor/patients/search',
+      {
+        params: { q: 'Châu', page: 2, page_size: 5 },
+      },
+    );
     expect(page.total_records).toBe(11);
     expect(page.limit).toBe(5);
     expect(page.items[0].id).toBe('77');

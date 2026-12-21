@@ -408,7 +408,7 @@ function DoctorPatientRecordsContent({
   const disabledReasonMessage = isOffline
     ? 'Đang ngoại tuyến — không thể tạo bệnh án mới khi mất kết nối mạng.'
     : hasActiveRecord
-    ? 'Bệnh nhân đang có hồ sơ chưa hoàn tất (nháp / chờ tiếp nhận / đang khám). Vui lòng xử lý hồ sơ hiện tại trước khi tạo mới để tránh lỗi 1010.'
+    ? 'Bệnh nhân đang có hồ sơ chưa hoàn tất (nháp / chờ tiếp nhận / đang khám). Vui lòng xử lý hồ sơ hiện tại trước khi tạo mới.'
     : null;
 
   const isCreateDisabled =

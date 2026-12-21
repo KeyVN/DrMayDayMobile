@@ -416,7 +416,11 @@ function DoctorHomeContent({
           }
           style={styles.metricTileFlex}
         >
-          <MetricTile value={stats.pendingCount} label="Đang chờ" />
+          <MetricTile
+            value={stats.pendingCount}
+            label="Đang chờ"
+            style={styles.metricTileCard}
+          />
         </Pressable>
         <Pressable
           testID="doctor-home-metric-in-progress"
@@ -432,6 +436,7 @@ function DoctorHomeContent({
           <MetricTile
             value={stats.inProgressCount}
             label="Đang khám / Tái khám"
+            style={styles.metricTileCard}
           />
         </Pressable>
         <Pressable
@@ -445,7 +450,11 @@ function DoctorHomeContent({
           }
           style={styles.metricTileFlex}
         >
-          <MetricTile value={stats.completedCount} label="Hoàn tất" />
+          <MetricTile
+            value={stats.completedCount}
+            label="Hoàn tất"
+            style={styles.metricTileCard}
+          />
         </Pressable>
       </View>
 
@@ -734,6 +743,9 @@ const styles = StyleSheet.create({
     gap: 9,
   },
   metricTileFlex: {
+    flex: 1,
+  },
+  metricTileCard: {
     flex: 1,
   },
   caseRow: {

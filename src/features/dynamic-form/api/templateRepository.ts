@@ -25,6 +25,8 @@ import {
   zodStringNumber,
 } from '../../../core/api/zodCoercion';
 import { isMockEnabled } from '../../../core/config/mockConfig';
+import { ACUTE_A_TEMPLATE_FALLBACK } from '../templates/acuteATemplateFallback';
+import { CHRONIC_B_TEMPLATE_FALLBACK } from '../templates/chronicBTemplateFallback';
 import {
   createFormRecordMock,
   getAnswerImagesMock,
@@ -410,17 +412,42 @@ export const templateRepository = {
 
   /**
    * `GET /api/v1/templates/{id}`: Fetch full 4-tier template (`Template -> Section -> Question -> Option`).
+   * Short-circuits embedded fallback template IDs without hitting the network.
    */
   async getTemplateById(templateId: string): Promise<Template> {
+    if (templateId === CHRONIC_B_TEMPLATE_FALLBACK.id) {
+      return parseTemplate(CHRONIC_B_TEMPLATE_FALLBACK);
+    }
+    if (templateId === ACUTE_A_TEMPLATE_FALLBACK.id) {
+      return parseTemplate(ACUTE_A_TEMPLATE_FALLBACK);
+    }
+
     if (isMockEnabled('template')) {
       const raw = await getTemplateByIdMock(templateId);
       return parseTemplate(raw);
     }
 
-    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-      `/api/v1/templates/${encodeURIComponent(templateId)}`,
-    );
-    return parseTemplate(unwrapEnvelopeData(response.data));
+    try {
+      const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+        `/api/v1/templates/${encodeURIComponent(templateId)}`,
+      );
+      return parseTemplate(unwrapEnvelopeData(response.data));
+    } catch (error) {
+      const status =
+        (error as { status?: number; response?: { status?: number } })
+          ?.status ??
+        (error as { response?: { status?: number } })?.response?.status;
+      if (status === 404) {
+        const lower = templateId.toLowerCase();
+        if (lower.includes('chronic') || lower.includes('man')) {
+          return parseTemplate(CHRONIC_B_TEMPLATE_FALLBACK);
+        }
+        if (lower.includes('acute') || lower.includes('cap')) {
+          return parseTemplate(ACUTE_A_TEMPLATE_FALLBACK);
+        }
+      }
+      throw error;
+    }
   },
 
   /**
