@@ -82,12 +82,131 @@ const DEFAULT_ERROR_MESSAGES: Record<
   UNKNOWN: 'Đã xảy ra lỗi không xác định. Vui lòng thử lại.',
 };
 
+const KNOWN_ENGLISH_MESSAGE_FALLBACKS: Record<string, string> = {
+  'request contains invalid fields': DEFAULT_ERROR_MESSAGES['1001'],
+  'request conflicts with the current resource state':
+    DEFAULT_ERROR_MESSAGES['1005'],
+  'resource was not found': DEFAULT_ERROR_MESSAGES['1004'],
+  'verification failed or expired': DEFAULT_ERROR_MESSAGES['1008'],
+  'an unexpected error occurred': DEFAULT_ERROR_MESSAGES.UNKNOWN,
+};
+
+const MAX_VALIDATION_DETAIL_ITEMS = 3;
+
 const RETRYABLE_CODES = new Set<StandardErrorCode>([
   'NETWORK_ERROR',
   'TIMEOUT',
   '1006',
   '1011',
 ]);
+
+function getDefaultErrorMessage(code: StandardErrorCode): string {
+  return DEFAULT_ERROR_MESSAGES[code] ?? DEFAULT_ERROR_MESSAGES.UNKNOWN;
+}
+
+function resolveLocalizedMessage(
+  serverMessage: string | undefined,
+  mappedCode: StandardErrorCode,
+): { message: string; isLocalizedDefault: boolean } {
+  if (!serverMessage) {
+    return {
+      message: getDefaultErrorMessage(mappedCode),
+      isLocalizedDefault: true,
+    };
+  }
+
+  const normalizedKey = serverMessage.trim().replace(/\.+$/, '').toLowerCase();
+  if (
+    Object.prototype.hasOwnProperty.call(
+      KNOWN_ENGLISH_MESSAGE_FALLBACKS,
+      normalizedKey,
+    )
+  ) {
+    return {
+      message:
+        mappedCode !== 'UNKNOWN'
+          ? getDefaultErrorMessage(mappedCode)
+          : KNOWN_ENGLISH_MESSAGE_FALLBACKS[normalizedKey],
+      isLocalizedDefault: true,
+    };
+  }
+
+  return {
+    message: serverMessage,
+    isLocalizedDefault: false,
+  };
+}
+
+function extractErrorItemText(item: unknown): string | undefined {
+  if (typeof item === 'string') {
+    const trimmed = item.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return undefined;
+  }
+  const record = item as Record<string, unknown>;
+  const field = typeof record.field === 'string' ? record.field.trim() : '';
+  const reason = [record.message, record.reason, record.msg].find(
+    (value): value is string =>
+      typeof value === 'string' && value.trim().length > 0,
+  );
+  const trimmedReason = reason?.trim();
+  if (field && trimmedReason) {
+    return `${field}: ${trimmedReason}`;
+  }
+  return trimmedReason || field || undefined;
+}
+
+function formatValidationDetails(details: unknown): string | undefined {
+  if (details === null || details === undefined) {
+    return undefined;
+  }
+
+  const items: string[] = [];
+  const pushUnique = (text: string | undefined) => {
+    if (
+      !text ||
+      items.includes(text) ||
+      items.length >= MAX_VALIDATION_DETAIL_ITEMS
+    ) {
+      return;
+    }
+    items.push(text);
+  };
+
+  if (typeof details === 'string') {
+    pushUnique(details.trim());
+  } else if (Array.isArray(details)) {
+    for (const entry of details) {
+      pushUnique(extractErrorItemText(entry));
+    }
+  } else if (typeof details === 'object') {
+    for (const [rawField, rawValue] of Object.entries(
+      details as Record<string, unknown>,
+    )) {
+      const field = rawField.trim();
+      if (typeof rawValue === 'string') {
+        const trimmed = rawValue.trim();
+        if (trimmed) {
+          pushUnique(field ? `${field}: ${trimmed}` : trimmed);
+        }
+      } else if (Array.isArray(rawValue)) {
+        const reasons = rawValue
+          .filter(
+            (v): v is string => typeof v === 'string' && v.trim().length > 0,
+          )
+          .map(v => v.trim());
+        if (reasons.length > 0) {
+          const joined = reasons.join(', ');
+          pushUnique(field ? `${field}: ${joined}` : joined);
+        }
+      }
+    }
+  }
+
+  return items.length > 0 ? items.join('; ') : undefined;
+}
 
 export function mapBackendErrorCode(
   rawCode: string | number | null | undefined,
@@ -142,8 +261,10 @@ interface ErrorLike {
       message?: string;
       data?: {
         errors?: unknown;
+        field_errors?: unknown;
       };
       errors?: unknown;
+      field_errors?: unknown;
     };
   };
 }
@@ -167,34 +288,40 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
         ? response.data.message
         : undefined;
 
-    const nestedErrors =
+    const nestedData =
       response.data?.data &&
       typeof response.data.data === 'object' &&
       !Array.isArray(response.data.data)
-        ? response.data.data.errors
+        ? response.data.data
         : undefined;
+
+    const details =
+      nestedData?.errors ??
+      nestedData?.field_errors ??
+      response.data?.errors ??
+      response.data?.field_errors;
+
+    const resolved = resolveLocalizedMessage(serverMessage, mappedCode);
+    const detailSummary =
+      mappedCode === '1001' && resolved.isLocalizedDefault
+        ? formatValidationDetails(details)
+        : undefined;
+    const message = detailSummary
+      ? `${resolved.message.replace(/\.+$/, '')} (${detailSummary}).`
+      : resolved.message;
 
     return {
       code: mappedCode,
       rawCode,
       httpStatus,
-      message:
-        serverMessage ??
-        DEFAULT_ERROR_MESSAGES[
-          mappedCode as
-            | StandardSlideErrorCode
-            | 'NETWORK_ERROR'
-            | 'TIMEOUT'
-            | 'UNKNOWN'
-        ] ??
-        DEFAULT_ERROR_MESSAGES.UNKNOWN,
+      message,
       isAuthExpired:
         !isNonSession401RawCode(rawCode) &&
         mappedCode !== '1007' &&
         mappedCode !== '1008' &&
         (httpStatus === 401 || mappedCode === '1002'),
       retryable: RETRYABLE_CODES.has(mappedCode),
-      details: nestedErrors ?? response.data?.errors,
+      details,
     };
   }
 
@@ -219,10 +346,14 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
     };
   }
 
-  const fallbackMessage =
+  const rawFallbackMessage =
     typeof err.message === 'string' && err.message.trim().length > 0
       ? err.message
-      : DEFAULT_ERROR_MESSAGES.UNKNOWN;
+      : undefined;
+  const fallbackMessage = resolveLocalizedMessage(
+    rawFallbackMessage,
+    'UNKNOWN',
+  ).message;
 
   return {
     code: 'UNKNOWN',
