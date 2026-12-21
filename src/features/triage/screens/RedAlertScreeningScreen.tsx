@@ -167,6 +167,11 @@ export function RedAlertScreeningScreen({
   const submitMutation = useMutation({
     mutationFn: async () => {
       const completedAt = new Date().toISOString();
+      const hasAnySymptom =
+        symptoms.has_breathing_difficulty ||
+        symptoms.has_dizziness_or_chest_tightness ||
+        symptoms.has_lip_tongue_or_throat_swelling ||
+        symptoms.has_abdominal_pain_or_persistent_vomiting;
       const result = await triageRepository.submitRedAlert({
         application_session_id: sessionIdRef.current,
         questionnaire_version: activeConfig.questionnaire_version,
@@ -177,6 +182,12 @@ export function RedAlertScreeningScreen({
           symptoms.has_lip_tongue_or_throat_swelling,
         has_abdominal_pain_or_persistent_vomiting:
           symptoms.has_abdominal_pain_or_persistent_vomiting,
+        ...(hasAnySymptom
+          ? {
+              confirmed_emergency_call: false,
+              emergency_call_button_pressed: false,
+            }
+          : {}),
         started_at: startedAtRef.current,
         completed_at: completedAt,
       });

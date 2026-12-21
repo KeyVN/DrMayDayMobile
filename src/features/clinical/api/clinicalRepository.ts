@@ -75,14 +75,35 @@ const labRequestRecordSchema = z.object({
   items: z.array(labRequestItemResultSchema),
 });
 
-const prescriptionItemSchema = z.object({
-  id: idSchema,
-  medicine_name: z.string(),
-  dosage: z.string(),
-  frequency: z.string(),
-  duration: z.string(),
-  instruction: optionalNullableString,
-});
+const prescriptionItemSchema = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      id: obj.id ?? obj.item_id ?? obj.chi_tiet_id ?? '',
+      medicine_name:
+        obj.medicine_name ??
+        obj.custom_medicine_name ??
+        obj.ten_thuoc_bo_sung ??
+        '',
+      dosage: obj.dosage ?? obj.lieu_dung ?? '',
+      frequency: obj.frequency ?? '',
+      duration: obj.duration ?? obj.thoi_gian_dung ?? '',
+      instruction: obj.instruction ?? null,
+    };
+  },
+  z.object({
+    id: idSchema,
+    medicine_name: z.string(),
+    dosage: z.string(),
+    frequency: z.string(),
+    duration: z.string(),
+    instruction: optionalNullableString,
+  }),
+);
 
 const prescriptionRecordSchema = z.preprocess(
   raw => {
@@ -199,14 +220,77 @@ function assertDoctorPermissionIfProvided(
   return currentDoctorId;
 }
 
+function toNumericIdIfPossible(id: string | number): number | string {
+  if (typeof id === 'number') {
+    return Number.isFinite(id) ? id : String(id);
+  }
+  const trimmed = id.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const parsed = Number(trimmed);
+    if (Number.isSafeInteger(parsed)) {
+      return parsed;
+    }
+  }
+  return trimmed;
+}
+
+function mapPrescriptionItemToWire(
+  item: Record<string, unknown>,
+): Record<string, unknown> {
+  const rawMedicineId = item.medicine_id ?? item.ma_thuoc;
+  const hasMedicineId =
+    rawMedicineId !== undefined &&
+    rawMedicineId !== null &&
+    String(rawMedicineId).trim().length > 0;
+  const rawName = String(
+    item.custom_medicine_name ??
+      item.medicine_name ??
+      item.ten_thuoc_bo_sung ??
+      '',
+  ).trim();
+  const dosageParts = [
+    item.dosage ?? item.lieu_dung,
+    item.frequency,
+    item.instruction,
+  ]
+    .map(part => (typeof part === 'string' ? part.trim() : ''))
+    .filter(Boolean);
+  const durationVal =
+    typeof item.duration === 'string'
+      ? item.duration.trim()
+      : typeof item.thoi_gian_dung === 'string'
+      ? item.thoi_gian_dung.trim()
+      : undefined;
+  const wire: Record<string, unknown> = {
+    ...(hasMedicineId
+      ? { medicine_id: toNumericIdIfPossible(rawMedicineId as string | number) }
+      : { custom_medicine_name: rawName }),
+    ...(dosageParts.length > 0 ? { dosage: dosageParts.join(' • ') } : {}),
+    ...(durationVal ? { duration: durationVal } : {}),
+  };
+  if (item.treatment_plan_id !== undefined && item.treatment_plan_id !== null) {
+    wire.treatment_plan_id = toNumericIdIfPossible(
+      item.treatment_plan_id as string | number,
+    );
+  }
+  return wire;
+}
+
 const upsertLabResultsRequestSchema = z
   .object({
     record_id: z
       .union([z.string().min(1), z.number().int().positive()])
       .optional(),
+    medical_record_id: z
+      .union([z.string().min(1), z.number().int().positive()])
+      .optional(),
     exam_id: z.union([z.string().min(1), z.number().int().positive()]),
   })
-  .passthrough();
+  .passthrough()
+  .refine(
+    raw => raw.record_id !== undefined || raw.medical_record_id !== undefined,
+    'Thiếu tham số bắt buộc: record_id.',
+  );
 
 const updatePrescriptionRequestSchema = z
   .object({
@@ -445,9 +529,22 @@ export async function createPrescription(
     );
   }
 
+  const wirePayload = {
+    record_id: toNumericIdIfPossible(parsedPayload.data.medical_record_id),
+    prescribed_date: new Date().toISOString().slice(0, 10),
+    prescription_status: 'DANG_DIEU_TRI',
+    stop_medication_next_time: false,
+    ...(parsedPayload.data.note !== undefined
+      ? { treatment_notes: parsedPayload.data.note }
+      : {}),
+    items: parsedPayload.data.items.map(item =>
+      mapPrescriptionItemToWire(item as unknown as Record<string, unknown>),
+    ),
+  };
+
   const response = await apiClient.post<SlideApiEnvelope<PrescriptionRecord>>(
     '/api/v1/prescriptions',
-    parsedPayload.data,
+    wirePayload,
   );
   return prescriptionRecordSchema.parse(response.data.data);
 }
@@ -519,9 +616,38 @@ export async function upsertLabResultsByExam(
     ) as LabResultResponse;
   }
 
+  const raw = payload as UpsertLabResultsRequest & {
+    medical_record_id?: string | number;
+    crp_value?: number | null;
+    total_ige_value?: number | null;
+    wbc_value?: number | null;
+  };
+  const resolvedRecordId = raw.record_id ?? raw.medical_record_id;
+  const wirePayload: Record<string, unknown> = {
+    ...raw,
+    record_id:
+      resolvedRecordId !== undefined
+        ? toNumericIdIfPossible(resolvedRecordId)
+        : undefined,
+    exam_id: toNumericIdIfPossible(raw.exam_id),
+    ...(raw.crp === undefined && raw.crp_value !== undefined
+      ? { crp: raw.crp_value }
+      : {}),
+    ...(raw.total_ige === undefined && raw.total_ige_value !== undefined
+      ? { total_ige: raw.total_ige_value }
+      : {}),
+    ...(raw.wbc === undefined && raw.wbc_value !== undefined
+      ? { wbc: raw.wbc_value }
+      : {}),
+  };
+  delete wirePayload.medical_record_id;
+  delete wirePayload.crp_value;
+  delete wirePayload.total_ige_value;
+  delete wirePayload.wbc_value;
+
   const response = await apiClient.put<SlideApiEnvelope<unknown>>(
     '/api/v1/lab-results',
-    payload,
+    wirePayload,
   );
   return labResultResponseSchema.parse(response.data.data) as LabResultResponse;
 }
@@ -552,9 +678,22 @@ export async function updatePrescription(
     ) as PrescriptionResponse;
   }
 
+  const wirePayload: Record<string, unknown> = {
+    ...payload,
+    ...(Array.isArray(payload.items)
+      ? {
+          items: payload.items.map(item =>
+            mapPrescriptionItemToWire(
+              item as unknown as Record<string, unknown>,
+            ),
+          ),
+        }
+      : {}),
+  };
+
   const response = await apiClient.put<SlideApiEnvelope<unknown>>(
     `/api/v1/prescriptions/${encodeURIComponent(trimmedId)}`,
-    payload,
+    wirePayload,
   );
   return prescriptionResponseSchema.parse(
     response.data.data,

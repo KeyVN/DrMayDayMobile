@@ -238,11 +238,11 @@ describe('triageRepository', () => {
         has_abdominal_pain_or_persistent_vomiting: false,
       };
       await submitRedAlert(submitPayload);
-      expect(postSpy).toHaveBeenNthCalledWith(
-        1,
-        '/api/v1/triage/red-alert',
-        submitPayload,
-      );
+      expect(postSpy).toHaveBeenNthCalledWith(1, '/api/v1/triage/red-alert', {
+        ...submitPayload,
+        confirmed_emergency_call: false,
+        emergency_call_button_pressed: false,
+      });
 
       await listRedAlerts({ patient_id: 42, has_anaphylaxis_risk: true });
       expect(getSpy).toHaveBeenNthCalledWith(2, '/api/v1/triage/red-alert', {

@@ -243,13 +243,28 @@ export async function getRedAlertConfig(): Promise<RedAlertConfigResponse> {
 export async function submitRedAlert(
   payload: SubmitRedAlertRequest,
 ): Promise<RedAlertScreeningResponse> {
+  const hasAnyRiskSymptom =
+    payload.has_breathing_difficulty ||
+    payload.has_dizziness_or_chest_tightness ||
+    payload.has_lip_tongue_or_throat_swelling ||
+    payload.has_abdominal_pain_or_persistent_vomiting;
+  const normalizedPayload: SubmitRedAlertRequest =
+    hasAnyRiskSymptom && payload.confirmed_emergency_call === undefined
+      ? {
+          ...payload,
+          confirmed_emergency_call: false,
+          emergency_call_button_pressed:
+            payload.emergency_call_button_pressed ?? false,
+        }
+      : payload;
+
   if (isMockEnabled('triage')) {
-    return redAlertScreeningSchema.parse(submitRedAlertMock(payload));
+    return redAlertScreeningSchema.parse(submitRedAlertMock(normalizedPayload));
   }
 
   const response = await apiClient.post<SlideApiEnvelope<unknown> | unknown>(
     '/api/v1/triage/red-alert',
-    payload,
+    normalizedPayload,
   );
   const data = unwrapEnvelope(
     response.data,

@@ -14,6 +14,15 @@ import {
 import { getNotifications } from '../../src/features/notifications/api/notificationRepository';
 import { patientRecordRepository } from '../../src/features/medical-record/api/patientRecordRepository';
 import { mediaRepository } from '../../src/features/media/api/mediaRepository';
+import {
+  createPrescription,
+  upsertLabResultsByExam,
+} from '../../src/features/clinical/api/clinicalRepository';
+import {
+  getLegacyPrescriptions,
+  getStopMedicationInstructions,
+  upsertStopMedicationInstructions,
+} from '../../src/features/doctor-clinical/api/clinicalCatalogRepository';
 import { ACUTE_A_TEMPLATE_FALLBACK } from '../../src/features/dynamic-form/templates/acuteATemplateFallback';
 import { CHRONIC_B_TEMPLATE_FALLBACK } from '../../src/features/dynamic-form/templates/chronicBTemplateFallback';
 
@@ -409,6 +418,239 @@ describe('Live API contract regressions (160.191.46.107:8090)', () => {
       await expect(mediaRepository.getMediaAttachment('3')).rejects.toThrow(
         /listAttachments|không hỗ trợ/i,
       );
+    });
+  });
+
+  describe('6. Prescriptions, Stop Instructions, Lab Results & Positive Triage', () => {
+    it('maps POST /api/v1/prescriptions to OpenAPI record_id + custom_medicine_name and parses OpenAPI response', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          message: 'Tạo thành công',
+          data: {
+            prescription_id: 10,
+            record_id: 3,
+            prescribed_date: '2026-12-21',
+            prescription_status: 'active',
+            treatment_notes: 'Bậc 1',
+            items: [
+              {
+                item_id: 101,
+                medicine_id: null,
+                custom_medicine_name: 'Cetirizine 10mg',
+                dosage: '1 viên • 1 lần/ngày',
+                duration: '14 ngày',
+              },
+            ],
+          },
+        },
+      } as never);
+
+      const created = await createPrescription({
+        medical_record_id: '3',
+        note: 'Bậc 1',
+        items: [
+          {
+            medicine_name: 'Cetirizine 10mg',
+            dosage: '1 viên',
+            frequency: '1 lần/ngày',
+            duration: '14 ngày',
+            instruction: 'Uống buổi tối',
+          },
+        ],
+      });
+
+      expect(postSpy).toHaveBeenCalledWith(
+        '/api/v1/prescriptions',
+        expect.objectContaining({
+          record_id: 3,
+          treatment_notes: 'Bậc 1',
+          items: [
+            expect.objectContaining({
+              custom_medicine_name: 'Cetirizine 10mg',
+              duration: '14 ngày',
+            }),
+          ],
+        }),
+      );
+      expect(created.id).toBe('10');
+      expect(created.medical_record_id).toBe('3');
+      expect(created.items[0].medicine_name).toBe('Cetirizine 10mg');
+    });
+
+    it('maps PUT & GET /api/v1/stop-instructions between Vietnamese domain fields and OpenAPI English keys', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const serverPlan = {
+        prescription_id: 10,
+        stop_medication_next_time: true,
+        instructions: [
+          {
+            instruction_id: 5,
+            medication_to_stop: 'Cetirizine 10mg',
+            stop_from_date: '2026-12-25',
+            duration_off_days: 3,
+            purpose: 'test_kich_thich',
+            other_purpose_details: null,
+          },
+        ],
+      };
+
+      const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+        data: { code: '1000', data: serverPlan },
+      } as never);
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: { code: '1000', data: serverPlan },
+      } as never);
+
+      const saved = await upsertStopMedicationInstructions({
+        don_thuoc_id: '10',
+        instructions: [
+          {
+            thuoc_can_ngung: 'Cetirizine 10mg',
+            ngung_tu_ngay: '2026-12-25',
+            thoi_gian_ngung_ngay: 3,
+            muc_dich: 'test_kich_thich',
+            muc_dich_khac_ghi_ro: null,
+          },
+        ],
+      });
+
+      expect(putSpy).toHaveBeenCalledWith('/api/v1/stop-instructions', {
+        prescription_id: 10,
+        instructions: [
+          expect.objectContaining({
+            medication_to_stop: 'Cetirizine 10mg',
+            stop_from_date: '2026-12-25',
+            duration_off_days: 3,
+            purpose: 'test_kich_thich',
+          }),
+        ],
+      });
+      expect(saved.don_thuoc_id).toBe('10');
+      expect(saved.instructions[0].thuoc_can_ngung).toBe('Cetirizine 10mg');
+      expect(saved.instructions[0].thoi_gian_ngung_ngay).toBe(3);
+
+      const loaded = await getStopMedicationInstructions('10');
+      expect(loaded.instructions[0].thuoc_can_ngung).toBe('Cetirizine 10mg');
+    });
+
+    it('parses OpenAPI English item fields in getLegacyPrescriptions', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [
+            {
+              prescription_id: 10,
+              record_id: 3,
+              prescribed_date: '2026-12-21',
+              prescription_status: 'active',
+              treatment_notes: 'Bậc 1',
+              stop_medication_next_time: false,
+              items: [
+                {
+                  item_id: 101,
+                  custom_medicine_name: 'Cetirizine 10mg',
+                  dosage: '1 viên',
+                  duration: '14 ngày',
+                },
+              ],
+            },
+          ],
+        },
+      } as never);
+
+      const list = await getLegacyPrescriptions({ recordId: '3' });
+      expect(list).toHaveLength(1);
+      expect(list[0].items[0].ten_thuoc_bo_sung).toBe('Cetirizine 10mg');
+      expect(list[0].items[0].lieu_dung).toBe('1 viên');
+    });
+
+    it('enforces record_id and normalizes crp/total_ige/wbc on PUT /api/v1/lab-results', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      await expect(
+        upsertLabResultsByExam({
+          exam_id: 1,
+          crp: 2.5,
+        } as never),
+      ).rejects.toThrow(/record_id|cận lâm sàng/i);
+
+      const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            lab_result_id: '1',
+            record_id: '3',
+            exam_id: '1',
+            crp: 2.5,
+            total_ige: 120,
+            wbc: 7.2,
+          },
+        },
+      } as never);
+
+      const saved = await upsertLabResultsByExam({
+        record_id: '3',
+        exam_id: '1',
+        crp_value: 2.5,
+        total_ige_value: 120,
+        wbc_value: 7.2,
+      } as never);
+
+      expect(putSpy).toHaveBeenCalledWith(
+        '/api/v1/lab-results',
+        expect.objectContaining({
+          record_id: 3,
+          exam_id: 1,
+          crp: 2.5,
+          total_ige: 120,
+          wbc: 7.2,
+        }),
+      );
+      expect(saved.crp).toBe(2.5);
+    });
+
+    it('includes confirmed_emergency_call: false on positive POST /api/v1/triage/red-alert when omitted', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            screening_id: 118,
+            application_session_id: 'f55b17e9-5587-4666-a191-c87699956b33',
+            patient_id: null,
+            questionnaire_version: 'APP_GD1_V1',
+            has_breathing_difficulty: true,
+            has_dizziness_or_chest_tightness: false,
+            has_lip_tongue_or_throat_swelling: false,
+            has_abdominal_pain_or_persistent_vomiting: false,
+            has_anaphylaxis_risk: true,
+            routing_result: 'NGUY_CO_PHAN_VE',
+            confirmed_emergency_call: false,
+            emergency_call_button_pressed: false,
+          },
+        },
+      } as never);
+
+      const res = await submitRedAlert({
+        application_session_id: 'f55b17e9-5587-4666-a191-c87699956b33',
+        questionnaire_version: 'APP_GD1_V1',
+        has_breathing_difficulty: true,
+        has_dizziness_or_chest_tightness: false,
+        has_lip_tongue_or_throat_swelling: false,
+        has_abdominal_pain_or_persistent_vomiting: false,
+      });
+
+      expect(postSpy).toHaveBeenCalledWith(
+        '/api/v1/triage/red-alert',
+        expect.objectContaining({
+          has_breathing_difficulty: true,
+          confirmed_emergency_call: false,
+          emergency_call_button_pressed: false,
+        }),
+      );
+      expect(res.has_anaphylaxis_risk).toBe(true);
     });
   });
 });

@@ -172,14 +172,32 @@ const labResultSchema: z.ZodType<LabResultRecord> = z.preprocess(
   }),
 );
 
-const legacyPrescriptionItemSchema = z.object({
-  chi_tiet_id: optionalIdSchema,
-  ma_thuoc: optionalIdSchema,
-  ten_thuoc_bo_sung: optionalNullableString,
-  lieu_dung: optionalNullableString,
-  thoi_gian_dung: optionalNullableString,
-  ma_ke_hoach_dieu_tri: optionalIdSchema,
-});
+const legacyPrescriptionItemSchema = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      chi_tiet_id: obj.chi_tiet_id ?? obj.item_id ?? obj.id,
+      ma_thuoc: obj.ma_thuoc ?? obj.medicine_id,
+      ten_thuoc_bo_sung:
+        obj.ten_thuoc_bo_sung ?? obj.custom_medicine_name ?? obj.medicine_name,
+      lieu_dung: obj.lieu_dung ?? obj.dosage,
+      thoi_gian_dung: obj.thoi_gian_dung ?? obj.duration,
+      ma_ke_hoach_dieu_tri: obj.ma_ke_hoach_dieu_tri ?? obj.treatment_plan_id,
+    };
+  },
+  z.object({
+    chi_tiet_id: optionalIdSchema,
+    ma_thuoc: optionalIdSchema,
+    ten_thuoc_bo_sung: optionalNullableString,
+    lieu_dung: optionalNullableString,
+    thoi_gian_dung: optionalNullableString,
+    ma_ke_hoach_dieu_tri: optionalIdSchema,
+  }),
+);
 
 const legacyPrescriptionSchema: z.ZodType<LegacyPrescriptionRecord> =
   z.preprocess(
@@ -210,14 +228,32 @@ const legacyPrescriptionSchema: z.ZodType<LegacyPrescriptionRecord> =
     }),
   );
 
-const stopInstructionSchema = z.object({
-  chi_dan_id: optionalIdSchema,
-  thuoc_can_ngung: z.string(),
-  ngung_tu_ngay: optionalNullableString,
-  thoi_gian_ngung_ngay: optionalNullableNumber,
-  muc_dich: optionalNullableString,
-  muc_dich_khac_ghi_ro: optionalNullableString,
-});
+const stopInstructionSchema = z.preprocess(
+  raw => {
+    if (!raw || typeof raw !== 'object') {
+      return raw;
+    }
+    const obj = raw as Record<string, unknown>;
+    return {
+      ...obj,
+      chi_dan_id: obj.chi_dan_id ?? obj.instruction_id ?? obj.id,
+      thuoc_can_ngung: obj.thuoc_can_ngung ?? obj.medication_to_stop,
+      ngung_tu_ngay: obj.ngung_tu_ngay ?? obj.stop_from_date,
+      thoi_gian_ngung_ngay: obj.thoi_gian_ngung_ngay ?? obj.duration_off_days,
+      muc_dich: obj.muc_dich ?? obj.purpose,
+      muc_dich_khac_ghi_ro:
+        obj.muc_dich_khac_ghi_ro ?? obj.other_purpose_details,
+    };
+  },
+  z.object({
+    chi_dan_id: optionalIdSchema,
+    thuoc_can_ngung: z.string(),
+    ngung_tu_ngay: optionalNullableString,
+    thoi_gian_ngung_ngay: optionalNullableNumber,
+    muc_dich: optionalNullableString,
+    muc_dich_khac_ghi_ro: optionalNullableString,
+  }),
+);
 
 const stopMedicationPlanSchema: z.ZodType<StopMedicationPlan> = z.preprocess(
   raw => {
@@ -534,11 +570,31 @@ export async function upsertStopMedicationInstructions(
   }
 
   try {
+    const wireInstructions = payload.instructions.map(item => {
+      const raw = item as unknown as Record<string, unknown>;
+      return {
+        medication_to_stop: raw.medication_to_stop ?? item.thuoc_can_ngung,
+        stop_from_date:
+          raw.stop_from_date !== undefined
+            ? raw.stop_from_date
+            : item.ngung_tu_ngay ?? null,
+        duration_off_days:
+          raw.duration_off_days !== undefined
+            ? raw.duration_off_days
+            : item.thoi_gian_ngung_ngay ?? null,
+        purpose:
+          raw.purpose !== undefined ? raw.purpose : item.muc_dich ?? null,
+        other_purpose_details:
+          raw.other_purpose_details !== undefined
+            ? raw.other_purpose_details
+            : item.muc_dich_khac_ghi_ro ?? null,
+      };
+    });
     const response = await apiClient.put<SlideApiEnvelope<unknown>>(
       '/api/v1/stop-instructions',
       {
         prescription_id: toNumericIdIfPossible(payload.don_thuoc_id),
-        instructions: payload.instructions,
+        instructions: wireInstructions,
       },
     );
     return stopMedicationPlanSchema.parse(response.data.data);
