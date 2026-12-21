@@ -724,4 +724,157 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
 
     await screen.unmount();
   });
+
+  it('renders A.1 quick onset preset chips alongside a1OnsetDate on ACUTE_A_TEMPLATE_FALLBACK', async () => {
+    const screen = await renderWizard({
+      template: ACUTE_A_TEMPLATE_FALLBACK,
+      role: 'patient',
+      onSubmit: jest.fn(),
+    });
+
+    expect(
+      screen.getByTestId(
+        `question-card-${ACUTE_A_QUESTION_IDS.a1OnsetQuickPreset}`,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId(`question-card-${ACUTE_A_QUESTION_IDS.a1OnsetDate}`),
+    ).toBeTruthy();
+
+    expect(screen.getByText('Hôm nay')).toBeTruthy();
+    expect(screen.getByText('2 ngày trước')).toBeTruthy();
+    expect(screen.getByText('1 tuần')).toBeTruthy();
+    expect(screen.getByText('2–3 tuần')).toBeTruthy();
+    expect(screen.getByText('4–6 tuần')).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByTestId(
+        `question-${ACUTE_A_QUESTION_IDS.a1OnsetQuickPreset}-option-1_week_ago`,
+      ),
+    );
+    expect(
+      screen.getByTestId(
+        `question-${ACUTE_A_QUESTION_IDS.a1OnsetQuickPreset}-option-1_week_ago`,
+      ).props.accessibilityState?.selected,
+    ).toBe(true);
+
+    await screen.unmount();
+  });
+
+  it('opens SectionMapSheet on CHRONIC_B_TEMPLATE_FALLBACK, hides hidden B.3/B.4, reflects completion status, and jumps directly', async () => {
+    const screen = await renderWizard({
+      template: CHRONIC_B_TEMPLATE_FALLBACK,
+      role: 'patient',
+      initialAnswers: [
+        {
+          question_id: CHRONIC_B_QUESTION_IDS.b2TotalWeeks,
+          answer_value: '10',
+        },
+        {
+          question_id: CHRONIC_B_QUESTION_IDS.b2Manifestation,
+          answer_value: CHRONIC_B_MANIFESTATION_VALUES.both,
+        },
+        {
+          question_id: CHRONIC_B_QUESTION_IDS.b1PreviousDiagnosis,
+          answer_value: 'Mày đay mạn tự phát',
+        },
+      ],
+      onSubmit: jest.fn(),
+    });
+
+    // B.2 = 'both' -> 10 visible sections
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 1 / 10');
+
+    await fireEvent.press(screen.getByTestId('dynamic-form-map-btn'));
+    expect(screen.getByTestId('section-map-sheet')).toBeTruthy();
+    expect(
+      screen.getByTestId('section-map-sheet-item-cb-sec-b3'),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId('section-map-sheet-item-cb-sec-b4'),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId('section-map-sheet-status-cb-sec-b1'),
+    ).toHaveTextContent('Đang điền');
+    expect(
+      screen.getByTestId('section-map-sheet-status-cb-sec-b2'),
+    ).toHaveTextContent('Đã hoàn thành');
+    expect(
+      screen.getByTestId('section-map-sheet-status-cb-sec-b10'),
+    ).toHaveTextContent('Chưa điền');
+
+    // Jump straight from B.1 (step 1) to B.10 (step 10)
+    await fireEvent.press(
+      screen.getByTestId('section-map-sheet-item-cb-sec-b10'),
+    );
+    expect(screen.queryByTestId('section-map-sheet')).toBeNull();
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 10 / 10');
+    expect(
+      screen.getByTestId('dynamic-form-section-title').props.children,
+    ).toBe('B.10. Ảnh theo dõi tái khám');
+
+    // Re-open map: B.1 is now completed (has answer), B.10 is current
+    await fireEvent.press(screen.getByTestId('dynamic-form-map-btn'));
+    expect(
+      screen.getByTestId('section-map-sheet-status-cb-sec-b1'),
+    ).toHaveTextContent('Đã hoàn thành');
+    expect(
+      screen.getByTestId('section-map-sheet-status-cb-sec-b10'),
+    ).toHaveTextContent('Đang điền');
+
+    await screen.unmount();
+
+    // When B.2 is unset, B.3 and B.4 must not appear in SectionMapSheet
+    const hiddenView = await renderWizard({
+      template: CHRONIC_B_TEMPLATE_FALLBACK,
+      role: 'patient',
+      onSubmit: jest.fn(),
+    });
+    await fireEvent.press(hiddenView.getByTestId('dynamic-form-map-btn'));
+    expect(
+      hiddenView.queryByTestId('section-map-sheet-item-cb-sec-b3'),
+    ).toBeNull();
+    expect(
+      hiddenView.queryByTestId('section-map-sheet-item-cb-sec-b4'),
+    ).toBeNull();
+    await hiddenView.unmount();
+  });
+
+  it('hides dynamic-form-map-btn on single-section template and still allows jumping in readOnly mode', async () => {
+    const singleStepTemplate: Template = {
+      ...standardTemplate,
+      sections: [standardTemplate.sections[0]],
+    };
+    const singleView = await renderWizard({
+      template: singleStepTemplate,
+      role: 'patient',
+      onSubmit: jest.fn(),
+    });
+    expect(singleView.queryByTestId('dynamic-form-map-btn')).toBeNull();
+    await singleView.unmount();
+
+    const readOnlyView = await renderWizard({
+      template: standardTemplate,
+      role: 'doctor',
+      readOnly: true,
+      onSubmit: jest.fn(),
+    });
+    expect(
+      readOnlyView.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 1 / 3');
+    await fireEvent.press(readOnlyView.getByTestId('dynamic-form-map-btn'));
+    await fireEvent.press(
+      readOnlyView.getByTestId(
+        `section-map-sheet-item-${standardTemplate.sections[2].id}`,
+      ),
+    );
+    expect(
+      readOnlyView.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('Bước 3 / 3');
+    await readOnlyView.unmount();
+  });
 });
