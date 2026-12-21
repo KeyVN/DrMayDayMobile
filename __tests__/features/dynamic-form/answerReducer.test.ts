@@ -202,6 +202,34 @@ describe('answerReducer', () => {
     expect(parseCheckboxValues('plain')).toEqual(['plain']);
   });
 
+  it('keeps local answer_text/answer_value compatibility on SET_TEXT_ANSWER and SET_RADIO_ANSWER for branching and wizard readers', () => {
+    let state = createInitialDynamicFormState();
+
+    state = answerReducer(state, {
+      type: 'SET_TEXT_ANSWER',
+      questionId: 'CAP_A1_THOI_GIAN',
+      value: '3 ngày',
+    });
+    state = answerReducer(state, {
+      type: 'SET_RADIO_ANSWER',
+      questionId: 'CAP_A2_SO_VOI_THUONG_NGAY',
+      optionId: '28',
+      optionValue: 'moi_xuat_hien',
+    });
+
+    expect(state.answers.CAP_A1_THOI_GIAN).toEqual({
+      question_id: 'CAP_A1_THOI_GIAN',
+      answer_text: '3 ngày',
+      answer_value: '3 ngày',
+    });
+    expect(state.answers.CAP_A2_SO_VOI_THUONG_NGAY).toEqual({
+      question_id: 'CAP_A2_SO_VOI_THUONG_NGAY',
+      question_option_id: '28',
+      answer_text: 'moi_xuat_hien',
+      answer_value: 'moi_xuat_hien',
+    });
+  });
+
   it('preserves B.3/B.4 answers in state when hidden by B.2, restores when re-selected, and strips on submit', () => {
     let state = createInitialDynamicFormState();
 

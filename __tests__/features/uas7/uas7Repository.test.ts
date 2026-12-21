@@ -355,7 +355,8 @@ describe('uas7Repository', () => {
 
   it('preserves specific 1005/1010 server message and falls back when empty', async () => {
     const postSpy = jest.spyOn(apiClient, 'post');
-    const serverMessage = 'Bản ghi hôm nay đã tồn tại (UAS7_RECORD_ALREADY_EXISTS_TODAY)';
+    const serverMessage =
+      'Bản ghi hôm nay đã tồn tại (UAS7_RECORD_ALREADY_EXISTS_TODAY)';
     postSpy.mockRejectedValueOnce(
       new ApiError(serverMessage, {
         code: '1005',
@@ -705,5 +706,45 @@ describe('uas7Repository', () => {
       cycle_status: 'HOAN_THANH',
     });
     expect(updated.cycle_status).toBe('HOAN_THANH');
+  });
+
+  it('unlocks eligibility when active_record_id is present without blocking reason even if server sends is_eligible false', async () => {
+    const getSpy = jest
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            is_eligible: false,
+            active_record_id: '14',
+            active_cycle_id: null,
+            current_day_in_cycle: null,
+            scored_today: false,
+            today_score_id: null,
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            is_eligible: false,
+            active_record_id: '14',
+            reason: 'Hồ sơ đã bị khóa.',
+          },
+        },
+      });
+
+    const unlocked = await checkUas7Eligibility({ useMock: false });
+    expect(unlocked.eligible).toBe(true);
+    expect(unlocked.is_eligible).toBe(true);
+    expect(unlocked.active_record_id).toBe('14');
+    expect(unlocked.medical_record_id).toBe('14');
+
+    const blocked = await checkUas7Eligibility({ useMock: false });
+    expect(getSpy).toHaveBeenCalledTimes(2);
+    expect(blocked.eligible).toBe(false);
+    expect(blocked.is_eligible).toBe(false);
+    expect(blocked.reason).toBe('Hồ sơ đã bị khóa.');
   });
 });

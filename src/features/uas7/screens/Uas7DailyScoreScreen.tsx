@@ -264,10 +264,19 @@ export function Uas7DailyScoreScreen({
     queryFn: () => checkUas7Eligibility({ useMock }),
   });
 
+  const eligibilityRecordId =
+    eligibilityQuery.data?.medical_record_id?.trim() ||
+    eligibilityQuery.data?.active_record_id?.trim() ||
+    '';
+  const hasBlockingIneligibilityReason = Boolean(
+    eligibilityQuery.data?.reason?.trim(),
+  );
+  const isEligible = Boolean(
+    eligibilityQuery.data?.eligible ||
+      (eligibilityRecordId && !hasBlockingIneligibilityReason),
+  );
   const activeMedicalRecordId =
-    eligibilityQuery.data?.eligible && eligibilityQuery.data.medical_record_id
-      ? eligibilityQuery.data.medical_record_id
-      : undefined;
+    isEligible && eligibilityRecordId ? eligibilityRecordId : undefined;
 
   const historyQuery = useQuery({
     queryKey: UAS7_QUERY_KEYS.history(
@@ -484,7 +493,7 @@ export function Uas7DailyScoreScreen({
   }
 
   const eligibility = eligibilityQuery.data;
-  if (!eligibility?.eligible || !activeMedicalRecordId) {
+  if (!isEligible || !activeMedicalRecordId) {
     return (
       <ScreenContainer
         testID="uas7-daily-score-screen"

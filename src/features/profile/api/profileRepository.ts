@@ -268,15 +268,32 @@ export async function updateProfile(
 
   const role = getSessionState().role;
   let personId = Number(options.previousProfile?.id ?? '');
-  if (!Number.isInteger(personId) || personId <= 0) {
-    const personRes = await apiClient.get<
-      SlideApiEnvelope<RawProfileDto> | RawProfileDto
-    >('/api/v1/profile/person');
-    const fetchedPerson = unwrapDto(personRes.data);
-    rememberPersonDob(fetchedPerson);
-    personId = Number(
-      fetchedPerson.person_id ?? fetchedPerson.id ?? fetchedPerson.user_id ?? 0,
-    );
+  const needsDobLookup =
+    payload.yearOfBirth !== undefined &&
+    payload.yearOfBirth !== null &&
+    (!Number.isInteger(personId) ||
+      personId <= 0 ||
+      !cachedPersonDobById.has(String(personId)));
+  if (!Number.isInteger(personId) || personId <= 0 || needsDobLookup) {
+    try {
+      const personRes = await apiClient.get<
+        SlideApiEnvelope<RawProfileDto> | RawProfileDto
+      >('/api/v1/profile/person');
+      const fetchedPerson = unwrapDto(personRes.data);
+      rememberPersonDob(fetchedPerson);
+      if (!Number.isInteger(personId) || personId <= 0) {
+        personId = Number(
+          fetchedPerson.person_id ??
+            fetchedPerson.id ??
+            fetchedPerson.user_id ??
+            0,
+        );
+      }
+    } catch (error) {
+      if (!Number.isInteger(personId) || personId <= 0) {
+        throw error;
+      }
+    }
   }
 
   const previousDateOfBirth =

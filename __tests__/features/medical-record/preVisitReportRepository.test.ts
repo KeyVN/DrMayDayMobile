@@ -2,6 +2,9 @@ import { ApiError, apiClient } from '../../../src/core/api/apiClient';
 import * as mockConfig from '../../../src/core/config/mockConfig';
 import { resetPreVisitReportMockStore } from '../../../src/features/medical-record/api/preVisitReportMock';
 import {
+  MEDICATION_ADHERENCE_OPTIONS,
+  NON_ADHERENCE_REASON_OPTIONS,
+  TREATMENT_RESPONSE_OPTIONS,
   getPreVisitReportErrorMessage,
   isPreVisitReportLockedError,
   isPreVisitReportNotFoundError,
@@ -17,31 +20,54 @@ describe('preVisitReportRepository', () => {
     jest.restoreAllMocks();
   });
 
+  it('exposes verified Vietnamese snake_case B.9 enums matching staging backend', () => {
+    expect(MEDICATION_ADHERENCE_OPTIONS.map(o => o.value)).toEqual([
+      'dung_deu',
+      'dung_khong_deu',
+      'tu_dung_thuoc',
+    ]);
+    expect(NON_ADHERENCE_REASON_OPTIONS.map(o => o.value)).toEqual([
+      'quen_uong',
+      'tac_dung_phu',
+      'khong_mua_duoc',
+      'khac',
+    ]);
+    expect(TREATMENT_RESPONSE_OPTIONS.map(o => o.value)).toEqual([
+      'het_trieu_chung',
+      'do_nhieu',
+      'do_mot_phan',
+      'khong_do',
+      'nang_hon',
+    ]);
+  });
+
   it('returns existing editable report in mock mode and updates it via PUT', async () => {
-    const initial = await preVisitReportRepository.getPreVisitReport('exam-101');
+    const initial = await preVisitReportRepository.getPreVisitReport(
+      'exam-101',
+    );
     expect(initial.report_id).toBe('pvr-101');
     expect(initial.locked).toBe(false);
-    expect(initial.medication_adherence).toBe('regular');
+    expect(initial.medication_adherence).toBe('dung_deu');
 
     const updated = await preVisitReportRepository.upsertPreVisitReport(
       'exam-101',
       {
-        medication_adherence: 'occasional_miss',
-        non_adherence_reasons: ['forgot', 'other'],
+        medication_adherence: 'dung_khong_deu',
+        non_adherence_reasons: ['quen_uong', 'khac'],
         non_adherence_other_reason: 'Đi công tác 2 ngày',
         has_side_effects: true,
         side_effects_description: 'Buồn ngủ nhẹ',
-        treatment_response: 'improved_well',
+        treatment_response: 'do_nhieu',
         question_for_doctor: 'Có cần tiếp tục uống không?',
       },
     );
 
-    expect(updated.medication_adherence).toBe('occasional_miss');
-    expect(updated.non_adherence_reasons).toEqual(['forgot', 'other']);
+    expect(updated.medication_adherence).toBe('dung_khong_deu');
+    expect(updated.non_adherence_reasons).toEqual(['quen_uong', 'khac']);
     expect(updated.non_adherence_other_reason).toBe('Đi công tác 2 ngày');
     expect(updated.has_side_effects).toBe(true);
     expect(updated.side_effects_description).toBe('Buồn ngủ nhẹ');
-    expect(updated.treatment_response).toBe('improved_well');
+    expect(updated.treatment_response).toBe('do_nhieu');
     expect(updated.locked).toBe(false);
   });
 
@@ -65,9 +91,9 @@ describe('preVisitReportRepository', () => {
     const created = await preVisitReportRepository.upsertPreVisitReport(
       'exam-new',
       {
-        medication_adherence: 'regular',
+        medication_adherence: 'dung_deu',
         has_side_effects: false,
-        treatment_response: 'partially_improved',
+        treatment_response: 'do_mot_phan',
         question_for_doctor: null,
       },
     );
@@ -81,9 +107,9 @@ describe('preVisitReportRepository', () => {
 
     await expect(
       preVisitReportRepository.upsertPreVisitReport('exam-102', {
-        medication_adherence: 'regular',
+        medication_adherence: 'dung_deu',
         has_side_effects: false,
-        treatment_response: 'improved_well',
+        treatment_response: 'do_nhieu',
       }),
     ).rejects.toMatchObject({
       code: '1005',
@@ -125,10 +151,10 @@ describe('preVisitReportRepository', () => {
           exam_id: 99,
           record_id: 12,
           follow_up_date: '2026-12-30',
-          medication_adherence: 'regular',
+          medication_adherence: 'dung_deu',
           non_adherence_reasons: null,
           has_side_effects: false,
-          treatment_response: 'improved_well',
+          treatment_response: 'do_nhieu',
           locked: false,
         },
       },
@@ -142,12 +168,12 @@ describe('preVisitReportRepository', () => {
     expect(fetched.non_adherence_reasons).toEqual([]);
 
     const payload = {
-      medication_adherence: 'stopped',
-      non_adherence_reasons: ['side_effects'],
+      medication_adherence: 'tu_dung_thuoc',
+      non_adherence_reasons: ['tac_dung_phu'],
       non_adherence_other_reason: null,
       has_side_effects: true,
       side_effects_description: 'Nổi mẩn thêm',
-      treatment_response: 'worsened',
+      treatment_response: 'nang_hon',
       question_for_doctor: 'Có đổi thuốc không?',
     };
     const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
@@ -169,6 +195,6 @@ describe('preVisitReportRepository', () => {
       '/api/v1/exams/99/pre-visit-report',
       payload,
     );
-    expect(saved.treatment_response).toBe('worsened');
+    expect(saved.treatment_response).toBe('nang_hon');
   });
 });

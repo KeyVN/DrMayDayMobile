@@ -2,6 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  MEDICATION_ADHERENCE_REGULAR,
+  NON_ADHERENCE_REASON_OTHER,
+} from '../../../contracts/preVisitReport.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
@@ -71,7 +75,9 @@ export function parseSideEffectsDescription(
   const separatorIndex = raw.indexOf(SIDE_EFFECT_SEPARATOR);
   const head = separatorIndex >= 0 ? raw.slice(0, separatorIndex) : raw;
   const tail =
-    separatorIndex >= 0 ? raw.slice(separatorIndex + SIDE_EFFECT_SEPARATOR.length).trim() : '';
+    separatorIndex >= 0
+      ? raw.slice(separatorIndex + SIDE_EFFECT_SEPARATOR.length).trim()
+      : '';
 
   const selectedSet = new Set<string>();
   const unmatchedParts: string[] = [];
@@ -186,9 +192,11 @@ export function PreVisitReportScreen({
       preVisitReportRepository.upsertPreVisitReport(examId, {
         medication_adherence: medicationAdherence,
         non_adherence_reasons:
-          medicationAdherence !== 'regular' ? nonAdherenceReasons : [],
+          medicationAdherence !== MEDICATION_ADHERENCE_REGULAR
+            ? nonAdherenceReasons
+            : [],
         non_adherence_other_reason:
-          medicationAdherence !== 'regular'
+          medicationAdherence !== MEDICATION_ADHERENCE_REGULAR
             ? nonAdherenceOtherReason.trim() || null
             : null,
         has_side_effects: hasSideEffects,
@@ -224,7 +232,8 @@ export function PreVisitReportScreen({
     existingReport?.follow_up_date ?? routeFollowUpDate,
   );
   const showNonAdherenceSection =
-    Boolean(medicationAdherence) && medicationAdherence !== 'regular';
+    Boolean(medicationAdherence) &&
+    medicationAdherence !== MEDICATION_ADHERENCE_REGULAR;
 
   const selectedSideEffectLabels = useMemo(
     () => parseSideEffectsDescription(sideEffectsDescription).selectedLabels,
@@ -273,6 +282,21 @@ export function PreVisitReportScreen({
     }
     if (!medicationAdherence) {
       setValidationError('Vui lòng chọn mức độ tuân thủ thuốc.');
+      return;
+    }
+    if (
+      medicationAdherence !== MEDICATION_ADHERENCE_REGULAR &&
+      nonAdherenceReasons.length === 0
+    ) {
+      setValidationError('Vui lòng chọn ít nhất 1 lý do chưa dùng thuốc đều.');
+      return;
+    }
+    if (
+      medicationAdherence !== MEDICATION_ADHERENCE_REGULAR &&
+      nonAdherenceReasons.includes(NON_ADHERENCE_REASON_OTHER) &&
+      !nonAdherenceOtherReason.trim()
+    ) {
+      setValidationError('Vui lòng ghi rõ lý do khác.');
       return;
     }
     if (!treatmentResponse) {
@@ -422,7 +446,7 @@ export function PreVisitReportScreen({
               disabled={isReadOnly}
               onPress={() => {
                 setMedicationAdherence(option.value);
-                if (option.value === 'regular') {
+                if (option.value === MEDICATION_ADHERENCE_REGULAR) {
                   setNonAdherenceReasons([]);
                   setNonAdherenceOtherReason('');
                 }

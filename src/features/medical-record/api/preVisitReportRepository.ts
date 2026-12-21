@@ -16,24 +16,24 @@ import {
 export type { PreVisitReportResponse, UpsertPreVisitReportRequest };
 
 export const MEDICATION_ADHERENCE_OPTIONS = [
-  { value: 'regular', label: 'Dùng đều đặn' },
-  { value: 'occasional_miss', label: 'Đôi khi quên liều' },
-  { value: 'stopped', label: 'Đã ngừng thuốc' },
+  { value: 'dung_deu', label: 'Dùng đều đặn' },
+  { value: 'dung_khong_deu', label: 'Dùng không đều / đôi khi quên' },
+  { value: 'tu_dung_thuoc', label: 'Đã tự dừng thuốc' },
 ] as const;
 
 export const NON_ADHERENCE_REASON_OPTIONS = [
-  { value: 'forgot', label: 'Quên uống thuốc' },
-  { value: 'side_effects', label: 'Gặp tác dụng phụ' },
-  { value: 'felt_better', label: 'Thấy đỡ triệu chứng' },
-  { value: 'cost_or_access', label: 'Khó mua / hết thuốc' },
-  { value: 'other', label: 'Lý do khác' },
+  { value: 'quen_uong', label: 'Quên uống thuốc' },
+  { value: 'tac_dung_phu', label: 'Gặp tác dụng phụ' },
+  { value: 'khong_mua_duoc', label: 'Khó mua / hết thuốc' },
+  { value: 'khac', label: 'Lý do khác' },
 ] as const;
 
 export const TREATMENT_RESPONSE_OPTIONS = [
-  { value: 'improved_well', label: 'Cải thiện rõ rệt' },
-  { value: 'partially_improved', label: 'Cải thiện một phần' },
-  { value: 'unchanged', label: 'Không thay đổi' },
-  { value: 'worsened', label: 'Nặng hơn' },
+  { value: 'het_trieu_chung', label: 'Hết triệu chứng' },
+  { value: 'do_nhieu', label: 'Đỡ nhiều' },
+  { value: 'do_mot_phan', label: 'Đỡ một phần' },
+  { value: 'khong_do', label: 'Không đỡ' },
+  { value: 'nang_hon', label: 'Nặng hơn' },
 ] as const;
 
 const idSchema = z.union([z.string(), z.number()]).transform(String);

@@ -578,6 +578,7 @@ const prescriptionStopInstructionSchema: z.ZodType<PatientPrescriptionStopInstru
       return {
         id:
           obj.id ??
+          obj.stop_instruction_id ??
           obj.instruction_id ??
           obj.chi_dan_id ??
           `stop-${String(
@@ -902,25 +903,84 @@ function serializeFormBuilderAnswerValue(
   return raw;
 }
 
+const answerCountResponseSchema = z.object({
+  count: zodStringNumber,
+});
+
+function isLocalFallbackTemplateId(templateId: string | undefined): boolean {
+  const normalized = (templateId ?? '').trim();
+  return (
+    normalized === CHRONIC_B_TEMPLATE_FALLBACK.id ||
+    normalized === ACUTE_A_TEMPLATE_FALLBACK.id
+  );
+}
+
+type FormBuilderWireAnswer = {
+  question_id: string;
+  question_option_id?: string | number | null;
+  answer_text?: string | null;
+  answer_value?: string | string[] | null;
+};
+
 function serializeFormBuilderAnswers(
   answers: MedicalRecordCreatePayload['answers'],
-): Array<{
-  question_id: string;
-  question_option_id?: string | null;
-  answer_text: string | null;
-  answer_value: string | string[] | null;
-}> {
+): FormBuilderWireAnswer[] {
   return answers.map(item => {
     const serializedValue = serializeFormBuilderAnswerValue(item.answer_value);
-    const isMirroredSelectionText =
-      (Array.isArray(serializedValue) || Boolean(item.question_option_id)) &&
-      item.answer_text === item.answer_value;
+    const rawOptionId =
+      typeof item.question_option_id === 'string'
+        ? item.question_option_id.trim()
+        : item.question_option_id;
+    const hasOptionId =
+      rawOptionId !== null && rawOptionId !== undefined && rawOptionId !== '';
+
+    // Radio (single-choice): send integer question_option_id only, omit answer_value.
+    if (hasOptionId) {
+      const parsedOptionId =
+        typeof rawOptionId === 'number'
+          ? rawOptionId
+          : toNumericIdIfPossible(rawOptionId);
+      const hasDistinctText =
+        typeof item.answer_text === 'string' &&
+        item.answer_text.length > 0 &&
+        item.answer_text !== item.answer_value;
+      return {
+        question_id: item.question_id,
+        question_option_id: parsedOptionId,
+        ...(hasDistinctText ? { answer_text: item.answer_text } : {}),
+      };
+    }
+
+    // Checkbox (multi-choice): preserve existing array answer_value behavior (201 verified).
+    if (Array.isArray(serializedValue)) {
+      const isMirroredSelectionText = item.answer_text === item.answer_value;
+      return {
+        question_id: item.question_id,
+        answer_text: isMirroredSelectionText ? null : item.answer_text ?? null,
+        answer_value: serializedValue,
+      };
+    }
+
+    // Text / free-text: send answer_text only, omit answer_value.
+    const hasText =
+      typeof item.answer_text === 'string' && item.answer_text.length > 0;
+    if (
+      hasText &&
+      (serializedValue === null || item.answer_text === item.answer_value)
+    ) {
+      return {
+        question_id: item.question_id,
+        answer_text: item.answer_text,
+      };
+    }
+
+    // Backward compatibility for legacy/other answer shapes.
     return {
       question_id: item.question_id,
       ...(item.question_option_id !== undefined
         ? { question_option_id: item.question_option_id }
         : {}),
-      answer_text: isMirroredSelectionText ? null : item.answer_text ?? null,
+      answer_text: item.answer_text ?? null,
       answer_value: serializedValue,
     };
   });
@@ -1006,12 +1066,26 @@ export const patientRecordRepository = {
         templateId: payload.template_id,
         templateName: options.templateName,
       });
-      const formPayload = {
-        template_id: payload.template_id,
-        loai_benh_an: loaiBenhAn,
-        ...(patientId ? { patient_id: patientId } : {}),
-        answers: serializeFormBuilderAnswers(payload.answers),
-      };
+      const isFallbackTemplate = isLocalFallbackTemplateId(payload.template_id);
+      const wirePatientId = patientId
+        ? toNumericIdIfPossible(patientId)
+        : undefined;
+      const formPayload = isFallbackTemplate
+        ? {
+            loai_benh_an: loaiBenhAn,
+            ...(wirePatientId !== undefined
+              ? { patient_id: wirePatientId }
+              : {}),
+            answers: [],
+          }
+        : {
+            template_id: payload.template_id,
+            loai_benh_an: loaiBenhAn,
+            ...(wirePatientId !== undefined
+              ? { patient_id: wirePatientId }
+              : {}),
+            answers: serializeFormBuilderAnswers(payload.answers),
+          };
       const response = await apiClient.post<SlideApiEnvelope<unknown>>(
         '/api/v1/medical_records',
         formPayload,
@@ -1039,9 +1113,19 @@ export const patientRecordRepository = {
     const path = patientId
       ? `/api/v1/patients/${encodeURIComponent(patientId)}/medical-records`
       : '/api/v1/medical-records';
+    const requestBody = isLocalFallbackTemplateId(payload.template_id)
+      ? {
+          loai_benh_an: resolveLoaiBenhAn({
+            loaiBenhAn: options?.loaiBenhAn,
+            templateId: payload.template_id,
+            templateName: options?.templateName,
+          }),
+          trang_thai: payload.status ?? 'draft',
+        }
+      : payload;
     const response = await apiClient.post<SlideApiEnvelope<unknown>>(
       path,
-      payload,
+      requestBody,
     );
     return medicalRecordDetailSchema.parse(
       normalizeDetailPayload(response.data.data),
@@ -1189,9 +1273,9 @@ export const patientRecordRepository = {
       !detail.created_at ||
       !detail.exam_date ||
       !detail.record_type ||
-      (!detail.follow_up_date &&
-        !detail.instructions &&
-        !detail.next_visit_plan);
+      !detail.follow_up_date ||
+      !detail.instructions ||
+      !detail.next_visit_plan;
     if (!needsExamHydration) {
       return detail;
     }
@@ -1200,35 +1284,65 @@ export const patientRecordRepository = {
       const exams = await patientRecordRepository.getExamsByRecord(
         medicalRecordId,
       );
-      const latestExam = exams[exams.length - 1];
-      if (!latestExam) {
+      const targetExam =
+        (detail.exam_id
+          ? exams.find(exam => exam.exam_id === detail.exam_id)
+          : undefined) ?? exams[exams.length - 1];
+      if (!targetExam) {
         return detail;
       }
-      const recordType = detail.record_type ?? latestExam.record_type ?? null;
+
+      let hydratedExam: ExamResponse = targetExam;
+      const missingExamDetailFields =
+        !(detail.instructions ?? targetExam.instructions) ||
+        !(detail.next_visit_plan ?? targetExam.next_visit_plan);
+      if (missingExamDetailFields && targetExam.exam_id) {
+        try {
+          const examDetailRes = await apiClient.get<SlideApiEnvelope<unknown>>(
+            `/api/v1/exams/${encodeURIComponent(targetExam.exam_id)}`,
+          );
+          const parsedExamDetail = examResponseSchema.safeParse(
+            examDetailRes?.data?.data,
+          );
+          if (parsedExamDetail.success) {
+            hydratedExam = {
+              ...targetExam,
+              ...parsedExamDetail.data,
+              doctor: parsedExamDetail.data.doctor ?? targetExam.doctor,
+              clinic: parsedExamDetail.data.clinic ?? targetExam.clinic,
+            };
+          }
+        } catch {
+          // Safe fallback to summary fields from GET /api/v1/exams?record_id=
+        }
+      }
+
+      const recordType = detail.record_type ?? hydratedExam.record_type ?? null;
       return {
         ...detail,
-        exam_id: detail.exam_id ?? latestExam.exam_id,
+        exam_id: detail.exam_id ?? hydratedExam.exam_id,
         assigned_doctor_id:
           detail.assigned_doctor_id ??
-          latestExam.doctor_id ??
-          latestExam.doctor?.doctor_id ??
+          hydratedExam.doctor_id ??
+          hydratedExam.doctor?.doctor_id ??
           null,
         assigned_doctor_name:
-          detail.assigned_doctor_name ?? latestExam.doctor?.full_name ?? null,
+          detail.assigned_doctor_name ?? hydratedExam.doctor?.full_name ?? null,
         record_type: recordType,
         template_name:
           detail.template_name ?? getRecordTypeLabel(recordType) ?? null,
-        exam_date: detail.exam_date ?? latestExam.exam_date ?? null,
-        created_at: detail.created_at || latestExam.exam_date || '',
-        visit_number: detail.visit_number ?? latestExam.visit_number ?? null,
+        exam_date: detail.exam_date ?? hydratedExam.exam_date ?? null,
+        created_at: detail.created_at || hydratedExam.exam_date || '',
+        visit_number: detail.visit_number ?? hydratedExam.visit_number ?? null,
         exam_session_type:
-          detail.exam_session_type ?? latestExam.exam_session_type ?? null,
+          detail.exam_session_type ?? hydratedExam.exam_session_type ?? null,
         follow_up_date:
-          detail.follow_up_date ?? latestExam.follow_up_date ?? null,
-        visit_summary: detail.visit_summary ?? latestExam.visit_summary ?? null,
+          detail.follow_up_date ?? hydratedExam.follow_up_date ?? null,
+        visit_summary:
+          detail.visit_summary ?? hydratedExam.visit_summary ?? null,
         next_visit_plan:
-          detail.next_visit_plan ?? latestExam.next_visit_plan ?? null,
-        instructions: detail.instructions ?? latestExam.instructions ?? null,
+          detail.next_visit_plan ?? hydratedExam.next_visit_plan ?? null,
+        instructions: detail.instructions ?? hydratedExam.instructions ?? null,
       };
     } catch {
       return detail;
@@ -1272,6 +1386,35 @@ export const patientRecordRepository = {
         created_at: '',
         answers: parsedAnswers,
       };
+    }
+    const isCountPayload =
+      typeof data === 'object' &&
+      data !== null &&
+      'count' in data &&
+      !('id' in data) &&
+      !('record_id' in data) &&
+      !('medical_record_id' in data);
+    if (isCountPayload) {
+      answerCountResponseSchema.parse(data);
+      try {
+        const refreshed = await patientRecordRepository.getMedicalRecordDetail(
+          medicalRecordId,
+        );
+        return {
+          ...refreshed,
+          answers:
+            refreshed.answers.length > 0 ? refreshed.answers : payload.answers,
+        };
+      } catch {
+        return {
+          id: medicalRecordId,
+          patient_id: resolvePatientId() ?? '',
+          template_id: '',
+          status: 'in_progress',
+          created_at: '',
+          answers: payload.answers,
+        };
+      }
     }
     return medicalRecordDetailSchema.parse(normalizeDetailPayload(data));
   },

@@ -382,9 +382,7 @@ describe('patientRecordRepository (EPIC-06)', () => {
       },
     );
     expect(putSpy).toHaveBeenCalledWith('/api/v1/medical_records/701/answers', {
-      answers: [
-        { question_id: 'q-1', answer_text: 'yes', answer_value: 'yes' },
-      ],
+      answers: [{ question_id: 'q-1', answer_text: 'yes' }],
     });
     expect(upserted.answers[0].answer_value).toBe('yes');
 
@@ -816,9 +814,15 @@ describe('patientRecordRepository (EPIC-06)', () => {
           },
           {
             question_id: 'CAP_A9_TIEN_SU_GIA_DINH',
-            question_option_id: 'opt-khong',
+            question_option_id: '28',
             answer_value: 'khong',
             answer_text: 'khong',
+          },
+          {
+            question_id: 'CAP_A1_THOI_GIAN',
+            question_option_id: null,
+            answer_text: '3 ngay',
+            answer_value: '3 ngay',
           },
         ],
       },
@@ -832,19 +836,284 @@ describe('patientRecordRepository (EPIC-06)', () => {
       '/api/v1/medical_records',
       expect.objectContaining({
         answers: [
-          expect.objectContaining({
+          {
             question_id: 'CAP_A3_TRIEU_CHUNG',
             answer_value: ['kho_tho'],
             answer_text: null,
-          }),
-          expect.objectContaining({
+          },
+          {
             question_id: 'CAP_A9_TIEN_SU_GIA_DINH',
-            question_option_id: 'opt-khong',
-            answer_value: 'khong',
-            answer_text: null,
-          }),
+            question_option_id: 28,
+          },
+          {
+            question_id: 'CAP_A1_THOI_GIAN',
+            answer_text: '3 ngay',
+          },
         ],
       }),
     );
+  });
+
+  it('handles AnswerCountResponse {"count": N} on upsertMedicalRecordAnswers without ZodError', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        message: 'Lưu câu trả lời thành công',
+        data: { count: 2 },
+      },
+    });
+    const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          record_id: 910,
+          patient_id: 'pat-1',
+          template_id: 'CAP_TU_KHAI',
+          status: 'in_progress',
+          answers: [
+            {
+              question_id: 'CAP_A1_THOI_GIAN',
+              answer_text: '4 ngay',
+            },
+          ],
+        },
+      },
+    });
+
+    const updated = await patientRecordRepository.upsertMedicalRecordAnswers(
+      '910',
+      {
+        answers: [
+          {
+            question_id: 'CAP_A1_THOI_GIAN',
+            answer_text: '4 ngay',
+            answer_value: '4 ngay',
+          },
+          {
+            question_id: 'CAP_A2_SO_VOI_THUONG_NGAY',
+            question_option_id: '28',
+            answer_value: 'moi_xuat_hien',
+            answer_text: 'moi_xuat_hien',
+          },
+        ],
+      },
+    );
+
+    expect(putSpy).toHaveBeenCalledWith('/api/v1/medical_records/910/answers', {
+      answers: [
+        { question_id: 'CAP_A1_THOI_GIAN', answer_text: '4 ngay' },
+        { question_id: 'CAP_A2_SO_VOI_THUONG_NGAY', question_option_id: 28 },
+      ],
+    });
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/medical-records/910');
+    expect(updated.id).toBe('910');
+    expect(updated.answers).toEqual([
+      expect.objectContaining({
+        question_id: 'CAP_A1_THOI_GIAN',
+        answer_text: '4 ngay',
+      }),
+    ]);
+
+    // Refetch failure still returns safe MedicalRecordDetail without crashing
+    putSpy.mockResolvedValueOnce({
+      data: { code: '1000', data: { count: 1 } },
+    });
+    getSpy.mockRejectedValueOnce(new Error('network down'));
+    const fallbackUpdated =
+      await patientRecordRepository.upsertMedicalRecordAnswers('910', {
+        answers: [{ question_id: 'CAP_A1_THOI_GIAN', answer_text: '5 ngay' }],
+      });
+    expect(fallbackUpdated.id).toBe('910');
+    expect(fallbackUpdated.answers[0]?.answer_text).toBe('5 ngay');
+  });
+
+  it('hydrates instructions and next_visit_plan from GET /api/v1/exams/{exam_id} when list response omits them', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            record_id: 3,
+            patient_id: 'pat-1',
+            record_type: 'MAN',
+            status: 'in_progress',
+            follow_up_date: '2027-01-04',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [
+            {
+              exam_id: 1,
+              record_id: 3,
+              visit_number: 1,
+              exam_date: '2026-12-21',
+              follow_up_date: '2027-01-04',
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            exam_id: 1,
+            record_id: 3,
+            visit_number: 1,
+            follow_up_date: '2027-01-04',
+            instructions: 'Uống thuốc đều, tránh dị nguyên',
+            next_visit_plan: 'Đánh giá lại UAS7 sau 14 ngày',
+          },
+        },
+      });
+
+    const detail = await patientRecordRepository.getMedicalRecordDetail('3');
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/exams/1');
+    expect(detail.instructions).toBe('Uống thuốc đều, tránh dị nguyên');
+    expect(detail.next_visit_plan).toBe('Đánh giá lại UAS7 sau 14 ngày');
+
+    // Network failure on /exams/{exam_id} safely falls back
+    getSpy
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            record_id: 4,
+            patient_id: 'pat-1',
+            record_type: 'MAN',
+            status: 'in_progress',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [{ exam_id: 9, record_id: 4, follow_up_date: '2027-02-01' }],
+        },
+      })
+      .mockRejectedValueOnce(new Error('timeout'));
+
+    const safeFallback = await patientRecordRepository.getMedicalRecordDetail(
+      '4',
+    );
+    expect(safeFallback.exam_id).toBe('9');
+    expect(safeFallback.follow_up_date).toBe('2027-02-01');
+    expect(safeFallback.instructions ?? null).toBeNull();
+  });
+
+  it('reads stop_instruction_id fallback in getStopInstructionsByPrescription', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          prescription_id: '19',
+          instructions: [
+            {
+              stop_instruction_id: 3,
+              medication_to_stop: 'Bilastine 20mg',
+              stop_from_date: '2026-12-30',
+              duration_off_days: 5,
+              purpose: 'Test kich thich',
+            },
+          ],
+        },
+      },
+    });
+
+    const stopItems =
+      await patientRecordRepository.getStopInstructionsByPrescription('19');
+    expect(stopItems[0]?.id).toBe('3');
+  });
+
+  it('creates MAN record safely without fake local fallback template_id for patient and doctor flows', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const postSpy = jest
+      .spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            medical_record_id: 15,
+            patient_id: 24,
+            record_type: 'MAN',
+            template_id: null,
+            status: 'pending',
+            created_at: '2026-12-22T00:00:00Z',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            record_id: 16,
+            patient_id: 24,
+            record_type: 'MAN',
+            template_id: null,
+            status: 'draft',
+          },
+        },
+      });
+
+    const patientCreated = await patientRecordRepository.createMedicalRecord(
+      {
+        patient_id: '24',
+        template_id: 'tmpl-chronic-b-fallback-v1',
+        status: 'pending',
+        answers: [
+          {
+            question_id: 'cb-b1-previous-diagnosis',
+            answer_text: 'Mày đay mạn tính',
+          },
+        ],
+      },
+      {
+        useFormBuilderEndpoint: true,
+        templateName: 'Phiếu khai báo mày đay mạn tính (B.1–B.10)',
+      },
+    );
+    expect(postSpy).toHaveBeenNthCalledWith(1, '/api/v1/medical_records', {
+      loai_benh_an: 'MAN',
+      patient_id: 24,
+      answers: [],
+    });
+    expect(patientCreated.id).toBe('15');
+    expect(patientCreated.record_type).toBe('MAN');
+    expect(patientCreated.answers).toEqual([
+      {
+        question_id: 'cb-b1-previous-diagnosis',
+        question_option_id: null,
+        answer_text: 'Mày đay mạn tính',
+        answer_value: null,
+      },
+    ]);
+
+    const doctorCreated = await patientRecordRepository.createMedicalRecord({
+      patient_id: '24',
+      template_id: 'tmpl-chronic-b-fallback-v1',
+      status: 'pending',
+      answers: [
+        {
+          question_id: 'cb-b1-previous-diagnosis',
+          answer_text: 'Mày đay mạn tính',
+        },
+      ],
+    });
+    expect(postSpy).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/patients/24/medical-records',
+      {
+        loai_benh_an: 'MAN',
+        trang_thai: 'pending',
+      },
+    );
+    expect(doctorCreated.id).toBe('16');
+    expect(doctorCreated.record_type).toBe('MAN');
   });
 });

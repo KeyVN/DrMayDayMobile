@@ -83,7 +83,12 @@ const prescriptionItemSchema = z.preprocess(
     const obj = raw as Record<string, unknown>;
     return {
       ...obj,
-      id: obj.id ?? obj.item_id ?? obj.chi_tiet_id ?? '',
+      id:
+        obj.id ??
+        obj.prescription_item_id ??
+        obj.item_id ??
+        obj.chi_tiet_id ??
+        '',
       medicine_name:
         obj.medicine_name ??
         obj.custom_medicine_name ??

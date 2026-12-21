@@ -207,6 +207,8 @@ export function answerReducer(
       return createInitialDynamicFormState(action.answers);
 
     case 'SET_TEXT_ANSWER': {
+      // Keep answer_value in local UI/draft state for compatibility with existing
+      // field/wizard/doctor readers; serializeFormBuilderAnswers strips it on the wire.
       const existing = state.answers[action.questionId];
       return {
         ...state,
@@ -223,6 +225,8 @@ export function answerReducer(
     }
 
     case 'SET_RADIO_ANSWER': {
+      // Keep answer_value in local UI/branching state; serializeFormBuilderAnswers
+      // strips answer_value and sends integer question_option_id on the wire.
       const existing = state.answers[action.questionId];
       return {
         ...state,

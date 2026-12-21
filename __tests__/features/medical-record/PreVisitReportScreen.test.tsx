@@ -111,11 +111,13 @@ describe('PreVisitReportScreen (B.9)', () => {
     expect(screen.getByTestId('previsit-error-banner')).toBeTruthy();
 
     // Non-regular adherence reveals reasons & other input
-    await fireEvent.press(screen.getByTestId('adherence-option-occasional_miss'));
+    await fireEvent.press(
+      screen.getByTestId('adherence-option-dung_khong_deu'),
+    );
     await waitFor(() => {
       expect(screen.getByTestId('previsit-non-adherence-section')).toBeTruthy();
     });
-    await fireEvent.press(screen.getByTestId('non-adherence-reason-forgot'));
+    await fireEvent.press(screen.getByTestId('non-adherence-reason-quen_uong'));
     await fireEvent.changeText(
       screen.getByTestId('non-adherence-other-input'),
       'Quên buổi sáng',
@@ -135,7 +137,7 @@ describe('PreVisitReportScreen (B.9)', () => {
       'Buồn ngủ nhẹ',
     );
 
-    await fireEvent.press(screen.getByTestId('response-option-improved_well'));
+    await fireEvent.press(screen.getByTestId('response-option-do_nhieu'));
     await fireEvent.changeText(
       screen.getByTestId('question-for-doctor-input'),
       'Khi nào giảm liều được?',
@@ -145,12 +147,12 @@ describe('PreVisitReportScreen (B.9)', () => {
 
     await waitFor(() => {
       expect(upsertSpy).toHaveBeenCalledWith('exam-new', {
-        medication_adherence: 'occasional_miss',
-        non_adherence_reasons: ['forgot'],
+        medication_adherence: 'dung_khong_deu',
+        non_adherence_reasons: ['quen_uong'],
         non_adherence_other_reason: 'Quên buổi sáng',
         has_side_effects: true,
         side_effects_description: 'Buồn ngủ nhẹ',
-        treatment_response: 'improved_well',
+        treatment_response: 'do_nhieu',
         question_for_doctor: 'Khi nào giảm liều được?',
       });
       expect(screen.getByTestId('previsit-success-banner')).toBeTruthy();
@@ -184,9 +186,9 @@ describe('PreVisitReportScreen (B.9)', () => {
       screen.getByTestId('previsit-submit-btn').props.accessibilityState
         ?.disabled,
     ).toBe(true);
-    expect(
-      screen.getByTestId('question-for-doctor-input').props.editable,
-    ).toBe(false);
+    expect(screen.getByTestId('question-for-doctor-input').props.editable).toBe(
+      false,
+    );
   });
 
   it('locks form and shows Vietnamese message when PUT returns 1005 locked error', async () => {
@@ -240,10 +242,7 @@ describe('PreVisitReportScreen (B.9)', () => {
       note: 'hơi mệt buổi sáng',
     });
     expect(
-      composeSideEffectsDescription(
-        ['Đau đầu', 'Buồn ngủ'],
-        'hơi chóng mặt',
-      ),
+      composeSideEffectsDescription(['Đau đầu', 'Buồn ngủ'], 'hơi chóng mặt'),
     ).toBe('Buồn ngủ, Đau đầu — hơi chóng mặt');
 
     jest
@@ -278,8 +277,8 @@ describe('PreVisitReportScreen (B.9)', () => {
       expect(screen.getByTestId('previsit-photo-timeline-error')).toBeTruthy();
     });
 
-    await fireEvent.press(screen.getByTestId('adherence-option-regular'));
-    await fireEvent.press(screen.getByTestId('response-option-improved_well'));
+    await fireEvent.press(screen.getByTestId('adherence-option-dung_deu'));
+    await fireEvent.press(screen.getByTestId('response-option-do_nhieu'));
 
     // Enable side effects and tap 2 chips
     await fireEvent(
@@ -323,12 +322,12 @@ describe('PreVisitReportScreen (B.9)', () => {
     await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
     await waitFor(() => {
       expect(upsertSpy).toHaveBeenCalledWith('exam-chips', {
-        medication_adherence: 'regular',
+        medication_adherence: 'dung_deu',
         non_adherence_reasons: [],
         non_adherence_other_reason: null,
         has_side_effects: true,
         side_effects_description: 'Buồn ngủ, Đau đầu — hơi mệt buổi sáng',
-        treatment_response: 'improved_well',
+        treatment_response: 'do_nhieu',
         question_for_doctor: null,
       });
       expect(screen.getByTestId('previsit-success-banner')).toBeTruthy();
@@ -343,12 +342,12 @@ describe('PreVisitReportScreen (B.9)', () => {
         exam_id: 'exam-hydrate',
         record_id: 'mr-001',
         follow_up_date: '2026-12-30',
-        medication_adherence: 'regular',
+        medication_adherence: 'dung_deu',
         non_adherence_reasons: [],
         non_adherence_other_reason: null,
         has_side_effects: true,
         side_effects_description: 'Buồn ngủ, Khô miệng — hơi mệt buổi sáng',
-        treatment_response: 'partially_improved',
+        treatment_response: 'do_mot_phan',
         question_for_doctor: null,
         locked: false,
       });
@@ -383,6 +382,69 @@ describe('PreVisitReportScreen (B.9)', () => {
         screen.getByTestId('side-effect-chip-headache').props.accessibilityState
           ?.selected,
       ).toBe(false);
+    });
+  });
+
+  it('hides reasons for dung_deu and validates required reasons and khac detail on non-adherence', async () => {
+    const upsertSpy = jest.spyOn(
+      preVisitReportRepository,
+      'upsertPreVisitReport',
+    );
+    const route: PreVisitReportScreenProps['route'] = {
+      key: 'PreVisit-cond',
+      name: 'PreVisitReport',
+      params: {
+        examId: 'exam-cond',
+        medicalRecordId: 'mr-001',
+        followUpDate: '2026-12-30',
+      },
+    };
+
+    await render(
+      wrapWithProviders(
+        <PreVisitReportScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('adherence-option-dung_deu')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('adherence-option-dung_deu'));
+    expect(screen.queryByTestId('previsit-non-adherence-section')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('adherence-option-tu_dung_thuoc'));
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-non-adherence-section')).toBeTruthy();
+    });
+    await fireEvent.press(screen.getByTestId('response-option-nang_hon'));
+    await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
+    expect(
+      screen.getByText('Vui lòng chọn ít nhất 1 lý do chưa dùng thuốc đều.'),
+    ).toBeTruthy();
+    expect(upsertSpy).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('non-adherence-reason-khac'));
+    await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
+    expect(screen.getByText('Vui lòng ghi rõ lý do khác.')).toBeTruthy();
+    expect(upsertSpy).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(
+      screen.getByTestId('non-adherence-other-input'),
+      'Bận công tác xa',
+    );
+    await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
+    await waitFor(() => {
+      expect(upsertSpy).toHaveBeenCalledWith('exam-cond', {
+        medication_adherence: 'tu_dung_thuoc',
+        non_adherence_reasons: ['khac'],
+        non_adherence_other_reason: 'Bận công tác xa',
+        has_side_effects: false,
+        side_effects_description: null,
+        treatment_response: 'nang_hon',
+        question_for_doctor: null,
+      });
     });
   });
 });

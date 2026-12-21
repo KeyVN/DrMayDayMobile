@@ -316,6 +316,29 @@ describe('clinicalRepository', () => {
     });
     expect(updatedRx.treatment_notes).toBe('Đã cập nhật');
 
+    getSpy.mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: [
+          {
+            prescription_id: 19,
+            record_id: 3,
+            prescribed_date: '2026-12-22',
+            items: [
+              {
+                prescription_item_id: '4',
+                medicine_name: 'Bilastine 20mg',
+                dosage: '1 viên',
+                duration: '14 ngày',
+              },
+            ],
+          },
+        ],
+      },
+    } as never);
+    const liveRxs = await getPrescriptions('3');
+    expect(liveRxs[0].items[0].id).toBe('4');
+
     await expect(
       upsertLabResultsByExam({ record_id: 501, exam_id: '' }),
     ).rejects.toMatchObject({ code: '1001', status: 400 });

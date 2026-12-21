@@ -289,6 +289,12 @@ describe('profileRepository', () => {
         isHydrated: true,
       });
 
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: { person_id: 3, date_of_birth: '1985-01-01' },
+        },
+      });
       const putSpy = jest
         .spyOn(apiClient, 'put')
         .mockImplementation(async url => {
@@ -404,6 +410,12 @@ describe('profileRepository', () => {
     });
 
     it('calls PUT /api/v1/profile/person and /patient with Backend DTOs and preserves SLIDE 2 extra fields', async () => {
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: { person_id: 2, date_of_birth: '1996-01-01' },
+        },
+      });
       const putSpy = jest
         .spyOn(apiClient, 'put')
         .mockImplementation(async url => {
@@ -678,7 +690,7 @@ describe('profileRepository', () => {
       const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
         data: {
           code: '1000',
-          data: { person_id: 77, date_of_birth: '1990-01-01' },
+          data: { person_id: 77, date_of_birth: '1990-07-19' },
         },
       });
       await updateProfile(
@@ -705,9 +717,13 @@ describe('profileRepository', () => {
           },
         },
       );
-      // Since cached DOB '1990-07-19' was cleared on logout, fallback is '1990-01-01'.
+      // On cache miss after logout, updateProfile refetches /profile/person to preserve month/day.
+      expect(
+        getSpy.mock.calls.filter(([url]) => url === '/api/v1/profile/person'),
+      ).toHaveLength(2);
+      expect(getSpy).toHaveBeenLastCalledWith('/api/v1/profile/person');
       expect(putSpy).toHaveBeenCalledWith('/api/v1/profile/person', {
-        date_of_birth: '1990-01-01',
+        date_of_birth: '1990-07-19',
       });
     });
   });

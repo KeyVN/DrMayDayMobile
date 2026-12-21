@@ -99,11 +99,16 @@ const uas7EligibilitySchema: z.ZodType<Uas7EligibilityResponse> = z
     reason: z.string().nullable().optional(),
   })
   .transform(parsed => {
-    const eligible = parsed.is_eligible ?? parsed.eligible ?? false;
+    const rawEligible = parsed.is_eligible ?? parsed.eligible ?? false;
     const recordId =
       parsed.active_record_id !== undefined
         ? parsed.active_record_id
         : parsed.medical_record_id ?? null;
+    const hasActiveRecord =
+      typeof recordId === 'string' && recordId.trim().length > 0;
+    const hasBlockingReason =
+      typeof parsed.reason === 'string' && parsed.reason.trim().length > 0;
+    const eligible = rawEligible || (hasActiveRecord && !hasBlockingReason);
     return {
       eligible,
       medical_record_id: recordId,

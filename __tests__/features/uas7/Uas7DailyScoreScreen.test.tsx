@@ -386,10 +386,7 @@ describe('Uas7DailyScoreScreen', () => {
 
   it('renders Uas7SevenDayStrip (N1–N7) and navigates to Aas7Diary when tapping CTA', async () => {
     const onNavigateAas7Diary = jest.fn();
-    const { tree, client } = await renderScreen(
-      jest.fn(),
-      onNavigateAas7Diary,
-    );
+    const { tree, client } = await renderScreen(jest.fn(), onNavigateAas7Diary);
 
     expect(
       tree.root.findAllByProps({ testID: 'uas7-seven-day-strip' }).length,
@@ -428,10 +425,13 @@ describe('Uas7DailyScoreScreen', () => {
     const invalidateSpy = jest.spyOn(client, 'invalidateQueries');
 
     jest.spyOn(uas7Repository, 'submitUas7DailyScore').mockRejectedValueOnce(
-      Object.assign(new Error('Thao tác bị xung đột hoặc dữ liệu đã tồn tại.'), {
-        code: '1005',
-        status: 409,
-      }),
+      Object.assign(
+        new Error('Thao tác bị xung đột hoặc dữ liệu đã tồn tại.'),
+        {
+          code: '1005',
+          status: 409,
+        },
+      ),
     );
 
     const submitBtn = tree.root.findByProps({
@@ -456,6 +456,32 @@ describe('Uas7DailyScoreScreen', () => {
         queryKey: UAS7_QUERY_KEYS.eligibility(),
       }),
     );
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
+  it('opens scoring form when active_record_id exists without blocking reason despite is_eligible false', async () => {
+    jest.spyOn(uas7Repository, 'checkUas7Eligibility').mockResolvedValueOnce({
+      eligible: false,
+      is_eligible: false,
+      active_record_id: '14',
+      medical_record_id: '14',
+      reason: null,
+    });
+    jest.spyOn(uas7Repository, 'getUas7History').mockResolvedValueOnce([]);
+    jest.spyOn(uas7Repository, 'getUas7Cycles').mockResolvedValueOnce([]);
+
+    const { tree, client } = await renderScreen();
+
+    expect(
+      tree.root.findAllByProps({ testID: 'uas7-ineligible-guide' }).length,
+    ).toBe(0);
+    expect(
+      tree.root.findAllByProps({ testID: 'uas7-submit-button' }).length,
+    ).toBeGreaterThan(0);
 
     await act(async () => {
       tree.unmount();
