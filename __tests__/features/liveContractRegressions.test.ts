@@ -16,6 +16,7 @@ import { patientRecordRepository } from '../../src/features/medical-record/api/p
 import { mediaRepository } from '../../src/features/media/api/mediaRepository';
 import {
   createPrescription,
+  getMedicines,
   upsertLabResultsByExam,
 } from '../../src/features/clinical/api/clinicalRepository';
 import {
@@ -24,13 +25,22 @@ import {
   getStopMedicationInstructions,
   upsertStopMedicationInstructions,
 } from '../../src/features/doctor-clinical/api/clinicalCatalogRepository';
+import { upsertInfectionStatus } from '../../src/features/doctor-clinical/api/examRepository';
 import { formatWhealCharacteristicLabel } from '../../src/features/doctor-clinical/screens/DoctorWhealScreen';
 import {
   getDoctorMedicalRecordSummary,
   listDoctorPendingRecords,
 } from '../../src/features/doctor/api/doctorPendingRepository';
-import { searchDoctorPatients } from '../../src/features/doctor/api/doctorPatientRepository';
+import {
+  createDoctorPatient,
+  searchDoctorPatients,
+} from '../../src/features/doctor/api/doctorPatientRepository';
+import { getDoctorSchedule } from '../../src/features/doctor/api/doctorScheduleRepository';
 import { getDoctorCaseDetail } from '../../src/features/doctor/api/doctorCaseDetailRepository';
+import {
+  getNotificationSettings,
+  updateNotificationSettings,
+} from '../../src/features/profile/api/notificationSettingsRepository';
 import { ACUTE_A_TEMPLATE_FALLBACK } from '../../src/features/dynamic-form/templates/acuteATemplateFallback';
 import { CHRONIC_B_TEMPLATE_FALLBACK } from '../../src/features/dynamic-form/templates/chronicBTemplateFallback';
 
@@ -930,6 +940,250 @@ describe('Live API contract regressions (160.191.46.107:8090)', () => {
       expect(formatWhealCharacteristicLabel('Mau do hong')).toBe('Màu đỏ hồng');
       expect(formatWhealCharacteristicLabel('Sẩn phù rải rác')).toBe(
         'Sẩn phù rải rác',
+      );
+    });
+  });
+
+  describe('8. Autonomous Mobile fallbacks for team server gaps (6 solutions)', () => {
+    it('#1 resolves exam_id for POST /api/v1/prescriptions from options or GET /api/v1/exams', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [
+            { exam_id: 1, visit_number: 1 },
+            { exam_id: 2, visit_number: 2 },
+          ],
+        },
+      } as never);
+      const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            prescription_id: 10,
+            record_id: 3,
+            prescribed_date: '2026-12-22',
+            items: [],
+          },
+        },
+      } as never);
+
+      const created = await createPrescription({
+        medical_record_id: '3',
+        note: 'Khang histamine H1 TH2',
+        items: [
+          {
+            medicine_name: 'Bilastine 20mg',
+            dosage: '1 viên',
+            frequency: '1 lần/ngày',
+            duration: '14 ngày',
+          },
+        ],
+      });
+
+      expect(created.id).toBe('10');
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/exams', {
+        params: { record_id: 3 },
+      });
+      expect(postSpy).toHaveBeenCalledWith(
+        '/api/v1/prescriptions',
+        expect.objectContaining({
+          record_id: 3,
+          exam_id: 2,
+        }),
+      );
+    });
+
+    it('#2 skips PUT /api/v1/infection-status for MAN records and calls server for CAP records', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            record_id: 9,
+            infection_status_id: 5,
+            cough: true,
+          },
+        },
+      } as never);
+
+      const skipped = await upsertInfectionStatus(
+        { record_id: '3', cough: true },
+        { recordType: 'MAN' },
+      );
+      expect(skipped.record_id).toBe('3');
+      expect(putSpy).not.toHaveBeenCalled();
+
+      const savedCap = await upsertInfectionStatus(
+        { record_id: '9', cough: true },
+        { recordType: 'CAP' },
+      );
+      expect(savedCap.infection_status_id).toBe('5');
+      expect(putSpy).toHaveBeenCalledWith(
+        '/api/v1/infection-status',
+        expect.objectContaining({ record_id: 9, cough: true }),
+      );
+    });
+
+    it('#3 returns safe read-only fallback suggestions when GET /api/v1/medicines is empty', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: { code: '1000', data: [] },
+      } as never);
+
+      const meds = await getMedicines();
+      expect(meds.length).toBeGreaterThanOrEqual(5);
+      expect(meds.every(m => m.medicine_id === '')).toBe(true);
+    });
+
+    it('#4 derives DoctorSchedule from medical-records + exams when GET /doctor/schedule returns 500/1012', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const getSpy = jest.spyOn(apiClient, 'get').mockImplementation(((
+        url: string,
+      ) => {
+        if (url === '/api/v1/doctor/schedule') {
+          return Promise.reject(
+            new ApiError('An unexpected error occurred', {
+              code: '1012',
+              status: 500,
+            }),
+          );
+        }
+        if (url === '/api/v1/medical-records') {
+          return Promise.resolve({
+            data: {
+              code: '1000',
+              data: {
+                content: [
+                  {
+                    record_id: 3,
+                    patient_id: 2,
+                    patient_name: 'Nguyen Van A',
+                    status: 'draft',
+                    created_at: '2026-12-20T08:00:00Z',
+                  },
+                ],
+                number: 0,
+                size: 50,
+                totalElements: 1,
+                totalPages: 1,
+              },
+            },
+          });
+        }
+        if (url === '/api/v1/exams') {
+          return Promise.resolve({
+            data: {
+              code: '1000',
+              data: [
+                {
+                  exam_id: 1,
+                  record_id: 3,
+                  visit_number: 1,
+                  exam_date: '2026-12-20',
+                  follow_up_appointment_date: '2027-01-04',
+                },
+              ],
+            },
+          });
+        }
+        return Promise.reject(new Error(`Unexpected GET ${url}`));
+      }) as never);
+
+      const schedule = await getDoctorSchedule({
+        filter: 'all',
+        date: '2026-12-22',
+      });
+      expect(getSpy).toHaveBeenCalledWith(
+        '/api/v1/doctor/schedule',
+        expect.anything(),
+      );
+      expect(schedule.items.length).toBeGreaterThan(0);
+      expect(schedule.items[0].medicalRecordId).toBe('3');
+      expect(schedule.items[0].source).toBe('local_adapter');
+    });
+
+    it('#5 falls back notification-settings GET/PUT to MMKV on 500/1012', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const err500 = new ApiError('An unexpected error occurred', {
+        code: '1012',
+        status: 500,
+      });
+      jest.spyOn(apiClient, 'put').mockRejectedValueOnce(err500);
+      jest.spyOn(apiClient, 'get').mockRejectedValueOnce(err500);
+
+      const saved = await updateNotificationSettings(
+        {
+          appointmentReminderEnabled: false,
+          labResultEnabled: true,
+          uas7ReminderEnabled: false,
+          soundEnabled: true,
+        },
+        { useMock: false },
+      );
+      expect(saved.appointmentReminderEnabled).toBe(false);
+      expect(saved.uas7ReminderEnabled).toBe(false);
+
+      const loaded = await getNotificationSettings({ useMock: false });
+      expect(loaded.appointmentReminderEnabled).toBe(false);
+      expect(loaded.uas7ReminderEnabled).toBe(false);
+    });
+
+    it('#6 falls back createDoctorPatient to POST /api/v1/auth/register + doctor search on 500/1012', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const err500 = new ApiError('An unexpected error occurred', {
+        code: '1012',
+        status: 500,
+      });
+      const postSpy = jest
+        .spyOn(apiClient, 'post')
+        .mockRejectedValueOnce(err500)
+        .mockResolvedValueOnce({
+          data: {
+            code: '1000',
+            data: { user_id: 99, phone_number: '0971112233' },
+          },
+        } as never);
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            items: [
+              {
+                patient_id: 42,
+                full_name: 'Bệnh nhân Fallback',
+                phone_number: '0971112233',
+                gender: 'Nam',
+                date_of_birth: '1992-01-01',
+              },
+            ],
+            page: 1,
+            page_size: 10,
+            total_items: 1,
+          },
+        },
+      } as never);
+
+      const created = await createDoctorPatient({
+        full_name: 'Bệnh nhân Fallback',
+        phone: '0971112233',
+        gender: 'male',
+        year_of_birth: 1992,
+      });
+
+      expect(created.id).toBe('42');
+      expect(created.createdViaFallback).toBe(true);
+      expect(created.temporaryPassword).toBe('DrMd@2233!');
+      expect(postSpy).toHaveBeenNthCalledWith(
+        2,
+        '/api/v1/auth/register',
+        expect.objectContaining({
+          full_name: 'Bệnh nhân Fallback',
+          phone_number: '0971112233',
+          username: '0971112233',
+          gender: 'Nam',
+          date_of_birth: '1992-01-01',
+        }),
       );
     });
   });

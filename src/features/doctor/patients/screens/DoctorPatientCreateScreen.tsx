@@ -18,6 +18,7 @@ import { ScreenContainer } from '../../../../core/ui/ScreenContainer';
 import { WarmCard } from '../../../../core/ui/V3Primitives';
 import {
   createDoctorPatient,
+  type CreatedDoctorPatient,
   type CreateDoctorPatientPayload,
 } from '../../api/doctorPatientRepository';
 
@@ -102,6 +103,8 @@ export function DoctorPatientCreateScreen({
   const [createdSuccessName, setCreatedSuccessName] = useState<string | null>(
     null,
   );
+  const [createdFallbackPatient, setCreatedFallbackPatient] =
+    useState<CreatedDoctorPatient | null>(null);
 
   const {
     control,
@@ -119,6 +122,10 @@ export function DoctorPatientCreateScreen({
       setSubmitError(null);
       setCreatedSuccessName(created.fullName);
       await queryClient.invalidateQueries({ queryKey: ['doctor', 'patients'] });
+      if (created.createdViaFallback) {
+        setCreatedFallbackPatient(created);
+        return;
+      }
       if (navigation.canGoBack()) {
         navigation.goBack();
       } else {
@@ -559,6 +566,32 @@ export function DoctorPatientCreateScreen({
         testID="doctor-patient-create-error"
         style={{ marginBottom: theme.spacing.md }}
       />
+
+      {createdFallbackPatient ? (
+        <View style={{ marginBottom: theme.spacing.md, gap: theme.spacing.sm }}>
+          <AlertBox
+            tone="success"
+            title="Đã tạo tài khoản bệnh nhân"
+            message={`Họ tên: ${createdFallbackPatient.fullName} · SĐT: ${
+              createdFallbackPatient.phone
+            }. Mật khẩu tạm: ${
+              createdFallbackPatient.temporaryPassword ?? '—'
+            }. Lưu ý: Số thẻ và hạn BHYT sẽ cập nhật sau ở Hồ sơ bệnh nhân.`}
+            testID="doctor-patient-create-fallback-success"
+          />
+          <LargeButton
+            label="Mở hồ sơ bệnh nhân vừa tạo"
+            variant="primary"
+            onPress={() =>
+              navigation.navigate('DoctorPatientRecords', {
+                patientId: createdFallbackPatient.id,
+                patientName: createdFallbackPatient.fullName,
+              })
+            }
+            testID="doctor-patient-create-open-records"
+          />
+        </View>
+      ) : null}
 
       <LargeButton
         label="Lưu hồ sơ bệnh nhân"

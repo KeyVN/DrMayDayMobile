@@ -190,6 +190,110 @@ const medicineCatalogItemSchema = z.object({
 
 export interface ClinicalMutationOptions {
   assignedDoctorId?: string;
+  examId?: string | number | null;
+}
+
+const FALLBACK_MEDICINE_SUGGESTIONS: readonly MedicineCatalogItem[] = [
+  {
+    medicine_id: '',
+    medicine_name: 'Bilastine 20mg',
+    active_ingredient: 'Bilastine',
+    treatment_group: 'Khang histamine H1 TH2',
+  },
+  {
+    medicine_id: '',
+    medicine_name: 'Cetirizine 10mg',
+    active_ingredient: 'Cetirizine dihydrochloride',
+    treatment_group: 'Khang histamine H1 TH2',
+  },
+  {
+    medicine_id: '',
+    medicine_name: 'Loratadine 10mg',
+    active_ingredient: 'Loratadine',
+    treatment_group: 'Khang histamine H1 TH2',
+  },
+  {
+    medicine_id: '',
+    medicine_name: 'Fexofenadine 180mg',
+    active_ingredient: 'Fexofenadine hydrochloride',
+    treatment_group: 'Khang histamine H1 TH2',
+  },
+  {
+    medicine_id: '',
+    medicine_name: 'Desloratadine 5mg',
+    active_ingredient: 'Desloratadine',
+    treatment_group: 'Khang histamine H1 TH2',
+  },
+  {
+    medicine_id: '',
+    medicine_name: 'Omalizumab 150mg',
+    active_ingredient: 'Omalizumab',
+    treatment_group: 'Sinh hoc/dich',
+  },
+  {
+    medicine_id: '',
+    medicine_name: 'Cyclosporin 100mg',
+    active_ingredient: 'Ciclosporin',
+    treatment_group: 'Uc che mien dich',
+  },
+  {
+    medicine_id: '',
+    medicine_name: 'Prednisolone 5mg',
+    active_ingredient: 'Prednisolone',
+    treatment_group: 'Corticosteroid toan than',
+  },
+];
+
+async function resolvePrescriptionExamId(
+  recordId: string,
+  providedExamId?: string | number | null,
+): Promise<string | number | undefined> {
+  if (providedExamId !== undefined && providedExamId !== null) {
+    const trimmed = String(providedExamId).trim();
+    if (trimmed.length > 0) {
+      return toNumericIdIfPossible(trimmed);
+    }
+  }
+  try {
+    const examsResponse = await apiClient.get<SlideApiEnvelope<unknown>>(
+      '/api/v1/exams',
+      { params: { record_id: toNumericIdIfPossible(recordId) } },
+    );
+    const raw = examsResponse?.data?.data;
+    const list = Array.isArray(raw)
+      ? raw
+      : raw &&
+        typeof raw === 'object' &&
+        Array.isArray((raw as { content?: unknown }).content)
+      ? (raw as { content: unknown[] }).content
+      : raw &&
+        typeof raw === 'object' &&
+        Array.isArray((raw as { items?: unknown }).items)
+      ? (raw as { items: unknown[] }).items
+      : [];
+    if (list.length === 0) {
+      return undefined;
+    }
+    const sorted = [...list].sort((a, b) => {
+      const aObj = a as Record<string, unknown>;
+      const bObj = b as Record<string, unknown>;
+      const aVisit = Number(aObj.visit_number ?? aObj.exam_id ?? aObj.id ?? 0);
+      const bVisit = Number(bObj.visit_number ?? bObj.exam_id ?? bObj.id ?? 0);
+      return bVisit - aVisit;
+    });
+    const latest = sorted[0] as Record<string, unknown>;
+    const candidate = latest.exam_id ?? latest.id;
+    if (
+      candidate !== undefined &&
+      candidate !== null &&
+      String(candidate).trim()
+    ) {
+      return toNumericIdIfPossible(String(candidate));
+    }
+  } catch {
+    // Keep prescription creation resilient if exam lookup is unavailable
+  }
+  return undefined;
 }
 
 function assertOnlineForClinicalWrite(): void {
@@ -529,8 +633,19 @@ export async function createPrescription(
     );
   }
 
+  const resolvedExamId = await resolvePrescriptionExamId(
+    parsedPayload.data.medical_record_id,
+    options?.examId ??
+      (
+        payload as PrescriptionCreatePayload & {
+          exam_id?: string | number | null;
+        }
+      ).exam_id,
+  );
+
   const wirePayload = {
     record_id: toNumericIdIfPossible(parsedPayload.data.medical_record_id),
+    ...(resolvedExamId !== undefined ? { exam_id: resolvedExamId } : {}),
     prescribed_date: new Date().toISOString().slice(0, 10),
     prescription_status: 'DANG_DIEU_TRI',
     stop_medication_next_time: false,
@@ -570,7 +685,16 @@ export async function getMedicines(
         : undefined,
     },
   );
-  return z.array(medicineCatalogItemSchema).parse(response.data.data);
+  const parsed = z.array(medicineCatalogItemSchema).parse(response.data.data);
+  if (parsed.length > 0) {
+    return parsed;
+  }
+  if (!normalizedGroup) {
+    return [...FALLBACK_MEDICINE_SUGGESTIONS];
+  }
+  return FALLBACK_MEDICINE_SUGGESTIONS.filter(
+    med => med.treatment_group?.toLowerCase() === normalizedGroup.toLowerCase(),
+  );
 }
 
 /**

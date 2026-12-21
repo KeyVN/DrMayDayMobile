@@ -373,10 +373,27 @@ async function runSyncClinicalDraft(
           break;
         }
         case 'upsert_infection_status': {
-          await upsertInfectionStatus({
-            ...(op.payload as Omit<UpsertInfectionStatusPayload, 'record_id'>),
-            record_id: medicalRecordId,
-          });
+          const draftRecordType =
+            (
+              draft.sections?.diagnosis as
+                | { record_type?: 'CAP' | 'MAN' }
+                | undefined
+            )?.record_type ??
+            (draft.sections?.hub as { recordType?: 'CAP' | 'MAN' } | undefined)
+              ?.recordType;
+          if (draftRecordType === 'MAN') {
+            break;
+          }
+          await upsertInfectionStatus(
+            {
+              ...(op.payload as Omit<
+                UpsertInfectionStatusPayload,
+                'record_id'
+              >),
+              record_id: medicalRecordId,
+            },
+            { recordType: draftRecordType },
+          );
           break;
         }
         case 'upsert_lab_results': {

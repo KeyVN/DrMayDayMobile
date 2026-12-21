@@ -58,7 +58,8 @@ function findPressableByTestId(
 ) {
   return tree.root.find(
     node =>
-      node.props?.testID === testID && typeof node.props?.onPress === 'function',
+      node.props?.testID === testID &&
+      typeof node.props?.onPress === 'function',
   );
 }
 
@@ -149,7 +150,11 @@ describe('DoctorHistoryScreen & DoctorDrugHistorySheet', () => {
       examRepository,
       'upsertPreviousEpisodes',
     );
-    const { element, queryClient } = renderHistoryScreen('mr-001', 'pat-1', '1001');
+    const { element, queryClient } = renderHistoryScreen(
+      'mr-001',
+      'pat-1',
+      '1001',
+    );
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
@@ -172,28 +177,45 @@ describe('DoctorHistoryScreen & DoctorDrugHistorySheet', () => {
 
     // Invalid negative age should block API call and show field error
     await act(async () => {
-      findInputByTestId(tree, 'history-age-onset-input').props.onChangeText('-5');
+      findInputByTestId(tree, 'history-age-onset-input').props.onChangeText(
+        '-5',
+      );
     });
     await act(async () => {
-      await findPressableByTestId(tree, 'history-save-episodes-button').props.onPress();
+      await findPressableByTestId(
+        tree,
+        'history-save-episodes-button',
+      ).props.onPress();
     });
     expect(upsertEpisodesSpy).not.toHaveBeenCalled();
 
     // Enter valid data
     await act(async () => {
-      findInputByTestId(tree, 'history-age-onset-input').props.onChangeText('33');
-      findInputByTestId(tree, 'history-episode-count-input').props.onChangeText('3');
+      findInputByTestId(tree, 'history-age-onset-input').props.onChangeText(
+        '33',
+      );
+      findInputByTestId(tree, 'history-episode-count-input').props.onChangeText(
+        '3',
+      );
       findPressableByTestId(tree, 'history-course-continuous').props.onPress();
       findPressableByTestId(tree, 'history-hosp-yes').props.onPress();
     });
     await act(async () => {
-      findInputByTestId(tree, 'history-hosp-count-input').props.onChangeText('2');
-      findInputByTestId(tree, 'history-episode-details-input').props.onChangeText(
+      findInputByTestId(tree, 'history-hosp-count-input').props.onChangeText(
+        '2',
+      );
+      findInputByTestId(
+        tree,
+        'history-episode-details-input',
+      ).props.onChangeText(
         'Các đợt kéo dài 1–2 tuần, đáp ứng một phần với kháng histamine.',
       );
     });
     await act(async () => {
-      await findPressableByTestId(tree, 'history-save-episodes-button').props.onPress();
+      await findPressableByTestId(
+        tree,
+        'history-save-episodes-button',
+      ).props.onPress();
     });
     await flushPromises();
 
@@ -223,7 +245,11 @@ describe('DoctorHistoryScreen & DoctorDrugHistorySheet', () => {
       examRepository,
       'updateMedicalRecordAdministrative',
     );
-    const { element, queryClient } = renderHistoryScreen('mr-001', 'pat-1', '1001');
+    const { element, queryClient } = renderHistoryScreen(
+      'mr-001',
+      'pat-1',
+      '1001',
+    );
     let tree!: ReactTestRenderer.ReactTestRenderer;
 
     await act(async () => {
@@ -345,17 +371,22 @@ describe('DoctorHistoryScreen & DoctorDrugHistorySheet', () => {
     });
     await act(async () => {
       findPressableByTestId(tree, 'history-subchip-asthma').props.onPress();
-      findInputByTestId(tree, 'history-drug-allergy-details-input').props.onChangeText(
-        'NSAIDs: nổi mày đay tăng sau dùng',
-      );
-      findInputByTestId(tree, 'history-anaphylaxis-details-input').props.onChangeText(
-        'Khó thở sau uống Ibuprofen 2024',
-      );
+      findInputByTestId(
+        tree,
+        'history-drug-allergy-details-input',
+      ).props.onChangeText('NSAIDs: nổi mày đay tăng sau dùng');
+      findInputByTestId(
+        tree,
+        'history-anaphylaxis-details-input',
+      ).props.onChangeText('Khó thở sau uống Ibuprofen 2024');
     });
 
     // Expand allergyContext & infectionStatus accordion on MAN
     await act(async () => {
-      findPressableByTestId(tree, 'history-context-accordion-toggle').props.onPress();
+      findPressableByTestId(
+        tree,
+        'history-context-accordion-toggle',
+      ).props.onPress();
     });
     await act(async () => {
       findInputByTestId(
@@ -370,7 +401,10 @@ describe('DoctorHistoryScreen & DoctorDrugHistorySheet', () => {
     });
 
     await act(async () => {
-      await findPressableByTestId(tree, 'history-save-self-button').props.onPress();
+      await findPressableByTestId(
+        tree,
+        'history-save-self-button',
+      ).props.onPress();
     });
     await flushPromises();
 
@@ -391,12 +425,8 @@ describe('DoctorHistoryScreen & DoctorDrugHistorySheet', () => {
         previous_medication_reaction: true,
       }),
     );
-    expect(upsertInfectionSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        record_id: 'mr-001',
-        cough: true,
-      }),
-    );
+    // mr-001 is a MAN record, so PUT /api/v1/infection-status (CAP-only on backend) is skipped
+    expect(upsertInfectionSpy).not.toHaveBeenCalled();
 
     // Verify all 3 draft keys synced for PreExam Summary & Record Hub
     const draft = clinicalDraftStore.getDraft('mr-001');
@@ -417,12 +447,16 @@ describe('DoctorHistoryScreen & DoctorDrugHistorySheet', () => {
     // 3.4 Family history
     await act(async () => {
       findPressableByTestId(tree, 'history-family-yes').props.onPress();
-      findInputByTestId(tree, 'history-family-details-input').props.onChangeText(
-        'Mẹ – viêm mũi dị ứng – ổn định.',
-      );
+      findInputByTestId(
+        tree,
+        'history-family-details-input',
+      ).props.onChangeText('Mẹ – viêm mũi dị ứng – ổn định.');
     });
     await act(async () => {
-      await findPressableByTestId(tree, 'history-save-family-button').props.onPress();
+      await findPressableByTestId(
+        tree,
+        'history-save-family-button',
+      ).props.onPress();
     });
     await flushPromises();
 
@@ -433,7 +467,10 @@ describe('DoctorHistoryScreen & DoctorDrugHistorySheet', () => {
 
     // Primary CTA -> navigate to DoctorPhysicalExam
     await act(async () => {
-      await findPressableByTestId(tree, 'history-next-exam-button').props.onPress();
+      await findPressableByTestId(
+        tree,
+        'history-next-exam-button',
+      ).props.onPress();
     });
     await flushPromises();
 
@@ -469,7 +506,10 @@ describe('DoctorHistoryScreen & DoctorDrugHistorySheet', () => {
       findPressableByTestId(tree, 'history-chip-allergy').props.onPress();
     });
     await act(async () => {
-      await findPressableByTestId(tree, 'history-save-self-button').props.onPress();
+      await findPressableByTestId(
+        tree,
+        'history-save-self-button',
+      ).props.onPress();
     });
     await flushPromises();
 
@@ -496,7 +536,8 @@ describe('DoctorHistoryScreen & DoctorDrugHistorySheet', () => {
       collectText(tree.root.findByProps({ testID: 'history-guard-1009' })),
     ).toContain('1009');
     expect(
-      findPressableByTestId(tree, 'history-save-episodes-button').props.disabled,
+      findPressableByTestId(tree, 'history-save-episodes-button').props
+        .disabled,
     ).toBe(true);
 
     await act(async () => {

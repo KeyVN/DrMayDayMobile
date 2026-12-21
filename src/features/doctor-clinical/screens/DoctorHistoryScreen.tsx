@@ -698,7 +698,7 @@ export function DoctorHistoryScreen({
         options,
       );
     }
-    if (hasAnyInfectionData(input.infectionStatus)) {
+    if (recordType === 'CAP' && hasAnyInfectionData(input.infectionStatus)) {
       const infectionPayload: Record<string, unknown> = {
         ...input.infectionStatus,
       };
@@ -832,8 +832,8 @@ export function DoctorHistoryScreen({
       if (hasAnyAllergyContextData(input.allergyContext)) {
         await upsertAllergyContext(input.allergyContext);
       }
-      if (hasAnyInfectionData(input.infectionStatus)) {
-        await upsertInfectionStatus(input.infectionStatus);
+      if (recordType === 'CAP' && hasAnyInfectionData(input.infectionStatus)) {
+        await upsertInfectionStatus(input.infectionStatus, { recordType });
       }
     },
     onSuccess: () => {
@@ -1157,8 +1157,8 @@ export function DoctorHistoryScreen({
         if (hasAnyAllergyContextData(allergyPayload)) {
           await upsertAllergyContext(allergyPayload);
         }
-        if (hasAnyInfectionData(infectionPayload)) {
-          await upsertInfectionStatus(infectionPayload);
+        if (recordType === 'CAP' && hasAnyInfectionData(infectionPayload)) {
+          await upsertInfectionStatus(infectionPayload, { recordType });
         }
         await updateMedicalRecordAdministrative(medicalRecordId, {
           treated_before_first_visit: treatedValue,

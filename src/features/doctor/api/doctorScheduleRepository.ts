@@ -6,7 +6,7 @@ import type {
   DoctorScheduleResponse,
   ExamRecord,
 } from '../../../contracts/doctorClinicalV3.contract';
-import { apiClient } from '../../../core/api/apiClient';
+import { ApiError, apiClient } from '../../../core/api/apiClient';
 import {
   zodOptionalStringNumber,
   zodStringNumber,
@@ -14,7 +14,9 @@ import {
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { doctorScheduleAdapter } from '../../doctor-clinical/adapters/clinicalDraftStore';
 import { getExamsByRecordMock } from '../../doctor-clinical/api/doctorClinicalMock';
+import { getExamsByRecord } from '../../doctor-clinical/api/examRepository';
 import { listDoctorPendingRecordsMock } from './doctorPendingMock';
+import { listDoctorPendingRecords } from './doctorPendingRepository';
 
 export const DOCTOR_SCHEDULE_QUERY_KEYS = {
   all: ['doctor', 'schedule'] as const,
@@ -103,6 +105,61 @@ export interface GetDoctorScheduleParams {
   date?: string;
 }
 
+function isUnsupportedScheduleEndpointError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+  if (error.code === 'NETWORK_ERROR' || error.code === '1002') {
+    return false;
+  }
+  return (
+    error.status === 404 ||
+    error.status === 405 ||
+    error.status === 500 ||
+    error.code === '1004' ||
+    error.code === '1012'
+  );
+}
+
+async function buildDerivedDoctorSchedule(
+  filter: DoctorScheduleFilter,
+  referenceDate: string,
+): Promise<DoctorScheduleResponse> {
+  const page = await listDoctorPendingRecords({ page: 1, limit: 50 });
+  const examsByRecordId: Record<string, ExamRecord[]> = {};
+
+  await Promise.all(
+    page.items
+      .filter(record => record.status !== 'cancelled')
+      .map(async record => {
+        try {
+          examsByRecordId[record.id] = await getExamsByRecord(record.id);
+        } catch {
+          examsByRecordId[record.id] = [];
+        }
+      }),
+  );
+
+  const items: DoctorScheduleItem[] = doctorScheduleAdapter
+    .buildDoctorSchedule({
+      records: page.items,
+      examsByRecordId,
+      filter,
+      referenceDate,
+    })
+    .map(item => ({
+      ...item,
+      source: 'local_adapter',
+    }));
+
+  return {
+    reference_date: referenceDate,
+    filter,
+    total: items.length,
+    items,
+  };
+}
+
 export async function getDoctorSchedule(
   params?: GetDoctorScheduleParams,
 ): Promise<DoctorScheduleResponse> {
@@ -139,14 +196,21 @@ export async function getDoctorSchedule(
     };
   }
 
-  const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-    '/api/v1/doctor/schedule',
-    {
-      params: {
-        filter,
-        date: referenceDate,
+  try {
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      '/api/v1/doctor/schedule',
+      {
+        params: {
+          filter,
+          date: referenceDate,
+        },
       },
-    },
-  );
-  return doctorScheduleResponseSchema.parse(response.data.data);
+    );
+    return doctorScheduleResponseSchema.parse(response.data.data);
+  } catch (error) {
+    if (isUnsupportedScheduleEndpointError(error)) {
+      return buildDerivedDoctorSchedule(filter, referenceDate);
+    }
+    throw error;
+  }
 }

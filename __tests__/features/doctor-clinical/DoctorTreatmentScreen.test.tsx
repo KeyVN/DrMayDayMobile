@@ -241,7 +241,10 @@ describe('DoctorTreatmentScreen, DoctorDrugOrderSheet & DoctorStopMedicationShee
             }),
           ],
         }),
-        { assignedDoctorId: 'doc-001' },
+        expect.objectContaining({
+          assignedDoctorId: 'doc-001',
+          examId: '1001',
+        }),
       );
 
       expect(collectText(tree.root)).toContain('Omalizumab 150mg');

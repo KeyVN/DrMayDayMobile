@@ -470,13 +470,42 @@ export async function getDoctorPatientDetail(
   return mapParsedDetailToDomain(parsed);
 }
 
+export interface CreatedDoctorPatient extends DoctorPatient {
+  temporaryPassword?: string;
+  createdViaFallback?: boolean;
+}
+
+function isUnsupportedCreatePatientError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+  if (error.code === 'NETWORK_ERROR' || error.code === '1002') {
+    return false;
+  }
+  return (
+    error.status === 404 ||
+    error.status === 405 ||
+    error.status === 500 ||
+    error.code === '1004' ||
+    error.code === '1012'
+  );
+}
+
+function generateTemporaryPatientPassword(phone: string): string {
+  const suffix = phone.replace(/\D/g, '').slice(-4).padStart(4, '0');
+  return `DrMd@${suffix}!`;
+}
+
 /**
  * `docpat02`: Create a new patient profile with demographics & BHYT.
  * Blocked when offline per ADR-0004 (read-only offline mode).
+ * Falls back to `POST /api/v1/auth/register` + `GET /api/v1/doctor/patients/search`
+ * when `POST /api/v1/doctor/patients` is unsupported (404/405/500/1012),
+ * without altering the current doctor's auth session.
  */
 export async function createDoctorPatient(
   payload: CreateDoctorPatientPayload,
-): Promise<DoctorPatient> {
+): Promise<CreatedDoctorPatient> {
   if (isOfflineReadOnlyMode()) {
     throw new ApiError(
       'Đang ngoại tuyến — không thể tạo mới bệnh nhân khi mất kết nối mạng.',
@@ -492,11 +521,91 @@ export async function createDoctorPatient(
     return mapParsedDtoToDomain(parsed);
   }
 
-  const response = await apiClient.post<SlideApiEnvelope<DoctorPatientDto>>(
-    '/api/v1/doctor/patients',
-    payload,
-  );
+  try {
+    const response = await apiClient.post<SlideApiEnvelope<DoctorPatientDto>>(
+      '/api/v1/doctor/patients',
+      payload,
+    );
 
-  const parsed = doctorPatientDtoSchema.parse(response.data.data);
-  return mapParsedDtoToDomain(parsed);
+    const parsed = doctorPatientDtoSchema.parse(response.data.data);
+    return mapParsedDtoToDomain(parsed);
+  } catch (error) {
+    if (!isUnsupportedCreatePatientError(error)) {
+      throw error;
+    }
+
+    const normalizedPhone = payload.phone.trim();
+    const temporaryPassword = generateTemporaryPatientPassword(normalizedPhone);
+    const registerPayload: Record<string, unknown> = {
+      full_name: payload.full_name.trim(),
+      phone_number: normalizedPhone,
+      username: normalizedPhone,
+      password: temporaryPassword,
+      confirm_password: temporaryPassword,
+      date_of_birth: `${payload.year_of_birth}-01-01`,
+      gender: payload.gender === 'female' ? 'Nu' : 'Nam',
+      ...(payload.city_address ? { province_city: payload.city_address } : {}),
+      ...(payload.commune_address
+        ? { ward_commune: payload.commune_address }
+        : {}),
+      ...(payload.hamlet_address
+        ? { street_address: payload.hamlet_address }
+        : {}),
+    };
+
+    const registerResponse = await apiClient.post<SlideApiEnvelope<unknown>>(
+      '/api/v1/auth/register',
+      registerPayload,
+    );
+
+    // Resolve the real patient_id via doctor search without touching doctor session
+    try {
+      const searchResult = await searchDoctorPatients({
+        keyword: normalizedPhone,
+        page: 1,
+        limit: 10,
+      });
+      const matched =
+        searchResult.items.find(item => item.phone === normalizedPhone) ??
+        searchResult.items[0];
+      if (matched) {
+        return {
+          ...matched,
+          temporaryPassword,
+          createdViaFallback: true,
+        };
+      }
+    } catch {
+      // Fall through to register response data if search fails transiently
+    }
+
+    const rawReg = (registerResponse.data?.data ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const fallbackId = String(
+      rawReg.patient_id ?? rawReg.user_id ?? rawReg.id ?? normalizedPhone,
+    );
+    return {
+      id: fallbackId,
+      fullName: payload.full_name.trim(),
+      phone: normalizedPhone,
+      gender: payload.gender,
+      yearOfBirth: payload.year_of_birth,
+      career: payload.career ?? null,
+      ethnic: payload.ethnic ?? null,
+      hamletAddress: payload.hamlet_address ?? null,
+      communeAddress: payload.commune_address ?? null,
+      cityAddress: payload.city_address ?? null,
+      workPlace: payload.work_place ?? null,
+      healthInsuranceNumber: payload.health_insurance_number ?? null,
+      healthInsuranceValidate: payload.health_insurance_validate ?? null,
+      nextOfKinName: payload.next_of_kin_name ?? null,
+      nextOfKinPhone: payload.next_of_kin_phone ?? null,
+      firstVisit: true,
+      createdAt: new Date().toISOString(),
+      temporaryPassword,
+      createdViaFallback: true,
+    };
+  }
 }

@@ -1037,6 +1037,7 @@ export function DoctorTreatmentScreen({
         visible={isDrugSheetOpen}
         onClose={() => setIsDrugSheetOpen(false)}
         medicalRecordId={medicalRecordId}
+        examId={activeExamId}
         assignedDoctorId={resolvedAssignedDoctorId ?? undefined}
         initialGroup={selectedOtherGroup}
         medicines={medicinesQuery.data ?? []}

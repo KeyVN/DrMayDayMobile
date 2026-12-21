@@ -5,6 +5,8 @@ import { isMockEnabled } from '../../../core/config/mockConfig';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
+  readPersistedNotificationSettings,
+  savePersistedNotificationSettings,
   type NotificationSettings,
 } from '../storage/notificationSettingsStore';
 
@@ -87,8 +89,25 @@ export interface NotificationSettingsRepositoryOptions {
   useMock?: boolean;
 }
 
+function isUnsupportedNotificationSettingsError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+  if (error.code === 'NETWORK_ERROR' || error.code === '1002') {
+    return false;
+  }
+  return (
+    error.status === 404 ||
+    error.status === 405 ||
+    error.status === 500 ||
+    error.code === '1004' ||
+    error.code === '1012'
+  );
+}
+
 /**
  * Fetches notification preferences from `GET /api/v1/notification-settings`.
+ * Falls back to local MMKV preferences if the server endpoint is unsupported (404/405/500/1012).
  */
 export async function getNotificationSettings(
   options?: NotificationSettingsRepositoryOptions,
@@ -98,16 +117,24 @@ export async function getNotificationSettings(
     return { ...mockNotificationSettings };
   }
 
-  const rawResponse = (await apiClient.get('/api/v1/notification-settings'))
-    .data;
-  const data = unwrapEnvelopeData(rawResponse);
-  return mapDtoToNotificationSettings(
-    notificationSettingsDtoSchema.parse(data),
-  );
+  try {
+    const rawResponse = (await apiClient.get('/api/v1/notification-settings'))
+      .data;
+    const data = unwrapEnvelopeData(rawResponse);
+    return mapDtoToNotificationSettings(
+      notificationSettingsDtoSchema.parse(data),
+    );
+  } catch (error) {
+    if (isUnsupportedNotificationSettingsError(error)) {
+      return readPersistedNotificationSettings();
+    }
+    throw error;
+  }
 }
 
 /**
  * Updates notification preferences via `PUT /api/v1/notification-settings`.
+ * Falls back to local MMKV persistence if the server endpoint is unsupported (404/405/500/1012).
  */
 export async function updateNotificationSettings(
   settings: NotificationSettings,
@@ -122,14 +149,22 @@ export async function updateNotificationSettings(
     return { ...mockNotificationSettings };
   }
 
-  const rawResponse = (
-    await apiClient.put(
-      '/api/v1/notification-settings',
-      mapNotificationSettingsToDto(validated),
-    )
-  ).data;
-  const data = unwrapEnvelopeData(rawResponse);
-  return mapDtoToNotificationSettings(
-    notificationSettingsDtoSchema.parse(data),
-  );
+  try {
+    const rawResponse = (
+      await apiClient.put(
+        '/api/v1/notification-settings',
+        mapNotificationSettingsToDto(validated),
+      )
+    ).data;
+    const data = unwrapEnvelopeData(rawResponse);
+    return mapDtoToNotificationSettings(
+      notificationSettingsDtoSchema.parse(data),
+    );
+  } catch (error) {
+    if (isUnsupportedNotificationSettingsError(error)) {
+      savePersistedNotificationSettings(validated);
+      return { ...validated };
+    }
+    throw error;
+  }
 }

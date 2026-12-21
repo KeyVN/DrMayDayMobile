@@ -849,7 +849,14 @@ export async function upsertPreviousEpisodes(
 
 export async function upsertInfectionStatus(
   payload: UpsertInfectionStatusPayload,
+  options?: { recordType?: ClinicalRecordType },
 ): Promise<InfectionStatusRecord> {
+  if (options?.recordType === 'MAN') {
+    return infectionStatusSchema.parse({
+      ...payload,
+      infection_status_id: null,
+    });
+  }
   assertOnlineForClinicalV3Write();
   if (isMockEnabled('doctorClinical')) {
     return infectionStatusSchema.parse(upsertInfectionStatusMock(payload));

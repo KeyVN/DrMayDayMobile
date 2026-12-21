@@ -37,6 +37,7 @@ export interface DoctorDrugOrderSheetProps {
   visible: boolean;
   onClose: () => void;
   medicalRecordId: string;
+  examId?: string | null;
   assignedDoctorId?: string;
   initialGroup?: string;
   medicines?: MedicineCatalogItem[];
@@ -55,6 +56,7 @@ export function DoctorDrugOrderSheet({
   visible,
   onClose,
   medicalRecordId,
+  examId,
   assignedDoctorId,
   initialGroup,
   medicines = [],
@@ -130,7 +132,12 @@ export function DoctorDrugOrderSheet({
             },
           ],
         },
-        assignedDoctorId ? { assignedDoctorId } : undefined,
+        assignedDoctorId || examId
+          ? {
+              ...(assignedDoctorId ? { assignedDoctorId } : {}),
+              ...(examId ? { examId } : {}),
+            }
+          : undefined,
       ),
     onSuccess: created => {
       setSubmitError(null);
