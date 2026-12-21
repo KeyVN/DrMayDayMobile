@@ -488,7 +488,7 @@ describe('profileRepository', () => {
         full_name: 'Nguyễn Văn Cập Nhật',
         gender: 'Nam',
         date_of_birth: '1996-01-01',
-        address_line: 'Số 1 Đại Cồ Việt',
+        street_address: 'Số 1 Đại Cồ Việt',
         ward_commune: 'Hai Bà Trưng',
         province_city: 'Hà Nội',
       });
