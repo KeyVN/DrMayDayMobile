@@ -344,6 +344,263 @@ describe('errorCodes', () => {
       expect(normalized.retryable).toBe(true);
       expect(normalized.isAuthExpired).toBe(false);
     });
+
+    it.each([
+      [
+        400,
+        '1001',
+        'Request contains invalid fields',
+        'Thiếu thông tin bắt buộc hoặc tham số không hợp lệ.',
+        false,
+      ],
+      [
+        400,
+        '1001',
+        '  request contains invalid fields.  ',
+        'Thiếu thông tin bắt buộc hoặc tham số không hợp lệ.',
+        false,
+      ],
+      [
+        409,
+        '1005',
+        'Request conflicts with the current resource state',
+        'Thao tác bị xung đột hoặc dữ liệu đã tồn tại.',
+        false,
+      ],
+      [
+        404,
+        '1004',
+        'RESOURCE WAS NOT FOUND.',
+        'Không tìm thấy dữ liệu hoặc hồ sơ đang hoạt động.',
+        false,
+      ],
+      [
+        401,
+        '1007',
+        'Verification failed or expired',
+        'Thông tin đăng nhập hoặc mật khẩu không chính xác.',
+        false,
+      ],
+      [
+        401,
+        '3008',
+        'Verification failed or expired.',
+        'Thông tin đăng nhập hoặc mật khẩu không chính xác.',
+        false,
+      ],
+      [
+        401,
+        '1008',
+        'verification failed or expired',
+        'Mã xác thực hoặc phiên làm mới không hợp lệ.',
+        false,
+      ],
+      [
+        401,
+        '1002',
+        'Verification failed or expired',
+        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+        true,
+      ],
+      [
+        500,
+        '1012',
+        'An unexpected error occurred',
+        'Lỗi hệ thống máy chủ. Vui lòng thử lại sau.',
+        false,
+      ],
+    ])(
+      'localizes default English server message (status=%d, code=%s, msg=%p)',
+      (status, rawCode, serverMessage, expectedMessage, expectedAuthExpired) => {
+        const normalized = normalizeApiError({
+          response: {
+            status,
+            data: {
+              code: rawCode,
+              message: serverMessage,
+            },
+          },
+        });
+
+        expect(normalized.message).toBe(expectedMessage);
+        expect(normalized.message).not.toMatch(/Mã\s*\d+/i);
+        expect(normalized.rawCode).toBe(rawCode);
+        expect(normalized.httpStatus).toBe(status);
+        expect(normalized.isAuthExpired).toBe(expectedAuthExpired);
+      },
+    );
+
+    it('localizes known English messages on non-response errors while preserving custom messages', () => {
+      const unexpected = normalizeApiError(
+        new Error('  An unexpected error occurred.  '),
+      );
+      expect(unexpected).toMatchObject({
+        code: 'UNKNOWN',
+        message: 'Đã xảy ra lỗi không xác định. Vui lòng thử lại.',
+        isAuthExpired: false,
+        retryable: false,
+      });
+
+      const custom = normalizeApiError(new Error('Lỗi xử lý cục bộ'));
+      expect(custom.message).toBe('Lỗi xử lý cục bộ');
+
+      const empty = normalizeApiError(null);
+      expect(empty.message).toBe(
+        'Đã xảy ra lỗi không xác định. Vui lòng thử lại.',
+      );
+
+      const prototypeKey = normalizeApiError({
+        response: {
+          status: 400,
+          data: { code: '1001', message: 'toString' },
+        },
+      });
+      expect(prototypeKey.message).toBe('toString');
+    });
+
+    it('preserves detailed Vietnamese server message verbatim for 1005/409', () => {
+      const detailMessage =
+        'Đợt tổn thương vẫn còn vị trí hoặc hình ảnh đính kèm';
+      const normalized = normalizeApiError({
+        response: {
+          status: 409,
+          data: {
+            code: '1005',
+            message: detailMessage,
+          },
+        },
+      });
+
+      expect(normalized).toMatchObject({
+        code: '1005',
+        rawCode: '1005',
+        httpStatus: 409,
+        message: detailMessage,
+        isAuthExpired: false,
+        retryable: false,
+      });
+    });
+
+    it('appends readable validation details from errors/field_errors for generic 1001 errors', () => {
+      const fromNestedObjects = normalizeApiError({
+        response: {
+          status: 400,
+          data: {
+            code: '1001',
+            message: 'Request contains invalid fields',
+            data: {
+              errors: [
+                { field: 'phone', message: 'Số điện thoại không hợp lệ' },
+                { field: 'email', reason: 'invalid format' },
+                { msg: 'Thiếu họ tên' },
+                { field: 'ignored_fourth', message: 'should be capped' },
+                { field: 'phone', message: 'Số điện thoại không hợp lệ' },
+                { field: 'only_field' },
+                null,
+              ],
+            },
+          },
+        },
+      });
+      expect(fromNestedObjects.message).toBe(
+        'Thiếu thông tin bắt buộc hoặc tham số không hợp lệ (phone: Số điện thoại không hợp lệ; email: invalid format; Thiếu họ tên).',
+      );
+      expect(fromNestedObjects.message).not.toContain('ignored_fourth');
+      expect(fromNestedObjects.message).not.toMatch(/Mã\s*\d+/i);
+
+      const fromStringArray = normalizeApiError({
+        response: {
+          status: 400,
+          data: {
+            code: '1001',
+            message: 'Request contains invalid fields.',
+            field_errors: ['Ngày sinh không hợp lệ', '   ', 'Thiếu giới tính'],
+          },
+        },
+      });
+      expect(fromStringArray.message).toBe(
+        'Thiếu thông tin bắt buộc hoặc tham số không hợp lệ (Ngày sinh không hợp lệ; Thiếu giới tính).',
+      );
+
+      const fromObjectMap = normalizeApiError({
+        response: {
+          status: 422,
+          data: {
+            code: '1001',
+            data: {
+              field_errors: {
+                full_name: 'Không được để trống',
+                symptoms: ['Cần chọn ít nhất 1 triệu chứng', '  '],
+                empty_arr: [],
+                ignored_obj: { nested: true },
+              },
+            },
+          },
+        },
+      });
+      expect(fromObjectMap.message).toBe(
+        'Thiếu thông tin bắt buộc hoặc tham số không hợp lệ (full_name: Không được để trống; symptoms: Cần chọn ít nhất 1 triệu chứng).',
+      );
+
+      const fromStringDetail = normalizeApiError({
+        response: {
+          status: 400,
+          data: {
+            code: '1001',
+            message: 'Request contains invalid fields',
+            errors: 'Thiếu ngày tái khám',
+          },
+        },
+      });
+      expect(fromStringDetail.message).toBe(
+        'Thiếu thông tin bắt buộc hoặc tham số không hợp lệ (Thiếu ngày tái khám).',
+      );
+
+      const fromMalformed = normalizeApiError({
+        response: {
+          status: 400,
+          data: {
+            code: '1001',
+            message: 'Request contains invalid fields',
+            errors: 12345,
+          },
+        },
+      });
+      expect(fromMalformed.message).toBe(
+        'Thiếu thông tin bắt buộc hoặc tham số không hợp lệ.',
+      );
+
+      const fromEmptyArray = normalizeApiError({
+        response: {
+          status: 400,
+          data: {
+            code: '1001',
+            message: 'Request contains invalid fields',
+            errors: [],
+          },
+        },
+      });
+      expect(fromEmptyArray.message).toBe(
+        'Thiếu thông tin bắt buộc hoặc tham số không hợp lệ.',
+      );
+
+      const nonGenericServerError = normalizeApiError({
+        response: {
+          status: 400,
+          data: {
+            code: '1001',
+            message: 'Dữ liệu đầu vào chưa đúng định dạng ngày',
+            errors: [{ field: 'dob', reason: 'invalid' }],
+          },
+        },
+      });
+      expect(nonGenericServerError.message).toBe(
+        'Dữ liệu đầu vào chưa đúng định dạng ngày',
+      );
+      expect(nonGenericServerError.details).toEqual([
+        { field: 'dob', reason: 'invalid' },
+      ]);
+    });
   });
 
   describe('isAuthExpiredError', () => {
