@@ -13,8 +13,9 @@ import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { WarmCard } from '../../../core/ui/WarmCard';
-import { getAuthErrorMessage, useResetPasswordMutation } from '../hooks';
+import { useResetPasswordMutation } from '../hooks';
 import {
+  getAuthRecoveryErrorMessage,
   otpResetPasswordFormSchema,
   parseAuthIdentifier,
   type OtpResetPasswordFormValues,
@@ -69,7 +70,7 @@ export function OtpResetPasswordScreen({
       });
       setSuccessMessage(result.message);
     } catch (error) {
-      setSubmitError(getAuthErrorMessage(error));
+      setSubmitError(getAuthRecoveryErrorMessage(error));
     }
   };
 

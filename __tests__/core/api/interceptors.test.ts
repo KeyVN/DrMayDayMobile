@@ -613,4 +613,224 @@ describe('apiClient interceptors', () => {
     expect(useSessionStore.getState().user?.id).toBe('pat-99');
     expect(useSessionStore.getState().refreshToken).toBe('valid-refresh-token');
   });
+
+  it('skips silent refresh and clearSessionAndSensitiveCache when isLoggingOut is true', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'logout-in-progress-token',
+      refreshToken: 'logout-refresh-token',
+      role: 'PATIENT',
+      user: { id: 'u-out', role: 'PATIENT' },
+    });
+    useSessionStore.getState().setLoggingOut(true);
+
+    let refreshCalls = 0;
+    apiClient.defaults.adapter = mockAxiosAdapter(async config => {
+      if (config.url === '/api/v1/auth/refresh-token') {
+        refreshCalls += 1;
+      }
+      return {
+        status: 401,
+        data: { code: '1002', message: 'Verification failed or expired' },
+      };
+    });
+
+    await expect(apiClient.get('/api/v1/profile')).rejects.toBeInstanceOf(
+      ApiError,
+    );
+    expect(refreshCalls).toBe(0);
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().sessionExpiredMessage).toBeNull();
+    useSessionStore.getState().setLoggingOut(false);
+  });
+
+  it('does NOT set sessionExpiredMessage when a late 401 arrives after logout completed', async () => {
+    useSessionStore.setState({
+      token: null,
+      refreshToken: null,
+      role: null,
+      user: null,
+      isLoggingOut: false,
+      sessionExpiredMessage: null,
+    });
+
+    apiClient.defaults.adapter = mockAxiosAdapter(async () => ({
+      status: 401,
+      data: { code: '1002', message: 'Token expired' },
+    }));
+
+    await expect(
+      apiClient.get('/api/v1/profile', {
+        headers: { Authorization: 'Bearer stale-logged-out-token' },
+      }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().sessionExpiredMessage).toBeNull();
+  });
+
+  it('does NOT clear active session when a stale 401 belongs to a previous token', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'fresh-new-session-token',
+      role: 'PATIENT',
+      user: { id: 'u-new', role: 'PATIENT' },
+    });
+
+    apiClient.defaults.adapter = mockAxiosAdapter(async () => ({
+      status: 401,
+      data: { code: '1002', message: 'Old token expired' },
+    }));
+
+    await expect(
+      apiClient.get('/api/v1/profile', {
+        headers: { Authorization: 'Bearer old-previous-session-token' },
+      }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().token).toBe('fresh-new-session-token');
+  });
+
+  it('does NOT resurrect session or overwrite notice when logout starts during in-flight refresh', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'expiring-token',
+      refreshToken: 'refresh-inflight',
+      role: 'PATIENT',
+      user: { id: 'u-race', role: 'PATIENT' },
+    });
+
+    let resolveRefresh!: () => void;
+    const refreshGate = new Promise<void>(resolve => {
+      resolveRefresh = resolve;
+    });
+
+    apiClient.defaults.adapter = mockAxiosAdapter(async config => {
+      if (config.url === '/api/v1/auth/refresh-token') {
+        await refreshGate;
+        return {
+          status: 200,
+          data: {
+            code: 1000,
+            data: {
+              access_token: 'should-not-persist',
+              refresh_token: 'should-not-persist-refresh',
+              user: { user_id: 1, role_id: 4 },
+            },
+          },
+        };
+      }
+      return { status: 401, data: { code: '1002', message: 'Expired' } };
+    });
+
+    const reqPromise = apiClient.get('/api/v1/profile');
+    await new Promise<void>(resolve => setTimeout(() => resolve(), 20));
+    useSessionStore.getState().setLoggingOut(true);
+    resolveRefresh();
+
+    await expect(reqPromise).rejects.toMatchObject({ code: '1002' });
+    expect(useSessionStore.getState().token).toBe('expiring-token');
+    expect(clearSpy).not.toHaveBeenCalled();
+
+    useSessionStore.getState().setLoggingOut(false);
+  });
+
+  it('does NOT call clearSessionAndSensitiveCache when in-flight refresh fails after logout starts', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'expiring-token-2',
+      refreshToken: 'refresh-inflight-2',
+      role: 'PATIENT',
+      user: { id: 'u-race-2', role: 'PATIENT' },
+    });
+
+    let resolveRefresh!: () => void;
+    const refreshGate = new Promise<void>(resolve => {
+      resolveRefresh = resolve;
+    });
+
+    apiClient.defaults.adapter = mockAxiosAdapter(async config => {
+      if (config.url === '/api/v1/auth/refresh-token') {
+        await refreshGate;
+        return {
+          status: 401,
+          data: { code: '1008', message: 'REFRESH_TOKEN_INVALID' },
+        };
+      }
+      return { status: 401, data: { code: '1002', message: 'Expired' } };
+    });
+
+    const reqPromise = apiClient.get('/api/v1/profile');
+    await new Promise<void>(resolve => setTimeout(() => resolve(), 20));
+    useSessionStore.getState().setLoggingOut(true);
+    resolveRefresh();
+
+    await expect(reqPromise).rejects.toMatchObject({ code: '1008' });
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().sessionExpiredMessage).toBeNull();
+
+    useSessionStore.getState().setLoggingOut(false);
+  });
+
+  it('handles non-object responses, non-Bearer headers, and ApiError pass-through gracefully', async () => {
+    apiClient.defaults.adapter = mockAxiosAdapter(async () => ({
+      status: 200,
+      data: 'plain-text-ok',
+    }));
+    const textRes = await apiClient.get('/api/v1/health');
+    expect(textRes.data).toBe('plain-text-ok');
+
+    apiClient.defaults.adapter = mockAxiosAdapter(async () => ({
+      status: 200,
+      data: { ok: true },
+    }));
+    const noCodeRes = await apiClient.get('/api/v1/ping');
+    expect(noCodeRes.data).toEqual({ ok: true });
+
+    apiClient.defaults.adapter = mockAxiosAdapter(async () => {
+      throw new ApiError('already-normalized', { code: '1001', status: 400 });
+    });
+    await expect(apiClient.get('/api/v1/fail')).rejects.toMatchObject({
+      message: 'already-normalized',
+    });
+
+    await useSessionStore.getState().setSession({
+      token: 'non-bearer-session-token',
+      role: 'PATIENT',
+      user: { id: 'u-nb', role: 'PATIENT' },
+    });
+    apiClient.defaults.adapter = mockAxiosAdapter(async () => ({
+      status: 401,
+      data: { code: '1002', message: 'Expired' },
+    }));
+    await expect(
+      apiClient.get('/api/v1/profile', {
+        headers: { Authorization: 'Basic abc' },
+      }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(clearSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('invokes and unregisters sensitive cache clearers and safely handles null refreshToken or invalid meta', async () => {
+    const { getMedicalMmkv } = require('../../../src/core/storage/mmkvStorage');
+    getMedicalMmkv().set('drmayday-session-meta', '{invalid-json');
+
+    const called = jest.fn();
+    const throwing = jest.fn(() => {
+      throw new Error('clearer failed');
+    });
+    const unregisterCalled = sessionStore.registerSensitiveCacheClearer(called);
+    const unregisterThrowing =
+      sessionStore.registerSensitiveCacheClearer(throwing);
+
+    await useSessionStore.getState().setSession({
+      token: 'meta-recovery-token',
+      refreshToken: null,
+      role: 'PATIENT',
+      user: { id: 'u-meta', role: 'PATIENT' },
+    });
+    await useSessionStore.getState().clearSessionAndSensitiveCache();
+    expect(called).toHaveBeenCalledTimes(1);
+    expect(throwing).toHaveBeenCalledTimes(1);
+
+    unregisterCalled();
+    unregisterThrowing();
+    await useSessionStore.getState().clearSessionAndSensitiveCache();
+    expect(called).toHaveBeenCalledTimes(1);
+  });
 });

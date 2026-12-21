@@ -11,9 +11,10 @@ import { FormField } from '../../../core/ui/FormField';
 import { LargeButton } from '../../../core/ui/LargeButton';
 import { ScreenContainer } from '../../../core/ui/ScreenContainer';
 import { WarmCard } from '../../../core/ui/WarmCard';
-import { getAuthErrorMessage, useForgotPasswordMutation } from '../hooks';
+import { useForgotPasswordMutation } from '../hooks';
 import {
   forgotPasswordFormSchema,
+  getAuthRecoveryErrorMessage,
   parseAuthIdentifier,
   type ForgotPasswordFormValues,
 } from '../utils/authValidation';
@@ -52,7 +53,7 @@ export function ForgotPasswordScreen({
       await forgotMutation.mutateAsync(identifierPayload);
       navigation.navigate('OtpResetPassword', identifierPayload);
     } catch (error) {
-      setSubmitError(getAuthErrorMessage(error));
+      setSubmitError(getAuthRecoveryErrorMessage(error));
     }
   };
 

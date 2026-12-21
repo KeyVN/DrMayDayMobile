@@ -11,6 +11,7 @@ import { ApiError } from '../../../core/api/apiClient';
 import { normalizeApiError } from '../../../core/api/errorCodes';
 import {
   clearSessionAndSensitiveCache,
+  setSessionLoggingOut,
   useSessionStore,
 } from '../../../core/session/sessionStore';
 import { queryClient } from '../../../core/storage/QueryPersistProvider';
@@ -94,6 +95,7 @@ export function useLogoutMutation() {
   return useMutation<void, Error, void>(
     {
       mutationFn: async () => {
+        setSessionLoggingOut(true);
         try {
           await authRepository.logout();
         } finally {

@@ -55,7 +55,7 @@ export class ApiError extends Error {
 }
 
 function getBearerTokenFromHeaders(
-  headers: InternalAxiosRequestConfig['headers'],
+  headers?: InternalAxiosRequestConfig['headers'],
 ): string | null {
   if (!headers) {
     return null;
@@ -131,7 +131,20 @@ function canAttemptSilentRefresh(
   if (isExcludedAuthEndpoint(config.url)) {
     return false;
   }
-  return Boolean(getSessionState().refreshToken);
+  const { refreshToken, isLoggingOut } = getSessionState();
+  return !isLoggingOut && Boolean(refreshToken);
+}
+
+function shouldSkipSessionExpiryClear(
+  skipSessionClear?: boolean,
+  headers?: InternalAxiosRequestConfig['headers'],
+): boolean {
+  const { isLoggingOut, token } = getSessionState();
+  if (skipSessionClear || isLoggingOut || !token) {
+    return true;
+  }
+  const sentToken = getBearerTokenFromHeaders(headers);
+  return Boolean(sentToken && sentToken !== token);
 }
 
 function toApiError(normalized: NormalizedApiError, raw: unknown): ApiError {
@@ -146,9 +159,15 @@ function toApiError(normalized: NormalizedApiError, raw: unknown): ApiError {
 async function handleNormalizedError(
   normalized: NormalizedApiError,
   raw: unknown,
-  options?: { skipSessionClear?: boolean },
+  options?: {
+    skipSessionClear?: boolean;
+    headers?: InternalAxiosRequestConfig['headers'];
+  },
 ): Promise<never> {
-  if (normalized.isAuthExpired && !options?.skipSessionClear) {
+  if (
+    normalized.isAuthExpired &&
+    !shouldSkipSessionExpiryClear(options?.skipSessionClear, options?.headers)
+  ) {
     await clearSessionAndSensitiveCache(normalized.message);
   }
   throw toApiError(normalized, raw);
@@ -203,6 +222,21 @@ export function attachApiInterceptors(client: AxiosInstance): AxiosInstance {
           });
           const nextRefreshToken =
             refreshed.refresh_token ?? refreshed.refreshToken;
+          if (shouldSkipSessionExpiryClear(false, originalConfig.headers)) {
+            throw toApiError(
+              normalizeApiError({
+                response: {
+                  status: 401,
+                  data: {
+                    code: '1002',
+                    message:
+                      'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+                  },
+                },
+              }),
+              null,
+            );
+          }
           await updateSessionTokens({
             token: refreshed.token,
             ...(nextRefreshToken !== undefined
@@ -224,7 +258,10 @@ export function attachApiInterceptors(client: AxiosInstance): AxiosInstance {
             apiErr.code === 'NETWORK_ERROR' ||
             apiErr.code === 'TIMEOUT' ||
             apiErr.code === '1011';
-          if (!isTransientNetworkFailure) {
+          if (
+            !isTransientNetworkFailure &&
+            !shouldSkipSessionExpiryClear(false, originalConfig.headers)
+          ) {
             await clearSessionAndSensitiveCache(apiErr.message);
           }
           throw apiErr;
@@ -274,6 +311,7 @@ export function attachApiInterceptors(client: AxiosInstance): AxiosInstance {
         }
         return handleNormalizedError(normalized, response.data, {
           skipSessionClear: Boolean(config?._skipAuthRefresh),
+          headers: config?.headers,
         });
       }
       return response;
@@ -289,6 +327,7 @@ export function attachApiInterceptors(client: AxiosInstance): AxiosInstance {
       }
       return handleNormalizedError(normalized, error, {
         skipSessionClear: Boolean(config?._skipAuthRefresh),
+        headers: config?.headers,
       });
     },
   );

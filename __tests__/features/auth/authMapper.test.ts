@@ -2,6 +2,7 @@ import {
   mapAuthResponseToSession,
   mapBackendChangePasswordToSlideDto,
   mapChangePasswordToBackendPayload,
+  mapForgotPasswordToBackendPayload,
   mapLoginRequestToBackendPayload,
   mapLogoutToBackendPayload,
   mapRefreshTokenToBackendPayload,
@@ -152,16 +153,48 @@ describe('authMapper', () => {
       });
     });
 
-    it('maps ResetPasswordRequestDto otp to DrMayDayBackend reset_token', () => {
+    it('maps ForgotPasswordRequestDto phone to phone_number without legacy phone key', () => {
+      const phonePayload = mapForgotPasswordToBackendPayload({
+        phone: ' 0912345678 ',
+      });
+      expect(phonePayload).toEqual({
+        phone_number: '0912345678',
+      });
+      expect('phone' in phonePayload).toBe(false);
+
       expect(
-        mapResetPasswordToBackendPayload({
-          phone: ' 0912345678 ',
-          otp: ' 123456 ',
-          new_password: 'NewPassword@123',
+        mapForgotPasswordToBackendPayload({
+          email: ' patient@drmayday.vn ',
         }),
       ).toEqual({
-        phone: '0912345678',
+        email: 'patient@drmayday.vn',
+      });
+    });
+
+    it('maps ResetPasswordRequestDto phone to phone_number and otp to reset_token', () => {
+      const phonePayload = mapResetPasswordToBackendPayload({
+        phone: ' 0912345678 ',
+        otp: ' 123456 ',
+        new_password: 'NewPassword@123',
+      });
+      expect(phonePayload).toEqual({
+        phone_number: '0912345678',
         reset_token: '123456',
+        new_password: 'NewPassword@123',
+        confirm_password: 'NewPassword@123',
+      });
+      expect('phone' in phonePayload).toBe(false);
+
+      expect(
+        mapResetPasswordToBackendPayload({
+          email: ' patient@drmayday.vn ',
+          otp: ' 654321 ',
+          new_password: 'NewPassword@123',
+          confirm_password: 'NewPassword@123',
+        }),
+      ).toEqual({
+        email: 'patient@drmayday.vn',
+        reset_token: '654321',
         new_password: 'NewPassword@123',
         confirm_password: 'NewPassword@123',
       });

@@ -22,12 +22,12 @@ export interface BackendLoginPayload {
 export type BackendRegisterPayload = RegisterPatientRequest;
 
 export interface BackendForgotPasswordPayload {
-  phone?: string;
+  phone_number?: string;
   email?: string;
 }
 
 export interface BackendResetPasswordPayload {
-  phone?: string;
+  phone_number?: string;
   email?: string;
   reset_token: string;
   new_password: string;
@@ -265,7 +265,7 @@ export function mapForgotPasswordToBackendPayload(
   const email = dto.email?.trim();
 
   if (phone) {
-    payload.phone = phone;
+    payload.phone_number = phone;
   }
   if (email) {
     payload.email = email;
@@ -287,7 +287,7 @@ export function mapResetPasswordToBackendPayload(
   const email = dto.email?.trim();
 
   if (phone) {
-    payload.phone = phone;
+    payload.phone_number = phone;
   }
   if (email) {
     payload.email = email;

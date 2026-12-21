@@ -8,6 +8,7 @@ import { getMedicalMmkv } from '../../../src/core/storage/mmkvStorage';
 import { AuthNavigator } from '../../../src/features/auth/navigation/AuthNavigator';
 import { ChangePasswordScreen } from '../../../src/features/auth/screens/ChangePasswordScreen';
 import { authRepository } from '../../../src/features/auth/api/authRepository';
+import { ApiError } from '../../../src/core/api/apiClient';
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -203,6 +204,83 @@ describe('Recovery & Password Screens (ForgotPassword, OtpResetPassword, ChangeP
     expect(
       tree!.root.findAllByProps({ testID: 'change-password-form-card' }).length,
     ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('shows friendly Vietnamese error when ForgotPasswordScreen or OtpResetPasswordScreen receives HTTP 500', async () => {
+    jest.spyOn(authRepository, 'forgotPassword').mockRejectedValueOnce(
+      new ApiError('Internal Server Error', {
+        status: 500,
+        code: '1012',
+      }),
+    );
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderWithProviders(<AuthNavigator />);
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'login-forgot-password-button' })
+        .props.onPress();
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'forgot-identifier-input' })
+        .props.onChangeText('0912345678');
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'forgot-submit-button' })
+        .props.onPress();
+    });
+
+    expect(
+      tree!.root.findByProps({ testID: 'forgot-error-banner' }).props.message,
+    ).toBe('Lỗi hệ thống máy chủ. Vui lòng thử lại sau.');
+
+    // Proceed to OTP reset screen and verify HTTP 500 handling there too
+    jest.spyOn(authRepository, 'resetPassword').mockRejectedValueOnce(
+      new ApiError('Database crashed', {
+        status: 500,
+        code: 'UNKNOWN',
+      }),
+    );
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'forgot-go-otp-button' })
+        .props.onPress();
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'reset-identifier-input' })
+        .props.onChangeText('0912345678');
+      tree!.root
+        .findByProps({ testID: 'reset-otp-input' })
+        .props.onChangeText('123456');
+      tree!.root
+        .findByProps({ testID: 'reset-new-password-input' })
+        .props.onChangeText('NewPass@123');
+      tree!.root
+        .findByProps({ testID: 'reset-confirm-password-input' })
+        .props.onChangeText('NewPass@123');
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'reset-submit-button' }).props.onPress();
+    });
+
+    expect(
+      tree!.root.findByProps({ testID: 'reset-error-banner' }).props.message,
+    ).toBe('Lỗi hệ thống máy chủ. Vui lòng thử lại sau.');
 
     await act(async () => {
       tree!.unmount();
