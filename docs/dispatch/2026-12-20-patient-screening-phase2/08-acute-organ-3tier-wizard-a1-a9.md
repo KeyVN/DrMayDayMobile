@@ -4,7 +4,7 @@ title: 'Nâng cấp DynamicFormWizard hỗ trợ thẻ 3 tầng theo cơ quan & 
 type: task-brief
 wave: 3
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: ui-ux-pro-max
 suggested_branch: feat/p2-w3-organ-3tier-a1-a9

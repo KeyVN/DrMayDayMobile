@@ -4,7 +4,7 @@ title: 'Chốt nhánh tích hợp feat/sync-team-api-170: Review diff Đợt 2, 
 type: task-brief
 wave: 4
 size: S
-status: pending
+status: done
 primary_skill: combo-ship
 supporting_skill: none
 suggested_branch: feat/sync-team-api-170

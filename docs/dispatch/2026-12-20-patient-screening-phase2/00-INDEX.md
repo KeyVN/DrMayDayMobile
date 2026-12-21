@@ -11,7 +11,7 @@ total_briefs: 10
 exported_briefs: 10
 planned_briefs: 0
 waves: 4
-status: in-progress
+status: done
 ---
 
 # Dispatch Index: Đợt 2 — Hoàn thiện 9 tính năng Sàng lọc Bệnh nhân (Mobile)
@@ -42,7 +42,7 @@ Hoàn thiện 9 hạng mục còn thiếu phía Bệnh nhân (Mục 4, 5, 6, 7, 
 | [x]        | [07-matrix-cards-and-medication-list.md](./07-matrix-cards-and-medication-list.md)                   | Mục 13 (p13–p15): Tách bảng ma trận thành thẻ dọc + kiểu câu hỏi danh sách thuốc nhiều dòng (`+ Thêm`/`Xóa` + chụp vỏ thuốc `MediaPickerStrip`)                   |   P1    | `combo-feature` + `ui-ux-pro-max` |  M  | [01](./01-section-visibility-and-chronic-b-template.md)                                                                                                                                                                                    |  2   | `feat/p2-w2-matrix-medication-list` |
 | [x]        | [08-acute-organ-3tier-wizard-a1-a9.md](./08-acute-organ-3tier-wizard-a1-a9.md)                       | Mục 9 (p7–p8): Nâng cấp `DynamicFormWizard` hỗ trợ thẻ 3 tầng theo cơ quan (da, hô hấp, tuần hoàn, tiêu hóa) + fallback 9 phần `A.1–A.9`                          |   P1    | `combo-adjust` + `ui-ux-pro-max`  |  M  | [01](./01-section-visibility-and-chronic-b-template.md), [07](./07-matrix-cards-and-medication-list.md)                                                                                                                                    |  3   | `feat/p2-w3-organ-3tier-a1-a9`      |
 | [x]        | [09-screening-prefill-and-flow-wiring.md](./09-screening-prefill-and-flow-wiring.md)                 | Mục 7 (p6 → B.3/B.4/B.7): Mapping & truyền state prefill Bước 3 sang `B.3`/`B.4`/`B.7` + nối trọn luồng `ClassifyStart` → Bước 3 → Tư vấn → `CreateMedicalRecord` |   P1    | `combo-adjust`                    |  M  | [01](./01-section-visibility-and-chronic-b-template.md), [03](./03-acute-branch-guidance-screen.md), [04](./04-chronic-subgroup-guidance-screen.md), [05](./05-photo-comparison-screening.md), [06](./06-risk-warning-nearest-branches.md) |  3   | `feat/p2-w3-prefill-flow-wiring`    |
-| [ ]        | [10-ship-patient-screening-phase2.md](./10-ship-patient-screening-phase2.md)                         | Chốt nhánh tích hợp `feat/sync-team-api-170`: Review diff tổng, kiểm chứng coverage `>= 80%` & `combo-ship` vào `main`                                            |   P0    | `combo-ship`                      |  S  | [08](./08-acute-organ-3tier-wizard-a1-a9.md), [09](./09-screening-prefill-and-flow-wiring.md)                                                                                                                                              |  4   | `feat/sync-team-api-170`            |
+| [x]        | [10-ship-patient-screening-phase2.md](./10-ship-patient-screening-phase2.md)                         | Chốt nhánh tích hợp `feat/sync-team-api-170`: Review diff tổng, kiểm chứng coverage `>= 80%` & `combo-ship` vào `main`                                            |   P0    | `combo-ship`                      |  S  | [08](./08-acute-organ-3tier-wizard-a1-a9.md), [09](./09-screening-prefill-and-flow-wiring.md)                                                                                                                                              |  4   | `feat/sync-team-api-170`            |
 
 ## 3. Sơ đồ Phụ thuộc
 

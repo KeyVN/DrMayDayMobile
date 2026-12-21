@@ -4,7 +4,7 @@ title: 'Mapping prefill Bước 3 sang B.3/B.4/B.7 & Nối trọn luồng sàng 
 type: task-brief
 wave: 3
 size: M
-status: pending
+status: done
 primary_skill: combo-adjust
 supporting_skill: none
 suggested_branch: feat/p2-w3-prefill-flow-wiring
