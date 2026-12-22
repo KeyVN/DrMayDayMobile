@@ -64,7 +64,6 @@ export function MedicalRecordHistoryScreen({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('all');
 
-  const activeFilter = selectedStatus === 'all' ? undefined : selectedStatus;
   const {
     records,
     isLoading,
@@ -73,11 +72,30 @@ export function MedicalRecordHistoryScreen({
     isOffline,
     isFromCache,
     refetch,
-  } = useMedicalRecordHistoryCache(activeFilter);
+  } = useMedicalRecordHistoryCache(undefined);
 
-  const displayRecords = useMemo(
+  const allDisplayRecords = useMemo(
     () => records.map(enrichRecordSummary),
     [records],
+  );
+
+  const activeRecord = useMemo(
+    () =>
+      allDisplayRecords.find(
+        record =>
+          record.status === 'draft' ||
+          record.status === 'pending' ||
+          record.status === 'in_progress',
+      ) ?? null,
+    [allDisplayRecords],
+  );
+
+  const displayRecords = useMemo(
+    () =>
+      selectedStatus === 'all'
+        ? allDisplayRecords
+        : allDisplayRecords.filter(record => record.status === selectedStatus),
+    [allDisplayRecords, selectedStatus],
   );
 
   return (
@@ -103,12 +121,29 @@ export function MedicalRecordHistoryScreen({
         <Text style={styles.heroSubtitle}>
           Khai báo triệu chứng trước khám và theo dõi chỉ dẫn từ bác sĩ.
         </Text>
+        {activeRecord ? (
+          <Text
+            testID="history-active-record-notice"
+            style={styles.activeRecordNotice}
+          >
+            Bạn đã có một hồ sơ đang hoạt động — hãy mở hồ sơ đó để tiếp tục
+            theo dõi hoặc cập nhật.
+          </Text>
+        ) : null}
         <LargeButton
           testID="history-create-record-btn"
-          label="Tạo bệnh án mới"
+          label={activeRecord ? 'Mở hồ sơ đang hoạt động' : 'Tạo bệnh án mới'}
           size="compact"
-          onPress={() => navigation.navigate('ClassifyStart')}
-          disabled={isOffline}
+          onPress={() => {
+            if (activeRecord) {
+              navigation.navigate('MedicalRecordDetail', {
+                medicalRecordId: activeRecord.id,
+              });
+              return;
+            }
+            navigation.navigate('ClassifyStart');
+          }}
+          disabled={!activeRecord && isOffline}
         />
       </WarmCard>
 
@@ -229,6 +264,15 @@ function createStyles(theme: ThemeTokens) {
       fontFamily: theme.typography.fontFamily.regular,
       marginTop: theme.spacing.xs,
       marginBottom: theme.spacing.md,
+    },
+    activeRecordNotice: {
+      color: theme.colors.onSecondary,
+      opacity: 0.92,
+      fontSize: theme.typography.caption,
+      lineHeight: theme.typography.lineHeight.caption,
+      fontFamily: theme.typography.fontFamily.semibold,
+      fontWeight: theme.typography.fontWeight.semibold,
+      marginBottom: theme.spacing.sm,
     },
     cacheRow: {
       flexDirection: 'row',

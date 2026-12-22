@@ -32,13 +32,14 @@ import {
   listLesionLocationsByEpisode,
   listLesionPhotosByLocation,
 } from '../../lesion/api/lesionRepository';
+import { resolveActiveRecordIdFromServer } from '../../media/api/mediaRepository';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
 import {
   requestCameraAccess,
   requestLibraryAccess,
   showCameraPermissionDenied,
 } from '../../media/services/mediaPermissions';
-import { checkUas7Eligibility } from '../../uas7/api/uas7Repository';
+import { registerPendingLocalUpload } from '../../media/services/pendingLocalUploads';
 import { PhotoComparisonCard } from '../components/PhotoComparisonCard';
 import {
   loadScreeningDraft,
@@ -148,11 +149,10 @@ export function PhotoComparisonScreeningScreen({
 
     async function fetchActiveRecordId() {
       try {
-        const eligibility = await checkUas7Eligibility();
+        const resolved = await resolveActiveRecordIdFromServer();
         if (!active) {
           return;
         }
-        const resolved = eligibility?.active_record_id;
         setActiveRecordId(
           resolved != null && String(resolved).trim() !== ''
             ? String(resolved).trim()
@@ -298,6 +298,14 @@ export function PhotoComparisonScreeningScreen({
       setNewPhotoUri(asset.uri);
       setNewAttachmentId(null);
       setFormError(null);
+      registerPendingLocalUpload({
+        localId: 'photo-comparison-screening-local',
+        uri: asset.uri,
+        fileName: asset.fileName ?? `lesion-${Date.now()}.jpg`,
+        mimeType: asset.type ?? 'image/jpeg',
+        sizeBytes: asset.fileSize ?? 0,
+        params: { ...UPLOAD_PARAMS },
+      });
     },
     [],
   );
@@ -454,7 +462,11 @@ export function PhotoComparisonScreeningScreen({
               <AlertBox
                 testID="photo-comparison-local-notice"
                 tone="info"
-                message="Chưa có hồ sơ bệnh án hoạt động — ảnh sẽ được lưu tạm trên thiết bị để so sánh và bạn vẫn có thể tiếp tục."
+                message={
+                  newPhotoUri
+                    ? 'Đã chọn — tự tải lên khi nộp hồ sơ.'
+                    : 'Chưa có hồ sơ bệnh án hoạt động — ảnh sẽ được lưu tạm trên thiết bị để so sánh và tự tải lên khi nộp hồ sơ.'
+                }
               />
               {localPickerError ? (
                 <ErrorBanner

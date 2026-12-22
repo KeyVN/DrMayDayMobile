@@ -90,6 +90,66 @@ export function useMediaUploadQueue(
   );
   const [lastError, setLastError] = useState<string | null>(null);
 
+  const uploadParamsRecordId = options.uploadParams?.record_id;
+  const uploadParamsMedicalRecordId = options.uploadParams?.medical_record_id;
+  const uploadParamsPurposeCategory = options.uploadParams?.purpose_category;
+  const uploadParamsCategory = options.uploadParams?.category;
+  const uploadParamsFileDescription = options.uploadParams?.file_description;
+  const uploadParamsDescription = options.uploadParams?.description;
+  const uploadParamsQuestionId = options.uploadParams?.question_id;
+  const uploadParamsMediaType = options.uploadParams?.media_type;
+
+  useEffect(() => {
+    const hasAny =
+      uploadParamsRecordId !== undefined ||
+      uploadParamsMedicalRecordId !== undefined ||
+      uploadParamsPurposeCategory !== undefined ||
+      uploadParamsCategory !== undefined ||
+      uploadParamsFileDescription !== undefined ||
+      uploadParamsDescription !== undefined ||
+      uploadParamsQuestionId !== undefined ||
+      uploadParamsMediaType !== undefined;
+    queueRef.current?.updateDefaultParams(
+      hasAny
+        ? {
+            ...(uploadParamsRecordId !== undefined
+              ? { record_id: uploadParamsRecordId }
+              : {}),
+            ...(uploadParamsMedicalRecordId !== undefined
+              ? { medical_record_id: uploadParamsMedicalRecordId }
+              : {}),
+            ...(uploadParamsPurposeCategory !== undefined
+              ? { purpose_category: uploadParamsPurposeCategory }
+              : {}),
+            ...(uploadParamsCategory !== undefined
+              ? { category: uploadParamsCategory }
+              : {}),
+            ...(uploadParamsFileDescription !== undefined
+              ? { file_description: uploadParamsFileDescription }
+              : {}),
+            ...(uploadParamsDescription !== undefined
+              ? { description: uploadParamsDescription }
+              : {}),
+            ...(uploadParamsQuestionId !== undefined
+              ? { question_id: uploadParamsQuestionId }
+              : {}),
+            ...(uploadParamsMediaType !== undefined
+              ? { media_type: uploadParamsMediaType }
+              : {}),
+          }
+        : undefined,
+    );
+  }, [
+    uploadParamsCategory,
+    uploadParamsDescription,
+    uploadParamsFileDescription,
+    uploadParamsMediaType,
+    uploadParamsMedicalRecordId,
+    uploadParamsPurposeCategory,
+    uploadParamsQuestionId,
+    uploadParamsRecordId,
+  ]);
+
   useEffect(() => {
     const queue = queueRef.current;
     if (!queue) {

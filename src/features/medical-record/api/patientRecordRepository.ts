@@ -506,10 +506,11 @@ function normalizeDetailPayload(raw: unknown): unknown {
 }
 
 export function isMedicalRecordConflictError(error: unknown): boolean {
-  return (
-    error instanceof ApiError &&
-    (error.code === '1005' || error.code === '1010')
-  );
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+  const httpStatus = error.status ?? error.normalized?.httpStatus;
+  return error.code === '1005' || error.code === '1010' || httpStatus === 409;
 }
 
 export function getPatientRecordErrorMessage(error: unknown): string | null {
@@ -922,10 +923,125 @@ type FormBuilderWireAnswer = {
   answer_value?: string | string[] | null;
 };
 
+function extractMedicalRecordList(rawData: unknown): unknown[] {
+  if (Array.isArray(rawData)) {
+    return rawData;
+  }
+  if (rawData && typeof rawData === 'object') {
+    const obj = rawData as Record<string, unknown>;
+    if (Array.isArray(obj.content)) {
+      return obj.content;
+    }
+    if (Array.isArray(obj.items)) {
+      return obj.items;
+    }
+  }
+  return [];
+}
+
+function mapRawMedicalRecordToSummary(
+  raw: unknown,
+  fallbackPatientId: string,
+): MedicalRecordSummary | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const normalized = normalizeDetailPayload(raw);
+  if (!normalized || typeof normalized !== 'object') {
+    return null;
+  }
+  const obj = normalized as Record<string, unknown>;
+  const rawId = obj.id;
+  if (rawId === undefined || rawId === null || String(rawId).trim() === '') {
+    return null;
+  }
+  const resolvedPatientId =
+    obj.patient_id !== undefined &&
+    obj.patient_id !== null &&
+    String(obj.patient_id).trim() !== ''
+      ? String(obj.patient_id).trim()
+      : fallbackPatientId;
+  const parsed = medicalRecordSummarySchema.safeParse({
+    ...obj,
+    id: rawId,
+    patient_id: resolvedPatientId,
+    template_id: obj.template_id ?? '',
+    created_at: obj.created_at ?? '',
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+function mergeMedicalRecordSummaries(
+  recordsList: MedicalRecordSummary[],
+  historyList: MedicalRecordSummary[],
+): MedicalRecordSummary[] {
+  const historyByRecordId = new Map<string, MedicalRecordSummary>();
+  for (const entry of historyList) {
+    const prev = historyByRecordId.get(entry.id);
+    if (!prev || (entry.visit_number ?? 0) >= (prev.visit_number ?? 0)) {
+      historyByRecordId.set(entry.id, entry);
+    }
+  }
+
+  const merged: MedicalRecordSummary[] = [];
+  const seenIds = new Set<string>();
+
+  for (const record of recordsList) {
+    if (seenIds.has(record.id)) {
+      continue;
+    }
+    seenIds.add(record.id);
+    const history = historyByRecordId.get(record.id);
+    if (!history) {
+      merged.push(record);
+      continue;
+    }
+    merged.push({
+      ...record,
+      // Keep authoritative status from /medical-records
+      status: record.status,
+      // Enrich doctor/exam/follow-up metadata from /history
+      assigned_doctor_id:
+        history.assigned_doctor_id ?? record.assigned_doctor_id ?? null,
+      assigned_doctor_name:
+        history.assigned_doctor_name ?? record.assigned_doctor_name ?? null,
+      exam_id: history.exam_id ?? record.exam_id ?? null,
+      exam_date: history.exam_date ?? record.exam_date ?? null,
+      exam_session_type:
+        history.exam_session_type ?? record.exam_session_type ?? null,
+      follow_up_date: history.follow_up_date ?? record.follow_up_date ?? null,
+      visit_number: history.visit_number ?? record.visit_number ?? null,
+      clinic_name: history.clinic_name ?? record.clinic_name ?? null,
+      record_type: record.record_type ?? history.record_type ?? null,
+      template_id: record.template_id || history.template_id || '',
+      template_name: record.template_name ?? history.template_name ?? null,
+      created_at: record.created_at || history.created_at || '',
+    });
+  }
+
+  for (const history of historyByRecordId.values()) {
+    if (!seenIds.has(history.id)) {
+      seenIds.add(history.id);
+      merged.push(history);
+    }
+  }
+
+  return merged;
+}
+
+function isBlankAnswerText(value: string | null | undefined): boolean {
+  return typeof value !== 'string' || value.trim().length === 0;
+}
+
 function serializeFormBuilderAnswers(
   answers: MedicalRecordCreatePayload['answers'],
 ): FormBuilderWireAnswer[] {
-  return answers.map(item => {
+  const serialized: FormBuilderWireAnswer[] = [];
+
+  for (const item of answers) {
+    if (!item.question_id || item.question_id.trim() === '') {
+      continue;
+    }
     const serializedValue = serializeFormBuilderAnswerValue(item.answer_value);
     const rawOptionId =
       typeof item.question_option_id === 'string'
@@ -942,48 +1058,64 @@ function serializeFormBuilderAnswers(
           : toNumericIdIfPossible(rawOptionId);
       const hasDistinctText =
         typeof item.answer_text === 'string' &&
-        item.answer_text.length > 0 &&
+        item.answer_text.trim().length > 0 &&
         item.answer_text !== item.answer_value;
-      return {
+      serialized.push({
         question_id: item.question_id,
         question_option_id: parsedOptionId,
         ...(hasDistinctText ? { answer_text: item.answer_text } : {}),
-      };
+      });
+      continue;
     }
 
     // Checkbox (multi-choice): preserve existing array answer_value behavior (201 verified).
     if (Array.isArray(serializedValue)) {
+      if (serializedValue.length === 0 && isBlankAnswerText(item.answer_text)) {
+        continue;
+      }
       const isMirroredSelectionText = item.answer_text === item.answer_value;
-      return {
+      serialized.push({
         question_id: item.question_id,
         answer_text: isMirroredSelectionText ? null : item.answer_text ?? null,
         answer_value: serializedValue,
-      };
+      });
+      continue;
+    }
+
+    // Skip empty / unanswered / label-only entries so POST /api/v1/medical_records stays valid.
+    const hasText = !isBlankAnswerText(item.answer_text);
+    const hasScalarValue =
+      typeof serializedValue === 'string' && serializedValue.trim().length > 0;
+    if (!hasText && !hasScalarValue) {
+      continue;
     }
 
     // Text / free-text: send answer_text only, omit answer_value.
-    const hasText =
-      typeof item.answer_text === 'string' && item.answer_text.length > 0;
     if (
       hasText &&
-      (serializedValue === null || item.answer_text === item.answer_value)
+      (serializedValue === null ||
+        !hasScalarValue ||
+        item.answer_text === item.answer_value)
     ) {
-      return {
+      serialized.push({
         question_id: item.question_id,
         answer_text: item.answer_text,
-      };
+      });
+      continue;
     }
 
     // Backward compatibility for legacy/other answer shapes.
-    return {
+    serialized.push({
       question_id: item.question_id,
       ...(item.question_option_id !== undefined
         ? { question_option_id: item.question_option_id }
         : {}),
       answer_text: item.answer_text ?? null,
       answer_value: serializedValue,
-    };
-  });
+    });
+  }
+
+  return serialized;
 }
 
 export const patientRecordRepository = {
@@ -1133,8 +1265,10 @@ export const patientRecordRepository = {
   },
 
   /**
-   * `GET /api/v1/patients/{patient_id}/medical-records/history` (query `status?`).
-   * Maps `ExamHistoryResponse[]` into `PaginatedResponse<MedicalRecordSummary>`.
+   * Fetches patient medical records by merging:
+   * - `GET /api/v1/medical-records?page=1&size=50` (Spring Page `data.content`, filtered by `patient_id`)
+   * - `GET /api/v1/patients/{patient_id}/medical-records/history` (best-effort exam/doctor/follow-up metadata)
+   * Keeps authoritative `status` from `/medical-records` and filters by `params?.status` after merging.
    */
   async getMyMedicalRecords(
     params?: MedicalRecordListParams,
@@ -1144,47 +1278,112 @@ export const patientRecordRepository = {
     }
 
     const patientId = resolvePatientId(params?.patient_id);
-    const path = patientId
-      ? `/api/v1/patients/${encodeURIComponent(
-          patientId,
-        )}/medical-records/history`
-      : '/api/v1/medical-records';
-    const queryParams = params?.status ? { status: params.status } : undefined;
 
-    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
-      path,
-      queryParams ? { params: queryParams } : undefined,
-    );
-    const rawData = response.data.data;
-
-    if (Array.isArray(rawData)) {
-      const historyItems = z.array(examHistoryResponseSchema).parse(rawData);
-      const mappedAll = historyItems.map(item =>
-        mapExamHistoryToSummary(item, patientId ?? ''),
+    if (!patientId) {
+      const queryParams = params?.status
+        ? { status: params.status }
+        : undefined;
+      const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+        '/api/v1/medical-records',
+        queryParams ? { params: queryParams } : undefined,
       );
-      // Deduplicate by record_id, keeping the latest visit/exam per medical record.
-      const byRecordId = new Map<string, MedicalRecordSummary>();
-      for (const summary of mappedAll) {
-        const prev = byRecordId.get(summary.id);
-        if (!prev || (summary.visit_number ?? 0) >= (prev.visit_number ?? 0)) {
-          byRecordId.set(summary.id, summary);
-        }
+      const rawData = response.data.data;
+      if (
+        rawData &&
+        typeof rawData === 'object' &&
+        !Array.isArray(rawData) &&
+        Array.isArray((rawData as Record<string, unknown>).items)
+      ) {
+        return paginatedSummarySchema.parse(rawData);
       }
-      const mapped = Array.from(byRecordId.values());
+      const list = extractMedicalRecordList(rawData)
+        .map(item => mapRawMedicalRecordToSummary(item, ''))
+        .filter((item): item is MedicalRecordSummary => item !== null);
+      const filtered = params?.status
+        ? list.filter(item => item.status === params.status)
+        : list;
       const page = params?.page ?? 1;
-      const limit = params?.limit ?? (mapped.length > 0 ? mapped.length : 20);
-      const total_records = mapped.length;
-      const total_pages = Math.max(1, Math.ceil(total_records / limit));
+      const limit =
+        params?.limit ?? (filtered.length > 0 ? filtered.length : 20);
       return {
-        items: mapped,
+        items: filtered,
         page,
         limit,
-        total_records,
-        total_pages,
+        total_records: filtered.length,
+        total_pages: Math.max(1, Math.ceil(filtered.length / limit)),
       };
     }
 
-    return paginatedSummarySchema.parse(rawData);
+    const historyPath = `/api/v1/patients/${encodeURIComponent(
+      patientId,
+    )}/medical-records/history`;
+
+    const [recordsSettled, historySettled] = await Promise.allSettled([
+      apiClient.get<SlideApiEnvelope<unknown>>('/api/v1/medical-records', {
+        params: { page: 1, size: 50 },
+      }),
+      apiClient.get<SlideApiEnvelope<unknown>>(historyPath),
+    ]);
+
+    if (
+      recordsSettled.status === 'rejected' &&
+      historySettled.status === 'rejected'
+    ) {
+      throw recordsSettled.reason;
+    }
+
+    const recordsList: MedicalRecordSummary[] = [];
+    if (recordsSettled.status === 'fulfilled') {
+      const rawItems = extractMedicalRecordList(
+        recordsSettled.value.data?.data,
+      );
+      for (const rawItem of rawItems) {
+        const mapped = mapRawMedicalRecordToSummary(rawItem, patientId);
+        if (mapped && String(mapped.patient_id) === String(patientId)) {
+          recordsList.push(mapped);
+        }
+      }
+    }
+
+    const historyList: MedicalRecordSummary[] = [];
+    if (historySettled.status === 'fulfilled') {
+      const rawHistoryData = historySettled.value.data?.data;
+      if (Array.isArray(rawHistoryData)) {
+        const parsedHistory = z
+          .array(examHistoryResponseSchema)
+          .safeParse(rawHistoryData);
+        if (parsedHistory.success) {
+          for (const entry of parsedHistory.data) {
+            historyList.push(mapExamHistoryToSummary(entry, patientId));
+          }
+        }
+      } else if (
+        rawHistoryData &&
+        typeof rawHistoryData === 'object' &&
+        Array.isArray((rawHistoryData as Record<string, unknown>).items)
+      ) {
+        const parsedPage = paginatedSummarySchema.safeParse(rawHistoryData);
+        if (parsedPage.success) {
+          historyList.push(...parsedPage.data.items);
+        }
+      }
+    }
+
+    const merged = mergeMedicalRecordSummaries(recordsList, historyList);
+    const filtered = params?.status
+      ? merged.filter(item => item.status === params.status)
+      : merged;
+    const page = params?.page ?? 1;
+    const limit = params?.limit ?? (filtered.length > 0 ? filtered.length : 20);
+    const total_records = filtered.length;
+    const total_pages = Math.max(1, Math.ceil(total_records / limit));
+    return {
+      items: filtered,
+      page,
+      limit,
+      total_records,
+      total_pages,
+    };
   },
 
   /**

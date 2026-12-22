@@ -214,26 +214,30 @@ describe('patientRecordRepository (EPIC-06)', () => {
     ]);
 
     jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
-    jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
-      data: {
-        code: '1000',
+    jest
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
         data: {
-          items: [
-            {
-              id: 501,
-              patient_id: 201,
-              template_id: 10,
-              status: 'pending',
-              created_at: '2026-12-01T08:00:00Z',
-            },
-          ],
-          page: '2',
-          limit: '10',
-          total_records: '25',
-          total_pages: '3',
+          code: '1000',
+          data: {
+            content: [
+              {
+                record_id: 501,
+                patient_id: 'pat-1',
+                template_id: 10,
+                status: 'pending',
+                created_at: '2026-12-01T08:00:00Z',
+              },
+            ],
+          },
         },
-      },
-    });
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [],
+        },
+      });
 
     const pageResult = await patientRecordRepository.getMyMedicalRecords({
       page: 2,
@@ -241,8 +245,9 @@ describe('patientRecordRepository (EPIC-06)', () => {
     });
     expect(pageResult.page).toBe(2);
     expect(pageResult.limit).toBe(10);
-    expect(pageResult.total_records).toBe(25);
-    expect(pageResult.total_pages).toBe(3);
+    expect(pageResult.total_records).toBe(1);
+    expect(pageResult.total_pages).toBe(1);
+    expect(pageResult.items[0].id).toBe('501');
   });
 
   it('calls new team backend endpoints and maps ExamHistoryResponse fields', async () => {
@@ -251,35 +256,70 @@ describe('patientRecordRepository (EPIC-06)', () => {
     const postSpy = jest.spyOn(apiClient, 'post');
     const putSpy = jest.spyOn(apiClient, 'put');
 
-    getSpy.mockResolvedValueOnce({
-      data: {
-        code: '1000',
-        data: [
-          {
-            record_id: 701,
-            record_type: 'chronic',
-            exam_id: 801,
-            status: 'in_progress',
-            visit_number: 3,
-            exam_date: '2026-12-01',
-            doctor_id: 55,
-            doctor: { doctor_id: 55, full_name: 'BS. Trần B' },
-            clinic: { clinic_id: 9, name: 'Phòng khám Da liễu 2' },
-            exam_session_type: 'follow_up',
-            follow_up_date: '2026-12-15',
+    getSpy
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            content: [
+              {
+                record_id: 701,
+                patient_id: 'pat-1',
+                record_type: 'chronic',
+                status: 'in_progress',
+                created_at: '2026-12-01T08:00:00Z',
+              },
+              {
+                record_id: 711,
+                patient_id: 'pat-1',
+                record_type: 'acute',
+                status: 'pending',
+                created_at: '2026-12-03T08:00:00Z',
+              },
+              {
+                record_id: 999,
+                patient_id: 'other-patient',
+                record_type: 'acute',
+                status: 'pending',
+                created_at: '2026-12-03T08:00:00Z',
+              },
+            ],
           },
-        ],
-      },
-    });
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [
+            {
+              record_id: 701,
+              record_type: 'chronic',
+              exam_id: 801,
+              status: 'draft',
+              visit_number: 3,
+              exam_date: '2026-12-01',
+              doctor_id: 55,
+              doctor: { doctor_id: 55, full_name: 'BS. Trần B' },
+              clinic: { clinic_id: 9, name: 'Phòng khám Da liễu 2' },
+              exam_session_type: 'follow_up',
+              follow_up_date: '2026-12-15',
+            },
+          ],
+        },
+      });
     const history = await patientRecordRepository.getMyMedicalRecords({
       status: 'in_progress',
     });
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/medical-records', {
+      params: { page: 1, size: 50 },
+    });
     expect(getSpy).toHaveBeenCalledWith(
       '/api/v1/patients/pat-1/medical-records/history',
-      { params: { status: 'in_progress' } },
     );
+    expect(history.items).toHaveLength(1);
     expect(history.items[0]).toMatchObject({
       id: '701',
+      status: 'in_progress',
       exam_id: '801',
       visit_number: 3,
       follow_up_date: '2026-12-15',

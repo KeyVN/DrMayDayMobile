@@ -31,8 +31,16 @@ import {
 } from '../hooks/useMediaUploadQueue';
 import {
   mapImagePickerAssetToMediaFile,
+  normalizeLocalMediaUri,
+  normalizeMediaMimeType,
+  validateMediaBatch,
   type MediaFileInput,
 } from '../services/imageValidator';
+import { compressImage } from '../services/imageCompressor';
+import {
+  registerPendingLocalUpload,
+  removePendingLocalUpload,
+} from '../services/pendingLocalUploads';
 import {
   requestCameraAccess,
   requestLibraryAccess,
@@ -48,8 +56,24 @@ export interface MediaPickerStripProps {
   isOffline?: boolean;
   onAttachmentsChange?: (attachments: MediaAttachment[]) => void;
   queue?: UseMediaUploadQueueReturn;
+  /**
+   * When true and `uploadParams` has no `record_id` / `medical_record_id`,
+   * keeps validated & compressed photos locally and registers them for
+   * automatic upload once the record is created (avoids HTTP 400).
+   */
+  deferUploadWhenNoRecordId?: boolean;
   testID?: string;
   style?: StyleProp<ViewStyle>;
+}
+
+const DEFERRED_LOCAL_LABEL = 'Đã chọn — tự tải lên khi nộp hồ sơ';
+
+interface LocalDeferredItem {
+  localId: string;
+  uri: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
 }
 
 function mapPickerAssetsToFiles(assets: readonly Asset[]): MediaFileInput[] {
@@ -86,6 +110,7 @@ export function MediaPickerStrip({
   isOffline,
   onAttachmentsChange,
   queue: externalQueue,
+  deferUploadWhenNoRecordId = false,
   testID = 'media-picker-strip',
   style,
 }: MediaPickerStripProps): React.JSX.Element {
@@ -100,11 +125,29 @@ export function MediaPickerStrip({
   const activeQueue = externalQueue ?? internalQueue;
   const effectiveOffline = isOffline ?? activeQueue.isOffline;
   const [pickerError, setPickerError] = useState<string | null>(null);
+  const [localItems, setLocalItems] = useState<LocalDeferredItem[]>([]);
 
-  const slotsLeft = Math.max(0, activeQueue.remainingSlots - savedCount);
-  const totalCount = activeQueue.items.length + savedCount;
+  const hasRecordId = Boolean(
+    uploadParams?.record_id?.trim() || uploadParams?.medical_record_id?.trim(),
+  );
+  const isDeferredMode =
+    deferUploadWhenNoRecordId && !hasRecordId && !externalQueue;
+
+  const displayedItemsCount = isDeferredMode
+    ? localItems.length
+    : activeQueue.items.length;
+  const slotsLeft = Math.max(
+    0,
+    activeQueue.maxFiles - displayedItemsCount - savedCount,
+  );
+  const totalCount = displayedItemsCount + savedCount;
 
   const canAddMore = !disabled && !effectiveOffline && slotsLeft > 0;
+
+  const handleRemoveLocalItem = useCallback((localId: string) => {
+    removePendingLocalUpload(localId);
+    setLocalItems(prev => prev.filter(item => item.localId !== localId));
+  }, []);
 
   const handlePickerResponse = useCallback(
     (response: ImagePickerResponse) => {
@@ -130,13 +173,81 @@ export function MediaPickerStrip({
         setPickerError(`Chỉ được đính kèm tối đa ${activeQueue.maxFiles} ảnh.`);
         return;
       }
+      const files = mapPickerAssetsToFiles(assets.slice(0, slotsLeft));
+      if (isDeferredMode) {
+        const validation = validateMediaBatch(
+          files,
+          localItems.length + savedCount,
+          activeQueue.maxFiles,
+        );
+        const validationMsg =
+          validation.limitError?.message ??
+          validation.rejected[0]?.error.message ??
+          null;
+        setPickerError(validationMsg);
+        if (validation.accepted.length === 0) {
+          return;
+        }
+        validation.accepted.forEach((file, idx) => {
+          const normalizedUri = normalizeLocalMediaUri(file.uri);
+          const localId = file.localId ?? `local-deferred-${Date.now()}-${idx}`;
+          const mimeType =
+            normalizeMediaMimeType(
+              file.mimeType,
+              file.fileName || normalizedUri,
+            ) || 'image/jpeg';
+          const initialEntry: LocalDeferredItem = {
+            localId,
+            uri: normalizedUri,
+            fileName: file.fileName,
+            mimeType,
+            sizeBytes: file.sizeBytes ?? 0,
+          };
+          registerPendingLocalUpload({
+            ...initialEntry,
+            params: uploadParams ? { ...uploadParams } : undefined,
+          });
+          setLocalItems(prev => [...prev, initialEntry]);
+
+          compressImage(normalizedUri)
+            .then(compressedUri => {
+              if (
+                typeof compressedUri === 'string' &&
+                compressedUri.trim().length > 0 &&
+                compressedUri !== normalizedUri
+              ) {
+                const updatedEntry: LocalDeferredItem = {
+                  ...initialEntry,
+                  uri: compressedUri,
+                };
+                registerPendingLocalUpload({
+                  ...updatedEntry,
+                  params: uploadParams ? { ...uploadParams } : undefined,
+                });
+                setLocalItems(prev =>
+                  prev.map(item =>
+                    item.localId === localId ? updatedEntry : item,
+                  ),
+                );
+              }
+            })
+            .catch(() => {
+              // Keep validated original URI if compression fails
+            });
+        });
+        return;
+      }
       setPickerError(null);
-      activeQueue.enqueueFiles(
-        mapPickerAssetsToFiles(assets.slice(0, slotsLeft)),
-        uploadParams,
-      );
+      activeQueue.enqueueFiles(files, uploadParams);
     },
-    [activeQueue, slotsLeft, uploadParams],
+    [
+      activeQueue,
+      isDeferredMode,
+      localItems.length,
+      savedCount,
+      slotsLeft,
+      uploadParams,
+    ],
   );
 
   const handlePickFromLibrary = useCallback(async () => {
@@ -313,7 +424,79 @@ export function MediaPickerStrip({
         />
       </View>
 
-      {activeQueue.items.length > 0 ? (
+      {isDeferredMode && localItems.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.stripContent,
+            { gap: theme.spacing.sm, marginTop: theme.spacing.md },
+          ]}
+        >
+          {localItems.map(item => (
+            <View
+              key={item.localId}
+              testID={`media-local-item-${item.localId}`}
+              style={[
+                styles.card,
+                theme.shadows.sm,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.primaryBorder,
+                  borderRadius: theme.radii.md,
+                  padding: theme.spacing.sm,
+                },
+              ]}
+            >
+              <Image
+                source={{ uri: item.uri }}
+                style={[styles.thumbnail, { borderRadius: theme.radii.sm }]}
+                resizeMode="cover"
+              />
+              <Text
+                testID={`media-local-status-${item.localId}`}
+                style={[
+                  styles.statusText,
+                  {
+                    color: theme.colors.primary,
+                    fontSize: theme.typography.caption,
+                  },
+                ]}
+              >
+                {DEFERRED_LOCAL_LABEL}
+              </Text>
+              <View style={styles.cardActions}>
+                <Pressable
+                  testID={`media-local-remove-${item.localId}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Xóa ${item.fileName}`}
+                  disabled={disabled}
+                  onPress={() => handleRemoveLocalItem(item.localId)}
+                  style={[
+                    styles.itemActionButton,
+                    {
+                      minHeight: theme.touchTarget.min,
+                      borderColor: theme.colors.danger,
+                      borderRadius: theme.radii.sm,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.itemActionText,
+                      { color: theme.colors.danger },
+                    ]}
+                  >
+                    Xóa
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
+
+      {!isDeferredMode && activeQueue.items.length > 0 ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}

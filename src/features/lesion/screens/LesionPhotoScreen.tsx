@@ -25,9 +25,9 @@ import {
 } from '../../../core/ui';
 import { AiPredictResultPanel } from '../../ai-predict/components/AiPredictResultPanel';
 import { useAiPredict } from '../../ai-predict/hooks/useAiPredict';
+import { resolveActiveRecordIdFromServer } from '../../media/api/mediaRepository';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
 import { useMediaUploadQueue } from '../../media/hooks/useMediaUploadQueue';
-import { checkUas7Eligibility } from '../../uas7/api/uas7Repository';
 import {
   createLesionPhoto,
   deleteLesionPhoto,
@@ -101,14 +101,11 @@ export function LesionPhotoScreen({
 
   const eligibilityQuery = useQuery({
     queryKey: ['lesion', 'active-record-eligibility'],
-    queryFn: () => checkUas7Eligibility(),
+    queryFn: () => resolveActiveRecordIdFromServer(),
     enabled: shouldResolveLiveRecordId,
   });
 
-  const resolvedLiveRecordId =
-    eligibilityQuery.data?.active_record_id != null
-      ? String(eligibilityQuery.data.active_record_id).trim()
-      : '';
+  const resolvedLiveRecordId = eligibilityQuery.data?.trim() ?? '';
 
   const resolvedRecordId =
     explicitRecordId ||

@@ -1,179 +1,152 @@
-# Báo cáo Tổng kết Phát hành Kỹ thuật — `DrMayDayMobile` (`EPIC-12b4b`)
+# Báo cáo Tổng kết Phát hành Kỹ thuật — `DrMayDayMobile` (`feat/sync-team-api-170`)
 
-- **Phiên bản / Mốc đo hiện tại**: Nhánh `main` (tính từ HEAD `084a92a`, đồng bộ ngày `2026-12-12`).
-- **Phạm vi**: Tổng kết kỹ thuật toàn bộ **Wave 0 → Wave 4.5** (`EPIC-01` → `EPIC-12`), **Wave 1–3 Gap Remediation**, **Warm Paper & Ink V3 + Không gian khám Bác sĩ V3** (14 màn hình `doctor-clinical` / 9 nhóm CSU–CIndU, `DoctorPatientRecords`, `DoctorCreateMedicalRecord`, `DoctorSchedule`, PROMs, Offline Draft Sync), các cải tiến UX/Media (sửa điểm UAS7, gợi ý thuốc `/medicines`, `DatePickerField`, keyboard avoidance, banner đổi mật khẩu, bản vá media/MIME iOS) và đồng bộ **13/14 module** với `DrMayDayBackend` trên Railway HTTPS.
-
----
-
-## 1. Đối chiếu Phạm vi: 37 Task nguồn, 12 EPIC Tickets, Gap Remediation & Đợt phát hành V3
-
-Toàn bộ **37 task Mobile** từ `Quan_ly_cong_viec_nhom-1.xlsx` đã được gom thành **12 tracer-bullet EPIC** (`EPIC-01` → `EPIC-12`) và hoàn thành qua **5 Wave** (Wave 0 → Wave 4) + **Wave 4.5**, sau đó mở rộng qua **Gap Remediation** và **Warm Paper & Ink V3**:
-
-| EPIC         | Tên hạng mục                                                                     | Wave                                    | Trạng thái hiện tại | Ghi chú triển khai hiện hành                                                                                                                                                     |
-| ------------ | -------------------------------------------------------------------------------- | --------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EPIC-01`    | Khung ứng dụng lõi, Nav, Theme, Network, Storage & Contracts                     | Wave 0.0 & 0                            | **Hoàn thành**      | `src/core/**`, `src/contracts/*.contract.ts` (11 file), `USE_MOCK` (14 cờ), Zod coercion, mã `1000/1001` & `2xxx–8xxx`, Warm Paper & Ink V3 (`tokens.ts`)                        |
-| `EPIC-02`    | A1: Xác thực, Lưu JWT, Quên MK/OTP & Đổi MK                                      | Wave 1                                  | **Hoàn thành**      | `auth` (`false`) & `signup` (`IS_TEST_RUNTIME`) đều nối Railway thật; hỗ trợ chọn role `PATIENT`/`DOCTOR`, Email auth, Silent Refresh Token & `SuccessBanner` sau đổi MK         |
-| `EPIC-03`    | A1: Hồ sơ cá nhân & Cấu hình thông báo                                           | Wave 1                                  | **Hoàn thành**      | `profileMapper` 2 chiều (`/profile/person`, `/profile/patient`, `/profile/employee` + `/branches`), `DatePickerField` BHYT; `notificationSettings` đồng bộ 2 chiều server + MMKV |
-| `EPIC-04`    | D5: Pipeline Media Upload 2 bước (tối đa 10 ảnh, song song 3)                    | Wave 1                                  | **Hoàn thành**      | `MediaUploadQueue`, nén `1920px` JPG `0.8`, timeout `60s`, validate `1003`/`1006`/`1008`, tương thích iOS `PHPicker`/HEIC/`syncCompressedMediaMetadata`                          |
-| `EPIC-05`    | A2: Dynamic Form Engine (4 tầng, rẽ nhánh, `< 500ms`, MMKV)                      | Wave 2                                  | **Hoàn thành**      | `visibilityEngine` (cycle protection, `allowEditPatientSections`), `answerReducer`, `formValidator`, `DatePickerField`, `sanitizeExampleHint`, giữ-rồi-strip                     |
-| `EPIC-06`    | A2: Bệnh nhân — Phân loại, Tạo & Lịch sử Bệnh án, XN & Đơn thuốc                 | Wave 3                                  | **Hoàn thành**      | `medrec01–03/05/06/08/10/13` (hỗ trợ `draft`/`pending`), `lab02`, đọc cache MMKV Read-only khi offline                                                                           |
-| `EPIC-07`    | A4: Chấm & Sửa điểm UAS7 hằng ngày (`HSS7`/`ISS7`/`note`), chặn `1010` & Biểu đồ | Wave 1                                  | **Hoàn thành**      | `uas701/02/04` + **`PUT /api/v1/uas7-scores/:scoreId`** (sửa điểm & chọn ngày quá khứ bằng `DatePickerField`), `uas7Calculator`, `Uas7ChartCard`                                 |
-| `EPIC-08`    | A3: Theo dõi tổn thương da 3 cấp & Body Map SVG                                  | Wave 2                                  | **Hoàn thành**      | `Episode → Location (BodyMapSvg) → Photo (start/peak/normal)`, `DatePickerField`, `lesionValidator`                                                                              |
-| `EPIC-09`    | A3: `AiPredictClient` độc lập (5s timeout, fallback) & Nối `LesionPhotoScreen`   | Wave 2 (`09a`) & Wave 3 (`09b`)         | **Hoàn thành**      | `aiPredictClient` tách khỏi `apiClient` (`POST /predict`), hard timeout `5s`, fallback nhập tay cả `hives_count` & `local_auas`                                                  |
-| `EPIC-10`    | B: Luồng Bác sĩ — Tìm/Tạo BN, Pending Queue, Chi tiết & Chốt ca                  | Wave 1 (`10a`), Wave 3 (`10b1`, `10b2`) | **Hoàn thành**      | Đã nâng cấp lên không gian **Doctor V3** (4 tab đáy, `DoctorHome`, `DoctorPatientRecords`, `DoctorCreateMedicalRecord`, `DoctorSchedule`, 14 màn `doctor-clinical`)              |
-| `EPIC-11`    | B: Luồng Bác sĩ — Chỉ định Xét nghiệm, Nhập kết quả & Kê đơn                     | Wave 2                                  | **Hoàn thành**      | `lab01/02`, `PUT .../result`, `rx01`, **`GET /api/v1/medicines`** (gợi ý thuốc tối đa 5 mục trên `PrescriptionScreen` & `DoctorDrugOrderSheet`)                                  |
-| `EPIC-12b0`  | D: Kiểm thử tích hợp sớm Wave 1–2 & Benchmark Dynamic Form                       | Wave 3                                  | **Hoàn thành**      | `coreFlowsAndBenchmark.test.tsx` (`6/6` PASS) & [`docs/uat/BENCHMARK_DYNAMIC_FORM.md`](./uat/BENCHMARK_DYNAMIC_FORM.md)                                                          |
-| `EPIC-12b1`  | D: Firebase Native SDK, Post-Login `token01`, Build & HTTPS/TLS                  | Wave 4                                  | **Hoàn thành**      | `@react-native-firebase/app` & `messaging` (guard an toàn khi thiếu config), `network_security_config`, `AppDelegate`/ATS, `coverageThreshold >= 80%`                            |
-| `EPIC-12b2`  | D: Kiểm thử tích hợp & UAT Luồng Bệnh nhân + Deep-link                           | Wave 4                                  | **Hoàn thành**      | `patientFlow.test.tsx` (`7/7` PASS) & [`docs/uat/UAT_PATIENT.md`](./uat/UAT_PATIENT.md)                                                                                          |
-| `EPIC-12b3`  | D: Kiểm thử tích hợp & UAT Luồng Bác sĩ + Cô lập Role                            | Wave 4                                  | **Hoàn thành**      | `doctorFlow.test.tsx` (**`6/6` PASS**, gồm 2 test tích hợp V3 mới) & [`docs/uat/UAT_DOCTOR.md`](./uat/UAT_DOCTOR.md)                                                             |
-| `EPIC-12b4a` | D: Tài liệu Hướng dẫn Sử dụng (Patient & Doctor) & `README.md`                   | Wave 4                                  | **Hoàn thành**      | [`docs/USER_GUIDE.md`](./USER_GUIDE.md) & [`README.md`](../README.md)                                                                                                            |
-| `EPIC-12b4b` | D: Checklist Backend (`USE_MOCK`) & Báo cáo Tổng kết Phát hành                   | Wave 4                                  | **Hoàn thành**      | [`docs/BACKEND_SWITCH_CHECKLIST.md`](./BACKEND_SWITCH_CHECKLIST.md) & [`docs/RELEASE_REPORT.md`](./RELEASE_REPORT.md)                                                            |
-| **Wave 4.5** | Bugfix Gate trước Release Gate                                                   | Wave 4.5                                | **Hoàn thành**      | Vá flaky `ProfileNavigator.test.tsx` (`waitFor`) & nâng `mediaUploadQueue.ts` vượt ngưỡng `80%` branches                                                                         |
-
-### 1.1. Bổ sung Gap Remediation (Wave 1–3, `2026-12-10`)
-
-| Hạng mục                                   | Repo              | Trạng thái     | Điểm mới đã triển khai                                                                                                                                                                                                                                                                             |
-| ------------------------------------------ | ----------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Mobile UX & Profile Bác sĩ** (`02`)      | `DrMayDayMobile`  | **Hoàn thành** | Đăng xuất gọi `POST /api/v1/auth/logout` thật; Bác sĩ xem/cập nhật cơ sở qua `GET/PUT /api/v1/profile/employee` & `GET /api/v1/branches`; bấm bệnh nhân điều hướng sang **`DoctorPatientRecords`** (nâng cấp thêm từ `87cdc20`).                                                                   |
-| **Silent Refresh & Email Auth** (`09`)     | `DrMayDayMobile`  | **Hoàn thành** | `interceptors.ts` hỗ trợ silent refresh token `single-flight` (`POST /api/v1/auth/refresh`) khi gặp `401`/`3001`–`3003`/`9998`; lưu/xoay vòng `refresh_token` trong Keychain; hỗ trợ đăng nhập & khôi phục mật khẩu bằng **Email** ngoài SĐT.                                                      |
-| **FCM Foreground & 2-way Settings** (`10`) | `DrMayDayMobile`  | **Hoàn thành** | `ForegroundNotificationBanner` & `usePushNotificationListener` nhận push khi app đang mở (`onForegroundMessage`), tự refresh Inbox và deep-link; `notificationSettingsRepository` đồng bộ 2 chiều `GET/PUT /api/v1/notification-settings` với cache MMKV.                                          |
-| **Backend Gap Remediation** (`01, 03–08`)  | `DrMayDayBackend` | **Hoàn thành** | `SchemaUpgradeRunner` tự nâng cấp DB Railway; `POST /api/v1/auth/refresh` + Email/OTP fallback; 9 API Form Builder CRUD; `Department` CRUD; `CloudinaryStorageService`; `FirebasePushNotificationSender` + `notification-settings` + `PrescriptionNotificationListener` + `Uas7ReminderScheduler`. |
-
-### 1.2. Phát hành Warm Paper & Ink V3 & Cải tiến sau Wave 1–3 (`2026-12-10` → `2026-12-12`)
-
-| Hạng mục / Mốc commit                                                              | Phạm vi & Điểm mới đã bàn giao trên `main`                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Warm Paper & Ink V3 Design System** (`9ff796c`)                                  | Chuẩn hóa bảng màu giấy ấm & mực tối (`src/core/theme/tokens.ts`), 5 trọng lượng font `Be Vietnam Pro` (`assets/fonts/`), mở rộng `src/core/ui/` lên **21 tệp** (`WarmCard`, `V3Badges`, `V3DataDisplay`, `BottomSheetModal`, `FilterChip`, `SegmentedControl`, `DatePickerField`, `SuccessBanner`, `useKeyboardAvoidance`...).                                                                                                                                                               |
-| **Doctor Clinical V3 Workspace** (`9ff796c`, `d472cd2`)                            | Không gian Bác sĩ 4 tab (`Trang chủ`, `Bệnh nhân`, `Lịch khám`, `Hồ sơ`), `DoctorWorkspaceNavigator` **24 routes**, **14 màn hình `src/features/doctor-clinical/screens/*`** phủ đủ **9 nhóm CSU/CIndU** (`MAN`) / **8 nhóm** (`CAP`), **5 adapters** (gồm **Offline Draft Sync** 15 loại `pendingOps`, `promsLocalAdapter`, `doctorSignAdapter`, `hisSourceAdapter`), hub tự động tạo `POST /api/v1/exams`, tích hợp `GET /api/v1/doctor/schedule` và `GET/PUT /api/v1/exams/:examId/proms`. |
-| **Hồ sơ theo Bệnh nhân & Tạo bệnh án hộ** (`87cdc20`, `91c58cd`)                   | Thêm **`DoctorPatientRecordsScreen`** (kiểm tra hồ sơ active tránh lỗi `1010`) và **`DoctorCreateMedicalRecordScreen`** (`DynamicFormWizard` với `allowEditPatientSections`, tự link ảnh & tự claim sang Hub); sửa điểm UAS7 (`PUT /api/v1/uas7-scores/:scoreId`), gợi ý danh mục thuốc (`GET /api/v1/medicines`).                                                                                                                                                                            |
-| **UX, Quyền Media & Tương thích iOS** (`602a803`, `f846ef8`, `f392778`, `084a92a`) | `DatePickerField` (hỗ trợ mở nội tuyến trong `BottomSheetModal`), nâng cấp keyboard avoidance & chống cắt viền bo tròn, `SuccessBanner` sau đổi mật khẩu, bảo vệ quyền camera/thư viện, bản vá iOS `PHPickerViewController` + chuẩn hóa MIME (`image/jpg`/`heif`/`heic`) + `syncCompressedMediaMetadata` sau nén, và tài liệu build/test iPhone không cần Mac ([`docs/IOS_SIDELOAD_TESTING.md`](./IOS_SIDELOAD_TESTING.md)).                                                                  |
+- **Phiên bản / Mốc đo hiện tại**: Nhánh tích hợp `feat/sync-team-api-170` (đồng bộ `origin/feat/sync-team-api-170`), **HEAD `e1bfcd1`** (`e1bfcd12611db15f816fd8a253c032641cf36178`, `fix(profile): preserve server date_of_birth when birth year is unchanged`, ngày **`2026-12-22`**). Nhánh `main` (`e107d69`) được bảo toàn nguyên vẹn kết nối Railway HTTPS.
+- **Môi trường Backend trên nhánh tích hợp**: `TEAM_API_BASE_URL = http://160.191.46.107:8090` (**`14/15` module** nối API thật ở runtime qua `USE_MOCK` — `auth`/`profile`: `false`, `12` module dùng `IS_TEST_RUNTIME`; chỉ `aiPredict: true` còn mock fallback `5s`).
+- **Quy mô mã nguồn thực đo (`e1bfcd1`)**: **`226` tệp** `.ts`/`.tsx` trong `src/` (**`90.325` LOC**, gồm **`54` tệp màn hình `*Screen.tsx`**), **`15` contracts**, **`39` tệp `src/core/`**, **`172` tệp `src/features/`** qua **`14` phân hệ**; **`112` tệp** kiểm thử trong `__tests__/` (**`44.610` LOC**).
+- **Phạm vi phát hành**: Toàn bộ nền tảng **Wave 0 → Wave 4.5** (`EPIC-01` → `EPIC-12`), **Gap Remediation**, **Warm Paper & Ink V3 + Doctor Clinical V3** trên `main`, cộng **3 đợt nâng cấp lớn & Deep QA thực chiến 2 vai trò trên `160.191.46.107:8090`**:
+  1. **Đợt 1 (`2026-12-20`)** — Đồng bộ 170 API chuẩn nhóm (`sync-team-api-170`, 13 briefs, Wave 1–4, chốt tại `25a5973`).
+  2. **Đợt 2 (`2026-12-20`)** — Hoàn thiện 9 tính năng Sàng lọc Bệnh nhân (`patient-screening-phase2`, 10 briefs, Wave 1–4, chốt tại `5a7e3ea`).
+  3. **Đợt 3 (`2026-12-21`)** — Đồng bộ 100% chi tiết Mockup 17 slides (`mockup-slide-parity`, 6 briefs, Wave 1–3, chốt tại `fec9317`).
+  4. **Deep QA thực chiến 2 vai trò trên `160.191.46.107:8090` (`2026-12-21` → `2026-12-22`)** — Sửa hợp đồng live Bác sĩ & Bệnh nhân (`87b7784` → `b55e8a4`), sửa trọn bộ lỗi P0/P1/P2 từ Patient Deep QA 20 hạng mục (`1c80b6b` → `845b050`, 8 briefs Wave 1–3), căn chỉnh contract staging (`ea52ce0`) và giữ nguyên `date_of_birth` khi năm sinh không đổi (`e1bfcd1`).
 
 ---
 
-## 2. Tổng kết Kiến trúc theo 6 ADR (`0001` → `0006`)
+## 1. Đối chiếu Phạm vi: Nền tảng V3 & 3 Đợt Nâng cấp trên `feat/sync-team-api-170`
 
-| ADR          | Quyết định kiến trúc                                                    | Hiện thực trong mã nguồn                                                                                                                                                                                                    |
-| ------------ | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **ADR-0001** | React Native Community CLI thuần + TypeScript                           | RN `0.88.1`, React `19.3.0`, TS `6.x`, Node `>= 22.11.0`, New Arch + Hermes; Android Gradle `9.4.1` / SDK `24–37`; iOS `15.1+`, Xcode `26+`, `use_frameworks: dynamic`                                                      |
-| **ADR-0002** | `Slide APIs` + Clinical V3 Contracts & `USE_MOCK` theo module           | **14 cờ** tại [`src/core/config/mockConfig.ts`](../src/core/config/mockConfig.ts): **13/14 module nối API thật trên runtime** (`auth`/`profile`: `false`, **11** module: `IS_TEST_RUNTIME`), chỉ `aiPredict: true` còn mock |
-| **ADR-0003** | 1 ứng dụng đa Role (`PATIENT`/`DOCTOR`), Feature-First, Warm Paper V3   | `RootNavigator` tách `AuthStack`, `PatientTabs` (5 tab), `DoctorRootStack` (4 tab V3 + 24 routes + modal `ClinicalFlow`); Silent Refresh Token `single-flight` trước khi dọn Keychain + MMKV                                |
-| **ADR-0004** | MMKV mã hóa Read-Only + Mở rộng Hybrid Draft Sync cho Bác sĩ V3         | Tách 2 instance MMKV (`drmayday-medical-cache` mã hóa vs `drmayday-preferences`); giữ Read-Only cho Bệnh nhân/tác vụ chốt, bổ sung hàng đợi **Offline Draft Sync (15 ops)** cho 9 nhóm lâm sàng Bác sĩ V3                   |
-| **ADR-0005** | Dynamic Form Engine: Zod coercion, Multi-step Section, giữ-rồi-strip    | `zodCoercion.ts` (4 helper); `DynamicFormWizard` phục vụ 4 màn (`Create/Detail` Bệnh nhân, `DoctorCreateMedicalRecord`, legacy `DoctorCaseDetail`); Bác sĩ V3 9 nhóm dùng Structured Forms riêng                            |
-| **ADR-0006** | Upload ảnh (2 bước Slide APIs / 1 bước V3) & `AiPredictClient` fallback | `MediaUploadQueue` (`img01` → `ansimg01`/`lphoto01`, timeout `60s`, nén `1920px` JPG `0.8`, vá iOS `PHPicker`/MIME) + nhánh 1 bước `POST /api/v1/attachments` của Bác sĩ V3; `aiPredictClient` timeout cứng `5s`            |
+### 1.1. Tổng kết Nền tảng Wave 0 → Wave 4.5, Gap Remediation & Warm Paper & Ink V3 (`main@e107d69`)
 
----
+Toàn bộ **37 task Mobile** từ `Quan_ly_cong_viec_nhom-1.xlsx` được gom thành **12 tracer-bullet EPIC** (`EPIC-01` → `EPIC-12`), hoàn thành qua Wave 0 → Wave 4.5, mở rộng qua Gap Remediation (`2026-12-10`) và Warm Paper & Ink V3 (`2026-12-12`):
 
-## 3. Kết quả Kiểm thử & Bảng Coverage Thực đo
+| EPIC / Mốc | Tên hạng mục | Wave | Trạng thái | Ghi chú triển khai hiện hành |
+| --- | --- | --- | --- | --- |
+| `EPIC-01` | Khung ứng dụng lõi, Nav, Theme, Network, Storage & Contracts | Wave 0.0 & 0 | **Hoàn thành** | `src/core/**` (39 tệp), `src/contracts/*.contract.ts` (15 tệp), `USE_MOCK` (15 cờ), Zod coercion, Warm Paper & Ink V3 |
+| `EPIC-02` | A1: Xác thực, Lưu JWT, Quên MK/OTP & Đổi MK | Wave 1 | **Hoàn thành** | `auth` (`false`) & `signup` (`IS_TEST_RUNTIME`); Silent Refresh `/refresh-token` `single-flight`, Email/SĐT, `SuccessBanner` sau đổi MK |
+| `EPIC-03` | A1: Hồ sơ cá nhân & Cấu hình thông báo | Wave 1 | **Hoàn thành** | `profileMapper` 2 chiều (`/person`, `/patient`, `/employee`, `/branches`), upload/xóa avatar thật, `DatePickerField`, đồng bộ 2 chiều `/notification-settings` |
+| `EPIC-04` | D5: Pipeline Media Upload (tối đa 10 ảnh, song song 3) | Wave 1 | **Hoàn thành** | `MediaUploadQueue`, nén `1920px` JPG `0.8`, timeout `60s`, validate `1003`/`1006`/`1008`, tương thích iOS `PHPicker`/HEIC |
+| `EPIC-05` | A2: Dynamic Form Engine (4 tầng, rẽ nhánh, `< 500ms`, MMKV) | Wave 2 | **Hoàn thành** | `visibilityEngine` (ẩn/hiện cấp câu hỏi + cấp Section `B.3`/`B.4`, cycle protection), `answerReducer`, `formValidator`, `matrix_cards`, `medication_list`, `organ_3tier` |
+| `EPIC-06` | A2: Bệnh nhân — Phân loại, Tạo & Lịch sử Bệnh án, XN & Đơn thuốc | Wave 3 | **Hoàn thành** | `POST /api/v1/medical_records`, lịch sử `/patients/{id}/medical-records/history`, XN đủ mọi `exams`, Đơn thuốc + `/stop-instructions`, Báo cáo B.9/B.10 |
+| `EPIC-07` | A4: Chấm & Sửa điểm UAS7 hằng ngày, Dải 7 ngày & Nhật ký AAS7 | Wave 1 / Đợt 1 | **Hoàn thành** | `/uas7-scores*`, `/patients/{id}/uas7-cycles`, `Uas7SevenDayStrip`, chặn `409`/`1005`, `Aas7DiaryScreen` 3 ca giờ (`0h–8h`, `8h–16h`, `16h–0h`) |
+| `EPIC-08` | A3: Theo dõi tổn thương da 3 cấp & Body Map SVG | Wave 2 | **Hoàn thành** | `Episode → Location (BodyMapSvg 10 vùng) → Photo (start/peak/normal)`, `record_id` 3 cấp, giờ VN UTC+7, nhãn Việt |
+| `EPIC-09` | A3: `AiPredictClient` độc lập (`5s` timeout, fallback) | Wave 2–3 | **Hoàn thành** | Instance Axios riêng (`POST /predict`), hard timeout `5s` + `AbortController`, fallback nhập tay `hives_count` & `local_auas` |
+| `EPIC-10` | B: Luồng Bác sĩ V3 (4 tab, Bệnh nhân, Lịch khám, Pending, Hub) | Wave 1–3 / V3 | **Hoàn thành** | `DoctorHome`, `DoctorPatientsList`, `DoctorPatientRecords` (+ BHYT), `DoctorCreateMedicalRecord`, `DoctorSchedule`, 14 màn `doctor-clinical` (9 nhóm CSU/CIndU) |
+| `EPIC-11` | B: Cận lâm sàng, Kê đơn & Ngừng thuốc | Wave 2 / V3 | **Hoàn thành** | `/lab-results`, `/prescriptions`, `/stop-instructions`, autocomplete danh mục thuốc `/medicines`, Offline Draft Sync `15` ops |
+| `EPIC-12b0–b4b` | Kiểm thử tích hợp, Benchmark, Firebase SDK, UAT & Docs | Wave 3–4.5 | **Hoàn thành** | `coreFlowsAndBenchmark` (`6/6`), `patientFlow` (`7/7`), `doctorFlow` (`6/6`), Firebase guard an toàn, `coverageThreshold >= 80%`, tài liệu đầy đủ |
 
-### 3.1. Kết quả chạy Gate trên `main` (`2026-12-12`)
+### 1.2. Đợt 1 (`2026-12-20`) — Đồng bộ 170 API chuẩn nhóm (`sync-team-api-170`, 13 briefs, chốt tại `25a5973`)
 
-- **Mobile (`DrMayDayMobile`)**:
-  - `npm run typecheck` (`tsc --noEmit`): **PASS** (`0` errors)
-  - `npm run lint` (`eslint .`): **PASS** (`0` errors, `1` warning tại `App.tsx:22:5` `no-void`)
-  - `npm test` (`jest --watchAll=false`): **PASS** — **`86/86` test suites, `665/665` tests** (`17.034 s`)
-  - `npm run test:ci -- --coverage`: **PASS** — **`86/86` test suites, `665/665` tests** (`68.86 s`), đạt 100% `coverageThreshold` trong `jest.config.js` (`>= 80%` ở cả 4 chỉ số `statements`, `branches`, `functions`, `lines` cho `./src/core/` và toàn bộ 9 pure engines/validators).
-- **Backend (`DrMayDayBackend`)** _(mốc xác minh trước đó trên `main` sau Wave 3)_:
-  - `.\mvnw.cmd -B test`: **BUILD SUCCESS** — **319** test suites, **911** tests, `0` errors, `0` failures, `0` skipped.
+Đối chiếu đặc tả 170 API (Google Sheet) trực tiếp với live OpenAPI `http://160.191.46.107:8090/v3/api-docs` (168 operations):
 
-### 3.2. Bảng Coverage Tổng thể & `src/core/**` (Thực đo `2026-12-12`, Mục tiêu `>= 80%`)
+- **Wave 1 (`cb78843`, `#01`)**: Chốt `api.contract.ts`, bảng **13 mã `1000–1012`** (`1000` thành công, `1001–1012` lỗi chuẩn) tại `errorCodes.ts`, Silent Refresh `/api/v1/auth/refresh-token` (`single-flight`) và cấu hình cleartext HTTP có phạm vi cho staging `160.191.46.107`.
+- **Wave 2 (`5f975f5`, `#02`–`#06`)**: Đồng bộ toàn bộ repository/mapper của `auth` (`/register`, `/refresh-token`), `profile` (+ `PUT/DELETE /profile/avatar`), `notifications` (`/notifications/token`), `media` (`/attachments`), `lesion` (`/lesion-episodes`, query params locations/photos), `dynamic-form` (`/templates/all`, `/medical_records`, `/answers`), `medical-record` (`/patients/{id}/medical-records/history`), `uas7` (`/uas7-scores*`, `/uas7-cycles*`), `doctor` (`/doctor/patients/search`), `clinical` (`lab-results`, `prescriptions`, `stop-instructions`), `proms` và `activity-assessments`.
+- **Wave 3 (`5812b37`, `#07`–`#11`, `#13`)**: Thêm module `triage` (`/api/v1/triage/red-alert*`, gọi `115`), Nhật ký `AAS7` (`/api/v1/aas7-scores*`) + dải 7 ngày `Uas7SevenDayStrip`, Báo cáo trước tái khám **B.9** (`/exams/{id}/pre-visit-report`) + hiển thị ngày hẹn tái khám & dặn dò, tự lưu nháp MMKV cho Dynamic Form BN (`formDraftStore`), hiển thị **Số thẻ & Hạn BHYT** phía Bác sĩ (`DoctorPatientRecords`, `DoctorPreExamSummary`), và sửa sạch 15 test suites cũ (từ 71/86 lên `93/93` suites xanh).
+- **Wave 4 (`25a5973`, `#12`)**: Review diff, khắc phục phát hiện review (`1a76ce5`) và chốt nhánh tích hợp Đợt 1.
 
-| Phạm vi                                                                          | % Stmts    | % Branch   | % Funcs    | % Lines    | Đánh giá mục tiêu `>= 80%`                                                                              |
-| -------------------------------------------------------------------------------- | ---------- | ---------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------- |
-| **All files**                                                                    | **83.66**  | **73.38**  | **86.12**  | **83.83**  | Stmts/Funcs/Lines đạt `> 80%` trên toàn bộ codebase đã mở rộng V3                                       |
-| `src/core/api` (`apiClient`, `errorCodes`, `interceptors`, `zodCoercion`)        | **94.81**  | **85.87**  | **100.00** | **94.79**  | **Đạt**                                                                                                 |
-| `src/core/config/mockConfig.ts`                                                  | **100.00** | **50.00**  | **100.00** | **100.00** | Stmts đạt; Branch `50%` (nhánh `Platform.OS === 'android'` dòng `40`)                                   |
-| `src/core/navigation` (7 files)                                                  | **98.64**  | **90.19**  | **100.00** | **98.59**  | **Đạt**                                                                                                 |
-| `src/core/session/sessionStore.ts`                                               | **83.60**  | **84.44**  | **100.00** | **83.33**  | **Đạt** (cả 4 chỉ số `> 80%`)                                                                           |
-| `src/core/storage` (`QueryPersistProvider`, `keychainTokenStore`, `mmkvStorage`) | **66.66**  | **54.16**  | **78.57**  | **67.46**  | `keychainTokenStore.ts`: `100%`; `mmkvStorage.ts`: `79.31%` / `80.00%`; tổng `./src/core/` đạt `>= 80%` |
-| `src/core/theme` (`ThemeProvider`, `tokens`)                                     | **100.00** | **100.00** | **100.00** | **100.00** | **Đạt**                                                                                                 |
-| `src/core/ui` (21 files)                                                         | **89.30**  | **86.88**  | **84.74**  | **90.63**  | **Đạt**                                                                                                 |
+### 1.3. Đợt 2 (`2026-12-20`) — Hoàn thiện 9 tính năng Sàng lọc Bệnh nhân (`patient-screening-phase2`, 10 briefs, chốt tại `5a7e3ea`)
 
-### 3.3. Bảng Coverage Pure Engines & Validators (Thực đo `2026-12-12`, khóa tại `jest.config.js`)
+Triển khai trọn vẹn Mục `4, 5, 6, 7, 8, 9, 11, 12, 13` theo đối soát `Doi_soat_chuc_nang_DrMayDay.xlsx` và `Mobile_app_mockup_slide_deck-2.pptx` (slide p6–p15), đưa quy mô lên `106/106` suites:
 
-| Module / File                                           | % Stmts    | % Branch  | % Funcs    | % Lines    | Đánh giá `coverageThreshold >= 80%` |
-| ------------------------------------------------------- | ---------- | --------- | ---------- | ---------- | ----------------------------------- |
-| `src/features/ai-predict/api/aiPredictClient.ts`        | **100.00** | **96.15** | **100.00** | **100.00** | **Đạt**                             |
-| `src/features/dynamic-form/engine/visibilityEngine.ts`  | **97.59**  | **93.42** | **100.00** | **97.40**  | **Đạt**                             |
-| `src/features/dynamic-form/engine/answerReducer.ts`     | **100.00** | **95.00** | **100.00** | **100.00** | **Đạt**                             |
-| `src/features/dynamic-form/engine/formValidator.ts`     | **100.00** | **96.29** | **100.00** | **100.00** | **Đạt**                             |
-| `src/features/notifications/services/deepLinkRouter.ts` | **97.14**  | **94.93** | **100.00** | **97.05**  | **Đạt**                             |
-| `src/features/lesion/utils/lesionValidator.ts`          | **99.26**  | **98.38** | **100.00** | **99.26**  | **Đạt**                             |
-| `src/features/clinical/utils/clinicalValidators.ts`     | **98.43**  | **89.83** | **100.00** | **98.43**  | **Đạt**                             |
-| `src/features/media/services/mediaUploadQueue.ts`       | **100.00** | **88.09** | **100.00** | **100.00** | **Đạt**                             |
-| `src/features/uas7/utils/uas7Calculator.ts`             | **100.00** | **93.75** | **100.00** | **100.00** | **Đạt**                             |
+- **Wave 1 (`41a64cd`, `#01`–`#04`)**:
+  - Ẩn/hiện cấp **Section** (`B.3`/`B.4` theo `B.2`) trên `visibilityEngine.ts` + fallback 56 câu `B.1–B.10` (`chronicBTemplateFallback.ts`).
+  - Module mới `patient-screening`: contract `patientScreening.contract.ts`, kho MMKV mã hóa `screeningDraftStore.ts`, màn `AllergyTriggerScreeningScreen` (4 nhóm dị nguyên, tái phản ứng, phản vệ, bệnh nền).
+  - Màn `AcuteGuidanceScreen` tư vấn mức độ Nhánh A (`< 6 tuần`: theo dõi tại nhà vs đến viện, mốc quay lại viện).
+  - Màn `ChronicSubgroupGuidanceScreen` định hướng 4 phân nhóm mạn (`CSU`, `CIndU`, `CSU+CIndU`, phù mạch đơn thuần) + giải thích thang điểm `UAS7`/`AAS7`.
+- **Wave 2 (`6fdb1a1`, `#05`–`#07`)**:
+  - Màn `PhotoComparisonScreeningScreen` chụp ảnh mới & so sánh ảnh lần trước.
+  - Engine đánh giá nguy cơ + màn `RiskWarningScreeningScreen` nêu rõ căn cứ nhập viện + nút xem **cơ sở y tế gần nhất** (`/api/v1/branches` + mở bản đồ).
+  - Kiểu câu hỏi `matrix_cards` (tách ma trận thành thẻ dọc) và `medication_list` (danh sách thuốc nhiều dòng `+ Thêm`/`Xóa` + chụp vỏ thuốc qua `MediaPickerStrip`).
+- **Wave 3 (`3e7be61`, `#08`–`#09`)**: Thẻ **3 tầng theo cơ quan** (`OrganThreeTierSection`: da, hô hấp, tuần hoàn, tiêu hóa) + fallback 9 phần `A.1–A.9`, cùng `screeningPrefillMapper` truyền state prefill Bước 3 sang `B.3`/`B.4`/`B.7` và nối liền luồng `ClassifyStart → Bước 3 → Tư vấn → CreateMedicalRecord`.
+- **Wave 4 (`5a7e3ea`, `#10`)**: Review diff, full gate `coverage >= 80%`, chốt Đợt 2.
 
----
+### 1.4. Đợt 3 (`2026-12-21`) — Đồng bộ 100% chi tiết Mockup 17 Slides (`mockup-slide-parity`, 6 briefs, chốt tại `fec9317`)
 
-## 4. Tách biệt Kết quả: Jest Integration vs Build Native vs Device UAT
+- **Wave 1 (`b37ce0d`, `9c5d34d`, `0e486ae`, `e4de68b` — `#01`, `#02`, `#03`, `#05`)**:
+  - **Slide 1 & 3**: Bước 0 Báo động đỏ **trước đăng nhập** (`LoginScreen` → `RedAlertScreeningScreen`), tự đính kèm (`auto-attach`) sau đăng nhập **chỉ áp dụng vai trò `PATIENT`** (`b6f7408`), và **Màn `0.3` hướng dẫn sơ cứu chờ 115**.
+  - **Slide 10–14**: Đồng bộ `chronicBTemplateFallback.ts` (`matrix_cards` `B.3c`, `medication_list` `B.6`, 10 đề mục chuẩn, 7 mục `B.7` + *Viêm nhiễm mạn tính*) & `screeningPrefillMapper.ts`.
+  - **Slide 15**: Hoàn thiện `PreVisitReportScreen` (câu trấn an `B.9a`, 5 chip tác dụng phụ `B.9b`, `PreVisitPhotoTimelineCard` `B.10`).
+  - **Slide 16**: Đồng bộ 3 ca giờ trên `Aas7DiaryScreen` (`0h–8h`, `8h–16h`, `16h–0h`), disclaimer bản dịch AAS7 và hướng dẫn chọn `UAS7`/`AAS7`.
+- **Wave 2 (`8d7fabc`, `#04`)**: Bổ sung `SectionMapSheet` (`A.map`/`B.map`) trên `DynamicFormWizard`, chip mốc nhanh `A.1` và thẻ trực quan Bước 2 trên `ClassifyStartScreen`.
+- **Wave 3 (`fec9317`, `#06`)**: Full gate và chốt nhánh tích hợp Đợt 3 (giữ ngoài phạm vi 2 mục bị chặn bởi Backend/Bác sĩ: Slide 4 Mã HIS/Chiều cao/Cân nặng & Slide 16 câu hỏi chi tiết UCT/AECT/DLQI/CU-Q2oL).
 
-### 4.1. Jest Integration & Benchmark (Môi trường JS / Mock)
+### 1.5. Deep QA thực chiến 2 vai trò trên `160.191.46.107:8090` (`2026-12-21` → `2026-12-22`)
 
-- **Suite [`__tests__/integration/coreFlowsAndBenchmark.test.tsx`](../__tests__/integration/coreFlowsAndBenchmark.test.tsx)** (`EPIC-12b0`): **PASS `6/6` tests**:
-  1. Auth + Keychain/MMKV + `RootNavigator` + Profile + Logout.
-  2. UAS7 Daily Score (`HSS7`/`ISS7`, chặn `1010`, khóa offline ADR-0004).
-  3. Media Queue + Dynamic Form rẽ nhánh 2 cấp + giữ-rồi-strip.
-  4. **Dynamic Form Benchmark `< 500ms`** trên fixture `tmpl-benchmark-50` (50 câu hỏi, 5 sections): **8 ms** (initial render + section switch), `DynamicFormWizard.test.tsx` (`8/8` tests): **17 ms** (theo [`docs/uat/BENCHMARK_DYNAMIC_FORM.md`](./uat/BENCHMARK_DYNAMIC_FORM.md)).
-  5. Notifications & Deep-link Role Isolation (`CROSS_ROLE_DENIED`).
-  6. Doctor Home / Patients List / Search / Create & Clinical (`docpat01/02`, `lab01`, kết quả XN, `rx01`, chặn `1009`).
-- **Suite [`__tests__/integration/patientFlow.test.tsx`](../__tests__/integration/patientFlow.test.tsx)** (`EPIC-12b2` — [`docs/uat/UAT_PATIENT.md`](./uat/UAT_PATIENT.md)): **PASS `7/7` tests** (A1 Auth/Profile/Logout, A2 Classify + Dynamic Form rẽ nhánh + `trigger_image_upload` + `medrec03`, Offline Read-only MMKV + khóa UAS7, A4 UAS7 + chặn `1010`, A3 Lesion 3 cấp + AI Predict fallback, A2 Clinical Read `lab02` & đơn thuốc, Notification Inbox + Deep-link Role Isolation).
-- **Suite [`__tests__/integration/doctorFlow.test.tsx`](../__tests__/integration/doctorFlow.test.tsx)** (`EPIC-12b3` — [`docs/uat/UAT_DOCTOR.md`](./uat/UAT_DOCTOR.md)): **PASS `6/6` tests**:
-  1. Cô lập Role 2 chiều (`Doctor` ↔ `Patient`) & Deep-link.
-  2. Tìm/Tạo BN (`docpat01`/`02`) + Hàng đợi Pending (`medrec04`/`06`/`07`) + chặn `1010`.
-  3. Chi tiết ca + `ClinicalFlow` + chốt & khóa `medrec11`.
-  4. Bảo mật `401`/`9998`/`3003` & chặn sai bác sĩ `1009`.
-  5. **Điều hướng `DoctorTabs` V3** (4 tab đáy `Trang chủ` / `Bệnh nhân` / `Lịch khám` / `Hồ sơ`).
-  6. **Doctor V3 E2E toàn tuyến**: `DoctorHome` → `DoctorPreExamSummary` → `DoctorDataSource` → `DoctorClinicalRecordHub` → 10 màn bước lâm sàng (9 nhóm CSU/CIndU) → `DoctorRecordReviewSign` → Done → `DoctorHome`.
-
-### 4.2. Kiểm chứng Build Native (Android / iOS)
-
-- **Android Gradle Build** (đo thực tế trên `main` không có `android/app/google-services.json`, môi trường OpenJDK `25.0.4.1` LTS, Android SDK `android-35`/`android-37.0`, Gradle `9.4.1`, `@react-native-firebase/app` & `messaging` `27.2.0` / Firebase BOM `35.2.0`):
-  - `.\android\gradlew.bat :app:tasks`: **PASS** (`22 s`).
-  - `.\android\gradlew.bat assembleDebug --no-daemon --console=plain`: **BUILD SUCCESSFUL in 5m 58s** (`423 actionable tasks`).
-- **iOS Build & Sideload**: Đã thiết lập workflow GitHub Actions **Build iOS Unsigned IPA** (`.github/workflows/ios-unsigned-ipa.yml`, runner `macos-15`, Xcode `26+`, `use_frameworks: dynamic`) cùng hướng dẫn sideload trên iPhone không cần MacBook tại [`docs/IOS_SIDELOAD_TESTING.md`](./IOS_SIDELOAD_TESTING.md); kiểm chứng chạy build local trên macOS giữ trạng thái `Pending macOS/Xcode run`.
-
-### 4.3. Device Smoke / Manual E2E & Live-API Check (Thiết bị thật / Emulator)
-
-Theo [`docs/uat/BENCHMARK_DYNAMIC_FORM.md`](./uat/BENCHMARK_DYNAMIC_FORM.md), [`docs/uat/UAT_PATIENT.md`](./uat/UAT_PATIENT.md), [`docs/uat/UAT_DOCTOR.md`](./uat/UAT_DOCTOR.md) và [`docs/IOS_SIDELOAD_TESTING.md`](./IOS_SIDELOAD_TESTING.md):
-
-- **Android Emulator Live E2E nền tảng (mốc `2026-12-09` trước V3 — `Medium_Phone_API_37.0` ↔ Railway HTTPS)**: `12/12` module nền tảng PASS (`47/47` ảnh chụp).
-- **Kiểm thử thủ công trên thiết bị thật (Android & iOS Sideload) cho các luồng V3 & sau Wave 1–3** (`13/14` module live gồm `doctorClinical`, `doctorSchedule`, `DoctorPatientRecords`, `DoctorCreateMedicalRecord`, PROMs, Offline Draft Sync, sửa điểm UAS7, gợi ý thuốc `/medicines`, Silent Refresh, Email auth, `notification-settings` 2 chiều, iOS `PHPicker`/HEIC upload, FCM Push với config thật, System Font Scale `1.3x–1.5x`): **`Pending manual device/live run`**.
+- **Vòng E2E QA 10 chặng Bác sĩ & Bệnh nhân (`87b7784` → `b55e8a4`)**:
+  - Đồng bộ payload live cho `/attachments`, `prescriptions`, `stop-instructions`, `lab-results`, `red-alert` dương tính, `lesion-episodes`, `doctor/patients`, `doctor/schedule`, `notification-settings` và bổ sung `liveContractRegressions.test.ts`.
+  - Bổ sung cơ chế fallback tự chủ an toàn khi server staging trả schema tối giản hoặc thiếu trường phụ.
+- **Vòng Patient Deep QA 20 hạng mục (`1c80b6b` → `845b050`, 8 briefs Wave 1–3)**:
+  - **Wave 1 (`3551669`, `#01`)**: Việt hóa tập trung thông báo lỗi tiếng Anh mặc định từ server & trích `field_errors` trong `errorCodes.ts`.
+  - **Wave 2 (`236dd34`, `ed76af5`, `7b14f4e`, `db4a5ec`, `7b374df`, `4aea5ee` — `#02`–`#07`)**: Tạo bệnh án BN (`POST /api/v1/medical_records`), Đơn thuốc + `/stop-instructions`, gộp XN đủ mọi `exams`, `PreVisit` B.9/B.10; Bước 3 Ảnh (`active_record_id`/local fallback) & Lesion 3 cấp (giờ VN, nhãn Việt, thu hẹp `1005`); `QuestionItem` chưa có `record_id`, sửa trùng `B.3a`, cảnh báo đỏ hô hấp `A.3` (`CAP_TU_KHAI`); payload Quên MK/Đặt lại MK (`phone_number`, `reset_token`, `confirm_password`), chặn banner đỏ `401` sau đăng xuất, hoàn thiện Signup; Profile & Avatar thật (`avatarUrl`, upload/xóa, bỏ `variant="doctor"`), gửi `street_address`; deep-link Thông báo (`general`/Đơn thuốc, `appointment`, `lab_result`, chip lọc `Đơn thuốc`) & UAS7/AAS7 (`409`/`1005` EN/VI, UTC+7, nhãn ngắn).
+  - **Wave 3 (`f2375e7`, `845b050` — `#08`)**: Sửa blocker review Wave 3, payload checkbox Form Builder, đồng bộ full gate `coverage >= 80%`.
+- **Căn chỉnh cuối trên staging (`ea52ce0` → `e1bfcd1`)**:
+  - `ea52ce0`: Đồng bộ contract cuối với `160.191.46.107:8090` trên `clinical`, `answerReducer`, `patientRecord`, `preVisitReport`, `profile`, `uas7`.
+  - `e1bfcd1`: Giữ nguyên `date_of_birth` từ server khi người dùng không đổi năm sinh trên `ProfileScreen`.
 
 ---
 
-## 5. Giới hạn Đã biết (Known Issues)
+## 2. Quy mô Mã nguồn & Kiến trúc hiện hành (`e1bfcd1`)
 
-- **Tổng hợp đến `2026-12-12`**: **`0` lỗi `priority/high`**.
-
-1. **`[bug]` `[priority/low]` Jest open handle / worker force-exit & `act(...)` warning**:
-   - Khi chạy full suite với `NavigationContainer` / `QueryClient` / `react-native-gifted-charts`, Jest báo `A worker process has failed to exit gracefully and has been force exited`, và `ClinicalScreens.test.tsx` in cảnh báo `act(...)` ở `LabRequestScreen` / `PrescriptionScreen`. Toàn bộ **`86/86` suites (`665/665` tests)** vẫn PASS; khuyến nghị chạy bằng `npm run test:ci`.
-2. **`[blocked]` Chỉ còn `1/14` module (`aiPredict`) bật `USE_MOCK: true` (ADR-0002)**:
-   - **`13/14` module** đã nối `DrMayDayBackend` thật trên runtime (`auth: false`, `profile: false`, **11** module dùng `IS_TEST_RUNTIME`); chỉ còn `aiPredict` chờ deploy dịch vụ Python AI riêng (vẫn có fallback nhập tay sau `5000ms`).
-3. **`[triage]` Script E2E Android legacy & Kiểm thử live thiết bị cho V3 / iOS / FCM**:
-   - `scripts/e2e-android-emulator.mjs` vẫn đang bám chế độ mock + UI Bác sĩ pre-V3 (3 tab), cần cập nhật theo Doctor V3 (4 tab). Ngoài ra chờ cấu hình `google-services.json` / `GoogleService-Info.plist` + `FCM_ENABLED=true` và chạy checklist UAT V3/iOS sideload trên thiết bị thật.
+| Phân vùng | Số tệp (`.ts`/`.tsx`) | LOC | Chi tiết phân bổ |
+| --- | :---: | :---: | --- |
+| **`src/contracts/`** | **15** | `3.056` | `aas7`, `api`, `auth`, `clinical`, `doctorClinicalV3`, `lesion`, `media`, `medicalRecord`, `notification`, `patientScreening`, `preVisitReport`, `profile`, `template`, `triage`, `uas7` |
+| **`src/core/`** | **39** | `7.009` | `api` (4), `config` (1 — **15 cờ `USE_MOCK`**), `navigation` (7), `session` (1), `storage` (3), `theme` (2), `ui` (21 tệp Warm Paper & Ink V3) |
+| **`src/features/`** | **172** | `80.260` | **14 phân hệ**: `ai-predict=4, auth=13, clinical=7, doctor=19, doctor-clinical=30, dynamic-form=16, lesion=10, media=8, medical-record=17, notifications=10, patient-screening=14, profile=8, triage=5, uas7=11` |
+| **Tổng `src/`** | **226** | **90.325** | Gồm **54 tệp màn hình (`*Screen.tsx`)**: Dùng chung (`8`), Bệnh nhân (`20`), Bác sĩ V3 (`26`) |
+| **Tổng `__tests__/`** | **112** | **44.610** | **`112` test suites, `980` test cases** (`0` snapshots, `0` failures) |
+| **Tầng Native** | **10** | `322` | Android (`7` tệp, `143` LOC) + iOS (`3` tệp, `179` LOC) → **Tái sử dụng mã nguồn `99,64%`** |
 
 ---
 
-## 6. Khung Mô tả PR Release Tổng hợp (Wave 0 → Warm Paper & Ink V3)
+## 3. Kết quả Full Gate & Bảng Coverage Thực đo (`2026-12-22`, HEAD `e1bfcd1`)
 
-```markdown
-## Summary
+### 3.1. Kết quả Cổng Chất lượng Tự động
 
-Tổng hợp phát hành `DrMayDayMobile` (React Native `0.88.1` + TypeScript `6.x`) hoàn chỉnh luồng Bệnh nhân (A1–A4), Không gian khám Bác sĩ V3 (14 màn hình / 9 nhóm CSU–CIndU) và đồng bộ **13/14 module** với `DrMayDayBackend` (Railway HTTPS):
+- `npm run typecheck` (`tsc --noEmit`): **PASS** (`0` errors)
+- `npm run lint` (`eslint .`): **PASS** (`0` errors, `0` warnings)
+- `npm run test:ci -- --coverage`: **PASS** (`35.93 s`) — **`112/112` test suites, `980/980` tests** (`0` snapshots, `0` failures)
+- Đạt **100% `coverageThreshold`** trong `jest.config.js` (`>= 80%` cả 4 chỉ số cho `./src/core/` và 9 pure engines/validators).
 
-- **Wave 0 (`EPIC-01`)**: Core architecture (`api`, `storage` MMKV + Keychain, `session`, `theme`, `ui`, `navigation`, `config/USE_MOCK`), 11 contracts & Zod coercion.
-- **Wave 1–3 (`EPIC-02..12b0`)**: Auth, Profile mapper 2 chiều, MediaUploadQueue 2 bước, UAS7 & biểu đồ, Dynamic Form Engine 4 tầng (`< 500ms`), Lesion 3 cấp + BodyMap SVG, Standalone `AiPredictClient` (5s fallback), Lab & Prescription, Notification Inbox & Deep-link Router.
-- **Wave 4–4.5 (`EPIC-12b1..12b4b`) & Gap Remediation**: Firebase Native SDK + HTTPS/TLS guard, Silent Refresh Token `single-flight`, Email auth, `POST /api/v1/auth/logout`, Hồ sơ Bác sĩ (`/profile/employee` + `/branches`), `ForegroundNotificationBanner` FCM và đồng bộ 2 chiều `GET/PUT /api/v1/notification-settings`.
-- **Warm Paper & Ink V3 & Hậu Wave 1–3**: Hệ thiết kế Warm Paper & Ink (`Be Vietnam Pro`, 21 UI files), 4 tab Bác sĩ V3 + 24 routes (`DoctorHome`, `DoctorSchedule`, `DoctorPatientRecords`, `DoctorCreateMedicalRecord`, 14 màn `doctor-clinical` 9 nhóm CSU/CIndU), Hub auto-exam, PROMs (`/exams/:examId/proms`), Offline Draft Sync (15 ops), sửa điểm UAS7 (`PUT /uas7-scores/:scoreId`), gợi ý thuốc (`/medicines`), `DatePickerField`, banner đổi mật khẩu và bản vá tương thích iOS (`PHPicker`, HEIC/MIME, `syncCompressedMediaMetadata`, `docs/IOS_SIDELOAD_TESTING.md`).
+### 3.2. Bảng Coverage Tổng thể & `src/core/**`
 
-## Verification
+| Phạm vi | % Stmts | % Branch | % Funcs | % Lines | Ghi chú |
+| --- | :---: | :---: | :---: | :---: | --- |
+| **All files** | **84.91** | **73.87** | **87.77** | **85.02** | Toàn bộ `226` tệp `src/` |
+| `src/core/api` | **97.00** | **91.00** | **100.00** | **96.99** | **Đạt** |
+| `src/core/config` | **100.00** | **50.00** | **100.00** | **100.00** | Branch `50%` do nhánh `Platform.OS === 'android'` |
+| `src/core/navigation` | **98.64** | **90.19** | **100.00** | **98.59** | **Đạt** |
+| `src/core/session` | **88.88** | **88.88** | **100.00** | **88.75** | **Đạt** |
+| `src/core/storage` | **73.58** | **63.63** | **84.37** | **74.75** | Tổng `./src/core/` đạt `>= 80%` |
+| `src/core/theme` | **100.00** | **100.00** | **100.00** | **100.00** | **Đạt** |
+| `src/core/ui` | **89.01** | **87.01** | **85.00** | **90.29** | **Đạt** |
 
-- Mobile (`DrMayDayMobile` — `2026-12-12`):
-  - `npm run typecheck`: PASS (`0` errors)
-  - `npm run lint`: PASS (`0` errors, `1` warning tại `App.tsx:22:5`)
-  - `npm run test:ci -- --coverage`: PASS (`86/86` suites, `665/665` tests; All files `83.66%` Stmts / `73.38%` Branch / `86.12%` Funcs / `83.83%` Lines; 100% đạt `coverageThreshold >= 80%`)
-  - Integration suites: `coreFlowsAndBenchmark` (`6/6`, benchmark `8 ms`), `patientFlow` (`7/7`), `doctorFlow` (`6/6`)
-  - Android Gradle (`.\android\gradlew.bat assembleDebug --no-daemon`): **BUILD SUCCESSFUL in 5m 58s** (khi chưa có `google-services.json`)
-- Backend (`DrMayDayBackend`, mốc Wave 3):
-  - `.\mvnw.cmd -B test`: **BUILD SUCCESS** (`319` suites, `911` tests, `0` failures)
-- Device / Live E2E: Nền tảng pre-V3 đã PASS `12/12` module (`2026-12-09`); checklist thiết bị thật cho V3 & iOS Sideload ở trạng thái `Pending manual device/live run`.
-```
+### 3.3. Bảng Coverage 9 Pure Engines & Validators (`coverageThreshold >= 80%`)
+
+| Module / Tệp | % Stmts | % Branch | % Funcs | % Lines | Đánh giá |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| `src/features/ai-predict/api/aiPredictClient.ts` | **100.00** | **96.15** | **100.00** | **100.00** | **Đạt** |
+| `src/features/dynamic-form/engine/visibilityEngine.ts` | **99.13** | **93.68** | **100.00** | **99.08** | **Đạt** |
+| `src/features/dynamic-form/engine/answerReducer.ts` | **100.00** | **98.48** | **100.00** | **100.00** | **Đạt** |
+| `src/features/dynamic-form/engine/formValidator.ts` | **100.00** | **97.11** | **100.00** | **100.00** | **Đạt** |
+| `src/features/notifications/services/deepLinkRouter.ts` | **97.29** | **94.57** | **100.00** | **97.16** | **Đạt** |
+| `src/features/lesion/utils/lesionValidator.ts` | **99.26** | **98.38** | **100.00** | **99.26** | **Đạt** |
+| `src/features/clinical/utils/clinicalValidators.ts` | **98.43** | **89.83** | **100.00** | **98.43** | **Đạt** |
+| `src/features/media/services/mediaUploadQueue.ts` | **98.74** | **89.83** | **100.00** | **98.66** | **Đạt** |
+| `src/features/uas7/utils/uas7Calculator.ts` | **100.00** | **93.75** | **100.00** | **100.00** | **Đạt** |
+
+### 3.4. Integration / E2E Jest Suites
+
+- [`__tests__/integration/coreFlowsAndBenchmark.test.tsx`](../__tests__/integration/coreFlowsAndBenchmark.test.tsx): **PASS `6/6` tests** (benchmark Dynamic Form 50 câu `< 500ms`).
+- [`__tests__/integration/patientFlow.test.tsx`](../__tests__/integration/patientFlow.test.tsx): **PASS `7/7` tests** ([`docs/uat/UAT_PATIENT.md`](./uat/UAT_PATIENT.md)).
+- [`__tests__/integration/doctorFlow.test.tsx`](../__tests__/integration/doctorFlow.test.tsx): **PASS `6/6` tests** ([`docs/uat/UAT_DOCTOR.md`](./uat/UAT_DOCTOR.md)).
+
+---
+
+## 4. Điểm Phụ thuộc Backend / Bác sĩ & Giới hạn Đã biết
+
+1. **`[blocked][backend]` Endpoint `Quên mật khẩu` trên server staging `160.191.46.107:8090` đang trả HTTP `500`**: Client đã căn chỉnh đúng payload (`phone_number`, `reset_token`, `confirm_password`); không thao tác chức năng này trong demo trực tiếp cho tới khi Backend sửa lỗi `500`.
+2. **`[blocked][backend]` Dịch vụ AI Predict chưa deploy (`USE_MOCK.aiPredict = true`)**: **`14/15` module** đã nối API thật ở runtime (`auth`/`profile`: `false`, 12 module: `IS_TEST_RUNTIME`); chỉ còn `aiPredict` chờ deploy Python service riêng và cấu hình `AI_PREDICT_BASE_URL` (vẫn có fallback nhập tay sau `5000ms`).
+3. **`[constraint][backend]` Ràng buộc 5 enum nghề nghiệp trên server staging**: Backend staging chỉ chấp nhận chính xác 5 giá trị `'Cong nhan'`, `'Nong dan'`, `'Hoc sinh - Sinh vien'`, `'Can bo cong chuc'`, `'Khac'` (`profileMapper.ts`).
+4. **`[blocked][infra]` Hạ tầng Production (FCM, Cloudinary, SMTP)**: Cần bổ sung `android/app/google-services.json`, `ios/DrMayDayMobile/GoogleService-Info.plist`, bật `FCM_ENABLED=true` + `FIREBASE_CREDENTIALS_JSON`, đặt `APP_STORAGE_PROVIDER=cloudinary` và cấu hình `spring.mail.*`.
+5. **`[config][release]` Chuyển đổi `API_BASE_URL` khi merge `main`**: Nhánh `feat/sync-team-api-170` đang đặt `API_BASE_URL = TEAM_API_BASE_URL` (`http://160.191.46.107:8090`). **Bắt buộc** đổi về `PRODUCTION_API_BASE_URL` (`https://drmaydaybackend-production.up.railway.app`) và rà lại cấu hình cleartext HTTP trước khi merge vào `main` / build phát hành Store.
+6. **`[blocked][medical/backend]` Hai mục ngoài phạm vi Đợt 3 (Mockup 17 slides)**:
+   - *Slide 4*: Tra cứu Mã HIS và trường Chiều cao / Cân nặng trên `/api/v1/profile/patient` — chờ Backend mở schema/endpoint.
+   - *Slide 16*: Bộ câu hỏi chi tiết tiếng Việt chuẩn hóa cho `UCT`, `AECT`, `DLQI`, `CU-Q2oL` — chờ đội ngũ y khoa cung cấp.
+7. **`[triage][qa]` Kiểm thử trên iOS thật (Sideload) & thiết bị Android vật lý**: Quy trình xuất Unsigned IPA (`macos-15`, Xcode `26+`) đã sẵn sàng tại `.github/workflows/ios-unsigned-ipa.yml` và [`docs/IOS_SIDELOAD_TESTING.md`](./IOS_SIDELOAD_TESTING.md); kiểm chứng chạy thật trên iPhone giữ trạng thái `Pending manual device run`.

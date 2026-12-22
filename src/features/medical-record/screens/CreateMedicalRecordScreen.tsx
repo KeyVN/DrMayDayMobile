@@ -3,13 +3,17 @@ import { StyleSheet } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { RecordAnswerInput } from '../../../contracts/medicalRecord.contract';
-import type { DynamicFormAnswerValue } from '../../../contracts/template.contract';
+import type {
+  DynamicFormAnswerValue,
+  Template,
+} from '../../../contracts/template.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import {
   AlertBox,
   ErrorBanner,
+  LargeButton,
   ScreenContainer,
   SegmentedControl,
   StateView,
@@ -35,9 +39,18 @@ import {
   clearScreeningDraft,
   loadScreeningDraft,
 } from '../../patient-screening/storage/screeningDraftStore';
-import { patientRecordRepository } from '../api/patientRecordRepository';
+import { mediaRepository } from '../../media/api/mediaRepository';
+import {
+  clearPendingLocalUploads,
+  listPendingLocalUploads,
+} from '../../media/services/pendingLocalUploads';
+import {
+  isMedicalRecordConflictError,
+  patientRecordRepository,
+} from '../api/patientRecordRepository';
 import {
   PATIENT_RECORD_QUERY_KEYS,
+  readMyRecordsFromMmkvCache,
   saveRecordDetailToMmkvCache,
 } from '../hooks/usePatientRecordCache';
 
@@ -61,15 +74,82 @@ const SUBMISSION_MODES: ReadonlyArray<SegmentedOption<SubmissionStatus>> = [
   },
 ];
 
+function collectLabelQuestionIds(template?: Template | null): Set<string> {
+  const ids = new Set<string>();
+  if (!template) {
+    return ids;
+  }
+  for (const section of template.sections) {
+    for (const question of section.questions) {
+      if (question.question_type === 'label') {
+        ids.add(question.id);
+      }
+    }
+  }
+  return ids;
+}
+
 function mapAnswersToPayload(
   answers: DynamicFormAnswerValue[],
+  template?: Template | null,
 ): RecordAnswerInput[] {
-  return answers.map(item => ({
-    question_id: item.question_id,
-    question_option_id: item.question_option_id ?? null,
-    answer_text: item.answer_text ?? null,
-    answer_value: item.answer_value ?? null,
-  }));
+  const labelIds = collectLabelQuestionIds(template);
+  return answers
+    .filter(item => !labelIds.has(item.question_id))
+    .map(item => ({
+      question_id: item.question_id,
+      question_option_id: item.question_option_id ?? null,
+      answer_text: item.answer_text ?? null,
+      answer_value: item.answer_value ?? null,
+    }));
+}
+
+function uploadPendingLocalPhotosBestEffort(
+  recordId: string,
+  screeningPhotoUri?: string | null,
+  screeningAttachmentId?: string | null,
+): void {
+  const pending = listPendingLocalUploads();
+  clearPendingLocalUploads();
+
+  const queuedUris = new Set(pending.map(entry => entry.uri));
+  const tasks: Array<Promise<unknown>> = pending.map(entry =>
+    mediaRepository.uploadMedia({
+      uri: entry.uri,
+      fileName: entry.fileName,
+      mimeType: entry.mimeType,
+      sizeBytes: entry.sizeBytes,
+      params: {
+        ...entry.params,
+        record_id: recordId,
+      },
+    }),
+  );
+
+  const trimmedScreeningUri = screeningPhotoUri?.trim();
+  if (
+    trimmedScreeningUri &&
+    !screeningAttachmentId &&
+    !queuedUris.has(trimmedScreeningUri)
+  ) {
+    tasks.push(
+      mediaRepository.uploadMedia({
+        uri: trimmedScreeningUri,
+        fileName: `screening-${Date.now()}.jpg`,
+        mimeType: 'image/jpeg',
+        sizeBytes: 0,
+        params: {
+          record_id: recordId,
+          category: 'lesion',
+          purpose_category: 'lesion_photo',
+        },
+      }),
+    );
+  }
+
+  if (tasks.length > 0) {
+    Promise.allSettled(tasks).catch(() => undefined);
+  }
 }
 
 export function CreateMedicalRecordScreen({
@@ -86,6 +166,8 @@ export function CreateMedicalRecordScreen({
   );
   const [submitStatus, setSubmitStatus] = useState<SubmissionStatus>('pending');
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isConflictError, setIsConflictError] = useState(false);
+  const [conflictRecordId, setConflictRecordId] = useState<string | null>(null);
   const [draftResetKey, setDraftResetKey] = useState(0);
   const [savedDraftMeta, setSavedDraftMeta] = useState<{
     templateId: string;
@@ -182,7 +264,7 @@ export function CreateMedicalRecordScreen({
         {
           template_id: template.id,
           status: submitStatus,
-          answers: mapAnswersToPayload(answers),
+          answers: mapAnswersToPayload(answers, template),
         },
         {
           useFormBuilderEndpoint: true,
@@ -191,6 +273,11 @@ export function CreateMedicalRecordScreen({
       );
     },
     onSuccess: created => {
+      uploadPendingLocalPhotosBestEffort(
+        created.id,
+        screeningSession?.photoComparison?.newPhotoUri,
+        screeningSession?.photoComparison?.newAttachmentId,
+      );
       if (userId) {
         if (template?.id) {
           clearFormDraft(userId, template.id);
@@ -198,6 +285,8 @@ export function CreateMedicalRecordScreen({
         // Only clear screening draft after the record is persisted on the server.
         clearScreeningDraft(userId);
       }
+      setIsConflictError(false);
+      setConflictRecordId(null);
       setSavedDraftMeta(null);
       setDraftResetKey(prev => prev + 1);
       saveRecordDetailToMmkvCache(created);
@@ -211,14 +300,60 @@ export function CreateMedicalRecordScreen({
       });
     },
     onError: err => {
+      if (isMedicalRecordConflictError(err)) {
+        setIsConflictError(true);
+        setSubmitError(
+          'Bạn đã có hồ sơ bệnh án đang hoạt động hoặc đã hoàn tất nên không thể tạo mới.',
+        );
+        const cachedRecords = readMyRecordsFromMmkvCache();
+        const activeFromCache = cachedRecords?.find(
+          record =>
+            record.status === 'draft' ||
+            record.status === 'pending' ||
+            record.status === 'in_progress',
+        );
+        if (activeFromCache) {
+          setConflictRecordId(activeFromCache.id);
+        } else {
+          patientRecordRepository
+            .getMyMedicalRecords()
+            .then(page => {
+              const active = page.items.find(
+                record =>
+                  record.status === 'draft' ||
+                  record.status === 'pending' ||
+                  record.status === 'in_progress',
+              );
+              if (active) {
+                setConflictRecordId(active.id);
+              }
+            })
+            .catch(() => undefined);
+        }
+        return;
+      }
+      setIsConflictError(false);
+      setConflictRecordId(null);
       setSubmitError(
         err instanceof Error ? err.message : 'Không thể nộp hồ sơ bệnh án.',
       );
     },
   });
 
+  const handleOpenExistingRecord = useCallback(() => {
+    if (conflictRecordId) {
+      navigation.navigate('MedicalRecordDetail', {
+        medicalRecordId: conflictRecordId,
+      });
+      return;
+    }
+    navigation.navigate('MedicalRecordHistory');
+  }, [conflictRecordId, navigation]);
+
   const handleSubmit = async (answers: DynamicFormAnswerValue[]) => {
     setSubmitError(null);
+    setIsConflictError(false);
+    setConflictRecordId(null);
     if (isOffline) {
       setSubmitError(
         'Đang ngoại tuyến — không thể nộp bệnh án khi mất kết nối mạng.',
@@ -247,6 +382,28 @@ export function CreateMedicalRecordScreen({
     );
   }
 
+  const errorContent = submitError ? (
+    <>
+      <ErrorBanner
+        testID="create-record-error-banner"
+        message={submitError}
+        style={styles.headerItemSpacing}
+      />
+      {isConflictError ? (
+        <LargeButton
+          testID="create-record-open-existing-btn"
+          label="Mở hồ sơ hiện tại"
+          variant="secondary"
+          size="compact"
+          onPress={handleOpenExistingRecord}
+          style={styles.headerItemSpacing}
+        />
+      ) : null}
+    </>
+  ) : null;
+
+  const hasWizardReady = !isLoading && !isError && Boolean(template);
+
   const headerContent = (
     <>
       <SegmentedControl
@@ -257,11 +414,7 @@ export function CreateMedicalRecordScreen({
         style={styles.headerItemSpacing}
       />
 
-      <ErrorBanner
-        testID="create-record-error-banner"
-        message={submitError}
-        style={styles.headerItemSpacing}
-      />
+      {!hasWizardReady ? errorContent : null}
 
       {prefill.prefilledQuestionIds.length > 0 ? (
         <AlertBox
@@ -273,8 +426,6 @@ export function CreateMedicalRecordScreen({
       ) : null}
     </>
   );
-
-  const hasWizardReady = !isLoading && !isError && Boolean(template);
 
   return (
     <ScreenContainer
@@ -317,6 +468,7 @@ export function CreateMedicalRecordScreen({
             submitStatus === 'draft' ? 'Lưu bản nháp' : 'Nộp bệnh án'
           }
           headerContent={headerContent}
+          footerErrorContent={errorContent}
           onDraftSave={handleDraftSave}
           onClearDraft={handleClearDraft}
           onRedAlertTrigger={handleRedAlertTrigger}

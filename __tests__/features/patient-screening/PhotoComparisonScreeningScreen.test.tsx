@@ -25,7 +25,7 @@ import {
   listLesionLocationsByEpisode,
   listLesionPhotosByLocation,
 } from '../../../src/features/lesion/api/lesionRepository';
-import { checkUas7Eligibility } from '../../../src/features/uas7/api/uas7Repository';
+import { resolveActiveRecordIdFromServer } from '../../../src/features/media/api/mediaRepository';
 import {
   PhotoComparisonScreeningScreen,
   type PhotoComparisonScreeningScreenProps,
@@ -41,8 +41,8 @@ jest.mock('../../../src/features/lesion/api/lesionRepository', () => ({
   listLesionPhotosByLocation: jest.fn(),
 }));
 
-jest.mock('../../../src/features/uas7/api/uas7Repository', () => ({
-  checkUas7Eligibility: jest.fn(),
+jest.mock('../../../src/features/media/api/mediaRepository', () => ({
+  resolveActiveRecordIdFromServer: jest.fn(),
 }));
 
 const MOCK_UPLOADED_ATTACHMENT: MediaAttachment = {
@@ -78,9 +78,10 @@ jest.mock('../../../src/features/media/components/MediaPickerStrip', () => {
   };
 });
 
-const mockedCheckEligibility = checkUas7Eligibility as jest.MockedFunction<
-  typeof checkUas7Eligibility
->;
+const mockedResolveActiveRecordId =
+  resolveActiveRecordIdFromServer as jest.MockedFunction<
+    typeof resolveActiveRecordIdFromServer
+  >;
 
 const mockedListEpisodes = listLesionEpisodes as jest.MockedFunction<
   typeof listLesionEpisodes
@@ -173,13 +174,7 @@ describe('PhotoComparisonScreeningScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     lastCapturedUploadParams = undefined;
-    mockedCheckEligibility.mockResolvedValue({
-      eligible: true,
-      is_eligible: true,
-      active_record_id: 'rec-active-99',
-      medical_record_id: 'rec-active-99',
-      reason: null,
-    });
+    mockedResolveActiveRecordId.mockResolvedValue('rec-active-99');
     clearMedicalCache();
     getPreferencesMmkv().clearAll();
     useSessionStore.setState({
@@ -215,12 +210,17 @@ describe('PhotoComparisonScreeningScreen', () => {
 
     await render(
       wrapWithProviders(
-        <PhotoComparisonScreeningScreen navigation={navigation} route={route} />,
+        <PhotoComparisonScreeningScreen
+          navigation={navigation}
+          route={route}
+        />,
       ),
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('photo-comparison-previous-image')).toBeTruthy();
+      expect(
+        screen.getByTestId('photo-comparison-previous-image'),
+      ).toBeTruthy();
     });
 
     const prevImage = screen.getByTestId('photo-comparison-previous-image');
@@ -229,7 +229,9 @@ describe('PhotoComparisonScreeningScreen', () => {
     });
 
     // Expand read-only history gallery
-    await fireEvent.press(screen.getByTestId('photo-comparison-toggle-gallery'));
+    await fireEvent.press(
+      screen.getByTestId('photo-comparison-toggle-gallery'),
+    );
     expect(screen.getByTestId('photo-comparison-history-gallery')).toBeTruthy();
     expect(screen.queryByTestId('lesion-add-milestone-start')).toBeNull();
 
@@ -248,12 +250,16 @@ describe('PhotoComparisonScreeningScreen', () => {
     await fireEvent.press(
       screen.getByTestId('photo-comparison-media-picker-mock-upload'),
     );
-    expect(screen.getByTestId('photo-comparison-new-image').props.source).toEqual({
+    expect(
+      screen.getByTestId('photo-comparison-new-image').props.source,
+    ).toEqual({
       uri: MOCK_UPLOADED_ATTACHMENT.file_url,
     });
 
     // Select worsening_rapidly and enter note
-    await fireEvent.press(screen.getByTestId('photo-outcome-worsening_rapidly'));
+    await fireEvent.press(
+      screen.getByTestId('photo-outcome-worsening_rapidly'),
+    );
     expect(screen.getByTestId('photo-comparison-worsening-alert')).toBeTruthy();
 
     await fireEvent.changeText(
@@ -278,10 +284,13 @@ describe('PhotoComparisonScreeningScreen', () => {
     });
     expect(saved?.photoComparison?.comparedAt).toBeTruthy();
 
-    expect(navigation.navigate).toHaveBeenCalledWith('AllergyTriggerScreening', {
-      templateId: 'tmpl-chronic-1',
-      branchType: 'chronic',
-    });
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      'AllergyTriggerScreening',
+      {
+        templateId: 'tmpl-chronic-1',
+        branchType: 'chronic',
+      },
+    );
   });
 
   it('shows polite empty state on first visit and allows continuing without new photo (defaults outcome to unchanged)', async () => {
@@ -301,12 +310,17 @@ describe('PhotoComparisonScreeningScreen', () => {
 
     await render(
       wrapWithProviders(
-        <PhotoComparisonScreeningScreen navigation={navigation} route={route} />,
+        <PhotoComparisonScreeningScreen
+          navigation={navigation}
+          route={route}
+        />,
       ),
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('photo-comparison-previous-empty')).toBeTruthy();
+      expect(
+        screen.getByTestId('photo-comparison-previous-empty'),
+      ).toBeTruthy();
     });
 
     expect(screen.queryByTestId('photo-comparison-toggle-gallery')).toBeNull();
@@ -323,10 +337,13 @@ describe('PhotoComparisonScreeningScreen', () => {
       outcome: 'unchanged',
     });
 
-    expect(navigation.navigate).toHaveBeenCalledWith('AllergyTriggerScreening', {
-      templateId: 'tmpl-acute-1',
-      branchType: 'acute',
-    });
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      'AllergyTriggerScreening',
+      {
+        templateId: 'tmpl-acute-1',
+        branchType: 'acute',
+      },
+    );
   });
 
   it('shows non-blocking notice when lesionRepository fails and still lets user continue', async () => {
@@ -341,12 +358,17 @@ describe('PhotoComparisonScreeningScreen', () => {
 
     await render(
       wrapWithProviders(
-        <PhotoComparisonScreeningScreen navigation={navigation} route={route} />,
+        <PhotoComparisonScreeningScreen
+          navigation={navigation}
+          route={route}
+        />,
       ),
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('photo-comparison-history-notice')).toBeTruthy();
+      expect(
+        screen.getByTestId('photo-comparison-history-notice'),
+      ).toBeTruthy();
     });
 
     await fireEvent.press(screen.getByTestId('photo-outcome-better'));
@@ -354,20 +376,17 @@ describe('PhotoComparisonScreeningScreen', () => {
 
     const saved = loadScreeningDraft('pat-photo-1');
     expect(saved?.photoComparison?.outcome).toBe('better');
-    expect(navigation.navigate).toHaveBeenCalledWith('AllergyTriggerScreening', {
-      templateId: undefined,
-      branchType: undefined,
-    });
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      'AllergyTriggerScreening',
+      {
+        templateId: undefined,
+        branchType: undefined,
+      },
+    );
   });
 
   it('keeps localUri for comparison when patient has no active record_id without triggering 400/1001 upload', async () => {
-    mockedCheckEligibility.mockResolvedValue({
-      eligible: false,
-      is_eligible: false,
-      active_record_id: null,
-      medical_record_id: null,
-      reason: null,
-    });
+    mockedResolveActiveRecordId.mockResolvedValue(undefined);
     mockedListEpisodes.mockResolvedValue({
       items: [],
       total_records: 0,
@@ -395,7 +414,10 @@ describe('PhotoComparisonScreeningScreen', () => {
 
     await render(
       wrapWithProviders(
-        <PhotoComparisonScreeningScreen navigation={navigation} route={route} />,
+        <PhotoComparisonScreeningScreen
+          navigation={navigation}
+          route={route}
+        />,
       ),
     );
 
@@ -408,7 +430,9 @@ describe('PhotoComparisonScreeningScreen', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('photo-comparison-new-image').props.source).toEqual({
+      expect(
+        screen.getByTestId('photo-comparison-new-image').props.source,
+      ).toEqual({
         uri: 'file:///tmp/local-lesion-new.jpg',
       });
     });
@@ -421,9 +445,12 @@ describe('PhotoComparisonScreeningScreen', () => {
       newAttachmentId: null,
       outcome: 'unchanged',
     });
-    expect(navigation.navigate).toHaveBeenCalledWith('AllergyTriggerScreening', {
-      templateId: 'tmpl-acute-2',
-      branchType: 'acute',
-    });
+    expect(navigation.navigate).toHaveBeenCalledWith(
+      'AllergyTriggerScreening',
+      {
+        templateId: 'tmpl-acute-2',
+        branchType: 'acute',
+      },
+    );
   });
 });

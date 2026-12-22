@@ -799,29 +799,37 @@ describe('Live API contract regressions (160.191.46.107:8090)', () => {
 
     it('deduplicates multiple exams sharing the same record_id in getMyMedicalRecords', async () => {
       jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
-      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
-        data: {
-          code: '1000',
-          data: [
-            {
-              exam_id: 1,
-              record_id: 3,
-              record_type: 'MAN',
-              status: 'draft',
-              exam_date: '2026-12-20',
-              visit_number: 1,
-            },
-            {
-              exam_id: 2,
-              record_id: 3,
-              record_type: 'MAN',
-              status: 'draft',
-              exam_date: '2026-12-21',
-              visit_number: 2,
-            },
-          ],
-        },
-      } as never);
+      jest
+        .spyOn(apiClient, 'get')
+        .mockResolvedValueOnce({
+          data: {
+            code: '1000',
+            data: { content: [] },
+          },
+        } as never)
+        .mockResolvedValueOnce({
+          data: {
+            code: '1000',
+            data: [
+              {
+                exam_id: 1,
+                record_id: 3,
+                record_type: 'MAN',
+                status: 'draft',
+                exam_date: '2026-12-20',
+                visit_number: 1,
+              },
+              {
+                exam_id: 2,
+                record_id: 3,
+                record_type: 'MAN',
+                status: 'draft',
+                exam_date: '2026-12-21',
+                visit_number: 2,
+              },
+            ],
+          },
+        } as never);
 
       const page = await patientRecordRepository.getMyMedicalRecords({
         patient_id: '2',

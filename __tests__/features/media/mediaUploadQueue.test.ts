@@ -490,4 +490,45 @@ describe('MediaUploadQueue', () => {
     expect(queue.retryAllFailed()).toBe(1);
     await queue.waitForIdle();
   });
+
+  it('syncs updated default uploadParams onto pending/failed items when retried', async () => {
+    let attempt = 0;
+    const uploader = jest.fn(
+      async (input: UploadMediaInput): Promise<MediaAttachment> => {
+        attempt += 1;
+        if (attempt === 1) {
+          throw new Error('Missing record_id');
+        }
+        return {
+          id: 'att-synced',
+          file_url: 'https://cdn.example.com/synced.jpg',
+          record_id: input.params?.record_id,
+        };
+      },
+    );
+
+    const queue = new MediaUploadQueue({
+      compressor: async uri => uri,
+      uploader,
+    });
+
+    queue.enqueue([makeFile(1, { localId: 'sync-1' })], {
+      category: 'lesion',
+    });
+    const firstPass = await queue.waitForIdle();
+    expect(firstPass[0].status).toBe('failed');
+
+    queue.updateDefaultParams({ record_id: '11' });
+    expect(queue.retryFailedItem('sync-1')).toBe(true);
+    const secondPass = await queue.waitForIdle();
+    expect(secondPass[0].status).toBe('uploaded');
+    expect(uploader).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          category: 'lesion',
+          record_id: '11',
+        }),
+      }),
+    );
+  });
 });

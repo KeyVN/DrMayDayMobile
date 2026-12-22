@@ -6,6 +6,7 @@ import type {
   MedicationListEntry,
   MedicationResponse,
 } from '../../../contracts/template.contract';
+import { isMockEnabled } from '../../../core/config/mockConfig';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import type { ThemeTokens } from '../../../core/theme/tokens';
 import { AppIcon } from '../../../core/ui/AppIcon';
@@ -101,7 +102,8 @@ export function MedicationListField({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const idCounterRef = useRef(1);
 
-  const isUntouched = value === undefined || value === null || value.trim() === '';
+  const isUntouched =
+    value === undefined || value === null || value.trim() === '';
 
   const parsedEntries = useMemo(
     () => parseMedicationListEntries(value),
@@ -368,8 +370,11 @@ export function MedicationListField({
           maxFiles={maxImages ?? undefined}
           disabled={readOnly}
           isOffline={isOffline}
+          deferUploadWhenNoRecordId={
+            !medicalRecordId?.trim() && !isMockEnabled('media')
+          }
           uploadParams={{
-            medical_record_id: medicalRecordId,
+            medical_record_id: medicalRecordId?.trim() || undefined,
             question_id: questionId,
             category: 'medication_package',
           }}

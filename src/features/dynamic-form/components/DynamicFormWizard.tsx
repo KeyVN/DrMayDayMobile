@@ -67,6 +67,7 @@ export interface DynamicFormWizardDraftState {
 
 export interface DynamicFormWizardComponentProps
   extends DynamicFormWizardProps {
+  footerErrorContent?: React.ReactNode;
   initialDraft?: DynamicFormWizardDraftState | null;
   draftUpdatedAt?: string | null;
   draftDebounceMs?: number;
@@ -120,6 +121,7 @@ export function DynamicFormWizard({
   isSubmitting = false,
   submitLabel = 'Gửi phiếu khám',
   headerContent,
+  footerErrorContent,
   disableInnerScroll = false,
   onSubmit,
   onDraftChange,
@@ -667,45 +669,58 @@ export function DynamicFormWizard({
     <View
       onLayout={disableInnerScroll ? undefined : handleFooterLayout}
       style={[
-        styles.footer,
         disableInnerScroll ? styles.inlineFooter : null,
         {
-          gap: theme.spacing.sm,
+          borderTopWidth: 1,
+          borderTopColor: theme.colors.border,
           paddingTop: theme.spacing.sm,
           ...(disableInnerScroll ? null : { paddingBottom: theme.spacing.xs }),
-          borderTopColor: theme.colors.border,
         },
       ]}
     >
-      {showPrevButton ? (
-        <LargeButton
-          testID="dynamic-form-prev-btn"
-          label="Quay lại"
-          variant="surface"
-          onPress={handlePreviousStep}
-          style={styles.footerButton}
-        />
+      {footerErrorContent ? (
+        <View style={{ marginBottom: theme.spacing.sm }}>
+          {footerErrorContent}
+        </View>
       ) : null}
+      <View
+        style={[
+          styles.footerButtonsRow,
+          {
+            gap: theme.spacing.sm,
+          },
+        ]}
+      >
+        {showPrevButton ? (
+          <LargeButton
+            testID="dynamic-form-prev-btn"
+            label="Quay lại"
+            variant="surface"
+            onPress={handlePreviousStep}
+            style={styles.footerButton}
+          />
+        ) : null}
 
-      {!isLastStep ? (
-        <LargeButton
-          testID="dynamic-form-next-btn"
-          label="Tiếp theo"
-          variant="primary"
-          onPress={handleNextStep}
-          style={styles.footerButton}
-        />
-      ) : !readOnly ? (
-        <LargeButton
-          testID="dynamic-form-submit-btn"
-          label={submitLabel}
-          variant="primary"
-          loading={isSubmitting}
-          disabled={isOffline || isSubmitting}
-          onPress={handleFormSubmit}
-          style={styles.footerButton}
-        />
-      ) : null}
+        {!isLastStep ? (
+          <LargeButton
+            testID="dynamic-form-next-btn"
+            label="Tiếp theo"
+            variant="primary"
+            onPress={handleNextStep}
+            style={styles.footerButton}
+          />
+        ) : !readOnly ? (
+          <LargeButton
+            testID="dynamic-form-submit-btn"
+            label={submitLabel}
+            variant="primary"
+            loading={isSubmitting}
+            disabled={isOffline || isSubmitting}
+            onPress={handleFormSubmit}
+            style={styles.footerButton}
+          />
+        ) : null}
+      </View>
     </View>
   ) : null;
 
@@ -793,9 +808,8 @@ const styles = StyleSheet.create({
   scrollArea: {
     flex: 1,
   },
-  footer: {
+  footerButtonsRow: {
     flexDirection: 'row',
-    borderTopWidth: 1,
   },
   inlineFooter: {
     paddingBottom: 0,

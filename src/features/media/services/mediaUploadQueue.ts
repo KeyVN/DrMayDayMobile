@@ -78,7 +78,11 @@ function extractErrorCode(error: unknown): string | undefined {
   if (code !== undefined && code !== null && String(code).trim().length > 0) {
     return String(code).trim();
   }
-  const status = err.normalized?.httpStatus ?? err.httpStatus ?? err.status ?? err.response?.status;
+  const status =
+    err.normalized?.httpStatus ??
+    err.httpStatus ??
+    err.status ??
+    err.response?.status;
   if (status === 413) {
     return '1009';
   }
@@ -127,7 +131,7 @@ function classifyUploadError(error: unknown): {
 export class MediaUploadQueue {
   private readonly maxFiles: number;
   private readonly maxConcurrency: number;
-  private readonly defaultParams?: MediaUploadParams;
+  private defaultParams?: MediaUploadParams;
   private readonly compressor: ImageCompressorFn;
   private readonly uploader: (
     input: UploadMediaInput,
@@ -155,12 +159,26 @@ export class MediaUploadQueue {
         MEDIA_UPLOAD_CONSTRAINTS.MAX_CONCURRENCY,
       ),
     );
-    this.defaultParams = options.uploadParams;
+    this.defaultParams = options.uploadParams
+      ? { ...options.uploadParams }
+      : undefined;
     this.compressor = options.compressor ?? compressImage;
     this.uploader =
       options.uploader ?? (input => mediaRepository.uploadMedia(input));
     this.isOffline = options.isOffline ?? (() => false);
     this.idGenerator = options.idGenerator ?? defaultIdGenerator;
+  }
+
+  updateDefaultParams(params?: MediaUploadParams): void {
+    this.defaultParams = params ? { ...params } : undefined;
+    if (!this.defaultParams) {
+      return;
+    }
+    for (const record of this.records) {
+      if (record.item.status === 'pending' || record.item.status === 'failed') {
+        record.params = { ...record.params, ...this.defaultParams };
+      }
+    }
   }
 
   getItems(): MediaQueueItem[] {
@@ -276,6 +294,9 @@ export class MediaUploadQueue {
       retryable: undefined,
       retryCount: (record.item.retryCount ?? 0) + 1,
     };
+    if (this.defaultParams) {
+      record.params = { ...record.params, ...this.defaultParams };
+    }
 
     this.notify();
     this.pump();
@@ -289,10 +310,10 @@ export class MediaUploadQueue {
 
     let retried = 0;
     for (const record of this.records) {
-      if (
-        record.item.status === 'failed' &&
-        record.item.retryable !== false
-      ) {
+      if (record.item.status === 'failed' && record.item.retryable !== false) {
+        if (this.defaultParams) {
+          record.params = { ...record.params, ...this.defaultParams };
+        }
         record.item = {
           ...record.item,
           status: 'pending',

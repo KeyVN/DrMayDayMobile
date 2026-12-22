@@ -1,8 +1,6 @@
 import { apiClient } from '../../../src/core/api/apiClient';
 import * as mockConfig from '../../../src/core/config/mockConfig';
-import {
-  clearMediaMockStore,
-} from '../../../src/features/media/api/mediaMock';
+import { clearMediaMockStore } from '../../../src/features/media/api/mediaMock';
 import { mediaRepository } from '../../../src/features/media/api/mediaRepository';
 
 describe('mediaRepository', () => {
@@ -156,6 +154,50 @@ describe('mediaRepository', () => {
 
       await mediaRepository.deleteMediaAttachment('55');
       expect(deleteSpy).toHaveBeenCalledWith('/api/v1/attachments/55');
+    });
+
+    it('auto-resolves active record_id from /api/v1/medical-records before POST /api/v1/attachments', async () => {
+      jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+      const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        data: {
+          code: 1000,
+          data: {
+            content: [{ record_id: 11, status: 'pending' }],
+          },
+        },
+      } as never);
+      const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+        data: {
+          code: 1000,
+          data: {
+            attachment_id: 88,
+            record_id: 11,
+            file_url: 'https://cdn.drmayday.vn/att-88.jpg',
+          },
+        },
+      } as never);
+
+      const uploaded = await mediaRepository.uploadMedia({
+        uri: 'file:///tmp/photo.jpg',
+        fileName: 'photo.jpg',
+        mimeType: 'image/jpeg',
+        sizeBytes: 1234,
+        params: { category: 'lesion' },
+      });
+
+      expect(getSpy).toHaveBeenCalledWith('/api/v1/medical-records', {
+        params: { page: 1, size: 10 },
+      });
+      expect(postSpy).toHaveBeenCalledWith(
+        '/api/v1/attachments',
+        expect.anything(),
+        expect.objectContaining({
+          params: expect.objectContaining({
+            record_id: '11',
+          }),
+        }),
+      );
+      expect(uploaded.id).toBe('88');
     });
   });
 });

@@ -9,6 +9,7 @@ import {
 import { ApiError, apiClient } from '../../../core/api/apiClient';
 import { zodOptionalStringNumber } from '../../../core/api/zodCoercion';
 import { isMockEnabled } from '../../../core/config/mockConfig';
+import { getSessionState } from '../../../core/session/sessionStore';
 import {
   normalizeLocalMediaUri,
   normalizeMediaMimeType,
@@ -166,10 +167,116 @@ function calculateUploadPercent(event: AxiosProgressEvent): number {
   return Math.max(0, Math.min(100, percent));
 }
 
+const ACTIVE_RECORD_STATUSES = new Set([
+  'draft',
+  'pending',
+  'in_progress',
+  'active',
+  'open',
+  'ongoing',
+  'waiting',
+  'submitted',
+  'new',
+]);
+
+function getCurrentPatientId(): string | undefined {
+  const user = getSessionState().user as
+    | ({
+        id?: string;
+        patient_id?: string | number;
+        person_id?: string | number;
+      } | null)
+    | undefined;
+  if (!user) {
+    return undefined;
+  }
+  const candidate = user.patient_id ?? user.person_id ?? user.id;
+  if (candidate === undefined || candidate === null) {
+    return undefined;
+  }
+  const trimmed = String(candidate).trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/**
+ * Resolves the current patient's active `record_id` on live runtime by checking
+ * `GET /api/v1/medical-records?page=1&size=10` (covers both CAP and MAN records)
+ * and falling back to `GET /api/v1/uas7/eligibility`.
+ */
+export async function resolveActiveRecordIdFromServer(): Promise<
+  string | undefined
+> {
+  if (isMockEnabled('media')) {
+    return undefined;
+  }
+  const patientId = getCurrentPatientId();
+  try {
+    const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+      '/api/v1/medical-records',
+      { params: { page: 1, size: 10 } },
+    );
+    const rawData = response.data?.data;
+    const rawList = Array.isArray(rawData)
+      ? rawData
+      : rawData &&
+        typeof rawData === 'object' &&
+        Array.isArray((rawData as Record<string, unknown>).content)
+      ? ((rawData as Record<string, unknown>).content as unknown[])
+      : rawData &&
+        typeof rawData === 'object' &&
+        Array.isArray((rawData as Record<string, unknown>).items)
+      ? ((rawData as Record<string, unknown>).items as unknown[])
+      : [];
+
+    for (const item of rawList) {
+      if (!item || typeof item !== 'object') {
+        continue;
+      }
+      const obj = item as Record<string, unknown>;
+      const recordPatientId =
+        obj.patient_id !== undefined && obj.patient_id !== null
+          ? String(obj.patient_id).trim()
+          : '';
+      if (patientId && recordPatientId && recordPatientId !== patientId) {
+        continue;
+      }
+      const rawStatus =
+        typeof obj.status === 'string' ? obj.status.trim().toLowerCase() : '';
+      if (rawStatus && !ACTIVE_RECORD_STATUSES.has(rawStatus)) {
+        continue;
+      }
+      const rawId = obj.record_id ?? obj.medical_record_id ?? obj.id;
+      if (rawId !== undefined && rawId !== null && String(rawId).trim()) {
+        return String(rawId).trim();
+      }
+    }
+  } catch {
+    // Fall through to UAS7 eligibility endpoint
+  }
+
+  try {
+    const eligibilityRes = await apiClient.get<
+      SlideApiEnvelope<{ active_record_id?: string | number | null }>
+    >('/api/v1/uas7/eligibility');
+    const resolved = eligibilityRes.data?.data?.active_record_id;
+    if (resolved !== undefined && resolved !== null) {
+      const trimmed = String(resolved).trim();
+      if (trimmed.length > 0) {
+        return trimmed;
+      }
+    }
+  } catch {
+    // No active record available
+  }
+
+  return undefined;
+}
+
 export const mediaRepository = {
   /**
    * POST /api/v1/attachments: Upload single file via multipart/form-data
    * with optional query params (`record_id`, `purpose_category`, `file_description`).
+   * Automatically resolves active `record_id` from server when omitted on live runtime.
    */
   async uploadMedia(input: UploadMediaInput): Promise<MediaAttachment> {
     if (isMockEnabled('media')) {
@@ -177,7 +284,22 @@ export const mediaRepository = {
     }
 
     const formData = buildUploadFormData(input);
-    const queryParams = buildUploadQueryParams(input.params);
+    let effectiveParams = input.params;
+    const hasRecordId = Boolean(
+      effectiveParams?.record_id?.trim() ||
+        effectiveParams?.medical_record_id?.trim(),
+    );
+    if (!hasRecordId) {
+      const resolvedRecordId = await resolveActiveRecordIdFromServer();
+      if (resolvedRecordId) {
+        effectiveParams = {
+          ...effectiveParams,
+          record_id: resolvedRecordId,
+        };
+      }
+    }
+
+    const queryParams = buildUploadQueryParams(effectiveParams);
     const response = await apiClient.post<SlideApiEnvelope<RawMediaAttachment>>(
       '/api/v1/attachments',
       formData,

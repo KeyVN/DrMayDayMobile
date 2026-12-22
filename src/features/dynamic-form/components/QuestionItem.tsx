@@ -13,6 +13,7 @@ import type {
   TemplateQuestion,
 } from '../../../contracts/template.contract';
 import { ApiError } from '../../../core/api/apiClient';
+import { isMockEnabled } from '../../../core/config/mockConfig';
 import { useTheme } from '../../../core/theme/ThemeProvider';
 import { DatePickerField } from '../../../core/ui/DatePickerField';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
@@ -657,8 +658,11 @@ function QuestionItemComponent({
             maxFiles={question.max_images ?? undefined}
             disabled={readOnly}
             isOffline={isOffline}
+            deferUploadWhenNoRecordId={
+              !normalizedRecordId && !isMockEnabled('media')
+            }
             uploadParams={{
-              medical_record_id: medicalRecordId,
+              medical_record_id: normalizedRecordId,
               question_id: question.id,
               category: activeOptionValue ?? 'dynamic_form',
             }}
