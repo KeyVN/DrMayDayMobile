@@ -19,6 +19,7 @@ import {
   validateMediaFile,
 } from '../../media/services/imageValidator';
 import {
+  MIN_BIRTH_YEAR,
   mapAvatarResponse,
   mapBranchListResponse,
   mapDtoToEmployeeProfile,
@@ -48,9 +49,11 @@ export interface ProfileRepositoryOptions {
 }
 
 const cachedPersonDobById = new Map<string, string>();
+const cachedPersonBirthYearById = new Map<string, number>();
 
 export function resetProfileRepositoryCache(): void {
   cachedPersonDobById.clear();
+  cachedPersonBirthYearById.clear();
 }
 
 registerSensitiveCacheClearer(resetProfileRepositoryCache);
@@ -68,14 +71,34 @@ function unwrapDto<T extends object>(body: SlideApiEnvelope<T> | T): T {
   return body as T;
 }
 
+function rememberBirthYear(key: string, year: number): void {
+  if (year < MIN_BIRTH_YEAR || year > 2100) {
+    return;
+  }
+  const existingDob = cachedPersonDobById.get(key);
+  if (existingDob && !existingDob.startsWith(`${year}-`)) {
+    cachedPersonDobById.delete(key);
+  }
+  cachedPersonBirthYearById.set(key, year);
+}
+
 function rememberPersonDob(dto: RawProfileDto): void {
   const id = dto.person_id ?? dto.id ?? dto.user_id;
-  if (
-    id !== undefined &&
-    id !== null &&
-    typeof dto.date_of_birth === 'string'
-  ) {
-    cachedPersonDobById.set(String(id), dto.date_of_birth);
+  if (id === undefined || id === null) {
+    return;
+  }
+  const key = String(id);
+  const dob = dto.date_of_birth;
+  if (typeof dob === 'string') {
+    const trimmed = dob.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      cachedPersonDobById.set(key, trimmed);
+      cachedPersonBirthYearById.set(key, Number(trimmed.slice(0, 4)));
+    } else if (/^\d{4}$/.test(trimmed)) {
+      rememberBirthYear(key, Number(trimmed));
+    }
+  } else if (typeof dob === 'number' && Number.isInteger(dob)) {
+    rememberBirthYear(key, dob);
   }
 }
 
@@ -268,12 +291,13 @@ export async function updateProfile(
 
   const role = getSessionState().role;
   let personId = Number(options.previousProfile?.id ?? '');
+  const hasKnownDob =
+    cachedPersonDobById.has(String(personId)) ||
+    cachedPersonBirthYearById.has(String(personId));
   const needsDobLookup =
     payload.yearOfBirth !== undefined &&
     payload.yearOfBirth !== null &&
-    (!Number.isInteger(personId) ||
-      personId <= 0 ||
-      !cachedPersonDobById.has(String(personId)));
+    (!Number.isInteger(personId) || personId <= 0 || !hasKnownDob);
   if (!Number.isInteger(personId) || personId <= 0 || needsDobLookup) {
     try {
       const personRes = await apiClient.get<
@@ -298,11 +322,18 @@ export async function updateProfile(
 
   const previousDateOfBirth =
     personId > 0 ? cachedPersonDobById.get(String(personId)) ?? null : null;
+  const previousBirthYear =
+    personId > 0
+      ? cachedPersonBirthYearById.get(String(personId)) ??
+        options.previousProfile?.yearOfBirth ??
+        null
+      : options.previousProfile?.yearOfBirth ?? null;
 
   let mergedDto: RawProfileDto = {};
 
   const personBody = mapProfileToPersonUpdateDto(payload, {
     previousDateOfBirth,
+    previousBirthYear,
   });
   if (Object.keys(personBody).length > 0) {
     const personUpdateRes = await apiClient.put<

@@ -726,5 +726,186 @@ describe('profileRepository', () => {
         date_of_birth: '1990-07-19',
       });
     });
+
+    it('skips PUT /api/v1/profile/person when GET /profile/person returns integer date_of_birth: 1994 and yearOfBirth is unchanged', async () => {
+      const getSpy = jest
+        .spyOn(apiClient, 'get')
+        .mockImplementation(async url => {
+          if (url === '/api/v1/profile/person') {
+            return {
+              data: {
+                code: '1000',
+                data: {
+                  person_id: 42,
+                  full_name: 'Nguyễn Văn QA',
+                  date_of_birth: 1994,
+                  gender: 'Nam',
+                },
+              },
+            };
+          }
+          if (url === '/api/v1/profile/patient') {
+            return {
+              data: {
+                code: '1000',
+                data: { person_id: 42, occupation: 'Khac' },
+              },
+            };
+          }
+          throw new Error(`Unexpected GET ${url}`);
+        });
+      const putSpy = jest
+        .spyOn(apiClient, 'put')
+        .mockImplementation(async url => {
+          if (url === '/api/v1/profile/patient') {
+            return {
+              data: {
+                code: '1000',
+                data: { person_id: 42, occupation: 'Can bo cong chuc' },
+              },
+            };
+          }
+          throw new Error(`Unexpected PUT ${url}`);
+        });
+
+      const initial = await getProfile({ useMock: false });
+      expect(initial.yearOfBirth).toBe(1994);
+
+      const updated = await updateProfile(
+        { yearOfBirth: 1994, career: 'Can bo cong chuc' },
+        { useMock: false, previousProfile: initial },
+      );
+
+      expect(
+        getSpy.mock.calls.filter(([url]) => url === '/api/v1/profile/person'),
+      ).toHaveLength(1);
+      expect(putSpy).not.toHaveBeenCalledWith(
+        '/api/v1/profile/person',
+        expect.anything(),
+      );
+      expect(putSpy).toHaveBeenCalledWith('/api/v1/profile/patient', {
+        person_id: 42,
+        occupation: 'Can bo cong chuc',
+      });
+      expect(updated.id).toBe('42');
+      expect(updated.fullName).toBe('Nguyễn Văn QA');
+      expect(updated.yearOfBirth).toBe(1994);
+      expect(updated.career).toBe('Can bo cong chuc');
+    });
+
+    it('caches string year DOB without sending YYYY-01-01 when unchanged, sends YYYY-01-01 when changed, and falls back to previousProfile.yearOfBirth on lookup error', async () => {
+      jest.spyOn(apiClient, 'get').mockImplementation(async url => {
+        if (url === '/api/v1/profile/person') {
+          return {
+            data: {
+              code: '1000',
+              data: {
+                person_id: 43,
+                full_name: 'Lê Năm Sinh',
+                date_of_birth: '1994',
+                gender: 'Nu',
+              },
+            },
+          };
+        }
+        return { data: { code: '1000', data: { person_id: 43 } } };
+      });
+      const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValue({
+        data: {
+          code: '1000',
+          data: { person_id: 43, full_name: 'Lê Năm Sinh Mới' },
+        },
+      });
+
+      const initial = await getProfile({ useMock: false });
+      await updateProfile(
+        { fullName: 'Lê Năm Sinh Mới', yearOfBirth: 1994 },
+        { useMock: false, previousProfile: initial },
+      );
+      expect(putSpy).toHaveBeenLastCalledWith('/api/v1/profile/person', {
+        full_name: 'Lê Năm Sinh Mới',
+      });
+
+      await updateProfile(
+        { yearOfBirth: 1995 },
+        { useMock: false, previousProfile: initial },
+      );
+      expect(putSpy).toHaveBeenLastCalledWith('/api/v1/profile/person', {
+        date_of_birth: '1995-01-01',
+      });
+
+      // Transient GET /profile/person error still avoids overwriting DOB using previousProfile.yearOfBirth.
+      jest
+        .spyOn(apiClient, 'get')
+        .mockRejectedValueOnce(new Error('network timeout'));
+      putSpy.mockClear();
+      await updateProfile(
+        { yearOfBirth: 1994, career: 'Can bo cong chuc' },
+        {
+          useMock: false,
+          previousProfile: { ...initial, id: '44', yearOfBirth: 1994 },
+        },
+      );
+      expect(putSpy).not.toHaveBeenCalledWith(
+        '/api/v1/profile/person',
+        expect.anything(),
+      );
+      expect(putSpy).toHaveBeenCalledWith('/api/v1/profile/patient', {
+        person_id: 44,
+        occupation: 'Can bo cong chuc',
+      });
+    });
+
+    it('clears stale cached full DOB when a newer integer year response differs', async () => {
+      const getSpy = jest
+        .spyOn(apiClient, 'get')
+        .mockResolvedValueOnce({
+          data: {
+            code: '1000',
+            data: {
+              person_id: 45,
+              full_name: 'Trần Đổi Năm',
+              date_of_birth: '1994-05-17',
+              gender: 'Nam',
+            },
+          },
+        })
+        .mockResolvedValueOnce({
+          data: { code: '1000', data: { person_id: 45 } },
+        })
+        .mockResolvedValueOnce({
+          data: {
+            code: '1000',
+            data: {
+              person_id: 45,
+              full_name: 'Trần Đổi Năm',
+              date_of_birth: 1995,
+              gender: 'Nam',
+            },
+          },
+        })
+        .mockResolvedValueOnce({
+          data: { code: '1000', data: { person_id: 45 } },
+        });
+      const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: { person_id: 45, full_name: 'Trần Đổi Năm Mới' },
+        },
+      });
+
+      await getProfile({ useMock: false });
+      const refreshed = await getProfile({ useMock: false });
+      expect(getSpy).toHaveBeenCalledTimes(4);
+      expect(refreshed.yearOfBirth).toBe(1995);
+
+      await updateProfile(
+        { fullName: 'Trần Đổi Năm Mới', yearOfBirth: 1995 },
+        { useMock: false, previousProfile: refreshed },
+      );
+      expect(putSpy).toHaveBeenCalledWith('/api/v1/profile/person', {
+        full_name: 'Trần Đổi Năm Mới',
+      });
+    });
   });
 });

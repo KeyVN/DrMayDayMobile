@@ -348,6 +348,50 @@ describe('profileMapper (two-way SLIDE 2 <-> DrMayDayBackend)', () => {
         date_of_birth: '1995-01-01',
       });
 
+      expect(
+        mapProfileToPersonUpdateDto(
+          { yearOfBirth: 1995 },
+          { previousDateOfBirth: '1994-05-17' },
+        ),
+      ).toEqual({
+        date_of_birth: '1995-05-17',
+      });
+
+      const unchangedYearOnlyDto = mapProfileToPersonUpdateDto(
+        {
+          gender: 'female',
+          yearOfBirth: 1994,
+        },
+        {
+          previousDateOfBirth: null,
+          previousBirthYear: 1994,
+        },
+      );
+      expect(unchangedYearOnlyDto).toEqual({ gender: 'Nu' });
+      expect('date_of_birth' in unchangedYearOnlyDto).toBe(false);
+
+      expect(
+        mapProfileToPersonUpdateDto(
+          { yearOfBirth: 1994 },
+          {
+            previousDateOfBirth: '1994',
+            previousBirthYear: 1994,
+          },
+        ),
+      ).toEqual({});
+
+      expect(
+        mapProfileToPersonUpdateDto(
+          { yearOfBirth: 1995 },
+          {
+            previousDateOfBirth: '1994',
+            previousBirthYear: 1994,
+          },
+        ),
+      ).toEqual({
+        date_of_birth: '1995-01-01',
+      });
+
       expect(normalizeBackendOccupation('Công nhân')).toBe('Cong nhan');
       expect(normalizeBackendOccupation('Lập trình viên')).toBe(
         'Lập trình viên',

@@ -624,7 +624,10 @@ export function normalizeBackendOccupation(
  */
 export function mapProfileToPersonUpdateDto(
   payload: UpdateProfilePayload,
-  options?: { previousDateOfBirth?: string | null },
+  options?: {
+    previousDateOfBirth?: string | null;
+    previousBirthYear?: number | null;
+  },
 ): BackendPersonUpdateDto {
   const dto: BackendPersonUpdateDto = {};
 
@@ -642,13 +645,17 @@ export function mapProfileToPersonUpdateDto(
   if (payload.yearOfBirth !== undefined && payload.yearOfBirth !== null) {
     const year = Math.trunc(payload.yearOfBirth);
     const prevDob = options?.previousDateOfBirth?.trim();
-    if (
-      prevDob &&
-      /^\d{4}-\d{2}-\d{2}$/.test(prevDob) &&
-      prevDob.startsWith(`${year}-`)
-    ) {
-      dto.date_of_birth = prevDob;
-    } else {
+    const prevBirthYear =
+      options?.previousBirthYear !== undefined &&
+      options?.previousBirthYear !== null &&
+      Number.isFinite(options.previousBirthYear)
+        ? Math.trunc(options.previousBirthYear)
+        : null;
+    if (prevDob && /^\d{4}-\d{2}-\d{2}$/.test(prevDob)) {
+      dto.date_of_birth = prevDob.startsWith(`${year}-`)
+        ? prevDob
+        : `${year}-${prevDob.slice(5)}`;
+    } else if (prevBirthYear !== year) {
       dto.date_of_birth = `${year}-01-01`;
     }
   }
