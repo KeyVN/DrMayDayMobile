@@ -288,11 +288,21 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
       trackClient(createTestQueryClient()),
     );
 
+    // Advance 2.1 -> 2.2 -> 2.3
+    await fireEvent.press(
+      classifyView.getByTestId('patient-classify-start-screen-primary-btn'),
+    );
+    await fireEvent.press(
+      classifyView.getByTestId('patient-classify-start-screen-primary-btn'),
+    );
+
     await fireEvent.press(
       await classifyView.findByTestId('classify-option-opt-cq-1'),
     );
     await fireEvent.press(classifyView.getByTestId('classify-option-opt-cq-3'));
-    await fireEvent.press(classifyView.getByTestId('classify-continue-btn'));
+    await fireEvent.press(
+      classifyView.getByTestId('patient-classify-start-screen-primary-btn'),
+    );
 
     await waitFor(() => {
       expect(classifyNav.navigate).toHaveBeenCalledWith(

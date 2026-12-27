@@ -1,25 +1,50 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import {
+  launchCamera,
+  launchImageLibrary,
+  type Asset,
+  type ImagePickerResponse,
+} from 'react-native-image-picker';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import type { ClassifyQuestion } from '../../../contracts/medicalRecord.contract';
+import type {
+  ClassifyQuestion,
+  ClassifyQuestionOption,
+} from '../../../contracts/medicalRecord.contract';
 import type { ScreeningBranchType } from '../../../contracts/patientScreening.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
+import { AppIcon, ErrorBanner, StateView } from '../../../core/ui';
+import { compressImage } from '../../media/services/imageCompressor';
 import {
-  AlertBox,
-  ErrorBanner,
-  LargeButton,
-  ScreenContainer,
-  StateView,
-  WarmCard,
-} from '../../../core/ui';
+  mapImagePickerAssetToMediaFile,
+  normalizeLocalMediaUri,
+  normalizeMediaMimeType,
+  validateMediaBatch,
+  type MediaFileInput,
+} from '../../media/services/imageValidator';
+import {
+  requestCameraAccess,
+  requestLibraryAccess,
+  showCameraPermissionDenied,
+} from '../../media/services/mediaPermissions';
+import {
+  registerPendingLocalUpload,
+  removePendingLocalUpload,
+} from '../../media/services/pendingLocalUploads';
 import { resolveBranchTypeFromTemplate } from '../../patient-screening/mappers/screeningPrefillMapper';
 import { patchScreeningDraft } from '../../patient-screening/storage/screeningDraftStore';
-import { RedAlertBanner } from '../../triage/components/RedAlertBanner';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideFlowShell,
+  SlideNoteCallout,
+  SlidePillBadge,
+} from '../../patient-screening/ui';
 import {
   patientRecordRepository,
   type ClassifyAnswerInput,
@@ -31,7 +56,9 @@ export type ClassifyStartScreenProps = NativeStackScreenProps<
   'ClassifyStart'
 >;
 
+type ClassifyStep = 1 | 2 | 3;
 type LesionGuideId = 'wheal' | 'angioedema' | 'both';
+type WhealDurationChoice = 'lt_1h' | '1_24h' | 'gt_24h';
 
 interface LesionGuideCardConfig {
   id: LesionGuideId;
@@ -39,11 +66,27 @@ interface LesionGuideCardConfig {
   description: string;
 }
 
-const LESION_GUIDE_CARDS: readonly LesionGuideCardConfig[] = [
+interface LocalLesionPhoto {
+  localId: string;
+  uri: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+const MAX_STEP2_PHOTOS = 5;
+
+const STEP2_UPLOAD_PARAMS = {
+  category: 'lesion',
+  media_type: 'image',
+  purpose_category: 'lesion_photo',
+} as const;
+
+const LESION_GUIDE_CARDS: ReadonlyArray<LesionGuideCardConfig> = [
   {
     id: 'wheal',
     title: 'Mày đay',
-    description: 'Sẩn đỏ, gồ lên mặt da, rất ngứa',
+    description: 'Sẩn đỏ, gồ lên, rất ngứa',
   },
   {
     id: 'angioedema',
@@ -55,6 +98,15 @@ const LESION_GUIDE_CARDS: readonly LesionGuideCardConfig[] = [
     title: 'Cả hai',
     description: 'Vừa sẩn ngứa, vừa sưng nề',
   },
+];
+
+const WHEAL_DURATION_OPTIONS: ReadonlyArray<{
+  id: WhealDurationChoice;
+  label: string;
+}> = [
+  { id: 'lt_1h', label: 'Dưới 1 giờ' },
+  { id: '1_24h', label: '1 – 24 giờ' },
+  { id: 'gt_24h', label: 'Trên 24 giờ' },
 ];
 
 function normalizeClassifyText(raw?: string | null): string {
@@ -80,6 +132,44 @@ function hasExplicitBranchToken(raw?: string | null): boolean {
   return /(?:^|[\s_\-/()])(acute|chronic|cap[\s_-]*tinh|man[\s_-]*tinh)(?:$|[\s_\-/()])/.test(
     normalized,
   );
+}
+
+function detectOptionDurationKind(
+  option: ClassifyQuestionOption,
+): 'chronic' | 'acute' | null {
+  const rawCombined = `${option.option_value} ${option.option_label}`.toLowerCase();
+  const normalized = normalizeClassifyText(rawCombined);
+  if (
+    /(?:^|[\s_\-/()])(mạn|mãn)(?:$|[\s_\-/()])/.test(rawCombined) ||
+    /(?:^|[\s_\-/()])(chronic|man[\s_-]*tinh)(?:$|[\s_\-/()])/.test(normalized) ||
+    /(tu\s*6\s*tuan|tren\s*6\s*tuan|>=?\s*6\s*tuan|≥\s*6\s*tuan|gte_?6w)/.test(
+      normalized,
+    )
+  ) {
+    return 'chronic';
+  }
+  if (
+    /(?:^|[\s_\-/()])cấp(?:$|[\s_\-/()])/.test(rawCombined) ||
+    /(?:^|[\s_\-/()])(acute|cap[\s_-]*tinh)(?:$|[\s_\-/()])/.test(normalized) ||
+    /(duoi\s*6\s*tuan|<\s*6\s*tuan|lt_?6w)/.test(normalized)
+  ) {
+    return 'acute';
+  }
+  return null;
+}
+
+function isBinaryDurationQuestion(question: ClassifyQuestion): boolean {
+  const options = question.options ?? [];
+  if (options.length !== 2) {
+    return false;
+  }
+  const kinds = options.map(opt => detectOptionDurationKind(opt));
+  return kinds.includes('chronic') && kinds.includes('acute');
+}
+
+function isWhealDurationQuestion(question: ClassifyQuestion): boolean {
+  const norm = normalizeClassifyText(question.question_text);
+  return norm.includes('bien mat') || norm.includes('don le');
 }
 
 /**
@@ -144,35 +234,37 @@ function resolvePreviewBranch(
   return matchedBranch;
 }
 
-function LesionIllustration({
-  id,
-  theme,
-}: {
-  id: LesionGuideId;
-  theme: ThemeTokens;
-}): React.JSX.Element {
+function mapPickerAssetsToFiles(assets: readonly Asset[]): MediaFileInput[] {
+  return assets
+    .filter(asset => Boolean(asset.uri))
+    .map((asset, index) =>
+      mapImagePickerAssetToMediaFile(asset, 'photo', index),
+    );
+}
+
+function LesionIllustration({ id }: { id: LesionGuideId }): React.JSX.Element {
   if (id === 'wheal') {
     return (
       <Svg
-        width={34}
-        height={34}
-        viewBox="0 0 36 36"
+        width={52}
+        height={52}
+        viewBox="0 0 52 52"
         accessible={false}
         importantForAccessibility="no-hide-descendants"
       >
         <Rect
-          x="1"
-          y="1"
-          width="34"
-          height="34"
+          x="0.5"
+          y="0.5"
+          width="51"
+          height="51"
           rx="10"
-          fill={theme.colors.dangerSurface}
-          stroke={theme.colors.dangerBorder}
+          fill={SLIDE_COLORS.sand}
+          stroke={SLIDE_COLORS.sandBorder}
           strokeWidth="1"
         />
-        <Circle cx="13" cy="14" r="4.5" fill={theme.colors.danger} opacity="0.85" />
-        <Circle cx="23" cy="19" r="5" fill={theme.colors.danger} opacity="0.65" />
-        <Circle cx="14" cy="24" r="3" fill={theme.colors.danger} opacity="0.75" />
+        <Circle cx="18" cy="20" r="6" fill={SLIDE_COLORS.danger} opacity="0.72" />
+        <Circle cx="33" cy="27" r="7.5" fill={SLIDE_COLORS.danger} opacity="0.5" />
+        <Circle cx="20" cy="36" r="4.5" fill={SLIDE_COLORS.danger} opacity="0.62" />
       </Svg>
     );
   }
@@ -180,33 +272,33 @@ function LesionIllustration({
   if (id === 'angioedema') {
     return (
       <Svg
-        width={34}
-        height={34}
-        viewBox="0 0 36 36"
+        width={52}
+        height={52}
+        viewBox="0 0 52 52"
         accessible={false}
         importantForAccessibility="no-hide-descendants"
       >
         <Rect
-          x="1"
-          y="1"
-          width="34"
-          height="34"
+          x="0.5"
+          y="0.5"
+          width="51"
+          height="51"
           rx="10"
-          fill={theme.colors.warningSurface}
-          stroke={theme.colors.warningBorder}
+          fill={SLIDE_COLORS.sand}
+          stroke={SLIDE_COLORS.sandBorder}
           strokeWidth="1"
         />
         <Path
-          d="M6 22C9 12 27 12 30 22"
-          stroke={theme.colors.warning}
+          d="M9 32C14 16 38 16 43 32"
+          stroke={SLIDE_COLORS.teal}
           strokeWidth="2.5"
           strokeLinecap="round"
           fill="none"
         />
         <Path
-          d="M7 24C11 19 25 19 29 24V27H7V24Z"
-          fill={theme.colors.warning}
-          opacity="0.35"
+          d="M10 34C16 26 36 26 42 34V40H10V34Z"
+          fill={SLIDE_COLORS.teal}
+          opacity="0.28"
         />
       </Svg>
     );
@@ -214,29 +306,29 @@ function LesionIllustration({
 
   return (
     <Svg
-      width={34}
-      height={34}
-      viewBox="0 0 36 36"
+      width={52}
+      height={52}
+      viewBox="0 0 52 52"
       accessible={false}
       importantForAccessibility="no-hide-descendants"
     >
       <Rect
-        x="1"
-        y="1"
-        width="34"
-        height="34"
+        x="0.5"
+        y="0.5"
+        width="51"
+        height="51"
         rx="10"
-        fill={theme.colors.primarySoft}
-        stroke={theme.colors.primaryBorder}
+        fill={SLIDE_COLORS.sand}
+        stroke={SLIDE_COLORS.sandBorder}
         strokeWidth="1"
       />
       <Path
-        d="M6 24C9 16 27 16 30 24V27H6V24Z"
-        fill={theme.colors.primary}
-        opacity="0.28"
+        d="M9 34C15 22 37 22 43 34V40H9V34Z"
+        fill={SLIDE_COLORS.teal}
+        opacity="0.24"
       />
-      <Circle cx="13" cy="14" r="3.8" fill={theme.colors.danger} opacity="0.8" />
-      <Circle cx="23" cy="13" r="3.2" fill={theme.colors.primary} opacity="0.85" />
+      <Circle cx="18" cy="19" r="5.5" fill={SLIDE_COLORS.danger} opacity="0.7" />
+      <Circle cx="34" cy="18" r="4.5" fill={SLIDE_COLORS.teal} opacity="0.72" />
     </Svg>
   );
 }
@@ -244,14 +336,18 @@ function LesionIllustration({
 export function ClassifyStartScreen({
   navigation,
 }: ClassifyStartScreenProps): React.JSX.Element {
-  const theme = useTheme();
-  const themedStyles = useMemo(() => createThemedStyles(theme), [theme]);
   const { isOffline } = useNetworkStatus();
   const userId = useSessionStore(state => state.user?.id?.trim() ?? '');
 
+  const [step, setStep] = useState<ClassifyStep>(1);
+  const [selectedLesion, setSelectedLesion] = useState<LesionGuideId>('wheal');
+  const [photos, setPhotos] = useState<LocalLesionPhoto[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [selectedAnswers, setSelectedAnswers] = useState<
     Record<string, ClassifyAnswerInput>
   >({});
+  const [whealDuration, setWhealDuration] =
+    useState<WhealDurationChoice>('1_24h');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const questionsQuery = useQuery<ClassifyQuestion[], Error>({
@@ -259,9 +355,19 @@ export function ClassifyStartScreen({
     queryFn: () => patientRecordRepository.getClassifyQuestions(),
   });
 
+  const questions = useMemo(
+    () => questionsQuery.data ?? [],
+    [questionsQuery.data],
+  );
+
+  const hasBackendWhealDuration = useMemo(
+    () => questions.some(q => isWhealDurationQuestion(q)),
+    [questions],
+  );
+
   const previewBranch = useMemo(
-    () => resolvePreviewBranch(questionsQuery.data ?? [], selectedAnswers),
-    [questionsQuery.data, selectedAnswers],
+    () => resolvePreviewBranch(questions, selectedAnswers),
+    [questions, selectedAnswers],
   );
 
   const classifyMutation = useMutation({
@@ -285,6 +391,144 @@ export function ClassifyStartScreen({
       });
     },
   });
+
+  const handlePickerResponse = useCallback(
+    (response: ImagePickerResponse) => {
+      if (response.didCancel) {
+        return;
+      }
+      if (response.errorCode === 'permission') {
+        showCameraPermissionDenied();
+        return;
+      }
+      if (response.errorCode) {
+        setPhotoError(
+          response.errorMessage ??
+            'Không thể truy cập máy ảnh hoặc thư viện ảnh.',
+        );
+        return;
+      }
+      const assets = response.assets ?? [];
+      if (assets.length === 0) {
+        return;
+      }
+      const slotsLeft = Math.max(0, MAX_STEP2_PHOTOS - photos.length);
+      if (slotsLeft <= 0) {
+        setPhotoError(`Chỉ được đính kèm tối đa ${MAX_STEP2_PHOTOS} ảnh.`);
+        return;
+      }
+      const files = mapPickerAssetsToFiles(assets.slice(0, slotsLeft));
+      const validation = validateMediaBatch(
+        files,
+        photos.length,
+        MAX_STEP2_PHOTOS,
+      );
+      const validationMsg =
+        validation.limitError?.message ??
+        validation.rejected[0]?.error.message ??
+        null;
+      setPhotoError(validationMsg);
+      if (validation.accepted.length === 0) {
+        return;
+      }
+
+      validation.accepted.forEach((file, idx) => {
+        const normalizedUri = normalizeLocalMediaUri(file.uri);
+        const localId = file.localId ?? `classify-photo-${Date.now()}-${idx}`;
+        const mimeType =
+          normalizeMediaMimeType(
+            file.mimeType,
+            file.fileName || normalizedUri,
+          ) || 'image/jpeg';
+        const initialEntry: LocalLesionPhoto = {
+          localId,
+          uri: normalizedUri,
+          fileName: file.fileName,
+          mimeType,
+          sizeBytes: file.sizeBytes ?? 0,
+        };
+        registerPendingLocalUpload({
+          ...initialEntry,
+          params: { ...STEP2_UPLOAD_PARAMS },
+        });
+        setPhotos(prev => [...prev, initialEntry]);
+
+        compressImage(normalizedUri)
+          .then(compressedUri => {
+            if (
+              typeof compressedUri === 'string' &&
+              compressedUri.trim().length > 0 &&
+              compressedUri !== normalizedUri
+            ) {
+              const updatedEntry: LocalLesionPhoto = {
+                ...initialEntry,
+                uri: compressedUri,
+              };
+              registerPendingLocalUpload({
+                ...updatedEntry,
+                params: { ...STEP2_UPLOAD_PARAMS },
+              });
+              setPhotos(prev =>
+                prev.map(item =>
+                  item.localId === localId ? updatedEntry : item,
+                ),
+              );
+            }
+          })
+          .catch(() => {
+            // Keep validated original URI if compression fails.
+          });
+      });
+    },
+    [photos.length],
+  );
+
+  const handleCaptureCamera = useCallback(async () => {
+    setPhotoError(null);
+    const granted = await requestCameraAccess();
+    if (!granted) {
+      return;
+    }
+    try {
+      const response = await launchCamera({
+        mediaType: 'photo',
+        quality: 0.8,
+        saveToPhotos: false,
+      });
+      handlePickerResponse(response);
+    } catch {
+      setPhotoError('Không thể mở máy ảnh. Vui lòng thử lại.');
+    }
+  }, [handlePickerResponse]);
+
+  const handlePickLibrary = useCallback(async () => {
+    setPhotoError(null);
+    const granted = await requestLibraryAccess();
+    if (!granted) {
+      return;
+    }
+    const slotsLeft = Math.max(0, MAX_STEP2_PHOTOS - photos.length);
+    if (slotsLeft <= 0) {
+      setPhotoError(`Chỉ được đính kèm tối đa ${MAX_STEP2_PHOTOS} ảnh.`);
+      return;
+    }
+    try {
+      const response = await launchImageLibrary({
+        mediaType: 'photo',
+        selectionLimit: slotsLeft,
+        assetRepresentationMode: 'compatible',
+        quality: 0.8,
+      });
+      handlePickerResponse(response);
+    } catch {
+      setPhotoError('Không thể mở thư viện ảnh. Vui lòng thử lại.');
+    }
+  }, [handlePickerResponse, photos.length]);
+
+  const handleRemovePhoto = useCallback((localId: string) => {
+    removePendingLocalUpload(localId);
+    setPhotos(prev => prev.filter(item => item.localId !== localId));
+  }, []);
 
   const handleSelectOption = (
     questionId: string,
@@ -310,10 +554,11 @@ export function ClassifyStartScreen({
       return;
     }
 
-    const questions = questionsQuery.data ?? [];
     const unanswered = questions.find(q => !selectedAnswers[q.id]);
     if (unanswered) {
-      setValidationError('Vui lòng chọn câu trả lời cho tất cả câu hỏi phân loại.');
+      setValidationError(
+        'Vui lòng chọn câu trả lời cho tất cả câu hỏi phân loại.',
+      );
       return;
     }
 
@@ -321,54 +566,174 @@ export function ClassifyStartScreen({
     classifyMutation.mutate(Object.values(selectedAnswers));
   };
 
-  return (
-    <ScreenContainer
-      testID="patient-classify-start-screen"
-      edges={['left', 'right']}
-      isOffline={isOffline}
-      showOfflineBanner
-    >
-      <View style={themedStyles.stack}>
-        <RedAlertBanner
+  if (step === 1) {
+    return (
+      <SlideFlowShell
+        testID="patient-classify-start-screen"
+        tone="teal"
+        progress={0.38}
+        eyebrow="BƯỚC 2/4 · LOẠI TỔN THƯƠNG"
+        title="Bạn bị nổi sẩn đỏ ngứa, hay sưng nề da không ngứa, hay cả hai?"
+        onBack={() => navigation.goBack()}
+        primaryLabel="Tiếp tục"
+        onPrimaryPress={() => setStep(2)}
+      >
+        <View
+          testID="classify-lesion-guide-card"
+          style={styles.lesionCardList}
+        >
+          {LESION_GUIDE_CARDS.map(item => {
+            const selected = selectedLesion === item.id;
+            return (
+              <Pressable
+                key={item.id}
+                testID={`classify-lesion-card-${item.id}`}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected, selected }}
+                onPress={() => setSelectedLesion(item.id)}
+                style={({ pressed }) => [
+                  styles.lesionCard,
+                  selected ? styles.lesionCardSelected : null,
+                  pressed ? styles.pressed : null,
+                ]}
+              >
+                <LesionIllustration id={item.id} />
+                <View style={styles.lesionTextWrap}>
+                  <Text style={styles.lesionTitle}>{item.title}</Text>
+                  <Text style={styles.lesionDescription}>
+                    {item.description}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Pressable
           testID="classify-red-alert-banner"
-          title="Kiểm tra dấu hiệu báo động đỏ trước"
-          description="Nếu có khó thở, sưng môi/họng, chóng mặt hoặc đau bụng, hãy sàng lọc khẩn cấp ngay."
-          ctaLabel="Mở sàng lọc báo động đỏ"
+          accessibilityRole="button"
           onPress={() =>
             navigation.navigate('RedAlertScreening', {
               returnTo: 'ClassifyStart',
             })
           }
-        />
-
-        <AlertBox
-          tone="info"
-          message="Trả lời nhanh để hệ thống chọn mẫu phiếu khám phù hợp nhất cho bạn."
-        />
-
-        <WarmCard testID="classify-lesion-guide-card">
-          <Text style={themedStyles.guideTitle}>
-            Phân biệt nhanh 3 loại tổn thương
+          style={({ pressed }) => [
+            styles.redAlertQuickLink,
+            pressed ? styles.pressed : null,
+          ]}
+        >
+          <AppIcon name="alert-circle" size={16} color={SLIDE_COLORS.danger} />
+          <Text style={styles.redAlertQuickLinkText}>
+            Có khó thở, sưng môi/họng? Mở sàng lọc báo động đỏ
           </Text>
-          <View style={themedStyles.guideList}>
-            {LESION_GUIDE_CARDS.map(item => (
-              <View
-                key={item.id}
-                testID={`classify-lesion-card-${item.id}`}
-                style={themedStyles.guideItem}
-              >
-                <LesionIllustration id={item.id} theme={theme} />
-                <View style={styles.guideItemTextWrap}>
-                  <Text style={themedStyles.guideItemTitle}>{item.title}</Text>
-                  <Text style={themedStyles.guideItemDescription}>
-                    {item.description}
-                  </Text>
-                </View>
+        </Pressable>
+      </SlideFlowShell>
+    );
+  }
+
+  if (step === 2) {
+    return (
+      <SlideFlowShell
+        testID="patient-classify-start-screen"
+        tone="teal"
+        progress={0.46}
+        eyebrow="ẢNH TỔN THƯƠNG"
+        title="Chụp hoặc tải ảnh tổn thương của bạn lên"
+        onBack={() => setStep(1)}
+        footerSplitBack
+        primaryLabel="Tiếp tục"
+        onPrimaryPress={() => setStep(3)}
+      >
+        <View style={styles.step2Stack}>
+          <ErrorBanner testID="classify-photo-error" message={photoError} />
+
+          <Pressable
+            testID="classify-photo-camera-btn"
+            accessibilityRole="button"
+            accessibilityLabel="Chụp ảnh bằng camera"
+            onPress={handleCaptureCamera}
+            style={({ pressed }) => [
+              styles.cameraDropzone,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <View style={styles.cameraBadge}>
+              <AppIcon name="camera" size={24} color={SLIDE_COLORS.onSolid} />
+            </View>
+            <Text style={styles.dropzoneTitle}>Chụp ảnh bằng camera</Text>
+            <Text style={styles.dropzoneSubtitle}>
+              Chụp vuông góc, đủ sáng, lấy cả vùng da lành xung quanh để so sánh
+              kích thước.
+            </Text>
+          </Pressable>
+
+          <Pressable
+            testID="classify-photo-library-btn"
+            accessibilityRole="button"
+            onPress={handlePickLibrary}
+            style={({ pressed }) => [
+              styles.libraryButton,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.libraryButtonText}>Chọn từ thư viện ảnh</Text>
+          </Pressable>
+
+          <View testID="classify-photo-strip" style={styles.thumbnailRow}>
+            {photos.map((photo, index) => (
+              <View key={photo.localId} style={styles.thumbnailWrap}>
+                <Image
+                  source={{ uri: photo.uri }}
+                  style={styles.thumbnailImage}
+                />
+                <Pressable
+                  testID={`classify-photo-remove-${index}`}
+                  accessibilityRole="button"
+                  accessibilityLabel="Xóa ảnh"
+                  hitSlop={6}
+                  onPress={() => handleRemovePhoto(photo.localId)}
+                  style={styles.thumbnailRemoveBtn}
+                >
+                  <Text style={styles.thumbnailRemoveText}>×</Text>
+                </Pressable>
               </View>
             ))}
-          </View>
-        </WarmCard>
 
+            {photos.length < MAX_STEP2_PHOTOS ? (
+              <Pressable
+                testID="classify-photo-add-btn"
+                accessibilityRole="button"
+                accessibilityLabel="Thêm ảnh tổn thương"
+                onPress={handlePickLibrary}
+                style={({ pressed }) => [
+                  styles.thumbnailAddTile,
+                  pressed ? styles.pressed : null,
+                ]}
+              >
+                <Text style={styles.thumbnailAddPlus}>+</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </SlideFlowShell>
+    );
+  }
+
+  return (
+    <SlideFlowShell
+      testID="patient-classify-start-screen"
+      tone="teal"
+      progress={0.54}
+      eyebrow="CÂU PHÂN NHÁNH CHÍNH"
+      badges={<SlidePillBadge label="APP" variant="app" />}
+      onBack={() => setStep(2)}
+      footerSplitBack
+      primaryLabel="Tiếp tục"
+      primaryLoading={classifyMutation.isPending}
+      primaryDisabled={isOffline || classifyMutation.isPending}
+      onPrimaryPress={handleContinue}
+    >
+      <View style={styles.step3Stack}>
         <ErrorBanner
           testID="classify-error-banner"
           message={validationError ?? classifyMutation.error?.message}
@@ -392,237 +757,439 @@ export function ClassifyStartScreen({
               questionsQuery.refetch().catch(() => undefined);
             }}
           />
-        ) : (questionsQuery.data ?? []).length === 0 ? (
+        ) : questions.length === 0 ? (
           <StateView
             testID="classify-state"
             status="empty"
             emptyTitle="Không có câu hỏi phân loại"
           />
         ) : (
-          <View style={themedStyles.questionsList}>
-            {(questionsQuery.data ?? []).map((question, index) => (
-              <WarmCard
-                key={question.id}
-                testID={`classify-question-${question.id}`}
-              >
-                <Text style={themedStyles.questionTitle}>
-                  {`${index + 1}. ${question.question_text}`}
-                </Text>
+          <View style={styles.questionsStack}>
+            {questions.map(question => {
+              if (isBinaryDurationQuestion(question)) {
+                const orderedOptions = [...(question.options ?? [])].sort(
+                  (a, b) => {
+                    const aChronic = detectOptionDurationKind(a) === 'chronic';
+                    const bChronic = detectOptionDurationKind(b) === 'chronic';
+                    return aChronic === bChronic ? 0 : aChronic ? -1 : 1;
+                  },
+                );
+                return (
+                  <View
+                    key={question.id}
+                    testID={`classify-question-${question.id}`}
+                    style={styles.questionSection}
+                  >
+                    <Text style={styles.questionHeading}>
+                      {question.question_text}
+                    </Text>
+                    <View style={styles.binaryRow}>
+                      {orderedOptions.map(option => {
+                        const isSelected =
+                          selectedAnswers[question.id]?.option_id === option.id;
+                        const kind = detectOptionDurationKind(option);
+                        const primaryText =
+                          kind === 'chronic' ? 'Rồi' : 'Chưa';
+                        const subText =
+                          kind === 'chronic' ? '≥ 6 tuần' : '< 6 tuần';
+                        return (
+                          <Pressable
+                            key={option.id}
+                            testID={`classify-option-${option.id}`}
+                            accessibilityRole="radio"
+                            accessibilityState={{
+                              checked: isSelected,
+                              selected: isSelected,
+                            }}
+                            accessibilityLabel={`${primaryText} ${subText}`}
+                            onPress={() =>
+                              handleSelectOption(
+                                question.id,
+                                option.id,
+                                option.option_value,
+                              )
+                            }
+                            style={({ pressed }) => [
+                              styles.binaryCard,
+                              isSelected ? styles.binaryCardSelected : null,
+                              pressed ? styles.pressed : null,
+                            ]}
+                          >
+                            <Text style={styles.binaryCardTitle}>
+                              {primaryText}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.binaryCardSub,
+                                isSelected
+                                  ? styles.binaryCardSubSelected
+                                  : null,
+                              ]}
+                            >
+                              {subText}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              }
 
-                <View style={themedStyles.optionsList}>
-                  {(question.options ?? []).map(option => {
-                    const isSelected =
-                      selectedAnswers[question.id]?.option_id === option.id;
+              return (
+                <View
+                  key={question.id}
+                  testID={`classify-question-${question.id}`}
+                  style={styles.questionSection}
+                >
+                  <Text style={styles.questionHeading}>
+                    {question.question_text}
+                  </Text>
+                  <View style={styles.optionRowsStack}>
+                    {(question.options ?? []).map(option => {
+                      const isSelected =
+                        selectedAnswers[question.id]?.option_id === option.id;
+                      return (
+                        <Pressable
+                          key={option.id}
+                          testID={`classify-option-${option.id}`}
+                          accessibilityRole="radio"
+                          accessibilityState={{
+                            checked: isSelected,
+                            selected: isSelected,
+                          }}
+                          onPress={() =>
+                            handleSelectOption(
+                              question.id,
+                              option.id,
+                              option.option_value,
+                            )
+                          }
+                          style={({ pressed }) => [
+                            styles.optionRow,
+                            isSelected ? styles.optionRowSelected : null,
+                            pressed ? styles.pressed : null,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.optionRowText,
+                              isSelected ? styles.optionRowTextSelected : null,
+                            ]}
+                          >
+                            {option.option_label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              );
+            })}
+
+            {!hasBackendWhealDuration ? (
+              <View style={styles.questionSection}>
+                <Text style={styles.questionHeading}>
+                  Mỗi nốt sẩn phù đơn lẻ thường biến mất trong bao lâu?
+                </Text>
+                <View style={styles.optionRowsStack}>
+                  {WHEAL_DURATION_OPTIONS.map(option => {
+                    const selected = whealDuration === option.id;
                     return (
                       <Pressable
                         key={option.id}
-                        testID={`classify-option-${option.id}`}
+                        testID={`classify-wheal-duration-${option.id}`}
                         accessibilityRole="radio"
-                        accessibilityState={{ checked: isSelected }}
-                        onPress={() =>
-                          handleSelectOption(
-                            question.id,
-                            option.id,
-                            option.option_value,
-                          )
-                        }
+                        accessibilityState={{ checked: selected, selected }}
+                        onPress={() => setWhealDuration(option.id)}
                         style={({ pressed }) => [
-                          styles.optionButton,
-                          themedStyles.optionButton,
-                          isSelected
-                            ? themedStyles.optionButtonSelected
-                            : themedStyles.optionButtonDefault,
-                          pressed ? styles.optionButtonPressed : null,
+                          styles.optionRow,
+                          selected ? styles.optionRowSelected : null,
+                          pressed ? styles.pressed : null,
                         ]}
                       >
-                        <View
-                          style={[
-                            styles.radioOuter,
-                            themedStyles.radioOuter,
-                            isSelected ? themedStyles.radioOuterSelected : null,
-                          ]}
-                        >
-                          {isSelected ? (
-                            <View
-                              style={[
-                                styles.radioInner,
-                                themedStyles.radioInner,
-                              ]}
-                            />
-                          ) : null}
-                        </View>
                         <Text
                           style={[
-                            styles.optionText,
-                            isSelected
-                              ? themedStyles.optionTextSelected
-                              : themedStyles.optionTextDefault,
+                            styles.optionRowText,
+                            selected ? styles.optionRowTextSelected : null,
                           ]}
                         >
-                          {option.option_label}
+                          {option.label}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </View>
-              </WarmCard>
-            ))}
+              </View>
+            ) : null}
 
             {previewBranch ? (
-              <AlertBox
+              <SlideNoteCallout
                 testID="classify-branch-preview"
-                tone={previewBranch === 'acute' ? 'info' : 'warning'}
-                title={
+                variant={previewBranch === 'acute' ? 'teal' : 'sand'}
+                body={
                   previewBranch === 'acute'
-                    ? 'Nhánh dự kiến: Nhánh A — Mày đay cấp (< 6 tuần)'
-                    : 'Nhánh dự kiến: Nhánh B — Mày đay mạn tính (≥ 6 tuần)'
-                }
-                message={
-                  previewBranch === 'acute'
-                    ? 'Bạn sẽ được hướng dẫn sang bộ câu hỏi mày đay cấp (A.1–A.9) sau khi xác nhận.'
-                    : 'Bạn sẽ được hướng dẫn sang lộ trình sàng lọc và bộ câu hỏi mày đay mạn tính (B.1–B.10) sau khi xác nhận.'
+                    ? 'Hệ thống ghi nhận: nhánh MÀY ĐAY CẤP → tiếp tục Bước 3.'
+                    : 'Hệ thống ghi nhận: nhánh MÀY ĐAY MẠN TÍNH → tiếp tục Bước 3.'
                 }
               />
             ) : null}
-
-            <LargeButton
-              testID="classify-continue-btn"
-              label="Phân loại & Tiếp tục"
-              loading={classifyMutation.isPending}
-              disabled={isOffline || classifyMutation.isPending}
-              onPress={handleContinue}
-            />
           </View>
         )}
       </View>
-    </ScreenContainer>
+    </SlideFlowShell>
   );
 }
 
 const styles = StyleSheet.create({
-  optionButton: {
+  lesionCardList: {
+    gap: 12,
+  },
+  lesionCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
+    minHeight: 76,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 14,
   },
-  optionButtonPressed: {
-    opacity: 0.9,
+  lesionCardSelected: {
+    borderColor: SLIDE_COLORS.teal,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    backgroundColor: SLIDE_COLORS.tealSoft,
   },
-  radioOuter: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+  lesionTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  lesionTitle: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  lesionDescription: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.regular,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  redAlertQuickLink: {
+    marginTop: 18,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    backgroundColor: SLIDE_COLORS.dangerSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  redAlertQuickLinkText: {
+    flex: 1,
+    color: SLIDE_COLORS.dangerText,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  step2Stack: {
+    gap: 14,
+  },
+  cameraDropzone: {
+    borderRadius: 14,
     borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: SLIDE_COLORS.tealBorder,
+    backgroundColor: SLIDE_COLORS.tealSoft,
+    paddingHorizontal: 22,
+    paddingVertical: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  cameraBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: SLIDE_COLORS.teal,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+  dropzoneTitle: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 15,
+    lineHeight: 21,
+    textAlign: 'center',
   },
-  optionText: {
-    flex: 1,
+  dropzoneSubtitle: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
   },
-  guideItemTextWrap: {
+  libraryButton: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.borderStrong,
+    backgroundColor: SLIDE_COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  libraryButtonText: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  thumbnailRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 4,
+  },
+  thumbnailWrap: {
+    position: 'relative',
+    width: 48,
+    height: 48,
+  },
+  thumbnailImage: {
+    width: 48,
+    height: 48,
+    borderRadius: 8,
+    backgroundColor: SLIDE_COLORS.sand,
+  },
+  thumbnailRemoveBtn: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  thumbnailRemoveText: {
+    color: SLIDE_COLORS.onSolid,
+    fontSize: 13,
+    lineHeight: 15,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+  },
+  thumbnailAddTile: {
+    width: 48,
+    height: 48,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: SLIDE_COLORS.borderStrong,
+    backgroundColor: SLIDE_COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  thumbnailAddPlus: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 22,
+    lineHeight: 24,
+  },
+  step3Stack: {
+    gap: 16,
+  },
+  questionsStack: {
+    gap: 20,
+  },
+  questionSection: {
+    gap: 10,
+  },
+  questionHeading: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 20,
+    lineHeight: 27,
+  },
+  binaryRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  binaryCard: {
     flex: 1,
+    minHeight: 76,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+    gap: 2,
+  },
+  binaryCardSelected: {
+    borderColor: SLIDE_COLORS.teal,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    backgroundColor: SLIDE_COLORS.tealSoft,
+  },
+  binaryCardTitle: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  binaryCardSub: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  binaryCardSubSelected: {
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+  },
+  optionRowsStack: {
+    gap: 8,
+  },
+  optionRow: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  optionRowSelected: {
+    borderColor: SLIDE_COLORS.teal,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    backgroundColor: SLIDE_COLORS.tealSoft,
+  },
+  optionRowText: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  optionRowTextSelected: {
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+  },
+  pressed: {
+    opacity: 0.86,
   },
 });
-
-function createThemedStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    stack: {
-      gap: theme.spacing.md,
-      paddingBottom: theme.spacing.xl,
-    },
-    questionsList: {
-      gap: theme.spacing.md,
-    },
-    questionTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      marginBottom: theme.spacing.smd,
-    },
-    optionsList: {
-      gap: theme.spacing.sm,
-    },
-    optionButton: {
-      minHeight: theme.touchTarget.button,
-      borderRadius: theme.radii.md,
-      paddingHorizontal: theme.spacing.md,
-      paddingVertical: theme.spacing.smd,
-      gap: theme.spacing.smd,
-    },
-    optionButtonDefault: {
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    optionButtonSelected: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.primarySoft,
-    },
-    radioOuter: {
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    radioOuterSelected: {
-      borderColor: theme.colors.primary,
-    },
-    radioInner: {
-      backgroundColor: theme.colors.primary,
-    },
-    optionTextDefault: {
-      color: theme.colors.text,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.regular,
-      fontWeight: theme.typography.fontWeight.regular,
-    },
-    optionTextSelected: {
-      color: theme.colors.primary,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    guideTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      marginBottom: theme.spacing.smd,
-    },
-    guideList: {
-      gap: theme.spacing.sm,
-    },
-    guideItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.smd,
-      borderWidth: 1,
-      borderColor: theme.colors.borderSubtle,
-      backgroundColor: theme.colors.background,
-      borderRadius: theme.radii.md,
-      paddingHorizontal: theme.spacing.md,
-      paddingVertical: theme.spacing.smd,
-    },
-    guideItemTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    guideItemDescription: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-      marginTop: theme.spacing.xxs,
-    },
-  });
-}

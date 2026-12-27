@@ -10,7 +10,14 @@ import { useSessionStore } from '../../../src/core/session/sessionStore';
 import * as QueryPersistProvider from '../../../src/core/storage/QueryPersistProvider';
 import { authRepository } from '../../../src/features/auth/api/authRepository';
 import * as mediaPermissions from '../../../src/features/media/services/mediaPermissions';
+import {
+  clearMedicalCache,
+} from '../../../src/core/storage/mmkvStorage';
 import * as profileRepository from '../../../src/features/profile/api/profileRepository';
+import {
+  loadPatientLocalBiometrics,
+  savePatientLocalBiometrics,
+} from '../../../src/features/profile/storage/patientLocalBiometricsStore';
 import { ProfileScreen } from '../../../src/features/profile/screens/ProfileScreen';
 import type {
   BranchSummary,
@@ -118,6 +125,11 @@ async function renderProfileScreen(navigation: { navigate: jest.Mock }) {
 describe('ProfileScreen', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
+    const mmkv = require('react-native-mmkv') as {
+      __resetMockMmkv?: () => void;
+    };
+    mmkv.__resetMockMmkv?.();
+    clearMedicalCache();
     useSessionStore.setState({
       token: 'jwt-patient',
       role: 'PATIENT',
@@ -641,6 +653,108 @@ describe('ProfileScreen', () => {
         tree.root.findAllByProps({ testID: 'profile-summary-branch-row' })
           .length,
       ).toBeGreaterThan(0);
+      expect(
+        tree.root.findAllByProps({ testID: 'profile-slide-biometrics-card' })
+          .length,
+      ).toBe(0);
+    } finally {
+      await act(async () => {
+        tree.unmount();
+      });
+      queryClient.clear();
+    }
+  });
+
+  it('loads and saves local biometrics in encrypted MMKV for PATIENT without leaking unknown fields to PUT /api/v1/profile', async () => {
+    savePatientLocalBiometrics('2', {
+      visitType: 'returning',
+      hisCode: 'DL-2026-0111',
+      heightCm: 158,
+      weightKg: 52,
+    });
+    jest
+      .spyOn(profileRepository, 'getProfile')
+      .mockResolvedValue(sampleProfile);
+    const updateSpy = jest
+      .spyOn(profileRepository, 'updateProfile')
+      .mockResolvedValue(sampleProfile);
+
+    const navigation = { navigate: jest.fn() };
+    const { tree, queryClient } = await renderProfileScreen(navigation);
+
+    try {
+      expect(
+        tree.root.findAllByProps({ testID: 'profile-slide-biometrics-card' })
+          .length,
+      ).toBeGreaterThan(0);
+      expect(
+        tree.root.findByProps({ testID: 'profile-input-hisCode' }).props.value,
+      ).toBe('DL-2026-0111');
+      expect(
+        tree.root.findByProps({ testID: 'profile-input-heightCm' }).props.value,
+      ).toBe('158');
+      expect(
+        tree.root.findByProps({ testID: 'profile-input-weightKg' }).props.value,
+      ).toBe('52');
+
+      // Negative height blocks save without calling API or corrupting MMKV
+      await act(async () => {
+        tree.root
+          .findByProps({ testID: 'profile-input-heightCm' })
+          .props.onChangeText('-5');
+      });
+      await act(async () => {
+        tree.root
+          .findByProps({
+            testID: 'profile-save-button',
+            accessibilityRole: 'button',
+          })
+          .props.onPress();
+      });
+      await flushMicrotasks();
+
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(
+        tree.root.findAllByProps({ testID: 'profile-input-heightCm-error' })
+          .length,
+      ).toBeGreaterThan(0);
+
+      // Valid values save locally to MMKV and keep PUT payload clean
+      await act(async () => {
+        tree.root
+          .findByProps({ testID: 'profile-input-hisCode' })
+          .props.onChangeText('DL-2026-0222');
+        tree.root
+          .findByProps({ testID: 'profile-input-heightCm' })
+          .props.onChangeText('162');
+        tree.root
+          .findByProps({ testID: 'profile-input-weightKg' })
+          .props.onChangeText('56');
+      });
+      await act(async () => {
+        tree.root
+          .findByProps({
+            testID: 'profile-save-button',
+            accessibilityRole: 'button',
+          })
+          .props.onPress();
+      });
+      await flushMicrotasks();
+
+      expect(updateSpy).toHaveBeenCalledTimes(1);
+      const sentPayload = updateSpy.mock.calls[0][0];
+      expect(sentPayload).not.toHaveProperty('hisCode');
+      expect(sentPayload).not.toHaveProperty('heightCm');
+      expect(sentPayload).not.toHaveProperty('weightKg');
+      expect(sentPayload).not.toHaveProperty('visitType');
+
+      expect(loadPatientLocalBiometrics('2')).toEqual(
+        expect.objectContaining({
+          hisCode: 'DL-2026-0222',
+          heightCm: 162,
+          weightKg: 56,
+        }),
+      );
     } finally {
       await act(async () => {
         tree.unmount();

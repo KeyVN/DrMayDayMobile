@@ -155,17 +155,29 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
         ),
       );
 
+      // Advance 2.1 -> 2.2 -> 2.3
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
+
       await waitFor(() => {
         expect(screen.getByTestId('classify-option-opt-cq-1')).toBeTruthy();
       });
 
       // Missing answer triggers validation error
-      await fireEvent.press(screen.getByTestId('classify-continue-btn'));
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
       expect(screen.getByTestId('classify-error-banner')).toBeTruthy();
 
       await fireEvent.press(screen.getByTestId('classify-option-opt-cq-1'));
       await fireEvent.press(screen.getByTestId('classify-option-opt-cq-3'));
-      await fireEvent.press(screen.getByTestId('classify-continue-btn'));
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
 
       await waitFor(() => {
         expect(mockNavigation.navigate).toHaveBeenCalledWith(
@@ -197,13 +209,23 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
         ),
       );
 
+      // Advance 2.1 -> 2.2 -> 2.3
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
+
       await waitFor(() => {
         expect(screen.getByTestId('classify-option-opt-cq-1')).toBeTruthy();
       });
 
       await fireEvent.press(screen.getByTestId('classify-option-opt-cq-1'));
       await fireEvent.press(screen.getByTestId('classify-option-opt-cq-3'));
-      await fireEvent.press(screen.getByTestId('classify-continue-btn'));
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
 
       await waitFor(() => {
         expect(mockNavigation.navigate).toHaveBeenCalledWith(
@@ -228,11 +250,7 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
         ),
       );
 
-      await waitFor(() => {
-        expect(screen.getByTestId('classify-option-opt-cq-1')).toBeTruthy();
-      });
-
-      // Visual cards for 3 lesion types (Slide 5)
+      // Visual cards for 3 lesion types on step 2.1 (Slide 5)
       expect(screen.getByTestId('classify-lesion-guide-card')).toBeTruthy();
       expect(screen.getByTestId('classify-lesion-card-wheal')).toBeTruthy();
       expect(screen.getByTestId('classify-lesion-card-angioedema')).toBeTruthy();
@@ -240,6 +258,18 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       expect(screen.getByText('Mày đay')).toBeTruthy();
       expect(screen.getByText('Phù mạch')).toBeTruthy();
       expect(screen.getByText('Cả hai')).toBeTruthy();
+
+      // Advance 2.1 -> 2.2 -> 2.3
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('classify-option-opt-cq-1')).toBeTruthy();
+      });
 
       // Selecting only symptom type (no duration/branch marker) must NOT guess a branch
       expect(screen.queryByTestId('classify-branch-preview')).toBeNull();
@@ -250,14 +280,16 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       await fireEvent.press(screen.getByTestId('classify-option-opt-cq-3'));
       expect(screen.getByTestId('classify-branch-preview')).toBeTruthy();
       expect(
-        screen.getByText('Nhánh dự kiến: Nhánh A — Mày đay cấp (< 6 tuần)'),
+        screen.getByText(
+          'Hệ thống ghi nhận: nhánh MÀY ĐAY CẤP → tiếp tục Bước 3.',
+        ),
       ).toBeTruthy();
 
       // Switching to >= 6 weeks updates preview to Chronic Branch B
       await fireEvent.press(screen.getByTestId('classify-option-opt-cq-4'));
       expect(
         screen.getByText(
-          'Nhánh dự kiến: Nhánh B — Mày đay mạn tính (≥ 6 tuần)',
+          'Hệ thống ghi nhận: nhánh MÀY ĐAY MẠN TÍNH → tiếp tục Bước 3.',
         ),
       ).toBeTruthy();
     });
@@ -295,6 +327,14 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
         ),
       );
 
+      // Advance 2.1 -> 2.2 -> 2.3
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
+      await fireEvent.press(
+        screen.getByTestId('patient-classify-start-screen-primary-btn'),
+      );
+
       await waitFor(() => {
         expect(screen.getByTestId('classify-option-opt-custom-a')).toBeTruthy();
       });
@@ -304,7 +344,9 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
 
       await fireEvent.press(screen.getByTestId('classify-option-opt-custom-a'));
       expect(
-        screen.getByText('Nhánh dự kiến: Nhánh A — Mày đay cấp (< 6 tuần)'),
+        screen.getByText(
+          'Hệ thống ghi nhận: nhánh MÀY ĐAY CẤP → tiếp tục Bước 3.',
+        ),
       ).toBeTruthy();
     });
   });

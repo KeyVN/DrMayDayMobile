@@ -3,11 +3,13 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 import { NavigationContainer } from '@react-navigation/native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { useSessionStore } from '../../../src/core/session/sessionStore';
 import { AuthNavigator } from '../../../src/features/auth/navigation/AuthNavigator';
 import { authRepository } from '../../../src/features/auth/api/authRepository';
 import { resetAuthMockState } from '../../../src/features/auth/api/authMock';
+import { loadPatientLocalBiometrics } from '../../../src/features/profile/storage/patientLocalBiometricsStore';
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -36,6 +38,11 @@ function renderAuthNavigator() {
 
 describe('SignupScreen', () => {
   beforeEach(async () => {
+    const mmkv = require('react-native-mmkv') as {
+      __resetMockMmkv?: () => void;
+    };
+    mmkv.__resetMockMmkv?.();
+    clearMedicalCache();
     resetAuthMockState();
     await useSessionStore.getState().clearSessionAndSensitiveCache();
   });
@@ -44,7 +51,7 @@ describe('SignupScreen', () => {
     jest.restoreAllMocks();
   });
 
-  it('navigates from LoginScreen to SignupScreen and registers a new Patient via Mock adapter', async () => {
+  it('navigates from LoginScreen through Slide 4 steps 1.1 -> 1.2 and registers a new Patient via Mock adapter', async () => {
     let tree: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
       tree = renderAuthNavigator();
@@ -57,6 +64,29 @@ describe('SignupScreen', () => {
     expect(
       tree!.root.findAllByProps({ testID: 'auth-signup-screen' }).length,
     ).toBeGreaterThan(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'signup-visit-returning' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'signup-visit-first-time' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-visit-first-time' })
+        .props.onPress();
+    });
+
+    // HIS code input hidden when first-time visit is chosen
+    expect(
+      tree!.root.findAllByProps({ testID: 'signup-his-code-input' }).length,
+    ).toBe(0);
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-step1-next-button' })
+        .props.onPress();
+    });
 
     await act(async () => {
       tree!.root
@@ -88,7 +118,7 @@ describe('SignupScreen', () => {
     });
   });
 
-  it('hides doctor role selector on SignupScreen and submits date_of_birth, gender, and PATIENT role', async () => {
+  it('submits his_code, date_of_birth, gender, and PATIENT role, and saves local biometrics in encrypted MMKV', async () => {
     const signupSpy = jest.spyOn(authRepository, 'signup').mockResolvedValue({
       token: 'jwt-patient-signup',
       role: 'PATIENT',
@@ -109,6 +139,17 @@ describe('SignupScreen', () => {
       tree!.root.findByProps({ testID: 'login-signup-button' }).props.onPress();
     });
 
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-his-code-input' })
+        .props.onChangeText('DL-2026-0123');
+    });
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-step1-next-button' })
+        .props.onPress();
+    });
+
     expect(
       tree!.root.findAllByProps({ testID: 'signup-role-doctor' }).length,
     ).toBe(0);
@@ -116,11 +157,23 @@ describe('SignupScreen', () => {
       tree!.root.findAllByProps({ testID: 'signup-role-patient' }).length,
     ).toBe(0);
     expect(
-      tree!.root.findAllByProps({ testID: 'signup-dob-input' }).length,
+      tree!.root.findAllByProps({ testID: 'signup-his-note' }).length,
     ).toBeGreaterThan(0);
+
+    // Open career dropdown and verify 5 options
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-career-selector' })
+        .props.onPress();
+    });
     expect(
-      tree!.root.findAllByProps({ testID: 'signup-gender-control' }).length,
+      tree!.root.findAllByProps({ testID: 'signup-career-option-4' }).length,
     ).toBeGreaterThan(0);
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-career-option-1' })
+        .props.onPress();
+    });
 
     await act(async () => {
       tree!.root
@@ -129,14 +182,18 @@ describe('SignupScreen', () => {
       tree!.root
         .findByProps({ testID: 'signup-phone-input' })
         .props.onChangeText('0955667788');
-      const dobInput = tree!.root
-        .findAllByProps({ testID: 'signup-dob-input' })
-        .find(node => typeof node.props.onChangeText === 'function');
-      expect(dobInput).toBeTruthy();
-      dobInput!.props.onChangeText('1995-08-20');
+      tree!.root
+        .findByProps({ testID: 'signup-dob-input' })
+        .props.onChangeText('1995-08-20');
       tree!.root
         .findByProps({ testID: 'signup-gender-female' })
         .props.onPress();
+      tree!.root
+        .findByProps({ testID: 'signup-height-input' })
+        .props.onChangeText('158');
+      tree!.root
+        .findByProps({ testID: 'signup-weight-input' })
+        .props.onChangeText('52');
       tree!.root
         .findByProps({ testID: 'signup-password-input' })
         .props.onChangeText('Password@123');
@@ -157,10 +214,108 @@ describe('SignupScreen', () => {
       email: undefined,
       date_of_birth: '1995-08-20',
       gender: 'Nữ',
+      his_code: 'DL-2026-0123',
       password: 'Password@123',
       confirm_password: 'Password@123',
       role: 'PATIENT',
     });
+
+    expect(loadPatientLocalBiometrics('99')).toEqual(
+      expect.objectContaining({
+        visitType: 'returning',
+        hisCode: 'DL-2026-0123',
+        heightCm: 158,
+        weightKg: 52,
+      }),
+    );
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('blocks submit when height or weight is negative/invalid and omits his_code when first-time', async () => {
+    const signupSpy = jest.spyOn(authRepository, 'signup').mockResolvedValue({
+      token: 'jwt-patient-first',
+      role: 'PATIENT',
+      user: {
+        id: '100',
+        role: 'PATIENT',
+        fullName: 'Phạm Văn An',
+        phone: '0966778899',
+      },
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'login-signup-button' }).props.onPress();
+    });
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-visit-first-time' })
+        .props.onPress();
+    });
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-step1-next-button' })
+        .props.onPress();
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-fullname-input' })
+        .props.onChangeText('Phạm Văn An');
+      tree!.root
+        .findByProps({ testID: 'signup-phone-input' })
+        .props.onChangeText('0966778899');
+      tree!.root
+        .findByProps({ testID: 'signup-height-input' })
+        .props.onChangeText('-150');
+      tree!.root
+        .findByProps({ testID: 'signup-weight-input' })
+        .props.onChangeText('abc');
+      tree!.root
+        .findByProps({ testID: 'signup-password-input' })
+        .props.onChangeText('Password@123');
+      tree!.root
+        .findByProps({ testID: 'signup-confirm-password-input' })
+        .props.onChangeText('Password@123');
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-submit-button' })
+        .props.onPress();
+    });
+
+    expect(signupSpy).not.toHaveBeenCalled();
+    expect(
+      tree!.root.findAllByProps({ testID: 'signup-height-error' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree!.root.findAllByProps({ testID: 'signup-weight-error' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-height-input' })
+        .props.onChangeText('');
+      tree!.root
+        .findByProps({ testID: 'signup-weight-input' })
+        .props.onChangeText('');
+    });
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-submit-button' })
+        .props.onPress();
+    });
+
+    expect(signupSpy).toHaveBeenCalledTimes(1);
+    expect(signupSpy.mock.calls[0][0]).not.toHaveProperty('his_code');
 
     await act(async () => {
       tree!.unmount();
