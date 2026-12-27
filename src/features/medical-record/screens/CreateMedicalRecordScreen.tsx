@@ -39,6 +39,10 @@ import {
   clearScreeningDraft,
   loadScreeningDraft,
 } from '../../patient-screening/storage/screeningDraftStore';
+import {
+  resolveSlideToneForTemplate,
+  SLIDE_COLORS,
+} from '../../patient-screening/ui';
 import { mediaRepository } from '../../media/api/mediaRepository';
 import {
   clearPendingLocalUploads,
@@ -229,6 +233,10 @@ export function CreateMedicalRecordScreen({
 
   const { template, isLoading, isError, error, isOffline, refetch } =
     useTemplateCache(selectedTemplateId);
+  const slideTone = useMemo(
+    () => resolveSlideToneForTemplate(template),
+    [template],
+  );
 
   const prefill = useMemo(
     () =>
@@ -430,10 +438,16 @@ export function CreateMedicalRecordScreen({
   return (
     <ScreenContainer
       testID="patient-create-record-screen"
-      edges={['left', 'right']}
+      edges={
+        hasWizardReady
+          ? ['top', 'bottom', 'left', 'right']
+          : ['top', 'left', 'right']
+      }
       scrollable={!hasWizardReady}
       isOffline={isOffline}
       showOfflineBanner={false}
+      style={hasWizardReady ? styles.slideScreenRoot : undefined}
+      contentStyle={hasWizardReady ? styles.slideScreenContent : undefined}
     >
       {isLoading ? (
         <>
@@ -461,6 +475,7 @@ export function CreateMedicalRecordScreen({
           key={`${template.id}:${userId}:${draftResetKey}`}
           template={template}
           role="patient"
+          slideTone={slideTone}
           initialDraft={mergedInitialDraft}
           draftUpdatedAt={draftUpdatedAt}
           isSubmitting={createMutation.isPending}
@@ -483,6 +498,14 @@ function createStyles(theme: ThemeTokens) {
   return StyleSheet.create({
     headerItemSpacing: {
       marginBottom: theme.spacing.sm,
+    },
+    slideScreenRoot: {
+      backgroundColor: SLIDE_COLORS.background,
+    },
+    slideScreenContent: {
+      paddingHorizontal: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
     },
   });
 }
