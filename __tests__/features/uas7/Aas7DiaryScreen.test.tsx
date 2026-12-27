@@ -96,9 +96,9 @@ describe('Aas7DiaryScreen', () => {
       tree.root.findAllByProps({ testID: 'aas7-swelling-details' }).length,
     ).toBe(0);
 
-    const toggle = tree.root.findByProps({ testID: 'aas7-swelling-toggle' });
+    const yesBtn = tree.root.findByProps({ testID: 'aas7-swelling-yes' });
     await act(async () => {
-      toggle.props.onValueChange(true);
+      yesBtn.props.onPress();
     });
 
     expect(
@@ -201,7 +201,10 @@ describe('Aas7DiaryScreen', () => {
       tree.root.findAllByProps({ testID: 'aas7-offline-notice' }).length,
     ).toBeGreaterThan(0);
     expect(
-      tree.root.findByProps({ testID: 'aas7-swelling-toggle' }).props.disabled,
+      tree.root.findByProps({ testID: 'aas7-swelling-yes' }).props.disabled,
+    ).toBe(true);
+    expect(
+      tree.root.findByProps({ testID: 'aas7-swelling-no' }).props.disabled,
     ).toBe(true);
     expect(
       tree.root.findByProps({
@@ -228,14 +231,15 @@ describe('Aas7DiaryScreen', () => {
     expect(guide).toBeTruthy();
 
     const text = collectText(tree);
+    expect(text).toContain('CHƯA DUYỆT');
     expect(text).toContain(
-      'Thang điểm AAS7 chuẩn giúp theo dõi mức độ phù mạch hằng ngày.',
+      'Cấu trúc suy luận theo AAS7 chuẩn — cần đối chiếu bản dịch chính thức trước khi dùng.',
     );
-    expect(text).not.toContain('cần đối chiếu bản dịch chính thức');
     expect(text).toContain('Hướng dẫn chọn phụ lục');
     expect(text).toContain(
       'Có sẩn phù → UAS7 · Có phù mạch → AAS7 · Có cả hai → cả hai phụ lục, cùng 7 ngày.',
     );
+    expect(text).toContain('Lưu hôm nay');
 
     await act(async () => {
       tree.unmount();
@@ -243,15 +247,15 @@ describe('Aas7DiaryScreen', () => {
     client.clear();
   });
 
-  it('uses short labels (Không, Nhẹ, Vừa, Nặng) for activity limitation buttons', async () => {
+  it('uses Slide 16 labels for activity limitation buttons', async () => {
     const { tree, client } = await renderScreen();
 
-    const toggle = tree.root.findByProps({ testID: 'aas7-swelling-toggle' });
+    const yesBtn = tree.root.findByProps({ testID: 'aas7-swelling-yes' });
     await act(async () => {
-      toggle.props.onValueChange(true);
+      yesBtn.props.onPress();
     });
 
-    const expectedLabels = ['Không', 'Nhẹ', 'Vừa', 'Nặng'];
+    const expectedLabels = ['Không hạn chế', 'Nhẹ', 'Nặng', 'Không thể'];
     expectedLabels.forEach((label, index) => {
       const btn = tree.root.findByProps({
         testID: `aas7-activity-option-${index}`,
@@ -266,13 +270,48 @@ describe('Aas7DiaryScreen', () => {
     client.clear();
   });
 
+  it('allows saving immediately when Không swelling is selected', async () => {
+    const createSpy = jest.spyOn(aas7Repository, 'createAas7Score');
+    const { tree, client } = await renderScreen();
+
+    await act(async () => {
+      tree.root
+        .findByProps({
+          testID: 'aas7-submit-button',
+          accessibilityRole: 'button',
+        })
+        .props.onPress();
+    });
+    await flushPromises();
+    await flushPromises();
+
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        has_swelling_episode: false,
+        discomfort_level: null,
+        activity_limitation: null,
+        appearance_impact: null,
+        overall_severity: null,
+      }),
+      expect.anything(),
+    );
+    expect(
+      tree.root.findAllByProps({ testID: 'aas7-submit-success' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  });
+
   it('maps the three Slide 16 shift chips to HH:mm and syncs active chip on manual input', async () => {
     const createSpy = jest.spyOn(aas7Repository, 'createAas7Score');
     const { tree, client } = await renderScreen();
 
-    const toggle = tree.root.findByProps({ testID: 'aas7-swelling-toggle' });
+    const yesBtn = tree.root.findByProps({ testID: 'aas7-swelling-yes' });
     await act(async () => {
-      toggle.props.onValueChange(true);
+      yesBtn.props.onPress();
     });
 
     const onsetInput = tree.root.findByProps({ testID: 'aas7-onset-input' });

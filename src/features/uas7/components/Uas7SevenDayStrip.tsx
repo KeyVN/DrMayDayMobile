@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type {
   Uas7CycleDetailResponse,
   Uas7CycleResponse,
@@ -7,8 +7,13 @@ import type {
   Uas7HistoryEntry,
   Uas7ScoreResponse,
 } from '../../../contracts/uas7.contract';
-import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
-import { StatusBadge, WarmCard, type StatusBadgeTone } from '../../../core/ui';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlidePillBadge,
+  type SlidePillBadgeVariant,
+} from '../../patient-screening/ui';
 import {
   addDaysToScoreDate,
   formatLocalScoreDate,
@@ -19,17 +24,42 @@ export interface Uas7SevenDayStripProps {
   entries?: readonly Uas7HistoryEntry[];
   cycle?: Uas7CycleDetailResponse | Uas7CycleResponse | null;
   referenceDate?: string;
+  selectedDate?: string;
+  onSelectDate?: (date: string) => void;
   title?: string;
   testID?: string;
 }
 
 interface DaySlot {
   dayNumber: number;
-  label: string;
-  scoreDate: string | null;
+  dayCode: string;
+  weekdayLabel: string;
+  scoreDate: string;
   totalScore: number | null;
   dailyStatus: Uas7DailyStatus | null;
-  isToday: boolean;
+  isSelected: boolean;
+}
+
+const WEEKDAY_SHORT_VI: readonly string[] = [
+  'CN',
+  'T2',
+  'T3',
+  'T4',
+  'T5',
+  'T6',
+  'T7',
+];
+
+export function getVietnameseWeekdayShort(scoreDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(scoreDate);
+  if (!match) {
+    return '';
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utcDay = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return WEEKDAY_SHORT_VI[utcDay] ?? '';
 }
 
 function isCycleDetail(
@@ -38,45 +68,17 @@ function isCycleDetail(
   return Boolean(cycle && 'logs' in cycle && Array.isArray(cycle.logs));
 }
 
-function getDailyPalette(
-  score: number,
-  theme: ThemeTokens,
-): { accent: string; surface: string } {
-  if (score <= 0) {
-    return {
-      accent: theme.colors.severity0,
-      surface: theme.colors.severity0Surface,
-    };
-  }
-  if (score <= 2) {
-    return {
-      accent: theme.colors.severity1,
-      surface: theme.colors.severity1Surface,
-    };
-  }
-  if (score <= 4) {
-    return {
-      accent: theme.colors.severity2,
-      surface: theme.colors.severity2Surface,
-    };
-  }
-  return {
-    accent: theme.colors.severity3,
-    surface: theme.colors.severity3Surface,
-  };
-}
-
-function getWeeklyBadgeTone(total: number): StatusBadgeTone {
+function getWeeklyBadgeVariant(total: number): SlidePillBadgeVariant {
   if (total === 0) {
-    return 'ok';
+    return 'auto';
   }
   if (total <= 15) {
-    return 'teal';
+    return 'acute';
   }
   if (total <= 27) {
-    return 'wait';
+    return 'draft';
   }
-  return 'danger';
+  return 'new';
 }
 
 function normalizeLogToSlotData(log: Uas7ScoreResponse): {
@@ -108,18 +110,22 @@ function normalizeEntryToSlotData(entry: Uas7HistoryEntry): {
 }
 
 /**
- * 7-day UAS7 cycle strip (`N1`–`N7`) styled with Warm Paper V3 severity tokens.
+ * Slide 16 (PL-A): Flat Teal-toned 7-day strip showing Vietnamese weekdays (`T2..CN`),
+ * solid Teal filled tiles for scored days, Teal-outlined active tile for the selected
+ * day, and optional tap-to-backfill selection while keeping backward compatibility
+ * with `Uas7HistoryScreen`.
  */
 export function Uas7SevenDayStrip({
   entries = [],
   cycle = null,
   referenceDate,
+  selectedDate,
+  onSelectDate,
   title = 'Dải 7 ngày chu kỳ UAS7',
   testID = 'uas7-seven-day-strip',
 }: Uas7SevenDayStripProps): React.JSX.Element {
-  const theme = useTheme();
   const todayLocal = useMemo(() => formatLocalScoreDate(new Date()), []);
-  const anchorDate = referenceDate ?? todayLocal;
+  const anchorDate = selectedDate ?? referenceDate ?? todayLocal;
 
   const { slots, totalScore, scoredCount } = useMemo(() => {
     const startDate =
@@ -158,11 +164,12 @@ export function Uas7SevenDayStrip({
       const slotDate = match?.scoreDate ?? expectedDate;
       return {
         dayNumber,
-        label: `N${dayNumber}`,
+        dayCode: `N${dayNumber}`,
+        weekdayLabel: getVietnameseWeekdayShort(slotDate) || `N${dayNumber}`,
         scoreDate: slotDate,
         totalScore: match ? match.totalScore : null,
         dailyStatus: match?.dailyStatus ?? null,
-        isToday: slotDate === anchorDate || slotDate === todayLocal,
+        isSelected: slotDate === anchorDate,
       };
     });
 
@@ -176,37 +183,18 @@ export function Uas7SevenDayStrip({
     }
 
     return { slots: builtSlots, totalScore: sum, scoredCount: count };
-  }, [anchorDate, cycle, entries, todayLocal]);
+  }, [anchorDate, cycle, entries]);
 
   const severityLabel = getUas7SeverityLabel(totalScore);
 
   return (
-    <WarmCard testID={testID} style={styles.card}>
+    <View testID={testID} style={styles.container}>
       <View style={styles.headerRow}>
         <View style={styles.headerTitleCol}>
-          <Text
-            style={[
-              styles.title,
-              {
-                color: theme.colors.text,
-                fontSize: theme.typography.label,
-                fontFamily: theme.typography.fontFamily.bold,
-              },
-            ]}
-          >
+          <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
-          <Text
-            style={[
-              styles.tabularNums,
-              styles.subtitleMeta,
-              {
-                color: theme.colors.textMuted,
-                fontSize: theme.typography.caption,
-                fontFamily: theme.typography.fontFamily.regular,
-              },
-            ]}
-          >
+          <Text style={[styles.subtitleMeta, styles.tabularNums]}>
             {`${scoredCount}/7 ngày đã chấm`}
           </Text>
         </View>
@@ -214,142 +202,161 @@ export function Uas7SevenDayStrip({
         <View style={styles.totalCol}>
           <Text
             testID={`${testID}-total`}
-            style={[
-              styles.totalValue,
-              styles.tabularNums,
-              {
-                color: theme.colors.primary,
-                fontSize: theme.typography.title,
-                fontFamily: theme.typography.fontFamily.extrabold,
-              },
-            ]}
+            style={[styles.totalValue, styles.tabularNums]}
           >
             {`${totalScore}/42`}
           </Text>
-          <StatusBadge
+          <SlidePillBadge
             testID={`${testID}-severity`}
             label={severityLabel}
-            tone={getWeeklyBadgeTone(totalScore)}
+            variant={getWeeklyBadgeVariant(totalScore)}
           />
         </View>
       </View>
 
-      <View style={[styles.stripRow, { marginTop: theme.spacing.sm }]}>
+      <View style={styles.stripRow}>
         {slots.map(slot => {
           const isScored = slot.totalScore !== null;
-          const palette = isScored
-            ? getDailyPalette(slot.totalScore ?? 0, theme)
-            : null;
-          const borderColor = slot.isToday
-            ? theme.colors.primary
-            : palette
-            ? palette.accent
-            : theme.colors.border;
-          const backgroundColor = palette
-            ? palette.surface
-            : theme.colors.surfaceSubtle;
+          const isFuture = slot.scoreDate > todayLocal;
+          const canSelect = Boolean(onSelectDate) && !isFuture;
 
-          const statusDotColor =
+          const statusDotStyle =
             slot.dailyStatus === 'KHONG_HOP_LE'
-              ? theme.colors.danger
+              ? styles.statusDotDanger
               : slot.dailyStatus === 'HOP_LE'
-              ? theme.colors.success
+              ? styles.statusDotOk
               : null;
 
-          return (
-            <View
-              key={slot.label}
-              testID={`${testID}-day-${slot.dayNumber}`}
-              accessibilityLabel={`${slot.label} ${
-                isScored ? `${slot.totalScore} trên 6 điểm` : 'chưa chấm điểm'
-              }${slot.isToday ? ', hôm nay' : ''}`}
-              style={[
-                styles.dayCell,
-                slot.isToday ? styles.dayCellToday : styles.dayCellDefault,
-                isScored || slot.isToday
-                  ? styles.dayCellSolid
-                  : styles.dayCellDashed,
-                {
-                  borderColor,
-                  backgroundColor,
-                  borderRadius: theme.radii.sm,
-                },
-              ]}
-            >
+          const tileStyle = [
+            styles.dayCell,
+            isScored
+              ? styles.dayCellScored
+              : slot.isSelected
+              ? styles.dayCellSelected
+              : styles.dayCellUnscored,
+            isScored && slot.isSelected ? styles.dayCellScoredSelected : null,
+            isFuture ? styles.dayCellFuture : null,
+          ];
+
+          const content = (
+            <>
               <Text
                 style={[
                   styles.dayLabel,
-                  {
-                    color: slot.isToday
-                      ? theme.colors.primary
-                      : theme.colors.textSecondary,
-                    fontSize: theme.typography.caption,
-                    fontFamily: slot.isToday
-                      ? theme.typography.fontFamily.extrabold
-                      : theme.typography.fontFamily.semibold,
-                  },
+                  isScored
+                    ? styles.dayLabelScored
+                    : slot.isSelected
+                    ? styles.dayLabelSelected
+                    : styles.dayLabelUnscored,
                 ]}
+                numberOfLines={1}
               >
-                {slot.label}
+                {slot.weekdayLabel}
               </Text>
               <Text
                 style={[
                   styles.dayScore,
                   styles.tabularNums,
-                  {
-                    color: palette ? palette.accent : theme.colors.textMuted,
-                    fontSize: theme.typography.body,
-                    fontFamily: theme.typography.fontFamily.extrabold,
-                  },
+                  isScored
+                    ? styles.dayScoreScored
+                    : slot.isSelected
+                    ? styles.dayScoreSelected
+                    : styles.dayScoreUnscored,
                 ]}
               >
-                {isScored ? String(slot.totalScore) : '—'}
+                {isScored ? String(slot.totalScore) : '·'}
               </Text>
-              {statusDotColor ? (
+              {statusDotStyle ? (
                 <View
                   testID={`${testID}-status-${slot.dayNumber}`}
-                  style={[
-                    styles.statusDot,
-                    { backgroundColor: statusDotColor },
-                  ]}
+                  style={[styles.statusDot, statusDotStyle]}
                 />
               ) : null}
+            </>
+          );
+
+          const a11yLabel = `${slot.dayCode} (${slot.weekdayLabel}) ${
+            isScored ? `${slot.totalScore} trên 6 điểm` : 'chưa chấm điểm'
+          }${slot.isSelected ? ', đang chọn' : ''}`;
+
+          if (canSelect) {
+            return (
+              <Pressable
+                key={slot.dayCode}
+                testID={`${testID}-day-${slot.dayNumber}`}
+                accessibilityRole="button"
+                accessibilityLabel={a11yLabel}
+                accessibilityState={{ selected: slot.isSelected }}
+                onPress={() => onSelectDate?.(slot.scoreDate)}
+                style={({ pressed }) => [
+                  ...tileStyle,
+                  pressed ? styles.pressed : null,
+                ]}
+              >
+                {content}
+              </Pressable>
+            );
+          }
+
+          return (
+            <View
+              key={slot.dayCode}
+              testID={`${testID}-day-${slot.dayNumber}`}
+              accessibilityLabel={a11yLabel}
+              style={tileStyle}
+            >
+              {content}
             </View>
           );
         })}
       </View>
-    </WarmCard>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  container: {
     width: '100%',
+    gap: 12,
   },
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
   },
   headerTitleCol: {
     flex: 1,
+    minWidth: 0,
   },
   totalCol: {
-    alignItems: 'flex-end',
-    gap: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   title: {
-    fontWeight: '700',
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  subtitleMeta: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 1,
   },
   totalValue: {
-    fontWeight: '800',
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.extrabold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.extrabold,
+    fontSize: 18,
+    lineHeight: 22,
   },
   tabularNums: {
     fontVariant: ['tabular-nums'],
-  },
-  subtitleMeta: {
-    marginTop: 2,
   },
   stripRow: {
     flexDirection: 'row',
@@ -359,37 +366,89 @@ const styles = StyleSheet.create({
   dayCell: {
     flex: 1,
     minHeight: 58,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
+    paddingVertical: 8,
     paddingHorizontal: 2,
     position: 'relative',
   },
-  dayCellToday: {
+  dayCellScored: {
+    backgroundColor: SLIDE_COLORS.teal,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.teal,
+  },
+  dayCellScoredSelected: {
     borderWidth: 2,
+    borderColor: SLIDE_COLORS.ink,
   },
-  dayCellDefault: {
-    borderWidth: 1,
+  dayCellSelected: {
+    backgroundColor: SLIDE_COLORS.surface,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.teal,
   },
-  dayCellSolid: {
-    borderStyle: 'solid',
+  dayCellUnscored: {
+    backgroundColor: SLIDE_COLORS.surfaceMuted,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
   },
-  dayCellDashed: {
-    borderStyle: 'dashed',
+  dayCellFuture: {
+    opacity: 0.65,
   },
   dayLabel: {
-    fontWeight: '600',
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  dayLabelScored: {
+    color: SLIDE_COLORS.onSolidMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  dayLabelSelected: {
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  dayLabelUnscored: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
   },
   dayScore: {
-    marginTop: 2,
-    fontWeight: '800',
+    marginTop: 4,
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  dayScoreScored: {
+    color: SLIDE_COLORS.onSolid,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.extrabold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.extrabold,
+  },
+  dayScoreSelected: {
+    color: SLIDE_COLORS.teal,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.extrabold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.extrabold,
+  },
+  dayScoreUnscored: {
+    color: SLIDE_COLORS.textDisabled,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
   },
   statusDot: {
     position: 'absolute',
-    top: 4,
-    right: 4,
+    top: 5,
+    right: 5,
     width: 6,
     height: 6,
     borderRadius: 3,
+  },
+  statusDotOk: {
+    backgroundColor: SLIDE_COLORS.autoBg,
+  },
+  statusDotDanger: {
+    backgroundColor: SLIDE_COLORS.danger,
+  },
+  pressed: {
+    opacity: 0.85,
   },
 });

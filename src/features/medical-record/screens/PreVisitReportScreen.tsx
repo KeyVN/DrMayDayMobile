@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -8,26 +15,22 @@ import {
 } from '../../../contracts/preVisitReport.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import {
-  AlertBox,
-  AppIcon,
   ErrorBanner,
-  FilterChip,
-  FormField,
-  KeyValueRow,
-  LargeButton,
   OfflineBanner,
-  ScreenContainer,
   StateView,
-  StatusBadge,
-  WarmCard,
   formatDisplayDate,
 } from '../../../core/ui';
 import {
-  MEDICATION_ADHERENCE_OPTIONS,
-  NON_ADHERENCE_REASON_OPTIONS,
-  TREATMENT_RESPONSE_OPTIONS,
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideFlowShell,
+  SlideNoteCallout,
+  SlideOptionCard,
+  SlidePillBadge,
+} from '../../patient-screening/ui';
+import {
   getPreVisitReportErrorMessage,
   isPreVisitReportLockedError,
   isPreVisitReportNotFoundError,
@@ -44,12 +47,41 @@ export type PreVisitReportScreenProps = NativeStackScreenProps<
 export const PRE_VISIT_REPORT_QUERY_KEY = (examId: string) =>
   ['pre-visit-report', examId] as const;
 
+export const MEDICATION_ADHERENCE_NOT_PRESCRIBED = 'khong_ke_thuoc';
+
+const SLIDE_ADHERENCE_OPTIONS = [
+  { value: 'dung_deu', label: 'Dùng đều đặn đúng như đơn' },
+  { value: 'dung_khong_deu', label: 'Có dùng nhưng không đều đặn' },
+  { value: 'tu_dung_thuoc', label: 'Đã tự dừng thuốc giữa chừng' },
+  {
+    value: MEDICATION_ADHERENCE_NOT_PRESCRIBED,
+    label: 'Lần trước không được kê thuốc',
+  },
+] as const;
+
+const SLIDE_NON_ADHERENCE_REASON_OPTIONS = [
+  { value: 'quen_uong', label: 'Quên uống' },
+  { value: 'tu_giam_khi_do', label: 'Thấy đỡ nên tự giảm' },
+  { value: 'tac_dung_phu', label: 'Tác dụng phụ' },
+  { value: 'dung_khong_do', label: 'Dùng mà không đỡ' },
+  { value: 'khong_mua_duoc', label: 'Không mua được' },
+  { value: 'khac', label: 'Khác' },
+] as const;
+
+const SLIDE_TREATMENT_RESPONSE_OPTIONS = [
+  { value: 'het_trieu_chung', label: 'Hết hẳn triệu chứng' },
+  { value: 'do_nhieu', label: 'Đỡ nhiều' },
+  { value: 'do_mot_phan', label: 'Đỡ một phần' },
+  { value: 'khong_do', label: 'Không đỡ' },
+  { value: 'nang_hon', label: 'Nặng hơn trước' },
+] as const;
+
 export const SIDE_EFFECT_CHIP_OPTIONS = [
-  { value: 'sleepiness', label: 'Buồn ngủ' },
-  { value: 'dry_mouth', label: 'Khô miệng' },
-  { value: 'headache', label: 'Đau đầu' },
-  { value: 'weight_gain', label: 'Tăng cân' },
-  { value: 'other', label: 'Khác' },
+  { value: 'sleepiness', label: 'Buồn ngủ', chipLabel: 'Buồn ngủ' },
+  { value: 'dry_mouth', label: 'Khô miệng', chipLabel: 'Khô miệng' },
+  { value: 'headache', label: 'Đau đầu', chipLabel: 'Đau đầu' },
+  { value: 'weight_gain', label: 'Tăng cân', chipLabel: 'Tăng cân' },
+  { value: 'other', label: 'Khác', chipLabel: 'Khác (ghi rõ)' },
 ] as const;
 
 export const PREVISIT_REASSURANCE_MESSAGE =
@@ -129,11 +161,25 @@ export function composeSideEffectsDescription(
   return trimmedNote;
 }
 
+type PreVisitStep = 0 | 1 | 2;
+
+function requiresNonAdherenceReason(adherence: string): boolean {
+  return (
+    Boolean(adherence) &&
+    adherence !== MEDICATION_ADHERENCE_REGULAR &&
+    adherence !== MEDICATION_ADHERENCE_NOT_PRESCRIBED
+  );
+}
+
+/**
+ * Slide 15 (B.9a -> B.9b -> B.10): Ink-toned 3-step pre-visit report flow
+ * preserving full `preVisitReportRepository` API, side-effect chip sync,
+ * lock handling (1005), and embedded B.10 photo timeline.
+ */
 export function PreVisitReportScreen({
+  navigation,
   route,
 }: PreVisitReportScreenProps): React.JSX.Element {
-  const theme = useTheme();
-  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const queryClient = useQueryClient();
   const {
     examId,
@@ -142,6 +188,7 @@ export function PreVisitReportScreen({
   } = route.params;
   const { isOffline } = useNetworkStatus();
 
+  const [step, setStep] = useState<PreVisitStep>(0);
   const [medicationAdherence, setMedicationAdherence] = useState<string>('');
   const [nonAdherenceReasons, setNonAdherenceReasons] = useState<string[]>([]);
   const [nonAdherenceOtherReason, setNonAdherenceOtherReason] = useState('');
@@ -188,24 +235,22 @@ export function PreVisitReportScreen({
   }, [reportQuery.isSuccess, reportQuery.data, hasHydratedForm]);
 
   const upsertMutation = useMutation({
-    mutationFn: () =>
-      preVisitReportRepository.upsertPreVisitReport(examId, {
+    mutationFn: () => {
+      const needsReasons = requiresNonAdherenceReason(medicationAdherence);
+      return preVisitReportRepository.upsertPreVisitReport(examId, {
         medication_adherence: medicationAdherence,
-        non_adherence_reasons:
-          medicationAdherence !== MEDICATION_ADHERENCE_REGULAR
-            ? nonAdherenceReasons
-            : [],
-        non_adherence_other_reason:
-          medicationAdherence !== MEDICATION_ADHERENCE_REGULAR
-            ? nonAdherenceOtherReason.trim() || null
-            : null,
+        non_adherence_reasons: needsReasons ? nonAdherenceReasons : [],
+        non_adherence_other_reason: needsReasons
+          ? nonAdherenceOtherReason.trim() || null
+          : null,
         has_side_effects: hasSideEffects,
         side_effects_description: hasSideEffects
           ? sideEffectsDescription.trim() || null
           : null,
         treatment_response: treatmentResponse,
         question_for_doctor: questionForDoctor.trim() || null,
-      }),
+      });
+    },
     onSuccess: saved => {
       setActionError(null);
       setValidationError(null);
@@ -232,8 +277,7 @@ export function PreVisitReportScreen({
     existingReport?.follow_up_date ?? routeFollowUpDate,
   );
   const showNonAdherenceSection =
-    Boolean(medicationAdherence) &&
-    medicationAdherence !== MEDICATION_ADHERENCE_REGULAR;
+    requiresNonAdherenceReason(medicationAdherence);
 
   const selectedSideEffectLabels = useMemo(
     () => parseSideEffectsDescription(sideEffectsDescription).selectedLabels,
@@ -264,6 +308,75 @@ export function PreVisitReportScreen({
     );
   };
 
+  const validateStep0 = (): string | null => {
+    if (!medicationAdherence) {
+      return 'Vui lòng chọn mức độ tuân thủ thuốc.';
+    }
+    if (
+      requiresNonAdherenceReason(medicationAdherence) &&
+      nonAdherenceReasons.length === 0
+    ) {
+      return 'Vui lòng chọn ít nhất 1 lý do chưa dùng thuốc đều.';
+    }
+    if (
+      requiresNonAdherenceReason(medicationAdherence) &&
+      nonAdherenceReasons.includes(NON_ADHERENCE_REASON_OTHER) &&
+      !nonAdherenceOtherReason.trim()
+    ) {
+      return 'Vui lòng ghi rõ lý do khác.';
+    }
+    return null;
+  };
+
+  const validateStep1 = (): string | null => {
+    if (hasSideEffects && !sideEffectsDescription.trim()) {
+      return 'Vui lòng mô tả tác dụng phụ bạn đã gặp.';
+    }
+    if (!treatmentResponse) {
+      return 'Vui lòng chọn mức độ đáp ứng điều trị.';
+    }
+    return null;
+  };
+
+  const handleNextStep = () => {
+    setActionError(null);
+    setSuccessMessage(null);
+
+    if (step === 0) {
+      if (!isReadOnly) {
+        const err = validateStep0();
+        if (err) {
+          setValidationError(err);
+          return;
+        }
+      }
+      setValidationError(null);
+      setStep(1);
+      return;
+    }
+
+    if (step === 1) {
+      if (!isReadOnly) {
+        const err = validateStep1();
+        if (err) {
+          setValidationError(err);
+          return;
+        }
+      }
+      setValidationError(null);
+      setStep(2);
+    }
+  };
+
+  const handleBack = () => {
+    setValidationError(null);
+    if (step > 0) {
+      setStep(prev => (prev - 1) as PreVisitStep);
+      return;
+    }
+    navigation?.goBack?.();
+  };
+
   const handleSubmit = () => {
     setActionError(null);
     setSuccessMessage(null);
@@ -280,31 +393,18 @@ export function PreVisitReportScreen({
       );
       return;
     }
-    if (!medicationAdherence) {
-      setValidationError('Vui lòng chọn mức độ tuân thủ thuốc.');
+
+    const step0Error = validateStep0();
+    if (step0Error) {
+      setStep(0);
+      setValidationError(step0Error);
       return;
     }
-    if (
-      medicationAdherence !== MEDICATION_ADHERENCE_REGULAR &&
-      nonAdherenceReasons.length === 0
-    ) {
-      setValidationError('Vui lòng chọn ít nhất 1 lý do chưa dùng thuốc đều.');
-      return;
-    }
-    if (
-      medicationAdherence !== MEDICATION_ADHERENCE_REGULAR &&
-      nonAdherenceReasons.includes(NON_ADHERENCE_REASON_OTHER) &&
-      !nonAdherenceOtherReason.trim()
-    ) {
-      setValidationError('Vui lòng ghi rõ lý do khác.');
-      return;
-    }
-    if (!treatmentResponse) {
-      setValidationError('Vui lòng chọn mức độ đáp ứng điều trị.');
-      return;
-    }
-    if (hasSideEffects && !sideEffectsDescription.trim()) {
-      setValidationError('Vui lòng mô tả tác dụng phụ bạn đã gặp.');
+
+    const step1Error = validateStep1();
+    if (step1Error) {
+      setStep(1);
+      setValidationError(step1Error);
       return;
     }
 
@@ -314,29 +414,41 @@ export function PreVisitReportScreen({
 
   if (reportQuery.isLoading) {
     return (
-      <ScreenContainer
+      <SlideFlowShell
         testID="previsit-report-screen"
-        edges={['left', 'right']}
-        isOffline={isOffline}
-        showOfflineBanner
+        tone="ink"
+        eyebrow="B.9 TUÂN THỦ ĐIỀU TRỊ"
+        badges={<SlidePillBadge label="MỚI" variant="new" />}
+        scrollable={false}
       >
+        <OfflineBanner
+          testID="previsit-offline-banner"
+          isOffline={isOffline}
+          style={styles.bannerSpacing}
+        />
         <StateView
           testID="previsit-report-loading"
           status="loading"
           loadingMessage="Đang tải báo cáo trước tái khám..."
         />
-      </ScreenContainer>
+      </SlideFlowShell>
     );
   }
 
   if (reportQuery.isError) {
     return (
-      <ScreenContainer
+      <SlideFlowShell
         testID="previsit-report-screen"
-        edges={['left', 'right']}
-        isOffline={isOffline}
-        showOfflineBanner
+        tone="ink"
+        eyebrow="B.9 TUÂN THỦ ĐIỀU TRỊ"
+        badges={<SlidePillBadge label="MỚI" variant="new" />}
+        scrollable={false}
       >
+        <OfflineBanner
+          testID="previsit-offline-banner"
+          isOffline={isOffline}
+          style={styles.bannerSpacing}
+        />
         <StateView
           testID="previsit-report-error"
           status="error"
@@ -345,384 +457,624 @@ export function PreVisitReportScreen({
             reportQuery.refetch().catch(() => undefined);
           }}
         />
-      </ScreenContainer>
+      </SlideFlowShell>
     );
   }
 
+  const eyebrowText =
+    step === 0
+      ? 'B.9 TUÂN THỦ ĐIỀU TRỊ'
+      : step === 1
+      ? 'B.9 TÁC DỤNG PHỤ & ĐÁP ỨNG'
+      : 'B.10 THƯ VIỆN ẢNH THEO DÕI';
+
+  const screenTitle =
+    step === 0
+      ? 'Từ lần khám trước, bạn dùng thuốc thế nào?'
+      : step === 1
+      ? 'Bạn có gặp tác dụng phụ nào không?'
+      : 'Ảnh tổn thương qua từng lần khám';
+
+  const statusBadgeVariant = isLocked
+    ? 'draft'
+    : existingReport
+    ? 'auto'
+    : 'neutral';
+  const statusBadgeLabel = isLocked
+    ? 'Đã khóa'
+    : existingReport
+    ? 'Đã gửi'
+    : 'Chưa gửi';
+
+  const showNewBadge = step === 0 || step === 2;
+  const progressValue = (step + 1) / 3;
+
   return (
-    <ScreenContainer
+    <SlideFlowShell
       testID="previsit-report-screen"
-      edges={['left', 'right']}
-      scrollable
-      isOffline={isOffline}
-      showOfflineBanner={false}
+      tone="ink"
+      progress={progressValue}
+      eyebrow={eyebrowText}
+      badges={
+        showNewBadge ? <SlidePillBadge label="MỚI" variant="new" /> : undefined
+      }
+      title={screenTitle}
+      onBack={step === 1 ? handleBack : undefined}
+      footerSplitBack={step === 1}
+      primaryLabel={step < 2 ? 'Tiếp tục' : undefined}
+      onPrimaryPress={step < 2 ? handleNextStep : undefined}
+      footerExtra={
+        step === 2 ? (
+          <View style={styles.footerActionRow}>
+            <Pressable
+              testID="previsit-report-screen-back-btn"
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại"
+              onPress={handleBack}
+              style={({ pressed }) => [
+                styles.splitBackButton,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              <Text style={styles.backArrowText}>←</Text>
+            </Pressable>
+            <Pressable
+              testID="previsit-submit-btn"
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: isReadOnly || upsertMutation.isPending,
+                busy: upsertMutation.isPending,
+              }}
+              disabled={isReadOnly || upsertMutation.isPending}
+              onPress={handleSubmit}
+              style={({ pressed }) => [
+                styles.footerPrimaryButton,
+                isReadOnly || upsertMutation.isPending
+                  ? styles.footerPrimaryDisabled
+                  : null,
+                pressed && !(isReadOnly || upsertMutation.isPending)
+                  ? styles.pressed
+                  : null,
+              ]}
+            >
+              {upsertMutation.isPending ? (
+                <ActivityIndicator color={SLIDE_COLORS.onSolid} />
+              ) : (
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.footerPrimaryLabel,
+                    isReadOnly ? styles.footerPrimaryLabelDisabled : null,
+                  ]}
+                >
+                  {isLocked ? 'Báo cáo đã bị khóa' : 'Gửi cho bác sĩ'}
+                </Text>
+              )}
+            </Pressable>
+          </View>
+        ) : undefined
+      }
     >
       <OfflineBanner
         testID="previsit-offline-banner"
         isOffline={isOffline}
-        style={dynamicStyles.sectionSpacing}
+        style={styles.bannerSpacing}
       />
 
-      <WarmCard
-        testID="previsit-summary-card"
-        accentColor={isLocked ? theme.colors.warning : theme.colors.primary}
-        style={dynamicStyles.sectionSpacing}
-      >
-        <View style={[styles.headerRow, dynamicStyles.headerRowGap]}>
-          <View style={[styles.titleWithIcon, dynamicStyles.titleRowGap]}>
-            <AppIcon
-              name="calendar"
-              size={theme.icon.md}
-              color={isLocked ? theme.colors.warning : theme.colors.primary}
-            />
-            <Text style={dynamicStyles.summaryTitle}>
-              Báo cáo trước tái khám (B.9)
-            </Text>
-          </View>
-          <StatusBadge
-            testID="previsit-status-badge"
-            label={
-              isLocked ? 'Đã khóa' : existingReport ? 'Đã gửi' : 'Chưa gửi'
-            }
-            tone={isLocked ? 'warning' : existingReport ? 'success' : 'neutral'}
-          />
-        </View>
-
-        <View style={dynamicStyles.kvGroup}>
-          <KeyValueRow label="Mã lượt khám" value={examId} />
-          <KeyValueRow
-            label="Ngày hẹn tái khám"
-            value={displayFollowUpDate || 'Chưa cập nhật'}
-            showDivider={false}
-          />
-        </View>
-      </WarmCard>
+      <View testID="previsit-summary-card" style={styles.metaStrip}>
+        <Text numberOfLines={1} style={styles.metaStripText}>
+          {`Ngày hẹn: ${displayFollowUpDate || 'Chưa cập nhật'} · ${examId}`}
+        </Text>
+        <SlidePillBadge
+          testID="previsit-status-badge"
+          label={statusBadgeLabel}
+          variant={statusBadgeVariant}
+        />
+      </View>
 
       {isLocked ? (
-        <AlertBox
-          testID="previsit-locked-banner"
-          tone="warn"
-          message="Báo cáo trước tái khám đã bị khóa vì bác sĩ đã mở phiên tái khám. Bạn chỉ có thể xem lại nội dung đã gửi."
-          style={dynamicStyles.sectionSpacing}
-        />
+        <View style={styles.bannerSpacing}>
+          <SlideNoteCallout
+            testID="previsit-locked-banner"
+            variant="danger"
+            body="Báo cáo trước tái khám đã bị khóa vì bác sĩ đã mở phiên tái khám. Bạn chỉ có thể xem lại nội dung đã gửi."
+          />
+        </View>
       ) : null}
 
       <ErrorBanner
         testID="previsit-error-banner"
         message={isLocked ? null : validationError ?? actionError}
-        style={dynamicStyles.sectionSpacing}
+        style={styles.bannerSpacing}
       />
 
       {successMessage ? (
-        <AlertBox
-          testID="previsit-success-banner"
-          tone="success"
-          message={successMessage}
-          style={dynamicStyles.sectionSpacing}
-        />
-      ) : null}
-
-      <WarmCard
-        testID="previsit-adherence-card"
-        style={dynamicStyles.sectionSpacing}
-      >
-        <Text style={dynamicStyles.cardTitle}>
-          1. Mức độ tuân thủ dùng thuốc *
-        </Text>
-        <AlertBox
-          testID="previsit-reassurance-box"
-          tone="info"
-          message={PREVISIT_REASSURANCE_MESSAGE}
-          style={dynamicStyles.reassuranceBox}
-        />
-        <View style={[styles.chipWrap, dynamicStyles.chipGroup]}>
-          {MEDICATION_ADHERENCE_OPTIONS.map(option => (
-            <FilterChip
-              key={option.value}
-              testID={`adherence-option-${option.value}`}
-              label={option.label}
-              tone="teal"
-              selected={medicationAdherence === option.value}
-              disabled={isReadOnly}
-              onPress={() => {
-                setMedicationAdherence(option.value);
-                if (option.value === MEDICATION_ADHERENCE_REGULAR) {
-                  setNonAdherenceReasons([]);
-                  setNonAdherenceOtherReason('');
-                }
-              }}
-            />
-          ))}
-        </View>
-
-        {showNonAdherenceSection ? (
-          <View
-            testID="previsit-non-adherence-section"
-            style={dynamicStyles.nonAdherenceSection}
-          >
-            <Text style={dynamicStyles.fieldLabel}>
-              Lý do chưa dùng thuốc đều (có thể chọn nhiều)
-            </Text>
-            <View style={[styles.chipWrap, dynamicStyles.subChipGroup]}>
-              {NON_ADHERENCE_REASON_OPTIONS.map(option => (
-                <FilterChip
-                  key={option.value}
-                  testID={`non-adherence-reason-${option.value}`}
-                  label={option.label}
-                  tone="ink"
-                  selected={nonAdherenceReasons.includes(option.value)}
-                  disabled={isReadOnly}
-                  onPress={() => toggleNonAdherenceReason(option.value)}
-                />
-              ))}
-            </View>
-
-            <FormField
-              testID="non-adherence-other-input"
-              label="Ghi chú lý do khác"
-              placeholder="Nhập thêm lý do (nếu có)"
-              value={nonAdherenceOtherReason}
-              onChangeText={setNonAdherenceOtherReason}
-              editable={!isReadOnly}
-              multiline
-              containerStyle={dynamicStyles.fieldContainerTopSm}
-            />
-          </View>
-        ) : null}
-      </WarmCard>
-
-      <WarmCard
-        testID="previsit-side-effects-card"
-        style={dynamicStyles.sectionSpacing}
-      >
-        <View style={styles.switchRow}>
-          <View style={styles.switchLabelWrap}>
-            <Text style={dynamicStyles.cardTitle}>
-              2. Có gặp tác dụng phụ không?
-            </Text>
-            <Text style={dynamicStyles.switchSubtitle}>
-              Bật nếu bạn thấy buồn ngủ, chóng mặt, đau dạ dày hoặc triệu chứng
-              bất thường.
-            </Text>
-          </View>
-          <Switch
-            testID="previsit-side-effects-switch"
-            value={hasSideEffects}
-            disabled={isReadOnly}
-            onValueChange={value => {
-              setHasSideEffects(value);
-              if (!value) {
-                setSideEffectsDescription('');
-              }
-            }}
-            accessibilityLabel="Có gặp tác dụng phụ không"
+        <View style={styles.bannerSpacing}>
+          <SlideNoteCallout
+            testID="previsit-success-banner"
+            variant="teal"
+            body={successMessage}
           />
         </View>
+      ) : null}
 
-        {hasSideEffects ? (
-          <View style={dynamicStyles.sideEffectsDetails}>
-            <Text style={dynamicStyles.sideEffectsChipLabel}>
-              Chọn nhanh tác dụng phụ (có thể chọn nhiều)
+      {step === 0 ? (
+        <View testID="previsit-step-b9a" style={styles.stepContent}>
+          <View style={styles.optionList}>
+            {SLIDE_ADHERENCE_OPTIONS.map(option => (
+              <SlideOptionCard
+                key={option.value}
+                testID={`adherence-option-${option.value}`}
+                label={option.label}
+                mode="single"
+                tone="ink"
+                selected={medicationAdherence === option.value}
+                disabled={isReadOnly}
+                onPress={() => {
+                  setMedicationAdherence(option.value);
+                  setValidationError(null);
+                  if (!requiresNonAdherenceReason(option.value)) {
+                    setNonAdherenceReasons([]);
+                    setNonAdherenceOtherReason('');
+                  }
+                }}
+              />
+            ))}
+          </View>
+
+          {showNonAdherenceSection ? (
+            <View
+              testID="previsit-non-adherence-section"
+              style={styles.subSection}
+            >
+              <Text style={styles.uppercaseLabel}>
+                VÌ SAO KHÔNG ĐỀU? (CHỌN NHIỀU)
+              </Text>
+              <View style={styles.chipWrap}>
+                {SLIDE_NON_ADHERENCE_REASON_OPTIONS.map(option => {
+                  const selected = nonAdherenceReasons.includes(option.value);
+                  return (
+                    <Pressable
+                      key={option.value}
+                      testID={`non-adherence-reason-${option.value}`}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected, disabled: isReadOnly }}
+                      disabled={isReadOnly}
+                      onPress={() => toggleNonAdherenceReason(option.value)}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        selected ? styles.chipSelected : styles.chipUnselected,
+                        isReadOnly ? styles.disabled : null,
+                        pressed && !isReadOnly ? styles.pressed : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          selected
+                            ? styles.chipTextSelected
+                            : styles.chipTextUnselected,
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <TextInput
+                testID="non-adherence-other-input"
+                value={nonAdherenceOtherReason}
+                onChangeText={setNonAdherenceOtherReason}
+                editable={!isReadOnly}
+                multiline
+                placeholder="Nhập thêm lý do khác (nếu có)"
+                placeholderTextColor={SLIDE_COLORS.textMuted}
+                textAlignVertical="top"
+                style={[
+                  styles.textAreaCompact,
+                  isReadOnly ? styles.inputDisabled : null,
+                ]}
+              />
+            </View>
+          ) : null}
+
+          <SlideNoteCallout
+            testID="previsit-reassurance-box"
+            variant="sand"
+            body={PREVISIT_REASSURANCE_MESSAGE}
+          />
+        </View>
+      ) : null}
+
+      {step === 1 ? (
+        <View testID="previsit-step-b9b" style={styles.stepContent}>
+          <View style={styles.segmentedRow}>
+            <Pressable
+              testID="previsit-side-effects-yes"
+              accessibilityRole="radio"
+              accessibilityState={{
+                checked: hasSideEffects,
+                selected: hasSideEffects,
+                disabled: isReadOnly,
+              }}
+              disabled={isReadOnly}
+              onPress={() => {
+                setHasSideEffects(true);
+                setValidationError(null);
+              }}
+              style={({ pressed }) => [
+                styles.segmentedButton,
+                hasSideEffects
+                  ? styles.segmentedSelected
+                  : styles.segmentedUnselected,
+                isReadOnly ? styles.disabled : null,
+                pressed && !isReadOnly ? styles.pressed : null,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentedText,
+                  hasSideEffects
+                    ? styles.segmentedTextSelected
+                    : styles.segmentedTextUnselected,
+                ]}
+              >
+                Có
+              </Text>
+            </Pressable>
+
+            <Pressable
+              testID="previsit-side-effects-no"
+              accessibilityRole="radio"
+              accessibilityState={{
+                checked: !hasSideEffects,
+                selected: !hasSideEffects,
+                disabled: isReadOnly,
+              }}
+              disabled={isReadOnly}
+              onPress={() => {
+                setHasSideEffects(false);
+                setSideEffectsDescription('');
+                setValidationError(null);
+              }}
+              style={({ pressed }) => [
+                styles.segmentedButton,
+                !hasSideEffects
+                  ? styles.segmentedSelected
+                  : styles.segmentedUnselected,
+                isReadOnly ? styles.disabled : null,
+                pressed && !isReadOnly ? styles.pressed : null,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentedText,
+                  !hasSideEffects
+                    ? styles.segmentedTextSelected
+                    : styles.segmentedTextUnselected,
+                ]}
+              >
+                Không
+              </Text>
+            </Pressable>
+          </View>
+
+          {hasSideEffects ? (
+            <View
+              testID="previsit-side-effects-details"
+              style={styles.subSection}
+            >
+              <View style={styles.chipWrap}>
+                {SIDE_EFFECT_CHIP_OPTIONS.map(option => {
+                  const selected = selectedSideEffectLabels.includes(
+                    option.label,
+                  );
+                  return (
+                    <Pressable
+                      key={option.value}
+                      testID={`side-effect-chip-${option.value}`}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected, disabled: isReadOnly }}
+                      disabled={isReadOnly}
+                      onPress={() => toggleSideEffectChip(option.label)}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        selected ? styles.chipSelected : styles.chipUnselected,
+                        isReadOnly ? styles.disabled : null,
+                        pressed && !isReadOnly ? styles.pressed : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          selected
+                            ? styles.chipTextSelected
+                            : styles.chipTextUnselected,
+                        ]}
+                      >
+                        {option.chipLabel}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <TextInput
+                testID="side-effects-description-input"
+                value={sideEffectsDescription}
+                onChangeText={setSideEffectsDescription}
+                editable={!isReadOnly}
+                multiline
+                placeholder="Mô tả thêm tác dụng phụ bạn đã gặp..."
+                placeholderTextColor={SLIDE_COLORS.textMuted}
+                textAlignVertical="top"
+                style={[
+                  styles.textAreaCompact,
+                  isReadOnly ? styles.inputDisabled : null,
+                ]}
+              />
+            </View>
+          ) : null}
+
+          <View style={styles.responseSection}>
+            <Text style={styles.sectionQuestion}>
+              Bạn tự đánh giá mức đáp ứng với phác đồ hiện tại?
             </Text>
-            <View style={dynamicStyles.sideEffectsChipWrap}>
-              {SIDE_EFFECT_CHIP_OPTIONS.map(option => (
-                <FilterChip
+            <View style={styles.optionList}>
+              {SLIDE_TREATMENT_RESPONSE_OPTIONS.map(option => (
+                <SlideOptionCard
                   key={option.value}
-                  testID={`side-effect-chip-${option.value}`}
+                  testID={`response-option-${option.value}`}
                   label={option.label}
+                  mode="single"
                   tone="ink"
-                  selected={selectedSideEffectLabels.includes(option.label)}
+                  selected={treatmentResponse === option.value}
                   disabled={isReadOnly}
-                  onPress={() => toggleSideEffectChip(option.label)}
+                  onPress={() => {
+                    setTreatmentResponse(option.value);
+                    setValidationError(null);
+                  }}
                 />
               ))}
             </View>
-            <FormField
-              testID="side-effects-description-input"
-              label="Mô tả tác dụng phụ"
-              required
-              placeholder="Ví dụ: Buồn ngủ nhẹ sau khi uống thuốc sáng..."
-              value={sideEffectsDescription}
-              onChangeText={setSideEffectsDescription}
-              editable={!isReadOnly}
-              multiline
-              containerStyle={dynamicStyles.sideEffectsInputContainer}
-            />
           </View>
-        ) : null}
-      </WarmCard>
 
-      <WarmCard
-        testID="previsit-response-card"
-        style={dynamicStyles.sectionSpacing}
-      >
-        <Text style={dynamicStyles.cardTitle}>
-          3. Mức độ đáp ứng điều trị *
-        </Text>
-        <View style={[styles.chipWrap, dynamicStyles.chipGroup]}>
-          {TREATMENT_RESPONSE_OPTIONS.map(option => (
-            <FilterChip
-              key={option.value}
-              testID={`response-option-${option.value}`}
-              label={option.label}
-              tone="teal"
-              selected={treatmentResponse === option.value}
-              disabled={isReadOnly}
-              onPress={() => setTreatmentResponse(option.value)}
-            />
-          ))}
+          <TextInput
+            testID="question-for-doctor-input"
+            value={questionForDoctor}
+            onChangeText={setQuestionForDoctor}
+            editable={!isReadOnly}
+            multiline
+            placeholder="Bạn muốn hỏi bác sĩ điều gì trước buổi khám này? (không bắt buộc)"
+            placeholderTextColor={SLIDE_COLORS.textMuted}
+            textAlignVertical="top"
+            style={[
+              styles.textAreaQuestion,
+              isReadOnly ? styles.inputDisabled : null,
+            ]}
+          />
         </View>
+      ) : null}
 
-        <FormField
-          testID="question-for-doctor-input"
-          label="4. Câu hỏi gửi bác sĩ"
-          placeholder="Nhập điều bạn muốn trao đổi trong lần tái khám tới..."
-          value={questionForDoctor}
-          onChangeText={setQuestionForDoctor}
-          editable={!isReadOnly}
-          multiline
-          containerStyle={dynamicStyles.fieldContainerTopMd}
-        />
-      </WarmCard>
-
-      <PreVisitPhotoTimelineCard
-        medicalRecordId={existingReport?.record_id || medicalRecordId}
-        isOffline={isOffline}
-        readOnly={isLocked}
-      />
-
-      <LargeButton
-        testID="previsit-submit-btn"
-        label={
-          isLocked
-            ? 'Báo cáo đã bị khóa'
-            : existingReport
-            ? 'Cập nhật báo cáo trước tái khám'
-            : 'Gửi báo cáo trước tái khám'
-        }
-        variant="primary"
-        loading={upsertMutation.isPending}
-        disabled={isReadOnly}
-        onPress={handleSubmit}
-        style={dynamicStyles.submitButton}
-      />
-    </ScreenContainer>
+      {step === 2 ? (
+        <View testID="previsit-step-b10" style={styles.stepContent}>
+          <PreVisitPhotoTimelineCard
+            medicalRecordId={existingReport?.record_id || medicalRecordId}
+            isOffline={isOffline}
+            readOnly={isLocked}
+          />
+          <SlideNoteCallout
+            testID="previsit-photo-infra-note"
+            variant="sand"
+            body="Dùng chung hạ tầng lưu ảnh với chức năng đối chiếu ảnh ở Bước 3."
+          />
+        </View>
+      ) : null}
+    </SlideFlowShell>
   );
 }
 
 const styles = StyleSheet.create({
-  headerRow: {
+  bannerSpacing: {
+    marginBottom: 12,
+  },
+  metaStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 14,
   },
-  titleWithIcon: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  metaStripText: {
     flex: 1,
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  stepContent: {
+    gap: 16,
+  },
+  optionList: {
+    gap: 10,
+  },
+  subSection: {
+    gap: 10,
+  },
+  uppercaseLabel: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 11,
+    lineHeight: 14,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
   },
   chipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: 8,
   },
-  switchRow: {
+  chip: {
+    minHeight: 40,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipSelected: {
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.ink,
+    backgroundColor: SLIDE_COLORS.inkSoft,
+  },
+  chipUnselected: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+  },
+  chipText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  chipTextSelected: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  chipTextUnselected: {
+    color: SLIDE_COLORS.textSecondary,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  segmentedRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 10,
+  },
+  segmentedButton: {
+    flex: 1,
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  segmentedSelected: {
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.ink,
+    backgroundColor: SLIDE_COLORS.inkSoft,
+  },
+  segmentedUnselected: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+  },
+  segmentedText: {
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  segmentedTextSelected: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  segmentedTextUnselected: {
+    color: SLIDE_COLORS.textSecondary,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  responseSection: {
+    gap: 12,
+    marginTop: 4,
+  },
+  sectionQuestion: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 17,
+    lineHeight: 24,
+  },
+  textAreaCompact: {
+    minHeight: 72,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  textAreaQuestion: {
+    minHeight: 92,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  inputDisabled: {
+    backgroundColor: SLIDE_COLORS.surfaceMuted,
+    color: SLIDE_COLORS.textMuted,
+  },
+  disabled: {
+    opacity: 0.55,
+  },
+  pressed: {
+    opacity: 0.86,
+  },
+  footerActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
-  switchLabelWrap: {
+  splitBackButton: {
+    width: SLIDE_METRICS.touchMin,
+    height: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.borderStrong,
+    backgroundColor: SLIDE_COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backArrowText: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 18,
+    lineHeight: 20,
+  },
+  footerPrimaryButton: {
     flex: 1,
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    backgroundColor: SLIDE_COLORS.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  footerPrimaryDisabled: {
+    backgroundColor: SLIDE_COLORS.sandBorder,
+  },
+  footerPrimaryLabel: {
+    color: SLIDE_COLORS.onSolid,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.button.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.button.lineHeight,
+  },
+  footerPrimaryLabelDisabled: {
+    color: SLIDE_COLORS.textDisabled,
   },
 });
-
-function createDynamicStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    sectionSpacing: {
-      marginBottom: theme.spacing.sm,
-    },
-    headerRowGap: {
-      gap: theme.spacing.sm,
-    },
-    titleRowGap: {
-      gap: theme.spacing.xs,
-    },
-    summaryTitle: {
-      flex: 1,
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    kvGroup: {
-      marginTop: theme.spacing.xs,
-    },
-    cardTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    chipGroup: {
-      gap: theme.spacing.sm,
-      marginTop: theme.spacing.sm,
-      paddingVertical: 2,
-    },
-    subChipGroup: {
-      gap: theme.spacing.xs,
-      marginTop: theme.spacing.xs,
-      paddingVertical: 2,
-    },
-    nonAdherenceSection: {
-      marginTop: theme.spacing.md,
-    },
-    fieldLabel: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-    },
-    fieldContainerTopSm: {
-      marginTop: theme.spacing.sm,
-    },
-    fieldContainerTopMd: {
-      marginTop: theme.spacing.md,
-    },
-    switchSubtitle: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-      marginTop: theme.spacing.xxs,
-    },
-    reassuranceBox: {
-      marginTop: theme.spacing.sm,
-    },
-    sideEffectsDetails: {
-      marginTop: theme.spacing.sm,
-    },
-    sideEffectsChipLabel: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-    },
-    sideEffectsChipWrap: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: theme.spacing.xs,
-      marginTop: theme.spacing.xs,
-      paddingVertical: 2,
-    },
-    sideEffectsInputContainer: {
-      marginTop: theme.spacing.sm,
-    },
-    submitButton: {
-      marginBottom: theme.spacing.lg,
-    },
-  });
-}
