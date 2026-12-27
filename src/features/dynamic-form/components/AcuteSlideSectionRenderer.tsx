@@ -1,11 +1,5 @@
 import React, { useMemo, type ReactNode } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type {
   DynamicFormAnswerValue,
@@ -21,9 +15,11 @@ import {
   SLIDE_TYPOGRAPHY,
   SlideNoteCallout,
   SlideOptionCard,
+  SlidePillBadge,
 } from '../../patient-screening/ui';
 import { parseCheckboxValues } from '../engine/answerReducer';
 import { ACUTE_A_QUESTION_IDS } from '../templates/acuteATemplateFallback';
+import { OrganThreeTierSection } from './OrganThreeTierSection';
 import { QuestionItem } from './QuestionItem';
 
 export interface AcuteSlideSectionRendererProps {
@@ -49,6 +45,115 @@ const ONSET_PRESET_DAYS: Record<string, number> = {
   '2_to_3_weeks_ago': 17,
   '4_to_6_weeks_ago': 35,
 };
+
+const LIVE_A1_PRESETS: ReadonlyArray<{
+  value: string;
+  label: string;
+  offsetDays: number;
+}> = [
+  { value: 'today', label: 'Hôm nay', offsetDays: 0 },
+  { value: '2_days_ago', label: '2 ngày trước', offsetDays: 2 },
+  { value: '1_week_ago', label: '1 tuần', offsetDays: 7 },
+  { value: '2_to_3_weeks_ago', label: '2–3 tuần', offsetDays: 17 },
+  { value: '4_to_6_weeks_ago', label: '4–6 tuần', offsetDays: 35 },
+];
+
+const LIVE_A6_TIMING_OPTIONS: ReadonlyArray<{
+  value: string;
+  label: string;
+}> = [
+  { value: 'before', label: 'Trước' },
+  { value: 'concurrent', label: 'Đồng thời' },
+  { value: 'after', label: 'Sau' },
+  { value: 'none', label: 'Không' },
+];
+
+const LIVE_A6_CONCISE_LABELS: Record<string, string> = {
+  CAP_A6_HO_HAP: 'Ho, hắt hơi, đau họng hoặc sổ mũi',
+  CAP_A6_TIET_NIEU: 'Tiểu buốt hoặc tiểu rắt',
+  CAP_A6_DA: 'Mụn hoặc nhọt trên da',
+  CAP_A6_KHAC: 'Dấu hiệu nhiễm trùng khác',
+};
+
+function matchesSectionCode(
+  section: TemplateSection,
+  code: string,
+  fallbackId?: string,
+): boolean {
+  if (fallbackId && section.id === fallbackId) {
+    return true;
+  }
+  const normalizedTitle = section.title.trim();
+  const escaped = code.replace('.', '\\.');
+  return new RegExp(`^${escaped}(?:\\.|\\s|$)`, 'i').test(normalizedTitle);
+}
+
+function inferOrganSystemForAcute(
+  section: TemplateSection,
+): TemplateSection['organ_system'] {
+  if (section.organ_system) {
+    return section.organ_system;
+  }
+  if (matchesSectionCode(section, 'A.2')) return 'skin';
+  if (matchesSectionCode(section, 'A.3')) return 'respiratory';
+  if (matchesSectionCode(section, 'A.4')) return 'cardiovascular';
+  if (matchesSectionCode(section, 'A.5')) return 'gastrointestinal';
+  return undefined;
+}
+
+function inferOrganTier(
+  question: TemplateQuestion,
+): TemplateQuestion['organ_tier'] {
+  if (question.organ_tier) {
+    return question.organ_tier;
+  }
+  const upperId = question.id.toUpperCase();
+  if (upperId.includes('TRIEU_CHUNG')) return 'current_symptoms';
+  if (upperId.includes('TIEN_SU')) return 'related_history';
+  if (upperId.includes('SO_VOI') || upperId.includes('MUC_DO')) {
+    return 'compared_to_baseline';
+  }
+  return undefined;
+}
+
+function parseLiveTimingAnswer(raw: string): {
+  timing: string;
+  note: string;
+} {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { timing: '', note: '' };
+  }
+  for (const opt of LIVE_A6_TIMING_OPTIONS) {
+    if (trimmed === opt.label) {
+      return { timing: opt.value, note: '' };
+    }
+    const prefix = `${opt.label} — `;
+    if (trimmed.startsWith(prefix)) {
+      return { timing: opt.value, note: trimmed.slice(prefix.length).trim() };
+    }
+    const dashPrefix = `${opt.label} - `;
+    if (trimmed.startsWith(dashPrefix)) {
+      return {
+        timing: opt.value,
+        note: trimmed.slice(dashPrefix.length).trim(),
+      };
+    }
+  }
+  return { timing: '', note: trimmed };
+}
+
+function serializeLiveTimingAnswer(timing: string, note: string): string {
+  const opt = LIVE_A6_TIMING_OPTIONS.find(item => item.value === timing);
+  if (!opt) {
+    return note.trim();
+  }
+  const trimmedNote = note.trim();
+  if (timing === 'none' || !trimmedNote) {
+    return opt.label;
+  }
+  return `${opt.label} — ${trimmedNote}`;
+}
 
 const INFECTION_TIMING_VALUES = ['before', 'concurrent', 'after', 'none'];
 
@@ -144,6 +249,7 @@ export function AcuteSlideSectionRenderer({
   onRadioSelect,
   onCheckboxToggle,
   onAttachmentsChange,
+  onRedAlertTrigger,
   fallbackRender,
 }: AcuteSlideSectionRendererProps): React.JSX.Element {
   const renderDefaultQuestion = (question: TemplateQuestion) => (
@@ -154,6 +260,7 @@ export function AcuteSlideSectionRenderer({
       readOnly={readOnly}
       isOffline={isOffline}
       medicalRecordId={medicalRecordId}
+      isSlideMode
       errorMessage={errors[question.id]}
       onTextChange={onTextChange}
       onRadioSelect={onRadioSelect}
@@ -162,40 +269,37 @@ export function AcuteSlideSectionRenderer({
     />
   );
 
-  // Detect A.1 section (quick preset chips + date picker)
+  // Detect A.1 section (fallback aa-sec-a1 OR live API title "A.1 ..." / CAP_A1_*)
+  const isA1Section = matchesSectionCode(section, 'A.1', 'aa-sec-a1');
   const quickPresetQuestion = useMemo(
     () =>
       questions.find(
         q =>
           q.id === ACUTE_A_QUESTION_IDS.a1OnsetQuickPreset ||
-          (section.id === 'aa-sec-a1' && q.question_type === 'radio'),
+          (isA1Section && q.question_type === 'radio'),
       ),
-    [questions, section.id],
+    [isA1Section, questions],
   );
   const onsetDateQuestion = useMemo(
     () =>
       questions.find(
         q =>
           q.id === ACUTE_A_QUESTION_IDS.a1OnsetDate ||
-          (section.id === 'aa-sec-a1' && q.question_type === 'date'),
+          (isA1Section && q.question_type === 'date'),
       ),
-    [questions, section.id],
+    [isA1Section, questions],
   );
   const durationQuestion = useMemo(
     () =>
       questions.find(
         q =>
           q.id === ACUTE_A_QUESTION_IDS.a1DurationDays ||
-          (section.id === 'aa-sec-a1' && q.question_type === 'number'),
+          (isA1Section && q.question_type === 'number'),
       ),
-    [questions, section.id],
+    [isA1Section, questions],
   );
 
-  if (
-    section.id === 'aa-sec-a1' &&
-    quickPresetQuestion &&
-    onsetDateQuestion
-  ) {
+  if (isA1Section && quickPresetQuestion && onsetDateQuestion) {
     const presetOptions = sortOptions(quickPresetQuestion.options);
     const selectedPreset = answers[quickPresetQuestion.id]?.answer_value ?? '';
     const dateValue =
@@ -219,6 +323,9 @@ export function AcuteSlideSectionRenderer({
 
     return (
       <View testID="acute-slide-a1-section" style={styles.sectionStack}>
+        <View style={styles.badgeTopRow}>
+          <SlidePillBadge label="BA CẤP 2.1" variant="neutral" />
+        </View>
         <Text style={styles.slideHeading}>Đợt này xuất hiện từ khi nào?</Text>
 
         <View
@@ -299,10 +406,109 @@ export function AcuteSlideSectionRenderer({
     );
   }
 
-  // Detect A.6 infection timing grid (Trước | Đồng thời | Sau | Không)
+  // Live API A.1 mode (e.g., single text/date question CAP_A1_THOI_GIAN)
+  if (isA1Section && questions.length > 0) {
+    const primaryQ =
+      questions.find(q => q.id.toUpperCase().includes('THOI_GIAN')) ??
+      questions[0];
+    const remainingQuestions = questions.filter(q => q.id !== primaryQ.id);
+    const rawValue =
+      answers[primaryQ.id]?.answer_text ??
+      answers[primaryQ.id]?.answer_value ??
+      '';
+    const matchedPreset = LIVE_A1_PRESETS.find(
+      p => subtractDaysYmd(p.offsetDays) === rawValue.trim(),
+    );
+
+    return (
+      <View testID="acute-slide-a1-section" style={styles.sectionStack}>
+        <View style={styles.badgeTopRow}>
+          <SlidePillBadge label="BA CẤP 2.1" variant="neutral" />
+        </View>
+        <Text style={styles.slideHeading}>Đợt này xuất hiện từ khi nào?</Text>
+
+        <View
+          testID={`question-card-${primaryQ.id}`}
+          accessibilityRole="radiogroup"
+          style={styles.quickChipGrid}
+        >
+          {LIVE_A1_PRESETS.map(preset => {
+            const isSelected = matchedPreset?.value === preset.value;
+            return (
+              <Pressable
+                key={preset.value}
+                testID={`question-${primaryQ.id}-option-${preset.value}`}
+                accessibilityRole="radio"
+                accessibilityState={{
+                  selected: isSelected,
+                  checked: isSelected,
+                  disabled: readOnly,
+                }}
+                accessibilityLabel={preset.label}
+                disabled={readOnly}
+                onPress={() =>
+                  onTextChange(primaryQ.id, subtractDaysYmd(preset.offsetDays))
+                }
+                style={({ pressed }) => [
+                  styles.quickChip,
+                  isSelected
+                    ? styles.quickChipSelected
+                    : styles.quickChipUnselected,
+                  readOnly ? styles.disabled : null,
+                  pressed && !readOnly ? styles.pressed : null,
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.quickChipLabel,
+                    isSelected
+                      ? styles.quickChipLabelSelected
+                      : styles.quickChipLabelUnselected,
+                  ]}
+                >
+                  {preset.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={styles.datePickerBlock}>
+          <Text style={styles.fieldEyebrow}>HOẶC CHỌN NGÀY CỤ THỂ</Text>
+          <DatePickerField
+            testID={`question-input-${primaryQ.id}`}
+            label=""
+            accessibilityLabel={primaryQ.question_text}
+            editable={!readOnly}
+            clearable={!primaryQ.is_required}
+            value={rawValue}
+            placeholder="Chọn ngày cụ thể"
+            errorMessage={errors[primaryQ.id]}
+            onChange={val => onTextChange(primaryQ.id, val)}
+          />
+        </View>
+
+        <SlideNoteCallout
+          testID="acute-slide-a1-note"
+          variant="sand"
+          body="Mốc thời gian này quyết định app xếp bạn vào nhánh cấp hay mạn — hãy nhớ lại càng chính xác càng tốt."
+        />
+
+        {remainingQuestions.length > 0 ? (
+          <View style={styles.secondaryQuestions}>
+            {remainingQuestions.map(renderDefaultQuestion)}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
+  // Detect A.6 infection timing grid (fallback aa-sec-a6 OR live API "A.6 ..." / CAP_A6_*)
   const timingQuestions = questions.filter(isInfectionTimingQuestion);
   const isA6Section =
-    section.id === 'aa-sec-a6' || timingQuestions.length >= 2;
+    matchesSectionCode(section, 'A.6', 'aa-sec-a6') ||
+    timingQuestions.length >= 2;
 
   if (isA6Section && timingQuestions.length > 0) {
     const notesQuestion =
@@ -432,11 +638,156 @@ export function AcuteSlideSectionRenderer({
     );
   }
 
-  // A.7–A.9 clean flat short-form layout
+  // Live API A.6 mode (4 text questions CAP_A6_HO_HAP / TIET_NIEU / DA / KHAC)
+  if (isA6Section && questions.length > 0) {
+    return (
+      <View testID="acute-slide-a6-section" style={styles.sectionStack}>
+        <Text style={styles.slideHeading}>
+          Các dấu hiệu này xảy ra khi nào so với lúc nổi mày đay?
+        </Text>
+
+        <View style={styles.timingCardList}>
+          {questions.map(q => {
+            const rawVal =
+              answers[q.id]?.answer_text ?? answers[q.id]?.answer_value ?? '';
+            const { timing, note } = parseLiveTimingAnswer(rawVal);
+            const showNoteInput = Boolean(timing) && timing !== 'none';
+            const errorMessage = errors[q.id];
+            const rowTitle = LIVE_A6_CONCISE_LABELS[q.id] ?? q.question_text;
+
+            return (
+              <View
+                key={q.id}
+                testID={`question-card-${q.id}`}
+                style={styles.timingCard}
+              >
+                <Text style={styles.timingCardTitle}>{rowTitle}</Text>
+
+                <View
+                  accessibilityRole="radiogroup"
+                  style={styles.timingGridRow}
+                >
+                  {LIVE_A6_TIMING_OPTIONS.map(opt => {
+                    const isSelected = timing === opt.value;
+                    return (
+                      <Pressable
+                        key={opt.value}
+                        testID={`question-${q.id}-option-${opt.value}`}
+                        accessibilityRole="radio"
+                        accessibilityState={{
+                          selected: isSelected,
+                          checked: isSelected,
+                          disabled: readOnly,
+                        }}
+                        accessibilityLabel={`${rowTitle}: ${opt.label}`}
+                        disabled={readOnly}
+                        onPress={() =>
+                          onTextChange(
+                            q.id,
+                            serializeLiveTimingAnswer(opt.value, note),
+                          )
+                        }
+                        style={({ pressed }) => [
+                          styles.timingOption,
+                          isSelected
+                            ? styles.timingOptionSelected
+                            : styles.timingOptionUnselected,
+                          readOnly ? styles.disabled : null,
+                          pressed && !readOnly ? styles.pressed : null,
+                        ]}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.82}
+                          style={[
+                            styles.timingOptionLabel,
+                            isSelected
+                              ? styles.timingOptionLabelSelected
+                              : styles.timingOptionLabelUnselected,
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {showNoteInput ? (
+                  <TextInput
+                    testID={`a6-note-input-${q.id}`}
+                    editable={!readOnly}
+                    value={note}
+                    placeholder="Cách 3 ngày"
+                    placeholderTextColor={SLIDE_COLORS.textMuted}
+                    accessibilityLabel={`Ghi chú thời gian cho ${rowTitle}`}
+                    style={styles.timingNoteInput}
+                    onChangeText={text =>
+                      onTextChange(
+                        q.id,
+                        serializeLiveTimingAnswer(timing, text),
+                      )
+                    }
+                  />
+                ) : null}
+
+                {errorMessage ? (
+                  <Text style={styles.errorText}>{errorMessage}</Text>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      </View>
+    );
+  }
+
+  // Live API A.2–A.5 organ_3tier inference ONLY when server omits layout_variant/organ_tier
+  const inferredOrganSystem = inferOrganSystemForAcute(section);
+  const needsLiveTierInference =
+    section.layout_variant !== 'organ_3tier' ||
+    !section.organ_system ||
+    questions.some(q => !q.organ_tier && Boolean(inferOrganTier(q)));
   if (
-    section.id === 'aa-sec-a7' ||
-    section.id === 'aa-sec-a8' ||
-    section.id === 'aa-sec-a9'
+    inferredOrganSystem &&
+    needsLiveTierInference &&
+    questions.some(q => Boolean(inferOrganTier(q)))
+  ) {
+    const inferredSection: TemplateSection = {
+      ...section,
+      layout_variant: 'organ_3tier',
+      organ_system: inferredOrganSystem,
+    };
+    const inferredQuestions = questions.map(q => {
+      const organTier = inferOrganTier(q);
+      return organTier ? { ...q, organ_tier: organTier } : q;
+    });
+
+    return (
+      <OrganThreeTierSection
+        section={inferredSection}
+        questions={inferredQuestions}
+        answers={answers}
+        readOnly={readOnly}
+        isOffline={isOffline}
+        medicalRecordId={medicalRecordId}
+        isSlideMode
+        errors={errors}
+        onTextChange={onTextChange}
+        onRadioSelect={onRadioSelect}
+        onCheckboxToggle={onCheckboxToggle}
+        onAttachmentsChange={onAttachmentsChange}
+        onRedAlertTrigger={onRedAlertTrigger}
+      />
+    );
+  }
+
+  // A.7–A.9 clean flat short-form layout (fallback ID or live title match)
+  if (
+    matchesSectionCode(section, 'A.7', 'aa-sec-a7') ||
+    matchesSectionCode(section, 'A.8', 'aa-sec-a8') ||
+    matchesSectionCode(section, 'A.9', 'aa-sec-a9')
   ) {
     return (
       <View
@@ -455,9 +806,7 @@ export function AcuteSlideSectionRenderer({
                 testID={`question-card-${q.id}`}
                 style={styles.shortQuestionBlock}
               >
-                <Text style={styles.shortQuestionTitle}>
-                  {q.question_text}
-                </Text>
+                <Text style={styles.shortQuestionTitle}>{q.question_text}</Text>
                 <View style={styles.optionList}>
                   {sortedOptions.map(opt => (
                     <SlideOptionCard
@@ -491,9 +840,7 @@ export function AcuteSlideSectionRenderer({
                 testID={`question-card-${q.id}`}
                 style={styles.shortQuestionBlock}
               >
-                <Text style={styles.shortQuestionTitle}>
-                  {q.question_text}
-                </Text>
+                <Text style={styles.shortQuestionTitle}>{q.question_text}</Text>
                 <View style={styles.optionList}>
                   {sortedOptions.map(opt => (
                     <SlideOptionCard
@@ -528,6 +875,10 @@ export function AcuteSlideSectionRenderer({
 const styles = StyleSheet.create({
   sectionStack: {
     gap: 16,
+  },
+  badgeTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
   },
   slideHeading: {
     color: SLIDE_COLORS.text,

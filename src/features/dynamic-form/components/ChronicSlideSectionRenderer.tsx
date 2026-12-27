@@ -1,5 +1,12 @@
-import React, { useMemo, useRef, type ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type {
   DynamicFormAnswerValue,
@@ -31,6 +38,8 @@ export interface ChronicSlideSectionRendererProps {
   readOnly: boolean;
   isOffline: boolean;
   medicalRecordId?: string;
+  /** Question IDs actually prefilled from Step 3 (CR-6 guard for B.7 highlight). */
+  prefilledQuestionIds?: readonly string[];
   errors: Record<string, string>;
   onTextChange: (qId: string, val: string) => void;
   onRadioSelect: (qId: string, optId: string | null, optVal: string) => void;
@@ -45,6 +54,39 @@ export interface FamilyMemberEntry {
   relation: string;
   condition: string;
   note: string;
+}
+
+const B3_TRIGGER_SHORT_LABELS: Record<string, string> = {
+  scratch_friction: 'Gãi, chà xát',
+  delayed_pressure: 'Tì đè, đồ chật',
+  cold: 'Tiếp xúc lạnh',
+  heat: 'Tiếp xúc nóng',
+  exercise_sweat: 'Nước nóng, thể dục, ăn cay',
+  sunlight: 'Ra nắng',
+  water: 'Tiếp xúc nước',
+  vibration: 'Rung, lắc',
+  contact_substance: 'Vật cụ thể',
+  food_drink: 'Thực phẩm / rượu bia',
+  other: 'Khác',
+};
+
+function getConciseB2OrderLabel(option: TemplateOption): string {
+  const val = option.option_value.toLowerCase();
+  if (val.includes('wheal') || val.includes('san_phu')) {
+    return 'Sẩn phù';
+  }
+  if (val.includes('angioedema') || val.includes('phu_mach')) {
+    return 'Phù mạch';
+  }
+  if (
+    val.includes('same') ||
+    val.includes('simultaneous') ||
+    val.includes('dong_thoi') ||
+    val.includes('both')
+  ) {
+    return 'Đồng thời';
+  }
+  return option.option_label;
 }
 
 const PREFILL_ROW_BG = '#EEF4F4';
@@ -158,7 +200,9 @@ function formatAttachmentDate(iso?: string): string | null {
   return `${day}.${month}`;
 }
 
-export function parseFamilyMemberEntries(raw?: string | null): FamilyMemberEntry[] {
+export function parseFamilyMemberEntries(
+  raw?: string | null,
+): FamilyMemberEntry[] {
   if (!raw || raw.trim().length === 0) {
     return [];
   }
@@ -172,7 +216,10 @@ export function parseFamilyMemberEntries(raw?: string | null): FamilyMemberEntry
         const obj = item as Record<string, unknown>;
         return [
           {
-            id: typeof obj.id === 'string' && obj.id ? obj.id : `fam-${index + 1}`,
+            id:
+              typeof obj.id === 'string' && obj.id
+                ? obj.id
+                : `fam-${index + 1}`,
             relation: typeof obj.relation === 'string' ? obj.relation : '',
             condition: typeof obj.condition === 'string' ? obj.condition : '',
             note: typeof obj.note === 'string' ? obj.note : '',
@@ -234,6 +281,21 @@ function QuestionError({
   );
 }
 
+function sortYesNoUnknownOptions(options: TemplateOption[]): TemplateOption[] {
+  const rank: Record<string, number> = {
+    yes: 0,
+    no: 1,
+    unknown: 2,
+  };
+  const allMatch = options.every(opt => opt.option_value in rank);
+  if (!allMatch) {
+    return options;
+  }
+  return [...options].sort(
+    (a, b) => (rank[a.option_value] ?? 9) - (rank[b.option_value] ?? 9),
+  );
+}
+
 function SegmentedRadioRow({
   questionId,
   options,
@@ -249,9 +311,10 @@ function SegmentedRadioRow({
   compact?: boolean;
   onSelect: (optId: string | null, optVal: string) => void;
 }): React.JSX.Element {
+  const orderedOptions = sortYesNoUnknownOptions(options);
   return (
     <View accessibilityRole="radiogroup" style={styles.segmentRow}>
-      {options.map(opt => {
+      {orderedOptions.map(opt => {
         const selected = selectedValue === opt.option_value;
         return (
           <Pressable
@@ -260,7 +323,11 @@ function SegmentedRadioRow({
             disabled={readOnly}
             hitSlop={compact ? HIT_SLOP_PILL : undefined}
             accessibilityRole="radio"
-            accessibilityState={{ selected, checked: selected, disabled: readOnly }}
+            accessibilityState={{
+              selected,
+              checked: selected,
+              disabled: readOnly,
+            }}
             onPress={() => onSelect(opt.id, opt.option_value)}
             style={({ pressed }) => [
               compact ? styles.segmentChipCompact : styles.segmentChip,
@@ -273,9 +340,12 @@ function SegmentedRadioRow({
             ]}
           >
             <Text
-              numberOfLines={1}
+              numberOfLines={compact ? 1 : 2}
               style={[
-                compact ? styles.segmentChipTextCompact : styles.segmentChipText,
+                compact
+                  ? styles.segmentChipTextCompact
+                  : styles.segmentChipText,
+                styles.segmentChipTextCenter,
                 selected
                   ? styles.segmentChipTextSelected
                   : styles.segmentChipTextDefault,
@@ -303,6 +373,7 @@ export function ChronicSlideSectionRenderer({
   readOnly,
   isOffline,
   medicalRecordId,
+  prefilledQuestionIds,
   errors,
   onTextChange,
   onRadioSelect,
@@ -312,6 +383,10 @@ export function ChronicSlideSectionRenderer({
   fallbackRender,
 }: ChronicSlideSectionRendererProps): React.JSX.Element {
   const familyCounterRef = useRef(2);
+  const prefilledSet = useMemo(
+    () => new Set(prefilledQuestionIds ?? []),
+    [prefilledQuestionIds],
+  );
 
   const questionsById = useMemo(() => {
     const map = new Map<string, TemplateQuestion>();
@@ -320,6 +395,19 @@ export function ChronicSlideSectionRenderer({
     }
     return map;
   }, [questions]);
+
+  const b2WeeksQuestion =
+    section.id === 'cb-sec-b2'
+      ? questionsById.get(CHRONIC_B_QUESTION_IDS.b2TotalWeeks)
+      : undefined;
+  const b2WeeksRaw = b2WeeksQuestion
+    ? getTextValue(answers, b2WeeksQuestion.id)
+    : '';
+  useEffect(() => {
+    if (b2WeeksQuestion && !readOnly && b2WeeksRaw.trim() === '') {
+      onTextChange(b2WeeksQuestion.id, '14');
+    }
+  }, [b2WeeksQuestion, b2WeeksRaw, onTextChange, readOnly]);
 
   const renderPhotoBlock = (q: TemplateQuestion, reuseLabel: string) => {
     const attachments = getAttachments(answers, q.id);
@@ -343,7 +431,8 @@ export function ChronicSlideSectionRenderer({
               <Text style={styles.photoReuseMeta}>
                 {formattedDate
                   ? `Chụp ${formattedDate} · vẫn còn hiệu lực`
-                  : reusedPhoto.file_description || 'Ảnh đã tải sẵn · vẫn còn hiệu lực'}
+                  : reusedPhoto.file_description ||
+                    'Ảnh đã tải sẵn · vẫn còn hiệu lực'}
               </Text>
             </View>
           </View>
@@ -355,6 +444,7 @@ export function ChronicSlideSectionRenderer({
           maxFiles={q.max_images ?? undefined}
           disabled={readOnly}
           isOffline={isOffline}
+          tone="ink"
           deferUploadWhenNoRecordId={
             !medicalRecordId?.trim() && !isMockEnabled('media')
           }
@@ -372,7 +462,9 @@ export function ChronicSlideSectionRenderer({
 
   const renderB1 = () => {
     const q1 = questionsById.get(CHRONIC_B_QUESTION_IDS.b1PreviousDiagnosis);
-    const q2 = questionsById.get(CHRONIC_B_QUESTION_IDS.b1InitialDiagnosisToday);
+    const q2 = questionsById.get(
+      CHRONIC_B_QUESTION_IDS.b1InitialDiagnosisToday,
+    );
 
     return (
       <View testID="chronic-section-b1" style={styles.sectionStack}>
@@ -415,7 +507,9 @@ export function ChronicSlideSectionRenderer({
   const renderB2 = () => {
     const weeksQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b2TotalWeeks);
     const manifQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b2Manifestation);
-    const orderQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b2ManifestationOrder);
+    const orderQ = questionsById.get(
+      CHRONIC_B_QUESTION_IDS.b2ManifestationOrder,
+    );
 
     const rawWeeks = weeksQ ? getTextValue(answers, weeksQ.id) : '';
     const parsedWeeks = parseOptionalInt(rawWeeks);
@@ -454,6 +548,7 @@ export function ChronicSlideSectionRenderer({
                   selected={selectedManif === opt.option_value}
                   mode="single"
                   tone="ink"
+                  hideIndicator
                   disabled={readOnly}
                   onPress={() =>
                     onRadioSelect(manifQ.id, opt.id, opt.option_value)
@@ -466,17 +561,19 @@ export function ChronicSlideSectionRenderer({
         ) : null}
 
         {orderQ ? (
-          <View
-            testID={`question-card-${orderQ.id}`}
-            style={styles.block}
-          >
+          <View testID={`question-card-${orderQ.id}`} style={styles.block}>
             <Text style={styles.questionTitle}>{orderQ.question_text}</Text>
             <SegmentedRadioRow
               questionId={orderQ.id}
-              options={orderQ.options ?? []}
+              options={(orderQ.options ?? []).map(opt => ({
+                ...opt,
+                option_label: getConciseB2OrderLabel(opt),
+              }))}
               selectedValue={selectedOrder}
               readOnly={readOnly}
-              onSelect={(optId, optVal) => onRadioSelect(orderQ.id, optId, optVal)}
+              onSelect={(optId, optVal) =>
+                onRadioSelect(orderQ.id, optId, optVal)
+              }
             />
             <QuestionError questionId={orderQ.id} message={errors[orderQ.id]} />
           </View>
@@ -494,7 +591,9 @@ export function ChronicSlideSectionRenderer({
     const activeQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b3CurrentActive);
     const photoQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b3WhealPhoto);
     const locQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b3WhealLocations);
-    const circQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b3WhealCircumstances);
+    const circQ = questionsById.get(
+      CHRONIC_B_QUESTION_IDS.b3WhealCircumstances,
+    );
     const freqQ = questionsById.get(
       CHRONIC_B_QUESTION_IDS.b3MostFrequentCircumstance,
     );
@@ -524,7 +623,10 @@ export function ChronicSlideSectionRenderer({
                 onRadioSelect(activeQ.id, optId, optVal)
               }
             />
-            <QuestionError questionId={activeQ.id} message={errors[activeQ.id]} />
+            <QuestionError
+              questionId={activeQ.id}
+              message={errors[activeQ.id]}
+            />
           </View>
         ) : null}
 
@@ -568,6 +670,7 @@ export function ChronicSlideSectionRenderer({
                 selected={selectedCirc.includes(spontaneousOpt.option_value)}
                 mode="multiple"
                 tone="ink"
+                hideIndicator
                 disabled={readOnly}
                 onPress={() =>
                   onCheckboxToggle(circQ.id, spontaneousOpt.option_value)
@@ -588,7 +691,9 @@ export function ChronicSlideSectionRenderer({
                     onPress={() => onCheckboxToggle(circQ.id, opt.option_value)}
                     style={({ pressed }) => [
                       styles.wrapChip,
-                      checked ? styles.wrapChipSelected : styles.wrapChipDefault,
+                      checked
+                        ? styles.wrapChipSelected
+                        : styles.wrapChipDefault,
                       pressed && !readOnly ? styles.pressed : null,
                     ]}
                   >
@@ -600,7 +705,8 @@ export function ChronicSlideSectionRenderer({
                           : styles.wrapChipTextDefault,
                       ]}
                     >
-                      {opt.option_label}
+                      {B3_TRIGGER_SHORT_LABELS[opt.option_value] ??
+                        opt.option_label}
                     </Text>
                   </Pressable>
                 );
@@ -613,7 +719,7 @@ export function ChronicSlideSectionRenderer({
         {freqQ ? (
           <View style={styles.sandBox}>
             <Text style={styles.sandBoxTitle}>{freqQ.question_text}</Text>
-            <View style={styles.chipWrap}>
+            <View style={styles.freqRow}>
               {(freqQ.options ?? []).map(opt => {
                 const selected =
                   getRadioValue(answers, freqQ.id) === opt.option_value;
@@ -632,7 +738,7 @@ export function ChronicSlideSectionRenderer({
                       onRadioSelect(freqQ.id, opt.id, opt.option_value)
                     }
                     style={({ pressed }) => [
-                      styles.wrapChip,
+                      styles.freqButton,
                       selected
                         ? styles.wrapChipSelectedWhite
                         : styles.wrapChipWhite,
@@ -640,8 +746,10 @@ export function ChronicSlideSectionRenderer({
                     ]}
                   >
                     <Text
+                      numberOfLines={2}
                       style={[
                         styles.wrapChipText,
+                        styles.segmentChipTextCenter,
                         selected
                           ? styles.wrapChipTextSelected
                           : styles.wrapChipTextDefault,
@@ -693,7 +801,9 @@ export function ChronicSlideSectionRenderer({
                     onPress={() => onCheckboxToggle(aggQ.id, opt.option_value)}
                     style={({ pressed }) => [
                       styles.wrapChip,
-                      checked ? styles.wrapChipSelected : styles.wrapChipDefault,
+                      checked
+                        ? styles.wrapChipSelected
+                        : styles.wrapChipDefault,
                       pressed && !readOnly ? styles.pressed : null,
                     ]}
                   >
@@ -705,7 +815,8 @@ export function ChronicSlideSectionRenderer({
                           : styles.wrapChipTextDefault,
                       ]}
                     >
-                      {opt.option_label}
+                      {B3_TRIGGER_SHORT_LABELS[opt.option_value] ??
+                        opt.option_label}
                     </Text>
                   </Pressable>
                 );
@@ -720,7 +831,9 @@ export function ChronicSlideSectionRenderer({
 
   const renderB4 = () => {
     const circQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b4Circumstances);
-    const locQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations);
+    const locQ = questionsById.get(
+      CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
+    );
     const airwayQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b4AirwaySymptoms);
     const latQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b4Laterality);
     const totalCountQ = questionsById.get(
@@ -751,7 +864,9 @@ export function ChronicSlideSectionRenderer({
 
     const selectedLocs = locQ ? getCheckboxValues(answers, locQ.id) : [];
     const hasThroatSelected = selectedLocs.includes('throat_larynx');
-    const selectedAirway = airwayQ ? getCheckboxValues(answers, airwayQ.id) : [];
+    const selectedAirway = airwayQ
+      ? getCheckboxValues(answers, airwayQ.id)
+      : [];
 
     const handleToggleLocation = (optValue: string) => {
       if (!locQ) {
@@ -816,7 +931,9 @@ export function ChronicSlideSectionRenderer({
                       mode="multiple"
                       tone="ink"
                       disabled={readOnly}
-                      onPress={() => onCheckboxToggle(circQ.id, opt.option_value)}
+                      onPress={() =>
+                        onCheckboxToggle(circQ.id, opt.option_value)
+                      }
                     />
                   ))}
                 </View>
@@ -919,7 +1036,10 @@ export function ChronicSlideSectionRenderer({
                 );
               })}
             </View>
-            <QuestionError questionId={airwayQ.id} message={errors[airwayQ.id]} />
+            <QuestionError
+              questionId={airwayQ.id}
+              message={errors[airwayQ.id]}
+            />
           </View>
         ) : null}
 
@@ -931,7 +1051,9 @@ export function ChronicSlideSectionRenderer({
               options={latQ.options ?? []}
               selectedValue={getRadioValue(answers, latQ.id)}
               readOnly={readOnly}
-              onSelect={(optId, optVal) => onRadioSelect(latQ.id, optId, optVal)}
+              onSelect={(optId, optVal) =>
+                onRadioSelect(latQ.id, optId, optVal)
+              }
             />
             <QuestionError questionId={latQ.id} message={errors[latQ.id]} />
           </View>
@@ -1003,10 +1125,14 @@ export function ChronicSlideSectionRenderer({
 
         {durNoMedQ || durWithMedQ ? (
           <View style={styles.block}>
-            <Text style={styles.questionTitle}>Mỗi lần sưng kéo dài bao lâu?</Text>
+            <Text style={styles.questionTitle}>
+              Mỗi lần sưng kéo dài bao lâu?
+            </Text>
             {durNoMedQ ? (
               <View style={styles.borderedCard}>
-                <Text style={styles.borderedCardTitle}>Khi KHÔNG dùng thuốc</Text>
+                <Text style={styles.borderedCardTitle}>
+                  Khi KHÔNG dùng thuốc
+                </Text>
                 <View style={styles.chipWrap}>
                   {(durNoMedQ.options ?? []).map(opt => {
                     const selected =
@@ -1074,7 +1200,11 @@ export function ChronicSlideSectionRenderer({
                           disabled: readOnly,
                         }}
                         onPress={() =>
-                          onRadioSelect(durWithMedQ.id, opt.id, opt.option_value)
+                          onRadioSelect(
+                            durWithMedQ.id,
+                            opt.id,
+                            opt.option_value,
+                          )
                         }
                         style={({ pressed }) => [
                           styles.wrapChip,
@@ -1122,7 +1252,10 @@ export function ChronicSlideSectionRenderer({
             {bridgeQ.help_text ? (
               <SlideNoteCallout variant="sand" body={bridgeQ.help_text} />
             ) : null}
-            <QuestionError questionId={bridgeQ.id} message={errors[bridgeQ.id]} />
+            <QuestionError
+              questionId={bridgeQ.id}
+              message={errors[bridgeQ.id]}
+            />
           </View>
         ) : null}
       </View>
@@ -1231,6 +1364,7 @@ export function ChronicSlideSectionRenderer({
                   }
                   mode="single"
                   tone="ink"
+                  hideIndicator
                   disabled={readOnly}
                   onPress={() =>
                     onRadioSelect(patternQ.id, opt.id, opt.option_value)
@@ -1372,7 +1506,12 @@ export function ChronicSlideSectionRenderer({
           const detailQ = questionsById.get(pair.detailId);
           const selectedVal = getRadioValue(answers, mainQ.id);
           const detailText = detailQ ? getTextValue(answers, detailQ.id) : '';
-          const isPrefilledHighlight = Boolean(pair.prefillable && selectedVal);
+          const isPrefilledHighlight = Boolean(
+            pair.prefillable && prefilledSet.has(pair.mainId) && selectedVal,
+          );
+          const showDetailInput =
+            Boolean(detailQ) &&
+            (selectedVal === 'yes' || detailText.trim().length > 0);
 
           const prefillNote =
             pair.mainId === CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy
@@ -1415,7 +1554,7 @@ export function ChronicSlideSectionRenderer({
 
               <QuestionError questionId={mainQ.id} message={errors[mainQ.id]} />
 
-              {detailQ ? (
+              {detailQ && showDetailInput ? (
                 <View style={styles.b7DetailWrap}>
                   <TextInput
                     testID={`question-input-${detailQ.id}`}
@@ -1806,6 +1945,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
+  segmentChipTextCenter: {
+    textAlign: 'center',
+  },
   segmentChipTextDefault: {
     color: SLIDE_COLORS.textSecondary,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
@@ -1821,11 +1963,26 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
-  wrapChip: {
+  freqRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  freqButton: {
+    width: '48%',
+    flexGrow: 1,
     minHeight: 44,
-    borderRadius: SLIDE_METRICS.radiusBadge,
-    paddingHorizontal: 14,
+    borderRadius: 10,
+    paddingHorizontal: 10,
     paddingVertical: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  wrapChip: {
+    minHeight: 38,
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1947,15 +2104,16 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   b7List: {
-    gap: 10,
+    gap: 8,
   },
   b7RowCard: {
     borderRadius: SLIDE_METRICS.radiusCard,
     borderWidth: SLIDE_METRICS.defaultBorderWidth,
     borderColor: SLIDE_COLORS.sandBorder,
     backgroundColor: SLIDE_COLORS.surface,
-    padding: 14,
-    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
   },
   b7RowPrefilled: {
     backgroundColor: PREFILL_ROW_BG,

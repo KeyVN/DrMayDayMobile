@@ -164,7 +164,7 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByTestId('classify-option-opt-cq-1')).toBeTruthy();
+        expect(screen.getByTestId('classify-option-opt-cq-3')).toBeTruthy();
       });
 
       // Missing answer triggers validation error
@@ -173,7 +173,6 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       );
       expect(screen.getByTestId('classify-error-banner')).toBeTruthy();
 
-      await fireEvent.press(screen.getByTestId('classify-option-opt-cq-1'));
       await fireEvent.press(screen.getByTestId('classify-option-opt-cq-3'));
       await fireEvent.press(
         screen.getByTestId('patient-classify-start-screen-primary-btn'),
@@ -218,10 +217,9 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByTestId('classify-option-opt-cq-1')).toBeTruthy();
+        expect(screen.getByTestId('classify-option-opt-cq-3')).toBeTruthy();
       });
 
-      await fireEvent.press(screen.getByTestId('classify-option-opt-cq-1'));
       await fireEvent.press(screen.getByTestId('classify-option-opt-cq-3'));
       await fireEvent.press(
         screen.getByTestId('patient-classify-start-screen-primary-btn'),
@@ -253,7 +251,9 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       // Visual cards for 3 lesion types on step 2.1 (Slide 5)
       expect(screen.getByTestId('classify-lesion-guide-card')).toBeTruthy();
       expect(screen.getByTestId('classify-lesion-card-wheal')).toBeTruthy();
-      expect(screen.getByTestId('classify-lesion-card-angioedema')).toBeTruthy();
+      expect(
+        screen.getByTestId('classify-lesion-card-angioedema'),
+      ).toBeTruthy();
       expect(screen.getByTestId('classify-lesion-card-both')).toBeTruthy();
       expect(screen.getByText('Mày đay')).toBeTruthy();
       expect(screen.getByText('Phù mạch')).toBeTruthy();
@@ -268,12 +268,14 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByTestId('classify-option-opt-cq-1')).toBeTruthy();
+        expect(screen.getByTestId('classify-option-opt-cq-3')).toBeTruthy();
       });
 
-      // Selecting only symptom type (no duration/branch marker) must NOT guess a branch
-      expect(screen.queryByTestId('classify-branch-preview')).toBeNull();
-      await fireEvent.press(screen.getByTestId('classify-option-opt-cq-1'));
+      // Question text matches Slide 5 binary Rồi/Chưa phrasing; redundant cq-1 is hidden
+      expect(
+        screen.getByText('Tình trạng của bạn đã kéo dài trên 6 tuần chưa?'),
+      ).toBeTruthy();
+      expect(screen.queryByTestId('classify-option-opt-cq-1')).toBeNull();
       expect(screen.queryByTestId('classify-branch-preview')).toBeNull();
 
       // Selecting < 6 weeks shows Acute Branch A preview

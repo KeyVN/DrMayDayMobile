@@ -516,6 +516,7 @@ export function Aas7DiaryScreen({
           label="Ngày ghi nhận"
           value={selectedDate}
           maxDate={todayLocal}
+          iconColor={SLIDE_COLORS.ink}
           disabled={saveMutation.isPending}
           onChange={nextDate => {
             setSelectedDate(nextDate);
@@ -708,6 +709,7 @@ export function Aas7DiaryScreen({
 const styles = StyleSheet.create({
   contentStack: {
     gap: 14,
+    paddingBottom: 24,
   },
   segmentedRow: {
     flexDirection: 'row',

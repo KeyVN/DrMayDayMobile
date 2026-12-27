@@ -128,16 +128,24 @@ export function Uas7SevenDayStrip({
   const anchorDate = selectedDate ?? referenceDate ?? todayLocal;
 
   const { slots, totalScore, scoredCount } = useMemo(() => {
-    const startDate =
+    const anchorYmd = anchorDate.slice(0, 10);
+    const cycleStart =
       cycle?.start_date && cycle.start_date.length >= 10
         ? cycle.start_date.slice(0, 10)
-        : addDaysToScoreDate(anchorDate, -6);
+        : null;
+    const isWithinCycle = Boolean(
+      cycleStart && anchorYmd <= addDaysToScoreDate(cycleStart, 6),
+    );
+    const startDate =
+      isWithinCycle && cycleStart
+        ? cycleStart
+        : addDaysToScoreDate(anchorYmd, -6);
 
     const sourceItems = isCycleDetail(cycle)
       ? cycle.logs.map(normalizeLogToSlotData)
       : entries
           .filter(entry =>
-            cycle?.cycle_id && entry.cycle_id
+            isWithinCycle && cycle?.cycle_id && entry.cycle_id
               ? entry.cycle_id === cycle.cycle_id
               : true,
           )
@@ -148,19 +156,22 @@ export function Uas7SevenDayStrip({
 
     for (const item of sourceItems) {
       if (
+        isWithinCycle &&
         item.cycleDayNumber &&
         item.cycleDayNumber >= 1 &&
         item.cycleDayNumber <= 7
       ) {
         byDayNumber.set(item.cycleDayNumber, item);
       }
-      byDate.set(item.scoreDate, item);
+      byDate.set(item.scoreDate.slice(0, 10), item);
     }
 
     const builtSlots: DaySlot[] = Array.from({ length: 7 }, (_, idx) => {
       const dayNumber = idx + 1;
       const expectedDate = addDaysToScoreDate(startDate, idx);
-      const match = byDayNumber.get(dayNumber) ?? byDate.get(expectedDate);
+      const match = isWithinCycle
+        ? byDayNumber.get(dayNumber) ?? byDate.get(expectedDate)
+        : byDate.get(expectedDate);
       const slotDate = match?.scoreDate ?? expectedDate;
       return {
         dayNumber,
@@ -169,7 +180,7 @@ export function Uas7SevenDayStrip({
         scoreDate: slotDate,
         totalScore: match ? match.totalScore : null,
         dailyStatus: match?.dailyStatus ?? null,
-        isSelected: slotDate === anchorDate,
+        isSelected: slotDate.slice(0, 10) === anchorYmd,
       };
     });
 
@@ -229,10 +240,10 @@ export function Uas7SevenDayStrip({
 
           const tileStyle = [
             styles.dayCell,
-            isScored
-              ? styles.dayCellScored
-              : slot.isSelected
+            slot.isSelected
               ? styles.dayCellSelected
+              : isScored
+              ? styles.dayCellScored
               : styles.dayCellUnscored,
             isScored && slot.isSelected ? styles.dayCellScoredSelected : null,
             isFuture ? styles.dayCellFuture : null,
@@ -243,10 +254,10 @@ export function Uas7SevenDayStrip({
               <Text
                 style={[
                   styles.dayLabel,
-                  isScored
-                    ? styles.dayLabelScored
-                    : slot.isSelected
+                  slot.isSelected
                     ? styles.dayLabelSelected
+                    : isScored
+                    ? styles.dayLabelScored
                     : styles.dayLabelUnscored,
                 ]}
                 numberOfLines={1}
@@ -257,10 +268,10 @@ export function Uas7SevenDayStrip({
                 style={[
                   styles.dayScore,
                   styles.tabularNums,
-                  isScored
-                    ? styles.dayScoreScored
-                    : slot.isSelected
+                  slot.isSelected
                     ? styles.dayScoreSelected
+                    : isScored
+                    ? styles.dayScoreScored
                     : styles.dayScoreUnscored,
                 ]}
               >
@@ -270,6 +281,12 @@ export function Uas7SevenDayStrip({
                 <View
                   testID={`${testID}-status-${slot.dayNumber}`}
                   style={[styles.statusDot, statusDotStyle]}
+                />
+              ) : null}
+              {slot.isSelected ? (
+                <View
+                  testID={`${testID}-active-bar-${slot.dayNumber}`}
+                  style={[styles.activeBar, styles.activeBarTeal]}
                 />
               ) : null}
             </>
@@ -379,8 +396,19 @@ const styles = StyleSheet.create({
     borderColor: SLIDE_COLORS.teal,
   },
   dayCellScoredSelected: {
-    borderWidth: 2,
-    borderColor: SLIDE_COLORS.ink,
+    borderWidth: 2.5,
+    borderColor: SLIDE_COLORS.teal,
+    backgroundColor: SLIDE_COLORS.surface,
+  },
+  activeBar: {
+    position: 'absolute',
+    bottom: 4,
+    width: 18,
+    height: 3,
+    borderRadius: 2,
+  },
+  activeBarTeal: {
+    backgroundColor: SLIDE_COLORS.tealDark,
   },
   dayCellSelected: {
     backgroundColor: SLIDE_COLORS.surface,

@@ -213,9 +213,9 @@ describe('PreVisitReportScreen (B.9a -> B.9b -> B.10)', () => {
       screen.getByTestId('previsit-report-screen-primary-btn'),
     );
     await waitFor(() => {
-      expect(screen.getByTestId('question-for-doctor-input').props.editable).toBe(
-        false,
-      );
+      expect(
+        screen.getByTestId('question-for-doctor-input').props.editable,
+      ).toBe(false);
     });
 
     // Step 2 (B.10) submit button is disabled
@@ -298,7 +298,7 @@ describe('PreVisitReportScreen (B.9a -> B.9b -> B.10)', () => {
 
     jest
       .spyOn(lesionRepository, 'listLesionEpisodes')
-      .mockRejectedValueOnce(new Error('Photo service offline'));
+      .mockRejectedValue(new Error('Photo service offline'));
     const upsertSpy = jest.spyOn(
       preVisitReportRepository,
       'upsertPreVisitReport',

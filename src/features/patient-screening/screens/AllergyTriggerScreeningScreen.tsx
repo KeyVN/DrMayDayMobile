@@ -33,15 +33,6 @@ export type AllergyTriggerScreeningScreenProps = NativeStackScreenProps<
   'AllergyTriggerScreening'
 >;
 
-type ExpandedGroupsState = Record<AllergyTriggerGroupKey, boolean>;
-
-const INITIAL_EXPANDED_GROUPS: ExpandedGroupsState = {
-  food: true,
-  medication: true,
-  insect: true,
-  other: true,
-};
-
 function cloneAllergyDraft(draft: AllergyTriggersDraft): AllergyTriggersDraft {
   return {
     food: { ...draft.food },
@@ -60,11 +51,7 @@ function hasGroupContent(
   groupKey: AllergyTriggerGroupKey,
 ): boolean {
   const group = draft[groupKey];
-  return Boolean(
-    group.suspectedAgent.trim() ||
-      group.exposureDuration.trim() ||
-      group.previousSimilarReaction !== 'unknown',
-  );
+  return Boolean(group.suspectedAgent.trim() || group.exposureDuration.trim());
 }
 
 const SLIDE_GROUP_LABELS: Record<AllergyTriggerGroupKey, string> = {
@@ -99,8 +86,16 @@ export function AllergyTriggerScreeningScreen({
     return createEmptyAllergyTriggersDraft();
   });
 
-  const [expandedGroups, setExpandedGroups] = useState<ExpandedGroupsState>(
-    INITIAL_EXPANDED_GROUPS,
+  const [sharedReaction, setSharedReaction] = useState<ScreeningTriState>(
+    () => {
+      for (const group of ALLERGY_TRIGGER_GROUPS) {
+        const value = draft[group.key].previousSimilarReaction;
+        if (value && value !== 'unknown') {
+          return value;
+        }
+      }
+      return 'unknown';
+    },
   );
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -126,25 +121,18 @@ export function AllergyTriggerScreeningScreen({
     }));
   };
 
-  const updateGroupReaction = (
-    groupKey: AllergyTriggerGroupKey,
-    value: ScreeningTriState,
-  ) => {
+  const updateSharedReaction = (value: ScreeningTriState) => {
     setSaveError(null);
-    setDraft(prev => ({
-      ...prev,
-      [groupKey]: {
-        ...prev[groupKey],
-        previousSimilarReaction: value,
-      },
-    }));
-  };
-
-  const toggleGroupExpanded = (groupKey: AllergyTriggerGroupKey) => {
-    setExpandedGroups(prev => ({
-      ...prev,
-      [groupKey]: !prev[groupKey],
-    }));
+    setSharedReaction(value);
+    setDraft(prev => {
+      const next = cloneAllergyDraft(prev);
+      for (const group of ALLERGY_TRIGGER_GROUPS) {
+        if (next[group.key].suspectedAgent.trim().length > 0) {
+          next[group.key].previousSimilarReaction = value;
+        }
+      }
+      return next;
+    });
   };
 
   const toggleComorbidity = (key: ScreeningComorbidityKey) => {
@@ -243,7 +231,6 @@ export function AllergyTriggerScreeningScreen({
         <View style={styles.groupsStack}>
           {ALLERGY_TRIGGER_GROUPS.map(group => {
             const groupDraft = draft[group.key];
-            const isExpanded = expandedGroups[group.key];
             const isFilled = hasGroupContent(draft, group.key);
 
             return (
@@ -252,78 +239,44 @@ export function AllergyTriggerScreeningScreen({
                 testID={`allergy-group-card-${group.key}`}
                 style={styles.groupBlock}
               >
-                <Pressable
-                  testID={`allergy-group-toggle-${group.key}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: isExpanded }}
-                  accessibilityLabel={`${group.title}, ${
-                    isExpanded ? 'đang mở' : 'đang thu gọn'
-                  }`}
-                  onPress={() => toggleGroupExpanded(group.key)}
-                  style={({ pressed }) => [
-                    styles.groupLabelRow,
-                    pressed ? styles.pressed : null,
-                  ]}
-                >
+                <View style={styles.groupLabelRow}>
                   <Text style={styles.groupLabel}>
                     {SLIDE_GROUP_LABELS[group.key]}
                   </Text>
-                  <View style={styles.groupMetaRight}>
-                    {isFilled ? (
-                      <SlidePillBadge label="Đã nhập" variant="acute" />
-                    ) : null}
-                    <Text style={styles.toggleText}>
-                      {isExpanded ? 'Thu gọn' : 'Mở rộng'}
-                    </Text>
-                  </View>
-                </Pressable>
+                  {isFilled ? (
+                    <SlidePillBadge label="Đã nhập" variant="acute" />
+                  ) : null}
+                </View>
 
-                {isExpanded ? (
-                  <View style={styles.groupBody}>
-                    <TextInput
-                      testID={`allergy-group-${group.key}-agent`}
-                      value={groupDraft.suspectedAgent}
-                      onChangeText={text =>
-                        updateGroupField(group.key, 'suspectedAgent', text)
-                      }
-                      placeholder={SLIDE_GROUP_PLACEHOLDERS[group.key]}
-                      placeholderTextColor={SLIDE_COLORS.textDisabled}
-                      style={styles.flatInput}
-                    />
-
-                    <TextInput
-                      testID={`allergy-group-${group.key}-duration`}
-                      value={groupDraft.exposureDuration}
-                      onChangeText={text =>
-                        updateGroupField(group.key, 'exposureDuration', text)
-                      }
-                      placeholder={group.durationPlaceholder}
-                      placeholderTextColor={SLIDE_COLORS.textDisabled}
-                      style={styles.durationInput}
-                    />
-
-                    <View style={styles.sandReactionBox}>
-                      <Text style={styles.reactionQuestion}>
-                        Bạn đã từng phản ứng tương tự với yếu tố này chưa?
-                      </Text>
-                      <SlideThreeLevelScale
-                        testID={`allergy-group-${group.key}-reaction`}
-                        options={SCREENING_TRI_STATE_OPTIONS}
-                        value={groupDraft.previousSimilarReaction}
-                        tone="teal"
-                        onChange={val =>
-                          updateGroupReaction(
-                            group.key,
-                            val as ScreeningTriState,
-                          )
-                        }
-                      />
-                    </View>
-                  </View>
-                ) : null}
+                <TextInput
+                  testID={`allergy-group-${group.key}-agent`}
+                  value={groupDraft.suspectedAgent}
+                  onChangeText={text =>
+                    updateGroupField(group.key, 'suspectedAgent', text)
+                  }
+                  placeholder={SLIDE_GROUP_PLACEHOLDERS[group.key]}
+                  placeholderTextColor={SLIDE_COLORS.textDisabled}
+                  style={styles.flatInput}
+                />
               </View>
             );
           })}
+        </View>
+
+        <View
+          testID="allergy-shared-reaction-box"
+          style={styles.sandReactionBox}
+        >
+          <Text style={styles.reactionQuestion}>
+            Bạn đã từng phản ứng tương tự với yếu tố này chưa?
+          </Text>
+          <SlideThreeLevelScale
+            testID="allergy-shared-reaction"
+            options={SCREENING_TRI_STATE_OPTIONS}
+            value={sharedReaction}
+            tone="teal"
+            onChange={val => updateSharedReaction(val as ScreeningTriState)}
+          />
         </View>
 
         <View style={styles.divider} />

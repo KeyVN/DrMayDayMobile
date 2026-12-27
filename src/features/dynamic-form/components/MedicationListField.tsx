@@ -1,5 +1,12 @@
 import React, { useCallback, useMemo, useRef } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type {
   MedicationAdherence,
@@ -7,6 +14,7 @@ import type {
   MedicationResponse,
 } from '../../../contracts/template.contract';
 import { isMockEnabled } from '../../../core/config/mockConfig';
+import { useTheme } from '../../../core/theme/ThemeProvider';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
 import {
@@ -37,6 +45,7 @@ export interface MedicationListFieldProps {
   savedLinks?: readonly SavedMedicationAttachment[];
   linkError?: string | null;
   errorMessage?: string;
+  isSlideMode?: boolean;
   onChange: (serialized: string) => void;
   onAttachmentsChange: (attachments: MediaAttachment[]) => void;
   onRemoveSavedLink?: (linkId: string) => void;
@@ -96,10 +105,29 @@ export function MedicationListField({
   savedLinks = [],
   linkError = null,
   errorMessage,
+  isSlideMode = true,
   onChange,
   onAttachmentsChange,
   onRemoveSavedLink,
 }: MedicationListFieldProps): React.JSX.Element {
+  const theme = useTheme();
+  const doctorOverride = !isSlideMode;
+  const doctorStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        entryCard: {
+          borderColor: theme.colors.border,
+          backgroundColor: theme.colors.surface,
+        },
+        sandInput: {
+          backgroundColor: theme.colors.surfaceSubtle,
+          borderColor: theme.colors.border,
+          borderWidth: 1,
+          color: theme.colors.text,
+        },
+      }),
+    [theme],
+  );
   const idCounterRef = useRef(1);
 
   const isUntouched =
@@ -170,7 +198,10 @@ export function MedicationListField({
           <View
             key={entry.id}
             testID={`medication-card-${questionId}-${index}`}
-            style={styles.entryCard}
+            style={[
+              styles.entryCard,
+              doctorOverride ? doctorStyles.entryCard : null,
+            ]}
           >
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>{`Thuốc ${index + 1}`}</Text>
@@ -201,7 +232,11 @@ export function MedicationListField({
                 onChangeText={text =>
                   handleUpdateEntry(index, 'drugName', text)
                 }
-                style={[styles.sandInput, readOnly ? styles.inputDisabled : null]}
+                style={[
+                  styles.sandInput,
+                  doctorOverride ? doctorStyles.sandInput : null,
+                  readOnly ? styles.inputDisabled : null,
+                ]}
               />
 
               <View style={styles.twoColRow}>
@@ -210,7 +245,9 @@ export function MedicationListField({
                   accessibilityLabel={`Liều dùng thuốc ${index + 1}`}
                   editable={!readOnly}
                   value={entry.dosage}
-                  placeholder={readOnly ? 'Chưa khai báo' : 'Liều (1 viên/ngày)'}
+                  placeholder={
+                    readOnly ? 'Chưa khai báo' : 'Liều (1 viên/ngày)'
+                  }
                   placeholderTextColor={SLIDE_COLORS.textDisabled}
                   onChangeText={text =>
                     handleUpdateEntry(index, 'dosage', text)
@@ -226,7 +263,9 @@ export function MedicationListField({
                   accessibilityLabel={`Thời gian dùng thuốc ${index + 1}`}
                   editable={!readOnly}
                   value={entry.duration}
-                  placeholder={readOnly ? 'Chưa khai báo' : 'Thời gian (3 tuần)'}
+                  placeholder={
+                    readOnly ? 'Chưa khai báo' : 'Thời gian (3 tuần)'
+                  }
                   placeholderTextColor={SLIDE_COLORS.textDisabled}
                   onChangeText={text =>
                     handleUpdateEntry(index, 'duration', text)
@@ -375,6 +414,7 @@ export function MedicationListField({
           maxFiles={maxImages ?? undefined}
           disabled={readOnly}
           isOffline={isOffline}
+          tone={isSlideMode ? 'ink' : 'default'}
           deferUploadWhenNoRecordId={
             !medicalRecordId?.trim() && !isMockEnabled('media')
           }

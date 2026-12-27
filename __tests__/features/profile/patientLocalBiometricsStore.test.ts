@@ -135,4 +135,30 @@ describe('patientLocalBiometricsStore', () => {
       loadPatientLocalBiometrics(PENDING_PATIENT_BIOMETRICS_USER_ID),
     ).toBeNull();
   });
+
+  it('CR-3/CR-4: blocks cross-account pending migration when phone differs and preserves career when phone matches', () => {
+    savePatientLocalBiometrics(PENDING_PATIENT_BIOMETRICS_USER_ID, {
+      visitType: 'returning',
+      hisCode: 'DL-2026-99999',
+      heightCm: 162,
+      weightKg: 54,
+      career: 'Công nhân',
+      pendingPhone: '0987654321',
+    });
+
+    expect(
+      migratePendingPatientLocalBiometrics('pat-other', '0912345678'),
+    ).toBeNull();
+    expect(loadPatientLocalBiometrics('pat-other')).toBeNull();
+
+    const migrated = migratePendingPatientLocalBiometrics(
+      'pat-owner',
+      '0987654321',
+    );
+    expect(migrated?.hisCode).toBe('DL-2026-99999');
+    expect(migrated?.career).toBe('Công nhân');
+    expect(
+      loadPatientLocalBiometrics(PENDING_PATIENT_BIOMETRICS_USER_ID),
+    ).toBeNull();
+  });
 });

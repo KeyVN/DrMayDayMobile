@@ -37,7 +37,11 @@ import {
   preVisitReportRepository,
   type PreVisitReportResponse,
 } from '../api/preVisitReportRepository';
-import { PreVisitPhotoTimelineCard } from '../components/PreVisitPhotoTimelineCard';
+import {
+  PREVISIT_PHOTO_TIMELINE_QUERY_KEY,
+  PreVisitPhotoTimelineCard,
+  fetchEpisodePhotoGroups,
+} from '../components/PreVisitPhotoTimelineCard';
 
 export type PreVisitReportScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
@@ -216,6 +220,19 @@ export function PreVisitReportScreen({
     },
     retry: false,
   });
+
+  useEffect(() => {
+    if (isOffline) {
+      return;
+    }
+    queryClient
+      .prefetchQuery({
+        queryKey: PREVISIT_PHOTO_TIMELINE_QUERY_KEY(medicalRecordId, 3),
+        queryFn: () => fetchEpisodePhotoGroups(medicalRecordId, 3),
+        staleTime: 60_000,
+      })
+      .catch(() => undefined);
+  }, [isOffline, medicalRecordId, queryClient]);
 
   useEffect(() => {
     if (reportQuery.isSuccess && !hasHydratedForm) {
@@ -563,7 +580,7 @@ export function PreVisitReportScreen({
 
       <View testID="previsit-summary-card" style={styles.metaStrip}>
         <Text numberOfLines={1} style={styles.metaStripText}>
-          {`Ngày hẹn: ${displayFollowUpDate || 'Chưa cập nhật'} · ${examId}`}
+          {`Ngày hẹn: ${displayFollowUpDate || 'Chưa cập nhật'}`}
         </Text>
         <SlidePillBadge
           testID="previsit-status-badge"
@@ -608,6 +625,7 @@ export function PreVisitReportScreen({
                 label={option.label}
                 mode="single"
                 tone="ink"
+                hideIndicator
                 selected={medicationAdherence === option.value}
                 disabled={isReadOnly}
                 onPress={() => {
@@ -830,6 +848,7 @@ export function PreVisitReportScreen({
                   label={option.label}
                   mode="single"
                   tone="ink"
+                  hideIndicator
                   selected={treatmentResponse === option.value}
                   disabled={isReadOnly}
                   onPress={() => {

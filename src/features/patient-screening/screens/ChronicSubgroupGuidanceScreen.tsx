@@ -5,7 +5,6 @@ import type { PatientRecordStackParamList } from '../../../core/navigation/route
 import {
   CHRONIC_GUIDANCE_COPY,
   CHRONIC_SCALE_DEFINITIONS,
-  CHRONIC_SUBGROUP_ORDER,
   CHRONIC_SUBGROUPS,
   resolveChronicSubgroup,
   type ChronicSubgroupKey,
@@ -17,7 +16,6 @@ import {
   SlideFlowShell,
   SlideHeroBanner,
   SlideNoteCallout,
-  SlidePillBadge,
 } from '../ui';
 
 export type ChronicSubgroupGuidanceScreenProps = NativeStackScreenProps<
@@ -29,8 +27,8 @@ export function ChronicSubgroupGuidanceScreen({
   navigation,
   route,
 }: ChronicSubgroupGuidanceScreenProps): React.JSX.Element {
-  const [selectedSubgroup, setSelectedSubgroup] = useState<ChronicSubgroupKey>(
-    () => resolveChronicSubgroup(route.params?.initialSubgroup),
+  const [selectedSubgroup] = useState<ChronicSubgroupKey>(() =>
+    resolveChronicSubgroup(route.params?.initialSubgroup),
   );
 
   const activeSubgroup = CHRONIC_SUBGROUPS[selectedSubgroup];
@@ -42,10 +40,6 @@ export function ChronicSubgroupGuidanceScreen({
       return;
     }
     navigation.navigate('CreateMedicalRecord');
-  };
-
-  const handleDefer = () => {
-    navigation.navigate('MedicalRecordHistory');
   };
 
   return (
@@ -67,19 +61,6 @@ export function ChronicSubgroupGuidanceScreen({
               {CHRONIC_GUIDANCE_COPY.ctaLabel}
             </Text>
           </Pressable>
-          <Pressable
-            testID="chronic-defer-btn"
-            accessibilityRole="button"
-            onPress={handleDefer}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              pressed ? styles.pressed : null,
-            ]}
-          >
-            <Text style={styles.secondaryButtonText}>
-              {CHRONIC_GUIDANCE_COPY.deferLabel}
-            </Text>
-          </Pressable>
         </View>
       }
     >
@@ -93,7 +74,9 @@ export function ChronicSubgroupGuidanceScreen({
         />
       </View>
 
-      <Text style={styles.eyebrow}>{CHRONIC_GUIDANCE_COPY.scalesSectionTitle}</Text>
+      <Text style={styles.eyebrow}>
+        {CHRONIC_GUIDANCE_COPY.scalesSectionTitle}
+      </Text>
       <View style={styles.scaleList}>
         {activeSubgroup.scales.map(scaleKey => {
           const scale = CHRONIC_SCALE_DEFINITIONS[scaleKey];
@@ -108,62 +91,6 @@ export function ChronicSubgroupGuidanceScreen({
             </View>
           );
         })}
-      </View>
-
-      <Text style={styles.eyebrow}>{CHRONIC_GUIDANCE_COPY.selectorLabel}</Text>
-      <View testID="chronic-subgroup-chip-group" style={styles.chipRow}>
-        {CHRONIC_SUBGROUP_ORDER.map(key => {
-          const item = CHRONIC_SUBGROUPS[key];
-          const isSelected = selectedSubgroup === key;
-          return (
-            <Pressable
-              key={key}
-              testID={`subgroup-chip-${key}`}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: isSelected, checked: isSelected }}
-              onPress={() => setSelectedSubgroup(key)}
-              style={({ pressed }) => [
-                styles.chip,
-                isSelected ? styles.chipSelected : styles.chipDefault,
-                pressed ? styles.pressed : null,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  isSelected ? styles.chipTextSelected : styles.chipTextDefault,
-                ]}
-              >
-                {item.shortLabel}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <View style={styles.detailSummary}>
-        <View style={styles.detailBadgeRow}>
-          <SlidePillBadge
-            testID="chronic-subgroup-badge"
-            label={activeSubgroup.badgeLabel}
-            variant={
-              activeSubgroup.badgeTone === 'danger' ? 'new' : 'chronic'
-            }
-          />
-        </View>
-        <Text testID="chronic-subgroup-title" style={styles.subgroupTitle}>
-          {activeSubgroup.title}
-        </Text>
-        <Text style={styles.subgroupSubtitle}>{activeSubgroup.subtitle}</Text>
-      </View>
-
-      <View style={styles.sectionGap}>
-        <SlideNoteCallout
-          testID="chronic-subgroup-alert"
-          variant={activeSubgroup.alertTone === 'danger' ? 'danger' : 'sand'}
-          title={activeSubgroup.alertTitle}
-          body={activeSubgroup.alertMessage}
-        />
       </View>
 
       <View style={styles.disclaimerWrap}>

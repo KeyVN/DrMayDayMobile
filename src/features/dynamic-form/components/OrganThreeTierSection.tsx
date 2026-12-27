@@ -9,6 +9,7 @@ import type {
   TemplateQuestion,
   TemplateSection,
 } from '../../../contracts/template.contract';
+import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
   SLIDE_COLORS,
   SLIDE_METRICS,
@@ -28,6 +29,7 @@ export interface OrganThreeTierSectionProps {
   readOnly: boolean;
   isOffline: boolean;
   medicalRecordId?: string;
+  isSlideMode?: boolean;
   errors: Record<string, string>;
   onTextChange: (questionId: string, value: string) => void;
   onRadioSelect: (
@@ -259,9 +261,7 @@ export function RedAlertBanner({
       accessibilityRole="alert"
       style={styles.redAlertCard}
     >
-      <Text style={styles.redAlertTitle}>
-        Cảnh báo đỏ đường thở / phản vệ
-      </Text>
+      <Text style={styles.redAlertTitle}>Cảnh báo đỏ đường thở / phản vệ</Text>
       <Text
         testID="organ-three-tier-red-alert-message"
         style={styles.redAlertMessage}
@@ -302,6 +302,7 @@ export function OrganThreeTierSection({
   readOnly,
   isOffline,
   medicalRecordId,
+  isSlideMode = true,
   errors,
   onTextChange,
   onRadioSelect,
@@ -309,6 +310,30 @@ export function OrganThreeTierSection({
   onAttachmentsChange,
   onRedAlertTrigger,
 }: OrganThreeTierSectionProps): React.JSX.Element {
+  const theme = useTheme();
+  const doctorOverride = !isSlideMode;
+  const doctorStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        organLabel: {
+          color: theme.colors.primaryDark,
+        },
+        tierEyebrow: {
+          color: theme.colors.primary,
+        },
+        tierDivider: {
+          borderTopColor: theme.colors.border,
+        },
+        historyChipSelected: {
+          backgroundColor: theme.colors.primarySoft,
+          borderColor: theme.colors.primary,
+        },
+        historyChipLabelSelected: {
+          color: theme.colors.primaryDark,
+        },
+      }),
+    [theme],
+  );
   const { visibleTiers, ungroupedQuestions } = useMemo(() => {
     const grouped: Record<OrganTierKey, TemplateQuestion[]> = {
       current_symptoms: [],
@@ -352,6 +377,7 @@ export function OrganThreeTierSection({
       readOnly={readOnly}
       isOffline={isOffline}
       medicalRecordId={medicalRecordId}
+      isSlideMode={isSlideMode}
       errorMessage={errors[question.id]}
       onTextChange={onTextChange}
       onRadioSelect={onRadioSelect}
@@ -364,9 +390,16 @@ export function OrganThreeTierSection({
     tierKey: OrganTierKey,
     question: TemplateQuestion,
   ) => {
-    const sortedOptions = [...(question.options ?? [])].sort(
-      (a, b) => (a.order ?? 0) - (b.order ?? 0),
-    );
+    const sortedOptions = [...(question.options ?? [])].sort((a, b) => {
+      if (isSlideMode && section.organ_system === 'skin') {
+        const aIsWheal = a.option_value === 'san_phu_lan_rong';
+        const bIsWheal = b.option_value === 'san_phu_lan_rong';
+        if (aIsWheal !== bIsWheal) {
+          return aIsWheal ? -1 : 1;
+        }
+      }
+      return (a.order ?? 0) - (b.order ?? 0);
+    });
     const errorMessage = errors[question.id];
 
     if (
@@ -405,7 +438,9 @@ export function OrganThreeTierSection({
                   tone="teal"
                   dangerHighlight={dangerHighlight}
                   disabled={readOnly}
-                  onPress={() => onCheckboxToggle(question.id, opt.option_value)}
+                  onPress={() =>
+                    onCheckboxToggle(question.id, opt.option_value)
+                  }
                 />
               );
             })}
@@ -457,11 +492,15 @@ export function OrganThreeTierSection({
                   }}
                   accessibilityLabel={opt.option_label}
                   disabled={readOnly}
-                  onPress={() => onCheckboxToggle(question.id, opt.option_value)}
+                  onPress={() =>
+                    onCheckboxToggle(question.id, opt.option_value)
+                  }
                   style={({ pressed }) => [
                     styles.historyChip,
                     selected
-                      ? styles.historyChipSelected
+                      ? doctorOverride
+                        ? doctorStyles.historyChipSelected
+                        : styles.historyChipSelected
                       : styles.historyChipUnselected,
                     readOnly ? styles.disabled : null,
                     pressed && !readOnly ? styles.pressed : null,
@@ -471,7 +510,9 @@ export function OrganThreeTierSection({
                     style={[
                       styles.historyChipLabel,
                       selected
-                        ? styles.historyChipLabelSelected
+                        ? doctorOverride
+                          ? doctorStyles.historyChipLabelSelected
+                          : styles.historyChipLabelSelected
                         : styles.historyChipLabelUnselected,
                     ]}
                   >
@@ -536,7 +577,14 @@ export function OrganThreeTierSection({
     >
       {organLabel ? (
         <View testID="organ-three-tier-system-badge" style={styles.organRow}>
-          <Text style={styles.organLabel}>{`Nhóm cơ quan: ${organLabel}`}</Text>
+          <Text
+            style={[
+              styles.organLabel,
+              doctorOverride ? doctorStyles.organLabel : null,
+            ]}
+          >
+            {`Nhóm cơ quan: ${organLabel}`}
+          </Text>
         </View>
       ) : null}
 
@@ -554,11 +602,15 @@ export function OrganThreeTierSection({
           style={[
             styles.tierSection,
             index > 0 ? styles.tierDivider : null,
+            index > 0 && doctorOverride ? doctorStyles.tierDivider : null,
           ]}
         >
           <Text
             testID={`organ-tier-title-${tier.key}`}
-            style={styles.tierEyebrow}
+            style={[
+              styles.tierEyebrow,
+              doctorOverride ? doctorStyles.tierEyebrow : null,
+            ]}
           >
             {tier.title}
           </Text>

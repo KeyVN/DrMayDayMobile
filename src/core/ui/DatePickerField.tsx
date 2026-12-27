@@ -73,6 +73,7 @@ export interface DatePickerFieldProps {
   maxDate?: string;
   valueMode?: DateValueMode;
   rightAccessory?: React.ReactNode;
+  iconColor?: string;
   containerStyle?: StyleProp<ViewStyle>;
   testID?: string;
   accessibilityLabel?: string;
@@ -99,6 +100,7 @@ export function DatePickerField({
   maxDate,
   valueMode = 'date',
   rightAccessory,
+  iconColor,
   containerStyle,
   testID = 'date-picker-field',
   accessibilityLabel,
@@ -674,7 +676,9 @@ export function DatePickerField({
             name="calendar"
             size={theme.icon.md}
             color={
-              isInteractive ? theme.colors.primary : theme.colors.disabledText
+              isInteractive
+                ? iconColor ?? theme.colors.primary
+                : theme.colors.disabledText
             }
           />
         </DateTrigger>

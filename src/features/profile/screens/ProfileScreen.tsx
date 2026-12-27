@@ -159,6 +159,36 @@ function formValuesToPayload(
   };
 }
 
+function normalizeCareerKey(value?: string | null): string {
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function deduplicateAddressText(raw?: string | null): string {
+  if (!raw) {
+    return '';
+  }
+  const seen = new Set<string>();
+  const uniqueParts: string[] = [];
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const key = normalizeCareerKey(trimmed);
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueParts.push(trimmed);
+    }
+  }
+  return uniqueParts.join(', ');
+}
+
 export function ProfileScreen({
   navigation,
 }: ProfileScreenProps): React.JSX.Element {
@@ -221,14 +251,16 @@ export function ProfileScreen({
     if (isDoctor) {
       return;
     }
-    const resolvedId =
-      patientUserId || profileQuery.data?.id?.trim() || '';
+    const resolvedId = patientUserId || profileQuery.data?.id?.trim() || '';
     if (!resolvedId) {
       return;
     }
     const stored =
       loadPatientLocalBiometrics(resolvedId) ??
-      migratePendingPatientLocalBiometrics(resolvedId);
+      migratePendingPatientLocalBiometrics(
+        resolvedId,
+        sessionUser?.phone ?? null,
+      );
     if (!stored) {
       return;
     }
@@ -243,7 +275,17 @@ export function ProfileScreen({
         ? String(stored.weightKg)
         : '',
     );
-  }, [isDoctor, patientUserId, profileQuery.data?.id]);
+    if (stored.career && !profileQuery.data?.career?.trim()) {
+      setValue('career', stored.career, { shouldDirty: false });
+    }
+  }, [
+    isDoctor,
+    patientUserId,
+    profileQuery.data?.career,
+    profileQuery.data?.id,
+    sessionUser?.phone,
+    setValue,
+  ]);
 
   const branches: BranchSummary[] = branchesQuery.data ?? [];
   const selectedBranchName =
@@ -412,8 +454,7 @@ export function ProfileScreen({
         return;
       }
       setBiometricsErrors({});
-      const resolvedId =
-        patientUserId || profileQuery.data?.id?.trim() || '';
+      const resolvedId = patientUserId || profileQuery.data?.id?.trim() || '';
       if (resolvedId) {
         const trimmedHis = hisCode.trim();
         try {
@@ -421,6 +462,7 @@ export function ProfileScreen({
             hisCode: trimmedHis.length > 0 ? trimmedHis : null,
             heightCm: bioValidation.heightCm,
             weightKg: bioValidation.weightKg,
+            career: values.career.trim() || null,
           });
         } catch {
           // Local biometrics save must not leak unknown fields to server payload.
@@ -545,7 +587,7 @@ export function ProfileScreen({
                 <Text style={styles.summaryMeta} numberOfLines={2}>
                   {isDoctor
                     ? selectedBranchName ?? 'Cập nhật chi nhánh công tác'
-                    : profileQuery.data?.fullAddress ||
+                    : deduplicateAddressText(profileQuery.data?.fullAddress) ||
                       'Quản lý thông tin hành chính & BHYT'}
                 </Text>
               </View>
@@ -751,35 +793,42 @@ export function ProfileScreen({
                 </View>
               </View>
 
-              <View style={styles.slideCareerChipsWrap}>
-                {PATIENT_CAREER_OPTIONS.map((option, index) => {
-                  const selected = watchedCareer.trim() === option;
-                  return (
-                    <Pressable
-                      key={option}
-                      testID={`profile-career-chip-${index}`}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      onPress={() =>
-                        setValue('career', option, { shouldDirty: true })
-                      }
-                      style={({ pressed }) => [
-                        styles.slideCareerChip,
-                        selected ? styles.slideCareerChipSelected : null,
-                        pressed ? styles.avatarActionButtonPressed : null,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.slideCareerChipText,
-                          selected ? styles.slideCareerChipTextSelected : null,
+              <View style={styles.slideFieldBlock}>
+                <Text style={styles.slideLabel}>NGHỀ NGHIỆP</Text>
+                <View style={styles.slideCareerChipsWrap}>
+                  {PATIENT_CAREER_OPTIONS.map((option, index) => {
+                    const selected =
+                      normalizeCareerKey(watchedCareer) ===
+                      normalizeCareerKey(option);
+                    return (
+                      <Pressable
+                        key={option}
+                        testID={`profile-career-chip-${index}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        onPress={() =>
+                          setValue('career', option, { shouldDirty: true })
+                        }
+                        style={({ pressed }) => [
+                          styles.slideCareerChip,
+                          selected ? styles.slideCareerChipSelected : null,
+                          pressed ? styles.avatarActionButtonPressed : null,
                         ]}
                       >
-                        {option}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+                        <Text
+                          style={[
+                            styles.slideCareerChipText,
+                            selected
+                              ? styles.slideCareerChipTextSelected
+                              : null,
+                          ]}
+                        >
+                          {option}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
 
               <SlideNoteCallout
@@ -818,7 +867,11 @@ export function ProfileScreen({
                 name="gender"
                 render={({ field: { value, onChange } }) => (
                   <SegmentedControl
-                    options={GENDER_OPTIONS}
+                    options={
+                      !isDoctor && value !== 'other'
+                        ? GENDER_OPTIONS.filter(opt => opt.value !== 'other')
+                        : GENDER_OPTIONS
+                    }
                     value={value}
                     onChange={onChange}
                     variant="grid"
@@ -840,44 +893,9 @@ export function ProfileScreen({
                   onChangeText={onChange}
                   onBlur={onBlur}
                   errorMessage={errors.yearOfBirth?.message}
-                  containerStyle={!isDoctor ? styles.fieldGap : undefined}
                 />
               )}
             />
-
-            {!isDoctor ? (
-              <>
-                <Controller
-                  control={control}
-                  name="career"
-                  render={({ field: { value, onChange, onBlur } }) => (
-                    <FormField
-                      testID="profile-input-career"
-                      label="Nghề nghiệp"
-                      value={value}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                      placeholder="Nhập nghề nghiệp"
-                      containerStyle={styles.fieldGap}
-                    />
-                  )}
-                />
-
-                <Controller
-                  control={control}
-                  name="ethnic"
-                  render={({ field: { value, onChange, onBlur } }) => (
-                    <FormField
-                      testID="profile-input-ethnic"
-                      label="Dân tộc"
-                      value={value}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                    />
-                  )}
-                />
-              </>
-            ) : null}
           </WarmCard>
 
           <WarmCard style={styles.groupCard}>

@@ -85,11 +85,10 @@ describe('AllergyTriggerScreeningScreen', () => {
     expect(screen.getByTestId('allergy-anaphylaxis-card')).toBeTruthy();
     expect(screen.getByTestId('allergy-comorbidities-card')).toBeTruthy();
     expect(screen.queryByTestId('anaphylaxis-trigger-detail-input')).toBeNull();
-    expect(screen.getByTestId('allergy-group-food-reaction-yes')).toBeTruthy();
-    expect(screen.getByTestId('allergy-group-food-reaction-no')).toBeTruthy();
-    expect(
-      screen.getByTestId('allergy-group-food-reaction-unknown'),
-    ).toBeTruthy();
+    expect(screen.getByTestId('allergy-shared-reaction-box')).toBeTruthy();
+    expect(screen.getByTestId('allergy-shared-reaction-yes')).toBeTruthy();
+    expect(screen.getByTestId('allergy-shared-reaction-no')).toBeTruthy();
+    expect(screen.getByTestId('allergy-shared-reaction-unknown')).toBeTruthy();
 
     for (const item of SCREENING_COMORBIDITIES) {
       expect(screen.getByTestId(`comorbidity-chip-${item.key}`)).toBeTruthy();
@@ -123,14 +122,6 @@ describe('AllergyTriggerScreeningScreen', () => {
       'Tôm hùm',
     );
     await fireEvent.changeText(
-      screen.getByTestId('allergy-group-food-duration'),
-      '30 phút',
-    );
-    await fireEvent.press(
-      screen.getByTestId('allergy-group-food-reaction-yes'),
-    );
-
-    await fireEvent.changeText(
       screen.getByTestId('allergy-group-medication-agent'),
       'Ibuprofen',
     );
@@ -142,6 +133,7 @@ describe('AllergyTriggerScreeningScreen', () => {
       screen.getByTestId('allergy-group-other-agent'),
       'Gió lạnh',
     );
+    await fireEvent.press(screen.getByTestId('allergy-shared-reaction-yes'));
 
     await fireEvent.press(screen.getByTestId('anaphylaxis-history-yes'));
     expect(screen.getByTestId('anaphylaxis-detail-hint')).toBeTruthy();
@@ -168,23 +160,23 @@ describe('AllergyTriggerScreeningScreen', () => {
     expect(saved?.allergyTriggers).toEqual({
       food: {
         suspectedAgent: 'Tôm hùm',
-        exposureDuration: '30 phút',
+        exposureDuration: '',
         previousSimilarReaction: 'yes',
       },
       medication: {
         suspectedAgent: 'Ibuprofen',
         exposureDuration: '',
-        previousSimilarReaction: 'unknown',
+        previousSimilarReaction: 'yes',
       },
       insect: {
         suspectedAgent: 'Kiến lửa',
         exposureDuration: '',
-        previousSimilarReaction: 'unknown',
+        previousSimilarReaction: 'yes',
       },
       other: {
         suspectedAgent: 'Gió lạnh',
         exposureDuration: '',
-        previousSimilarReaction: 'unknown',
+        previousSimilarReaction: 'yes',
       },
       hasAnaphylaxisHistory: 'yes',
       anaphylaxisTriggerDetail: 'Phản vệ do thuốc giảm đau',
@@ -216,8 +208,7 @@ describe('AllergyTriggerScreeningScreen', () => {
       ),
     );
 
-    await fireEvent.press(screen.getByTestId('allergy-group-toggle-other'));
-    expect(screen.queryByTestId('allergy-group-other-agent')).toBeNull();
+    expect(screen.getByTestId('allergy-group-other-agent')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('allergy-screening-continue-btn'));
 

@@ -516,7 +516,10 @@ export function Uas7DailyScoreScreen({
       footerExtra={
         <View style={styles.footerStack}>
           {isOffline ? (
-            <Text testID="uas7-offline-submit-notice" style={styles.offlineHint}>
+            <Text
+              testID="uas7-offline-submit-notice"
+              style={styles.offlineHint}
+            >
               Nút gửi đang tạm khóa khi ngoại tuyến. Vui lòng kết nối mạng để
               nộp điểm UAS7.
             </Text>
@@ -603,9 +606,7 @@ export function Uas7DailyScoreScreen({
         <View style={styles.summaryBar}>
           <View style={styles.summaryMetaCol}>
             <Text style={styles.summaryLabel}>
-              {isTodaySelected
-                ? 'Tổng điểm hôm nay'
-                : 'Tổng điểm ngày đã chọn'}
+              {isTodaySelected ? 'Tổng điểm hôm nay' : 'Tổng điểm ngày đã chọn'}
             </Text>
             <Text style={[styles.summaryDate, styles.tabularNums]}>
               {`Ngày chấm điểm: ${formattedSelectedDate}`}
@@ -773,10 +774,11 @@ export function Uas7DailyScoreScreen({
 
 const styles = StyleSheet.create({
   contentStack: {
-    gap: 16,
+    gap: 10,
+    paddingBottom: 24,
   },
   guideHintWrap: {
-    marginTop: 12,
+    marginTop: 8,
   },
   utilityRow: {
     flexDirection: 'row',
@@ -784,12 +786,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   utilityLink: {
-    minHeight: 36,
+    minHeight: 32,
     borderRadius: SLIDE_METRICS.radiusBadge,
     borderWidth: SLIDE_METRICS.defaultBorderWidth,
     borderColor: SLIDE_COLORS.tealBorder,
     backgroundColor: SLIDE_COLORS.tealSoft,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     justifyContent: 'center',
   },
   utilityLinkText: {
@@ -803,11 +805,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
     borderRadius: SLIDE_METRICS.radiusCard,
     backgroundColor: SLIDE_COLORS.tealSoft,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   summaryMetaCol: {
     flex: 1,

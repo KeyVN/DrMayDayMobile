@@ -1,5 +1,11 @@
 import React, { type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { AppIcon } from '../../../core/ui/AppIcon';
 import {
   SLIDE_COLORS,
@@ -16,6 +22,7 @@ export interface SlideOptionCardProps {
   tone?: SlideTone;
   dangerHighlight?: boolean;
   disabled?: boolean;
+  hideIndicator?: boolean;
   trailing?: ReactNode;
   onPress: () => void;
   testID?: string;
@@ -89,6 +96,7 @@ export function SlideOptionCard({
   tone = 'teal',
   dangerHighlight = false,
   disabled = false,
+  hideIndicator = false,
   trailing,
   onPress,
   testID,
@@ -110,35 +118,35 @@ export function SlideOptionCard({
       onPress={onPress}
       style={({ pressed }) => [
         styles.card,
-        selected
-          ? CARD_SELECTED_STYLES[effectiveTone]
-          : styles.cardUnselected,
+        selected ? CARD_SELECTED_STYLES[effectiveTone] : styles.cardUnselected,
         disabled ? styles.cardDisabled : null,
         pressed && !disabled ? styles.cardPressed : null,
       ]}
     >
-      <View
-        style={[
-          isMultiple ? styles.checkbox : styles.radio,
-          selected
-            ? isMultiple
-              ? CHECKBOX_SELECTED_STYLES[effectiveTone]
-              : RADIO_SELECTED_STYLES[effectiveTone]
-            : styles.indicatorUnselected,
-        ]}
-      >
-        {selected && isMultiple ? (
-          <AppIcon
-            name="check"
-            size={14}
-            color={SLIDE_COLORS.onSolid}
-            strokeWidth={2.5}
-          />
-        ) : null}
-        {selected && !isMultiple ? (
-          <View style={[styles.radioDot, RADIO_DOT_STYLES[effectiveTone]]} />
-        ) : null}
-      </View>
+      {!hideIndicator ? (
+        <View
+          style={[
+            isMultiple ? styles.checkbox : styles.radio,
+            selected
+              ? isMultiple
+                ? CHECKBOX_SELECTED_STYLES[effectiveTone]
+                : RADIO_SELECTED_STYLES[effectiveTone]
+              : styles.indicatorUnselected,
+          ]}
+        >
+          {selected && isMultiple ? (
+            <AppIcon
+              name="check"
+              size={14}
+              color={SLIDE_COLORS.onSolid}
+              strokeWidth={2.5}
+            />
+          ) : null}
+          {selected && !isMultiple ? (
+            <View style={[styles.radioDot, RADIO_DOT_STYLES[effectiveTone]]} />
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={styles.textCol}>
         <Text

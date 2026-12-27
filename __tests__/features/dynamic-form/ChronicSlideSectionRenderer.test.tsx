@@ -1,7 +1,12 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StyleSheet } from 'react-native';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react-native';
 import type {
   DynamicFormAnswerValue,
   TemplateSection,
@@ -149,7 +154,9 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
     expect(screen.getByText('CÓ YẾU TỐ KÍCH THÍCH')).toBeTruthy();
     expect(screen.getByText('MA TRẬN')).toBeTruthy();
     expect(
-      screen.getByTestId(`matrix-cards-${CHRONIC_B_QUESTION_IDS.b3LesionMatrix}`),
+      screen.getByTestId(
+        `matrix-cards-${CHRONIC_B_QUESTION_IDS.b3LesionMatrix}`,
+      ),
     ).toBeTruthy();
   });
 
@@ -238,7 +245,13 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
       },
     };
 
-    await renderRenderer('cb-sec-b7', { answers });
+    await renderRenderer('cb-sec-b7', {
+      answers,
+      prefilledQuestionIds: [
+        CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
+        CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+      ],
+    });
 
     expect(screen.getByTestId('chronic-section-b7')).toBeTruthy();
     const allergyRow = screen.getByTestId(
@@ -270,6 +283,32 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
         `chronic-b7-prefill-note-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}`,
       ).props.children,
     ).toContain('Đã lấy từ Bước 3');
+  });
+
+  it('CR-6: does NOT highlight B.7 row in #EEF4F4 when answer was selected manually without Step 3 prefill', async () => {
+    const answers: Record<string, DynamicFormAnswerValue> = {
+      [CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
+        answer_value: 'no',
+      },
+    };
+
+    await renderRenderer('cb-sec-b7', {
+      answers,
+      prefilledQuestionIds: [],
+    });
+
+    const allergyRow = screen.getByTestId(
+      `chronic-b7-row-${CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy}`,
+    );
+    expect(StyleSheet.flatten(allergyRow.props.style).backgroundColor).toBe(
+      '#FFFFFF',
+    );
+    expect(
+      screen.queryByTestId(
+        `chronic-b7-prefill-note-${CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy}`,
+      ),
+    ).toBeNull();
   });
 
   it('renders B.8 repeatable family member cards and preserves backward-compatible legacy text parsing', async () => {

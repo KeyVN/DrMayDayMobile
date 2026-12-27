@@ -462,7 +462,7 @@ export function PhotoComparisonScreeningScreen({
                 body={
                   newPhotoUri
                     ? 'Đã chọn — tự tải lên khi nộp hồ sơ.'
-                    : 'Chưa có hồ sơ bệnh án hoạt động — ảnh sẽ được lưu tạm trên thiết bị để so sánh và tự tải lên khi nộp hồ sơ.'
+                    : 'Ảnh lưu tạm trên thiết bị và tự tải lên khi nộp hồ sơ.'
                 }
               />
               {localPickerError ? (
@@ -516,6 +516,7 @@ export function PhotoComparisonScreeningScreen({
                 selected={outcome === option.value}
                 mode="single"
                 tone="teal"
+                hideIndicator
                 dangerHighlight={option.dangerHighlight}
                 onPress={() => handleSelectOutcome(option.value)}
               />
@@ -546,7 +547,10 @@ export function PhotoComparisonScreeningScreen({
         </View>
 
         {formError ? (
-          <ErrorBanner testID="photo-comparison-form-error" message={formError} />
+          <ErrorBanner
+            testID="photo-comparison-form-error"
+            message={formError}
+          />
         ) : null}
       </View>
     </SlideFlowShell>

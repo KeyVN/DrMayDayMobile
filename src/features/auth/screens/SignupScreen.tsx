@@ -94,11 +94,14 @@ export function SignupScreen({
   const dynamicStyles = useMemo(
     () =>
       StyleSheet.create({
+        safeTop: {
+          paddingTop: Math.max(insets.top, 12),
+        },
         footerSafeBottom: {
           paddingBottom: Math.max(insets.bottom, 16),
         },
       }),
-    [insets.bottom],
+    [insets.bottom, insets.top],
   );
 
   const {
@@ -112,7 +115,7 @@ export function SignupScreen({
       phone: '',
       email: '',
       date_of_birth: '',
-      gender: 'Nam',
+      gender: 'Nữ',
       password: '',
       confirm_password: '',
       role: 'PATIENT',
@@ -139,8 +142,7 @@ export function SignupScreen({
     }
     setBiometricsErrors({});
 
-    const normalizedHisCode =
-      visitType === 'returning' ? hisCode.trim() : '';
+    const normalizedHisCode = visitType === 'returning' ? hisCode.trim() : '';
 
     try {
       savePatientLocalBiometrics(PENDING_PATIENT_BIOMETRICS_USER_ID, {
@@ -148,6 +150,8 @@ export function SignupScreen({
         hisCode: normalizedHisCode.length > 0 ? normalizedHisCode : null,
         heightCm: bioValidation.heightCm,
         weightKg: bioValidation.weightKg,
+        career: career || null,
+        pendingPhone: values.phone.trim(),
       });
     } catch {
       // Validation already ran; guard against unexpected storage failures.
@@ -173,7 +177,10 @@ export function SignupScreen({
         useSessionStore.getState().user?.id?.trim() ||
         '';
       if (resolvedUserId) {
-        migratePendingPatientLocalBiometrics(resolvedUserId);
+        migratePendingPatientLocalBiometrics(
+          resolvedUserId,
+          values.phone.trim(),
+        );
       }
     } catch (error) {
       clearPatientLocalBiometrics(PENDING_PATIENT_BIOMETRICS_USER_ID);
@@ -181,11 +188,15 @@ export function SignupScreen({
     }
   };
 
-  const progressStyle = step === 1 ? styles.progressStep1 : styles.progressStep2;
+  const progressStyle =
+    step === 1 ? styles.progressStep1 : styles.progressStep2;
   const isSubmitDisabled = isOffline || signupMutation.isPending;
 
   return (
-    <View testID="auth-signup-screen" style={styles.root}>
+    <View
+      testID="auth-signup-screen"
+      style={[styles.root, dynamicStyles.safeTop]}
+    >
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -258,7 +269,9 @@ export function SignupScreen({
                     autoCapitalize="characters"
                     style={[
                       styles.input,
-                      hisFocused || hisCode.trim().length > 0
+                      hisFocused ||
+                      hisCode.trim().length > 0 ||
+                      visitType === 'returning'
                         ? styles.inputTealActive
                         : null,
                     ]}
@@ -436,10 +449,7 @@ export function SignupScreen({
                     ]}
                   />
                   {biometricsErrors.heightCm ? (
-                    <Text
-                      testID="signup-height-error"
-                      style={styles.errorText}
-                    >
+                    <Text testID="signup-height-error" style={styles.errorText}>
                       {biometricsErrors.heightCm}
                     </Text>
                   ) : null}
@@ -468,10 +478,7 @@ export function SignupScreen({
                     ]}
                   />
                   {biometricsErrors.weightKg ? (
-                    <Text
-                      testID="signup-weight-error"
-                      style={styles.errorText}
-                    >
+                    <Text testID="signup-weight-error" style={styles.errorText}>
                       {biometricsErrors.weightKg}
                     </Text>
                   ) : null}
@@ -801,7 +808,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: SLIDE_METRICS.screenPaddingX,
     paddingTop: 10,
-    paddingBottom: 20,
+    paddingBottom: 36,
   },
   stepContainer: {
     gap: 14,

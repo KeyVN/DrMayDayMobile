@@ -52,6 +52,7 @@ export interface QuestionItemProps {
   isOffline: boolean;
   medicalRecordId?: string;
   errorMessage?: string;
+  isSlideMode?: boolean;
   onTextChange: (questionId: string, value: string) => void;
   onRadioSelect: (
     questionId: string,
@@ -72,6 +73,7 @@ function QuestionItemComponent({
   isOffline,
   medicalRecordId,
   errorMessage,
+  isSlideMode = false,
   onTextChange,
   onRadioSelect,
   onCheckboxToggle,
@@ -546,6 +548,7 @@ function QuestionItemComponent({
               onChange={serialized => onTextChange(question.id, serialized)}
               onAttachmentsChange={handleMediaAttachmentsChange}
               onRemoveSavedLink={removeSaved}
+              isSlideMode={isSlideMode}
             />
           ) : null}
 
@@ -556,6 +559,7 @@ function QuestionItemComponent({
               readOnly={readOnly}
               errorMessage={errorMessage}
               onChange={serialized => onTextChange(question.id, serialized)}
+              isSlideMode={isSlideMode}
             />
           ) : null}
 

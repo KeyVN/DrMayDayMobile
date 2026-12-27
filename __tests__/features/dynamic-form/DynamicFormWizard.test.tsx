@@ -489,6 +489,7 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     const screen = await renderWizard({
       template: standardTemplate,
       role: 'patient',
+      useSlideMode: false,
       initialDraft: {
         answers: {
           'q-onset-date': {

@@ -196,10 +196,7 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     expect(fullNameInput.props.value).toBe('Nguyễn Văn Bệnh Nhân');
 
     await fireEvent.changeText(fullNameInput, 'Nguyễn Văn An');
-    await fireEvent.changeText(
-      profileView.getByTestId('profile-input-career'),
-      'Kỹ sư phần mềm',
-    );
+    await fireEvent.press(profileView.getByTestId('profile-career-chip-0'));
     await fireEvent.press(profileView.getByTestId('profile-save-button'));
 
     expect(await profileView.findByTestId('profile-save-success')).toBeTruthy();

@@ -60,7 +60,8 @@ async function renderAcuteSection(
   const onCheckboxToggle = props.onCheckboxToggle ?? jest.fn();
   const onAttachmentsChange = props.onAttachmentsChange ?? jest.fn();
   const fallbackRender =
-    props.fallbackRender ?? (() => <Text testID="fallback-node">Fallback</Text>);
+    props.fallbackRender ??
+    (() => <Text testID="fallback-node">Fallback</Text>);
 
   const view = await render(
     <QueryClientProvider client={client}>
@@ -274,5 +275,113 @@ describe('AcuteSlideSectionRenderer (Slides 7–8)', () => {
     );
 
     await view.unmount();
+  });
+
+  it('CR-1: renders A.1 quick onset chips + date picker and A.6 4-column timing grid for live numeric section IDs', async () => {
+    const liveA1Section = {
+      id: '7',
+      title: 'A.1 Thời gian diễn biến',
+      filled_by: 'patient' as const,
+      order: 2,
+      is_required: false,
+      questions: [
+        {
+          id: 'CAP_A1_THOI_GIAN',
+          section_id: '7',
+          question_text: 'Triệu chứng mày đay xuất hiện từ khi nào?',
+          question_type: 'text' as const,
+          allow_image: false,
+          is_required: false,
+          order: 1,
+        },
+      ],
+    };
+
+    const onA1Change = jest.fn();
+    const a1View = await render(
+      <AcuteSlideSectionRenderer
+        section={liveA1Section}
+        questions={liveA1Section.questions}
+        answers={{}}
+        readOnly={false}
+        isOffline={false}
+        errors={{}}
+        onTextChange={onA1Change}
+        onRadioSelect={jest.fn()}
+        onCheckboxToggle={jest.fn()}
+        onAttachmentsChange={jest.fn()}
+        fallbackRender={() => null}
+      />,
+    );
+    expect(a1View.getByTestId('acute-slide-a1-section')).toBeTruthy();
+    expect(a1View.getByText('BA CẤP 2.1')).toBeTruthy();
+    await fireEvent.press(
+      a1View.getByTestId('question-CAP_A1_THOI_GIAN-option-2_days_ago'),
+    );
+    expect(onA1Change).toHaveBeenCalledWith(
+      'CAP_A1_THOI_GIAN',
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    );
+    await a1View.unmount();
+
+    const liveA6Section = {
+      id: '12',
+      title: 'A.6 Tình trạng nhiễm trùng gần đây',
+      filled_by: 'patient' as const,
+      order: 7,
+      is_required: false,
+      questions: [
+        {
+          id: 'CAP_A6_HO_HAP',
+          section_id: '12',
+          question_text: 'Gần đây bạn có bị ho không?',
+          question_type: 'text' as const,
+          allow_image: false,
+          is_required: false,
+          order: 1,
+        },
+        {
+          id: 'CAP_A6_TIET_NIEU',
+          section_id: '12',
+          question_text: 'Gần đây bạn có bị tiểu buốt không?',
+          question_type: 'text' as const,
+          allow_image: false,
+          is_required: false,
+          order: 2,
+        },
+      ],
+    };
+
+    const onA6Change = jest.fn();
+    const a6View = await render(
+      <AcuteSlideSectionRenderer
+        section={liveA6Section}
+        questions={liveA6Section.questions}
+        answers={{
+          CAP_A6_HO_HAP: {
+            question_id: 'CAP_A6_HO_HAP',
+            answer_text: 'Trước — Cách 3 ngày',
+            answer_value: 'Trước — Cách 3 ngày',
+          },
+        }}
+        readOnly={false}
+        isOffline={false}
+        errors={{}}
+        onTextChange={onA6Change}
+        onRadioSelect={jest.fn()}
+        onCheckboxToggle={jest.fn()}
+        onAttachmentsChange={jest.fn()}
+        fallbackRender={() => null}
+      />,
+    );
+    expect(a6View.getByTestId('acute-slide-a6-section')).toBeTruthy();
+    expect(a6View.getByTestId('a6-note-input-CAP_A6_HO_HAP').props.value).toBe(
+      'Cách 3 ngày',
+    );
+    await fireEvent.press(
+      a6View.getByTestId('question-CAP_A6_TIET_NIEU-option-none'),
+    );
+    expect(onA6Change).toHaveBeenCalledWith('CAP_A6_TIET_NIEU', 'Không');
+    await a6View.unmount();
   });
 });

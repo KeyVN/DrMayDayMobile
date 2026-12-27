@@ -102,13 +102,10 @@ describe('ChronicSubgroupGuidanceScreen', () => {
     await cleanup();
   });
 
-  it('defaults to CSU when route params are missing and displays all 4 scales, disclaimer, and prefill note', async () => {
+  it('defaults to CSU when route params are missing and displays all 4 scales, disclaimer, and prefill note without extra subgroup chips or defer button', async () => {
     await renderScreen(undefined);
 
     expect(screen.getByTestId('chronic-subgroup-guidance-screen')).toBeTruthy();
-    expect(screen.getByTestId('chronic-subgroup-title').props.children).toBe(
-      CHRONIC_SUBGROUPS.csu.title,
-    );
     expect(screen.getByTestId('chronic-scale-card-UAS7')).toBeTruthy();
     expect(screen.getByTestId('chronic-scale-card-UCT')).toBeTruthy();
     expect(screen.getByTestId('chronic-scale-card-AAS7')).toBeTruthy();
@@ -117,6 +114,8 @@ describe('ChronicSubgroupGuidanceScreen', () => {
     expect(screen.getByTestId('chronic-prefill-note').props.children).toBe(
       CHRONIC_GUIDANCE_COPY.prefillNote,
     );
+    expect(screen.queryByTestId('chronic-subgroup-chip-group')).toBeNull();
+    expect(screen.queryByTestId('chronic-defer-btn')).toBeNull();
   });
 
   it('falls back to CSU when initialSubgroup is invalid', async () => {
@@ -124,65 +123,26 @@ describe('ChronicSubgroupGuidanceScreen', () => {
       initialSubgroup: 'invalid' as unknown as 'csu',
     });
 
-    expect(screen.getByTestId('chronic-subgroup-title').props.children).toBe(
-      CHRONIC_SUBGROUPS.csu.title,
-    );
+    expect(screen.getByText(CHRONIC_SUBGROUPS.csu.heroTitle)).toBeTruthy();
+    expect(screen.getByTestId('chronic-scale-card-UAS7')).toBeTruthy();
   });
 
   it('honors initialSubgroup from route params', async () => {
     await renderScreen({ initialSubgroup: 'cindu' });
 
-    expect(screen.getByTestId('chronic-subgroup-title').props.children).toBe(
-      CHRONIC_SUBGROUPS.cindu.title,
-    );
+    expect(screen.getByText(CHRONIC_SUBGROUPS.cindu.heroTitle)).toBeTruthy();
     expect(screen.getByTestId('chronic-scale-card-UCT')).toBeTruthy();
     expect(screen.queryByTestId('chronic-scale-card-UAS7')).toBeNull();
     expect(screen.queryByTestId('chronic-scale-card-AAS7')).toBeNull();
     expect(screen.queryByTestId('chronic-scale-card-AECT')).toBeNull();
-    expect(
-      screen.getAllByText(/test kích thích chuyên sâu/i).length,
-    ).toBeGreaterThan(0);
-  });
-
-  it('switches across all 4 subgroups and updates guidance and scales accurately', async () => {
-    await renderScreen();
-
-    await fireEvent.press(screen.getByTestId('subgroup-chip-cindu'));
-    expect(screen.getByTestId('chronic-subgroup-title').props.children).toBe(
-      CHRONIC_SUBGROUPS.cindu.title,
-    );
-    expect(screen.getByTestId('chronic-scale-card-UCT')).toBeTruthy();
-    expect(screen.queryByTestId('chronic-scale-card-UAS7')).toBeNull();
-
-    await fireEvent.press(screen.getByTestId('subgroup-chip-csu_cindu'));
-    expect(screen.getByTestId('chronic-subgroup-title').props.children).toBe(
-      CHRONIC_SUBGROUPS.csu_cindu.title,
-    );
-    expect(screen.getByTestId('chronic-scale-card-UAS7')).toBeTruthy();
-    expect(screen.getByTestId('chronic-scale-card-UCT')).toBeTruthy();
-    expect(screen.getByTestId('chronic-scale-card-AAS7')).toBeTruthy();
-    expect(screen.getByTestId('chronic-scale-card-AECT')).toBeTruthy();
-
-    await fireEvent.press(screen.getByTestId('subgroup-chip-angioedema_only'));
-    expect(screen.getByTestId('chronic-subgroup-title').props.children).toBe(
-      CHRONIC_SUBGROUPS.angioedema_only.title,
-    );
-    expect(screen.getByTestId('chronic-scale-card-AAS7')).toBeTruthy();
-    expect(screen.getByTestId('chronic-scale-card-AECT')).toBeTruthy();
-    expect(screen.queryByTestId('chronic-scale-card-UAS7')).toBeNull();
-    expect(screen.queryByTestId('chronic-scale-card-UCT')).toBeNull();
-
-    await fireEvent.press(screen.getByTestId('subgroup-chip-csu'));
-    expect(screen.getByTestId('chronic-subgroup-title').props.children).toBe(
-      CHRONIC_SUBGROUPS.csu.title,
-    );
-    expect(screen.getByTestId('chronic-scale-card-UAS7')).toBeTruthy();
   });
 
   it('navigates to CreateMedicalRecord with templateId when provided', async () => {
     const { navigate } = await renderScreen({ templateId: 'tpl-chronic-01' });
 
-    await fireEvent.press(screen.getByTestId('chronic-start-questionnaire-btn'));
+    await fireEvent.press(
+      screen.getByTestId('chronic-start-questionnaire-btn'),
+    );
 
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith('CreateMedicalRecord', {
@@ -193,19 +153,11 @@ describe('ChronicSubgroupGuidanceScreen', () => {
   it('navigates to CreateMedicalRecord safely without params when templateId is missing', async () => {
     const { navigate } = await renderScreen(undefined);
 
-    await fireEvent.press(screen.getByTestId('chronic-start-questionnaire-btn'));
+    await fireEvent.press(
+      screen.getByTestId('chronic-start-questionnaire-btn'),
+    );
 
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith('CreateMedicalRecord');
-  });
-
-  it('navigates safely to MedicalRecordHistory when "Để sau" button is pressed', async () => {
-    const { navigate } = await renderScreen({ templateId: 'tpl-chronic-01' });
-
-    expect(screen.getByText('Để sau')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('chronic-defer-btn'));
-
-    expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith('MedicalRecordHistory');
   });
 });

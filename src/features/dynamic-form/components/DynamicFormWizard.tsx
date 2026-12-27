@@ -84,6 +84,8 @@ export interface DynamicFormWizardComponentProps
   slideTone?: 'teal' | 'ink';
   /** Enables Slide Mode for patient role (defaults to true). Ignored for doctor role. */
   useSlideMode?: boolean;
+  /** Question IDs that were actually prefilled from Step 3 (CR-6 guard for B.7 highlight). */
+  prefilledQuestionIds?: readonly string[];
   onDraftSave?: (draft: {
     answers: Record<string, DynamicFormAnswerValue>;
     currentStep: number;
@@ -138,6 +140,7 @@ export function DynamicFormWizard({
   disableInnerScroll = false,
   slideTone,
   useSlideMode = true,
+  prefilledQuestionIds,
   onSubmit,
   onDraftChange,
   onDraftSave,
@@ -184,10 +187,26 @@ export function DynamicFormWizard({
   const isDraftDirtyRef = useRef(false);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const visibleSections = useMemo(
-    () => filterVisibleSections(template.sections, role, state.answers),
-    [template.sections, role, state.answers],
-  );
+  const visibleSections = useMemo(() => {
+    const filtered = filterVisibleSections(
+      template.sections,
+      role,
+      state.answers,
+    );
+    if (isSlideMode && resolvedSlideTone === 'teal') {
+      const withoutRedundantA0 = filtered.filter(sec => {
+        const isA0 = /^A\.0(?:\.|\s|$)/i.test(sec.title.trim());
+        const onlyLabel =
+          sec.questions.length > 0 &&
+          sec.questions.every(q => q.question_type === 'label');
+        return !(isA0 && onlyLabel);
+      });
+      if (withoutRedundantA0.length > 0) {
+        return withoutRedundantA0;
+      }
+    }
+    return filtered;
+  }, [isSlideMode, resolvedSlideTone, role, state.answers, template.sections]);
 
   const questionsById = useMemo(
     () => buildQuestionsMap(visibleSections),
@@ -550,6 +569,7 @@ export function DynamicFormWizard({
           readOnly={isCurrentSectionReadOnly}
           isOffline={isOffline}
           medicalRecordId={medicalRecordId}
+          isSlideMode={isSlideMode}
           errors={errors}
           onTextChange={handleTextChange}
           onRadioSelect={handleRadioSelect}
@@ -577,6 +597,7 @@ export function DynamicFormWizard({
             readOnly={isCurrentSectionReadOnly}
             isOffline={isOffline}
             medicalRecordId={medicalRecordId}
+            isSlideMode={isSlideMode}
             errorMessage={errors[question.id]}
             onTextChange={handleTextChange}
             onRadioSelect={handleRadioSelect}
@@ -608,13 +629,13 @@ export function DynamicFormWizard({
         style={themedStyles.offlineBanner}
       />
 
-      <View style={isSlideMode ? styles.slideStepHeader : themedStyles.stepHeader}>
+      <View
+        style={isSlideMode ? styles.slideStepHeader : themedStyles.stepHeader}
+      >
         <View
           testID="dynamic-form-progress-track"
           style={
-            isSlideMode
-              ? styles.slideProgressTrack
-              : themedStyles.progressTrack
+            isSlideMode ? styles.slideProgressTrack : themedStyles.progressTrack
           }
         >
           <View
@@ -691,7 +712,7 @@ export function DynamicFormWizard({
             </Pressable>
           ) : null}
         </View>
-        {showDraftBar ? (
+        {showDraftBar && !isSlideMode ? (
           <View style={themedStyles.draftMetaRow}>
             <Text
               testID="dynamic-form-draft-saved-label"
@@ -720,9 +741,7 @@ export function DynamicFormWizard({
           testID="dynamic-form-section-title"
           numberOfLines={2}
           style={
-            isSlideMode
-              ? styles.slideSectionTitle
-              : themedStyles.sectionTitle
+            isSlideMode ? styles.slideSectionTitle : themedStyles.sectionTitle
           }
         >
           {currentSection.title}
@@ -759,6 +778,7 @@ export function DynamicFormWizard({
             readOnly={isCurrentSectionReadOnly}
             isOffline={isOffline}
             medicalRecordId={medicalRecordId}
+            prefilledQuestionIds={prefilledQuestionIds}
             errors={errors}
             onTextChange={handleTextChange}
             onRadioSelect={handleRadioSelect}
@@ -841,7 +861,11 @@ export function DynamicFormWizard({
                   pressed ? styles.slidePressed : null,
                 ]}
               >
-                <Text style={styles.slidePrimaryLabel}>Tiếp theo</Text>
+                <Text style={styles.slidePrimaryLabel}>
+                  {currentSectionCode === 'B.8'
+                    ? 'Hoàn tất bệnh án'
+                    : 'Tiếp tục'}
+                </Text>
               </Pressable>
             ) : !readOnly ? (
               <Pressable
@@ -858,7 +882,9 @@ export function DynamicFormWizard({
                   resolvedSlideTone === 'ink'
                     ? styles.slidePrimaryInk
                     : styles.slidePrimaryTeal,
-                  isOffline || isSubmitting ? styles.slidePrimaryDisabled : null,
+                  isOffline || isSubmitting
+                    ? styles.slidePrimaryDisabled
+                    : null,
                   pressed && !(isOffline || isSubmitting)
                     ? styles.slidePressed
                     : null,
@@ -872,7 +898,11 @@ export function DynamicFormWizard({
                       : null,
                   ]}
                 >
-                  {isSubmitting ? 'Đang gửi...' : submitLabel}
+                  {isSubmitting
+                    ? 'Đang gửi...'
+                    : currentSectionCode === 'B.8'
+                    ? 'Hoàn tất bệnh án'
+                    : submitLabel}
                 </Text>
               </Pressable>
             ) : null}
@@ -927,7 +957,7 @@ export function DynamicFormWizard({
         title={`${visibleSections.length} phần khai báo`}
         subtitle="Bạn có thể dừng giữa chừng, app lưu tự động."
         items={sectionMapItems}
-        ctaLabel="Đóng bản đồ"
+        ctaLabel={`Tiếp tục phần ${currentSectionCode ?? safeStepIndex + 1}`}
         testID="section-map-sheet"
         onSelect={handleSelectSection}
         onClose={() => setIsMapOpen(false)}
@@ -946,10 +976,7 @@ export function DynamicFormWizard({
     return (
       <View
         testID="dynamic-form-wizard"
-        style={[
-          styles.inlineContainer,
-          isSlideMode ? styles.slideRoot : null,
-        ]}
+        style={[styles.inlineContainer, isSlideMode ? styles.slideRoot : null]}
       >
         {bodyContent}
         {footerNode}

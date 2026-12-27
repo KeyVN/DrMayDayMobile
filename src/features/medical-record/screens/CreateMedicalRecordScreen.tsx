@@ -412,7 +412,16 @@ export function CreateMedicalRecordScreen({
 
   const hasWizardReady = !isLoading && !isError && Boolean(template);
 
-  const headerContent = (
+  const headerContent = hasWizardReady ? (
+    prefill.prefilledQuestionIds.length > 0 ? (
+      <AlertBox
+        testID="create-record-prefill-banner"
+        tone="info"
+        message={`Đã điền sẵn ${prefill.prefilledQuestionIds.length} mục từ bước sàng lọc (Bước 3: ảnh & yếu tố dị ứng) — bạn có thể kiểm tra hoặc chỉnh sửa trước khi nộp.`}
+        style={styles.headerItemSpacing}
+      />
+    ) : null
+  ) : (
     <>
       <SegmentedControl
         variant="tabs"
@@ -422,7 +431,7 @@ export function CreateMedicalRecordScreen({
         style={styles.headerItemSpacing}
       />
 
-      {!hasWizardReady ? errorContent : null}
+      {errorContent}
 
       {prefill.prefilledQuestionIds.length > 0 ? (
         <AlertBox
@@ -476,11 +485,12 @@ export function CreateMedicalRecordScreen({
           template={template}
           role="patient"
           slideTone={slideTone}
+          prefilledQuestionIds={prefill.prefilledQuestionIds}
           initialDraft={mergedInitialDraft}
           draftUpdatedAt={draftUpdatedAt}
           isSubmitting={createMutation.isPending}
           submitLabel={
-            submitStatus === 'draft' ? 'Lưu bản nháp' : 'Nộp bệnh án'
+            submitStatus === 'draft' ? 'Lưu bản nháp' : 'Hoàn tất bệnh án'
           }
           headerContent={headerContent}
           footerErrorContent={errorContent}

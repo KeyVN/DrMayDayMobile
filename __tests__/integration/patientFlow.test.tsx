@@ -246,10 +246,7 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
       'profile-input-fullName',
     );
     await fireEvent.changeText(fullNameInput, 'Nguyễn Thị Minh');
-    await fireEvent.changeText(
-      profileView.getByTestId('profile-input-career'),
-      'Giáo viên',
-    );
+    await fireEvent.press(profileView.getByTestId('profile-career-chip-4'));
     await fireEvent.press(profileView.getByTestId('profile-save-button'));
 
     expect(await profileView.findByTestId('profile-save-success')).toBeTruthy();
@@ -299,9 +296,8 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
     );
 
     await fireEvent.press(
-      await classifyView.findByTestId('classify-option-opt-cq-1'),
+      await classifyView.findByTestId('classify-option-opt-cq-3'),
     );
-    await fireEvent.press(classifyView.getByTestId('classify-option-opt-cq-3'));
     await fireEvent.press(
       classifyView.getByTestId('patient-classify-start-screen-primary-btn'),
     );

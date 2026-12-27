@@ -39,7 +39,7 @@ export function AuthNavigator({
       <Stack.Screen
         name="Signup"
         component={SignupScreen}
-        options={{ title: 'Đăng ký' }}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="ForgotPassword"

@@ -67,7 +67,7 @@ export interface PreVisitPhotoTimelineCardProps {
 
 const DEFAULT_MAX_EPISODES = 3;
 
-async function fetchEpisodePhotoGroups(
+export async function fetchEpisodePhotoGroups(
   medicalRecordId: string | null | undefined,
   maxEpisodes: number,
 ): Promise<PreVisitEpisodeGroup[]> {
@@ -82,10 +82,10 @@ async function fetchEpisodePhotoGroups(
     return [];
   }
 
-  const groups = await Promise.all(
+  const groupResults = await Promise.allSettled(
     recentEpisodes.map(async (episode): Promise<PreVisitEpisodeGroup> => {
       const locations = await listLesionLocationsByEpisode(episode.id);
-      const photoLists = await Promise.all(
+      const photoResults = await Promise.allSettled(
         locations.map(async location => {
           const photos = await listLesionPhotosByLocation(location.id, {
             episodeId: episode.id,
@@ -96,15 +96,19 @@ async function fetchEpisodePhotoGroups(
           }));
         }),
       );
-      const photos = photoLists.reduce<PreVisitTimelinePhoto[]>(
-        (acc, list) => acc.concat(list),
+      const photos = photoResults.reduce<PreVisitTimelinePhoto[]>(
+        (acc, res) =>
+          res.status === 'fulfilled' ? acc.concat(res.value) : acc,
         [],
       );
       return { episode, photos };
     }),
   );
 
-  return groups;
+  return groupResults.reduce<PreVisitEpisodeGroup[]>(
+    (acc, res) => (res.status === 'fulfilled' ? acc.concat(res.value) : acc),
+    [],
+  );
 }
 
 function getBodyPartLabel(bodyPart: string): string {

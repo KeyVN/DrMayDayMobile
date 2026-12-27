@@ -5,6 +5,7 @@ import type {
   MatrixConditionMode,
   MatrixSizeCategory,
 } from '../../../contracts/template.contract';
+import { useTheme } from '../../../core/theme/ThemeProvider';
 import {
   SLIDE_COLORS,
   SLIDE_METRICS,
@@ -22,6 +23,7 @@ export interface MatrixCardFieldProps {
   value?: string | null;
   readOnly: boolean;
   errorMessage?: string;
+  isSlideMode?: boolean;
   onChange: (serialized: string) => void;
 }
 
@@ -76,8 +78,32 @@ export function MatrixCardField({
   value,
   readOnly,
   errorMessage,
+  isSlideMode = true,
   onChange,
 }: MatrixCardFieldProps): React.JSX.Element {
+  const theme = useTheme();
+  const doctorOverride = !isSlideMode;
+  const doctorStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        segmentTabActive: {
+          borderColor: theme.colors.primary,
+          backgroundColor: theme.colors.primarySoft,
+        },
+        segmentTabTextActive: {
+          color: theme.colors.primaryDark,
+        },
+        entryCard: {
+          borderColor: theme.colors.border,
+          backgroundColor: theme.colors.surface,
+        },
+        chipSelected: {
+          borderColor: theme.colors.primary,
+          backgroundColor: theme.colors.primarySoft,
+        },
+      }),
+    [theme],
+  );
   const [activeMode, setActiveMode] =
     useState<MatrixConditionMode>('without_medication');
   const idCounterRef = useRef(1);
@@ -173,7 +199,11 @@ export function MatrixCardField({
               onPress={() => setActiveMode(mode.value)}
               style={({ pressed }) => [
                 styles.segmentTab,
-                active ? styles.segmentTabActive : styles.segmentTabInactive,
+                active
+                  ? doctorOverride
+                    ? doctorStyles.segmentTabActive
+                    : styles.segmentTabActive
+                  : styles.segmentTabInactive,
                 pressed ? styles.pressed : null,
               ]}
             >
@@ -182,7 +212,9 @@ export function MatrixCardField({
                 style={[
                   styles.segmentTabText,
                   active
-                    ? styles.segmentTabTextActive
+                    ? doctorOverride
+                      ? doctorStyles.segmentTabTextActive
+                      : styles.segmentTabTextActive
                     : styles.segmentTabTextInactive,
                 ]}
               >
@@ -230,7 +262,10 @@ export function MatrixCardField({
           <View
             key={entry.id}
             testID={`matrix-card-${questionId}-${entry.id}`}
-            style={styles.entryCard}
+            style={[
+              styles.entryCard,
+              doctorOverride ? doctorStyles.entryCard : null,
+            ]}
           >
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>{`Dạng ${index + 1}`}</Text>
@@ -257,12 +292,17 @@ export function MatrixCardField({
                 accessibilityLabel={`Dạng tổn thương ${index + 1}`}
                 editable={!readOnly}
                 value={entry.lesionShape}
-                placeholder={readOnly ? 'Chưa khai báo' : 'Hình vòng, sẩn nhỏ...'}
+                placeholder={
+                  readOnly ? 'Chưa khai báo' : 'Hình vòng, sẩn nhỏ...'
+                }
                 placeholderTextColor={SLIDE_COLORS.textDisabled}
                 onChangeText={text =>
                   handleUpdateEntry(entry.id, 'lesionShape', text)
                 }
-                style={[styles.sandInput, readOnly ? styles.inputDisabled : null]}
+                style={[
+                  styles.sandInput,
+                  readOnly ? styles.inputDisabled : null,
+                ]}
               />
             </View>
 
@@ -285,7 +325,9 @@ export function MatrixCardField({
                         style={({ pressed }) => [
                           styles.chipFlex,
                           selected
-                            ? styles.chipSelected
+                            ? doctorOverride
+                              ? doctorStyles.chipSelected
+                              : styles.chipSelected
                             : readOnly
                             ? styles.chipReadOnly
                             : styles.chipDefault,

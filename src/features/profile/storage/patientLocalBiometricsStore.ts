@@ -22,6 +22,8 @@ export interface PatientLocalBiometrics {
   hisCode?: string | null;
   heightCm?: number | null;
   weightKg?: number | null;
+  career?: string | null;
+  pendingPhone?: string | null;
   updatedAt: string;
 }
 
@@ -51,6 +53,8 @@ const patientLocalBiometricsStorageSchema = z.object({
   hisCode: z.string().nullable().optional(),
   heightCm: finitePositiveNumberSchema.nullable().optional(),
   weightKg: finitePositiveNumberSchema.nullable().optional(),
+  career: z.string().nullable().optional(),
+  pendingPhone: z.string().nullable().optional(),
   updatedAt: z.string().min(1),
 });
 
@@ -134,8 +138,12 @@ export function validatePatientBiometricsInput(input: {
   };
 }
 
+function normalizePhone(value?: string | null): string {
+  return (value ?? '').replace(/\D+/g, '');
+}
+
 /**
- * Persists patient local biometrics (`hisCode`, `heightCm`, `weightKg`, `visitType`)
+ * Persists patient local biometrics (`hisCode`, `heightCm`, `weightKg`, `visitType`, `career`)
  * inside encrypted MMKV (`drmayday-medical-cache`, ADR-0004).
  * Automatically wiped when `clearMedicalCache()` runs on logout.
  */
@@ -165,11 +173,28 @@ export function savePatientLocalBiometrics(
   }
 
   const normalizedHisCode = normalizeHisCode(input.hisCode);
+  const normalizedCareer =
+    typeof input.career === 'string' && input.career.trim().length > 0
+      ? input.career.trim()
+      : input.career === null
+      ? null
+      : undefined;
+  const normalizedPendingPhone =
+    typeof input.pendingPhone === 'string' &&
+    input.pendingPhone.trim().length > 0
+      ? normalizePhone(input.pendingPhone)
+      : input.pendingPhone === null
+      ? null
+      : undefined;
   const record: PatientLocalBiometrics = {
     ...(input.visitType !== undefined ? { visitType: input.visitType } : {}),
     ...(input.hisCode !== undefined ? { hisCode: normalizedHisCode } : {}),
     ...(input.heightCm !== undefined ? { heightCm: input.heightCm } : {}),
     ...(input.weightKg !== undefined ? { weightKg: input.weightKg } : {}),
+    ...(normalizedCareer !== undefined ? { career: normalizedCareer } : {}),
+    ...(normalizedPendingPhone !== undefined
+      ? { pendingPhone: normalizedPendingPhone }
+      : {}),
     updatedAt: input.updatedAt ?? new Date().toISOString(),
   };
 
@@ -208,10 +233,16 @@ export function loadPatientLocalBiometrics(
   try {
     const parsed = patientLocalBiometricsStorageSchema.parse(JSON.parse(raw));
     return {
-      ...(parsed.visitType !== undefined ? { visitType: parsed.visitType } : {}),
+      ...(parsed.visitType !== undefined
+        ? { visitType: parsed.visitType }
+        : {}),
       ...(parsed.hisCode !== undefined ? { hisCode: parsed.hisCode } : {}),
       ...(parsed.heightCm !== undefined ? { heightCm: parsed.heightCm } : {}),
       ...(parsed.weightKg !== undefined ? { weightKg: parsed.weightKg } : {}),
+      ...(parsed.career !== undefined ? { career: parsed.career } : {}),
+      ...(parsed.pendingPhone !== undefined
+        ? { pendingPhone: parsed.pendingPhone }
+        : {}),
       updatedAt: parsed.updatedAt,
     };
   } catch {
@@ -233,19 +264,40 @@ export function clearPatientLocalBiometrics(userId: string): void {
 
 /**
  * Moves biometrics stored under `pending` during signup to the authenticated `userId`.
+ * Guards against cross-account leakage by verifying `pendingPhone` when available.
  */
 export function migratePendingPatientLocalBiometrics(
   targetUserId: string,
+  targetPhone?: string | null,
 ): PatientLocalBiometrics | null {
   const normalizedTarget = normalizeUserId(targetUserId);
-  if (!normalizedTarget || normalizedTarget === PENDING_PATIENT_BIOMETRICS_USER_ID) {
+  if (
+    !normalizedTarget ||
+    normalizedTarget === PENDING_PATIENT_BIOMETRICS_USER_ID
+  ) {
     return null;
   }
-  const pending = loadPatientLocalBiometrics(PENDING_PATIENT_BIOMETRICS_USER_ID);
+  const pending = loadPatientLocalBiometrics(
+    PENDING_PATIENT_BIOMETRICS_USER_ID,
+  );
   if (!pending) {
     return null;
   }
-  const saved = savePatientLocalBiometrics(normalizedTarget, pending);
+  const pendingDigits = normalizePhone(pending.pendingPhone);
+  const targetDigits = normalizePhone(targetPhone);
+  if (pendingDigits && (!targetDigits || pendingDigits !== targetDigits)) {
+    return null;
+  }
+  const saved = savePatientLocalBiometrics(normalizedTarget, {
+    ...(pending.visitType !== undefined
+      ? { visitType: pending.visitType }
+      : {}),
+    ...(pending.hisCode !== undefined ? { hisCode: pending.hisCode } : {}),
+    ...(pending.heightCm !== undefined ? { heightCm: pending.heightCm } : {}),
+    ...(pending.weightKg !== undefined ? { weightKg: pending.weightKg } : {}),
+    ...(pending.career !== undefined ? { career: pending.career } : {}),
+    updatedAt: pending.updatedAt,
+  });
   clearPatientLocalBiometrics(PENDING_PATIENT_BIOMETRICS_USER_ID);
   return saved;
 }

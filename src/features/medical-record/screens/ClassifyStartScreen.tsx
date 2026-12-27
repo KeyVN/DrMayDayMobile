@@ -137,11 +137,14 @@ function hasExplicitBranchToken(raw?: string | null): boolean {
 function detectOptionDurationKind(
   option: ClassifyQuestionOption,
 ): 'chronic' | 'acute' | null {
-  const rawCombined = `${option.option_value} ${option.option_label}`.toLowerCase();
+  const rawCombined =
+    `${option.option_value} ${option.option_label}`.toLowerCase();
   const normalized = normalizeClassifyText(rawCombined);
   if (
     /(?:^|[\s_\-/()])(mạn|mãn)(?:$|[\s_\-/()])/.test(rawCombined) ||
-    /(?:^|[\s_\-/()])(chronic|man[\s_-]*tinh)(?:$|[\s_\-/()])/.test(normalized) ||
+    /(?:^|[\s_\-/()])(chronic|man[\s_-]*tinh)(?:$|[\s_\-/()])/.test(
+      normalized,
+    ) ||
     /(tu\s*6\s*tuan|tren\s*6\s*tuan|>=?\s*6\s*tuan|≥\s*6\s*tuan|gte_?6w)/.test(
       normalized,
     )
@@ -262,9 +265,27 @@ function LesionIllustration({ id }: { id: LesionGuideId }): React.JSX.Element {
           stroke={SLIDE_COLORS.sandBorder}
           strokeWidth="1"
         />
-        <Circle cx="18" cy="20" r="6" fill={SLIDE_COLORS.danger} opacity="0.72" />
-        <Circle cx="33" cy="27" r="7.5" fill={SLIDE_COLORS.danger} opacity="0.5" />
-        <Circle cx="20" cy="36" r="4.5" fill={SLIDE_COLORS.danger} opacity="0.62" />
+        <Circle
+          cx="18"
+          cy="20"
+          r="6"
+          fill={SLIDE_COLORS.danger}
+          opacity="0.72"
+        />
+        <Circle
+          cx="33"
+          cy="27"
+          r="7.5"
+          fill={SLIDE_COLORS.danger}
+          opacity="0.5"
+        />
+        <Circle
+          cx="20"
+          cy="36"
+          r="4.5"
+          fill={SLIDE_COLORS.danger}
+          opacity="0.62"
+        />
       </Svg>
     );
   }
@@ -327,7 +348,13 @@ function LesionIllustration({ id }: { id: LesionGuideId }): React.JSX.Element {
         fill={SLIDE_COLORS.teal}
         opacity="0.24"
       />
-      <Circle cx="18" cy="19" r="5.5" fill={SLIDE_COLORS.danger} opacity="0.7" />
+      <Circle
+        cx="18"
+        cy="19"
+        r="5.5"
+        fill={SLIDE_COLORS.danger}
+        opacity="0.7"
+      />
       <Circle cx="34" cy="18" r="4.5" fill={SLIDE_COLORS.teal} opacity="0.72" />
     </Svg>
   );
@@ -554,7 +581,28 @@ export function ClassifyStartScreen({
       return;
     }
 
-    const unanswered = questions.find(q => !selectedAnswers[q.id]);
+    const mergedAnswers: typeof selectedAnswers = {
+      ...selectedAnswers,
+    };
+    const hasBinaryDuration = questions.some(isBinaryDurationQuestion);
+    if (hasBinaryDuration) {
+      for (const q of questions) {
+        if (
+          !isBinaryDurationQuestion(q) &&
+          !mergedAnswers[q.id] &&
+          q.options &&
+          q.options.length > 0
+        ) {
+          mergedAnswers[q.id] = {
+            question_id: q.id,
+            option_id: q.options[0].id,
+            option_value: q.options[0].option_value,
+          };
+        }
+      }
+    }
+
+    const unanswered = questions.find(q => !mergedAnswers[q.id]);
     if (unanswered) {
       setValidationError(
         'Vui lòng chọn câu trả lời cho tất cả câu hỏi phân loại.',
@@ -563,7 +611,7 @@ export function ClassifyStartScreen({
     }
 
     setValidationError(null);
-    classifyMutation.mutate(Object.values(selectedAnswers));
+    classifyMutation.mutate(Object.values(mergedAnswers));
   };
 
   if (step === 1) {
@@ -578,10 +626,7 @@ export function ClassifyStartScreen({
         primaryLabel="Tiếp tục"
         onPrimaryPress={() => setStep(2)}
       >
-        <View
-          testID="classify-lesion-guide-card"
-          style={styles.lesionCardList}
-        >
+        <View testID="classify-lesion-guide-card" style={styles.lesionCardList}>
           {LESION_GUIDE_CARDS.map(item => {
             const selected = selectedLesion === item.id;
             return (
@@ -765,15 +810,86 @@ export function ClassifyStartScreen({
           />
         ) : (
           <View style={styles.questionsStack}>
-            {questions.map(question => {
-              if (isBinaryDurationQuestion(question)) {
-                const orderedOptions = [...(question.options ?? [])].sort(
-                  (a, b) => {
-                    const aChronic = detectOptionDurationKind(a) === 'chronic';
-                    const bChronic = detectOptionDurationKind(b) === 'chronic';
-                    return aChronic === bChronic ? 0 : aChronic ? -1 : 1;
-                  },
-                );
+            {questions
+              .filter(
+                question =>
+                  isBinaryDurationQuestion(question) ||
+                  !questions.some(isBinaryDurationQuestion),
+              )
+              .map(question => {
+                if (isBinaryDurationQuestion(question)) {
+                  const orderedOptions = [...(question.options ?? [])].sort(
+                    (a, b) => {
+                      const aChronic =
+                        detectOptionDurationKind(a) === 'chronic';
+                      const bChronic =
+                        detectOptionDurationKind(b) === 'chronic';
+                      return aChronic === bChronic ? 0 : aChronic ? -1 : 1;
+                    },
+                  );
+                  return (
+                    <View
+                      key={question.id}
+                      testID={`classify-question-${question.id}`}
+                      style={styles.questionSection}
+                    >
+                      <Text style={styles.questionHeading}>
+                        Tình trạng của bạn đã kéo dài trên 6 tuần chưa?
+                      </Text>
+                      <View style={styles.binaryRow}>
+                        {orderedOptions.map(option => {
+                          const isSelected =
+                            selectedAnswers[question.id]?.option_id ===
+                            option.id;
+                          const kind = detectOptionDurationKind(option);
+                          const primaryText =
+                            kind === 'chronic' ? 'Rồi' : 'Chưa';
+                          const subText =
+                            kind === 'chronic' ? '≥ 6 tuần' : '< 6 tuần';
+                          return (
+                            <Pressable
+                              key={option.id}
+                              testID={`classify-option-${option.id}`}
+                              accessibilityRole="radio"
+                              accessibilityState={{
+                                checked: isSelected,
+                                selected: isSelected,
+                              }}
+                              accessibilityLabel={`${primaryText} ${subText}`}
+                              onPress={() =>
+                                handleSelectOption(
+                                  question.id,
+                                  option.id,
+                                  option.option_value,
+                                )
+                              }
+                              style={({ pressed }) => [
+                                styles.binaryCard,
+                                isSelected ? styles.binaryCardSelected : null,
+                                pressed ? styles.pressed : null,
+                              ]}
+                            >
+                              <Text style={styles.binaryCardTitle}>
+                                {primaryText}
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.binaryCardSub,
+                                  isSelected
+                                    ? styles.binaryCardSubSelected
+                                    : null,
+                                ]}
+                              >
+                                {subText}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  );
+                }
+
                 return (
                   <View
                     key={question.id}
@@ -783,15 +899,10 @@ export function ClassifyStartScreen({
                     <Text style={styles.questionHeading}>
                       {question.question_text}
                     </Text>
-                    <View style={styles.binaryRow}>
-                      {orderedOptions.map(option => {
+                    <View style={styles.optionRowsStack}>
+                      {(question.options ?? []).map(option => {
                         const isSelected =
                           selectedAnswers[question.id]?.option_id === option.id;
-                        const kind = detectOptionDurationKind(option);
-                        const primaryText =
-                          kind === 'chronic' ? 'Rồi' : 'Chưa';
-                        const subText =
-                          kind === 'chronic' ? '≥ 6 tuần' : '< 6 tuần';
                         return (
                           <Pressable
                             key={option.id}
@@ -801,7 +912,6 @@ export function ClassifyStartScreen({
                               checked: isSelected,
                               selected: isSelected,
                             }}
-                            accessibilityLabel={`${primaryText} ${subText}`}
                             onPress={() =>
                               handleSelectOption(
                                 question.id,
@@ -810,23 +920,20 @@ export function ClassifyStartScreen({
                               )
                             }
                             style={({ pressed }) => [
-                              styles.binaryCard,
-                              isSelected ? styles.binaryCardSelected : null,
+                              styles.optionRow,
+                              isSelected ? styles.optionRowSelected : null,
                               pressed ? styles.pressed : null,
                             ]}
                           >
-                            <Text style={styles.binaryCardTitle}>
-                              {primaryText}
-                            </Text>
                             <Text
                               style={[
-                                styles.binaryCardSub,
+                                styles.optionRowText,
                                 isSelected
-                                  ? styles.binaryCardSubSelected
+                                  ? styles.optionRowTextSelected
                                   : null,
                               ]}
                             >
-                              {subText}
+                              {option.option_label}
                             </Text>
                           </Pressable>
                         );
@@ -834,58 +941,7 @@ export function ClassifyStartScreen({
                     </View>
                   </View>
                 );
-              }
-
-              return (
-                <View
-                  key={question.id}
-                  testID={`classify-question-${question.id}`}
-                  style={styles.questionSection}
-                >
-                  <Text style={styles.questionHeading}>
-                    {question.question_text}
-                  </Text>
-                  <View style={styles.optionRowsStack}>
-                    {(question.options ?? []).map(option => {
-                      const isSelected =
-                        selectedAnswers[question.id]?.option_id === option.id;
-                      return (
-                        <Pressable
-                          key={option.id}
-                          testID={`classify-option-${option.id}`}
-                          accessibilityRole="radio"
-                          accessibilityState={{
-                            checked: isSelected,
-                            selected: isSelected,
-                          }}
-                          onPress={() =>
-                            handleSelectOption(
-                              question.id,
-                              option.id,
-                              option.option_value,
-                            )
-                          }
-                          style={({ pressed }) => [
-                            styles.optionRow,
-                            isSelected ? styles.optionRowSelected : null,
-                            pressed ? styles.pressed : null,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.optionRowText,
-                              isSelected ? styles.optionRowTextSelected : null,
-                            ]}
-                          >
-                            {option.option_label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              );
-            })}
+              })}
 
             {!hasBackendWhealDuration ? (
               <View style={styles.questionSection}>

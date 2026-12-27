@@ -10,9 +10,7 @@ import { useSessionStore } from '../../../src/core/session/sessionStore';
 import * as QueryPersistProvider from '../../../src/core/storage/QueryPersistProvider';
 import { authRepository } from '../../../src/features/auth/api/authRepository';
 import * as mediaPermissions from '../../../src/features/media/services/mediaPermissions';
-import {
-  clearMedicalCache,
-} from '../../../src/core/storage/mmkvStorage';
+import { clearMedicalCache } from '../../../src/core/storage/mmkvStorage';
 import * as profileRepository from '../../../src/features/profile/api/profileRepository';
 import {
   loadPatientLocalBiometrics,
@@ -178,11 +176,11 @@ describe('ProfileScreen', () => {
       fullNameInput.props.onChangeText('Nguyễn Văn Cập Nhật');
     });
 
-    const careerInput = tree.root.findByProps({
-      testID: 'profile-input-career',
+    const careerChip = tree.root.findByProps({
+      testID: 'profile-career-chip-0',
     });
     await act(async () => {
-      careerInput.props.onChangeText('Công nhân');
+      careerChip.props.onPress();
     });
 
     const saveButton = tree.root.findByProps({
@@ -376,7 +374,9 @@ describe('ProfileScreen', () => {
     jest
       .spyOn(profileRepository, 'getProfile')
       .mockResolvedValue(profileWithAvatar);
-    jest.spyOn(mediaPermissions, 'requestLibraryAccess').mockResolvedValue(true);
+    jest
+      .spyOn(mediaPermissions, 'requestLibraryAccess')
+      .mockResolvedValue(true);
     const uploadSpy = jest
       .spyOn(profileRepository, 'uploadProfileAvatar')
       .mockResolvedValue({
@@ -547,8 +547,9 @@ describe('ProfileScreen', () => {
       tree.root.findAllByProps({ testID: 'profile-input-workPlace' }).length,
     ).toBe(0);
     expect(
-      tree.root.findAllByProps({ testID: 'profile-input-healthInsuranceNumber' })
-        .length,
+      tree.root.findAllByProps({
+        testID: 'profile-input-healthInsuranceNumber',
+      }).length,
     ).toBe(0);
     expect(
       tree.root.findAllByProps({
@@ -556,7 +557,8 @@ describe('ProfileScreen', () => {
       }).length,
     ).toBe(0);
     expect(
-      tree.root.findAllByProps({ testID: 'profile-input-nextOfKinName' }).length,
+      tree.root.findAllByProps({ testID: 'profile-input-nextOfKinName' })
+        .length,
     ).toBe(0);
     expect(
       tree.root.findAllByProps({ testID: 'profile-input-nextOfKinPhone' })
