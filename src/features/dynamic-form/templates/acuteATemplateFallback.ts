@@ -587,7 +587,7 @@ export const ACUTE_A_TEMPLATE_FALLBACK: Template = {
     {
       id: 'aa-sec-a5',
       template_id: TEMPLATE_ID,
-      title: 'A.5. Tiêu hóa',
+      title: 'A.5. Tiêu hoá',
       description: 'Theo dõi triệu chứng đường tiêu hóa trong đợt hiện tại.',
       filled_by: 'patient',
       order: 5,
@@ -717,7 +717,7 @@ export const ACUTE_A_TEMPLATE_FALLBACK: Template = {
         {
           id: ACUTE_A_QUESTION_IDS.a6RespiratoryInfection,
           section_id: 'aa-sec-a6',
-          question_text: 'Nhiễm trùng hô hấp trên / cảm cúm / sốt',
+          question_text: 'Ho, hắt hơi, đau họng, sổ mũi',
           question_type: 'radio',
           allow_image: false,
           is_required: true,
@@ -727,7 +727,7 @@ export const ACUTE_A_TEMPLATE_FALLBACK: Template = {
         {
           id: ACUTE_A_QUESTION_IDS.a6GiInfection,
           section_id: 'aa-sec-a6',
-          question_text: 'Nhiễm trùng tiêu hóa / tiêu chảy cấp',
+          question_text: 'Tiểu buốt hoặc tiểu rắt',
           question_type: 'radio',
           allow_image: false,
           is_required: true,
@@ -737,7 +737,7 @@ export const ACUTE_A_TEMPLATE_FALLBACK: Template = {
         {
           id: ACUTE_A_QUESTION_IDS.a6SkinDentalInfection,
           section_id: 'aa-sec-a6',
-          question_text: 'Nhiễm trùng da / răng miệng / tiết niệu',
+          question_text: 'Mụn hoặc nhọt',
           question_type: 'radio',
           allow_image: false,
           is_required: true,
