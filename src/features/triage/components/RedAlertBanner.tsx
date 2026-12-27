@@ -7,8 +7,12 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { useTheme } from '../../../core/theme/ThemeProvider';
 import { AppIcon } from '../../../core/ui';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+} from '../../patient-screening/ui';
 
 export interface RedAlertBannerProps {
   onPress: () => void;
@@ -20,8 +24,8 @@ export interface RedAlertBannerProps {
 }
 
 /**
- * Warm Paper V3 danger callout banner for quick access to anaphylaxis
- * red-alert screening without decorative emoji.
+ * Flat Slide-exact danger callout banner (#FDF2F0 / #C8402F, 0 shadows)
+ * for quick access to anaphylaxis red-alert screening.
  */
 export function RedAlertBanner({
   onPress,
@@ -31,8 +35,6 @@ export function RedAlertBanner({
   testID = 'red-alert-banner',
   style,
 }: RedAlertBannerProps): React.JSX.Element {
-  const theme = useTheme();
-
   return (
     <Pressable
       testID={testID}
@@ -41,79 +43,21 @@ export function RedAlertBanner({
       onPress={onPress}
       style={({ pressed }) => [
         styles.container,
-        {
-          minHeight: theme.touchTarget.button,
-          backgroundColor: theme.colors.dangerSurface,
-          borderColor: theme.colors.dangerBorder,
-          borderRadius: theme.radii.card,
-          padding: theme.spacing.md,
-          gap: theme.spacing.smd,
-          opacity: pressed ? 0.92 : 1,
-        },
+        pressed ? styles.pressed : null,
         style,
       ]}
     >
-      <View
-        style={[
-          styles.iconBadge,
-          {
-            backgroundColor: theme.colors.danger,
-            borderRadius: theme.radii.md,
-          },
-        ]}
-      >
-        <AppIcon
-          name="shield-alert"
-          size={theme.icon.md}
-          color={theme.colors.onDanger}
-        />
+      <View style={styles.iconBadge}>
+        <Text style={styles.iconText}>!</Text>
       </View>
 
       <View style={styles.content}>
-        <Text
-          style={{
-            color: theme.colors.dangerText,
-            fontSize: theme.typography.label,
-            lineHeight: theme.typography.lineHeight.label,
-            fontFamily: theme.typography.fontFamily.bold,
-            fontWeight: theme.typography.fontWeight.bold,
-          }}
-        >
-          {title}
-        </Text>
-        <Text
-          style={[
-            styles.description,
-            {
-              color: theme.colors.dangerText,
-              fontSize: theme.typography.caption,
-              lineHeight: theme.typography.lineHeight.caption,
-              fontFamily: theme.typography.fontFamily.regular,
-              marginTop: theme.spacing.xxs,
-            },
-          ]}
-        >
-          {description}
-        </Text>
-        <Text
-          style={{
-            color: theme.colors.danger,
-            fontSize: theme.typography.caption,
-            lineHeight: theme.typography.lineHeight.caption,
-            fontFamily: theme.typography.fontFamily.bold,
-            fontWeight: theme.typography.fontWeight.bold,
-            marginTop: theme.spacing.xs,
-          }}
-        >
-          {ctaLabel}
-        </Text>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.description}>{description}</Text>
+        <Text style={styles.ctaLabel}>{ctaLabel}</Text>
       </View>
 
-      <AppIcon
-        name="chevron-right"
-        size={theme.icon.md}
-        color={theme.colors.danger}
-      />
+      <AppIcon name="chevron-right" size={18} color={SLIDE_COLORS.danger} />
     </Pressable>
   );
 }
@@ -122,18 +66,57 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
+    minHeight: SLIDE_METRICS.touchMin,
+    backgroundColor: SLIDE_COLORS.dangerSoft,
+    borderColor: SLIDE_COLORS.dangerBorder,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    padding: 14,
+    gap: 12,
+  },
+  pressed: {
+    opacity: 0.9,
   },
   iconBadge: {
-    width: 40,
-    height: 40,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.danger,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  iconText: {
+    color: SLIDE_COLORS.onSolid,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.extrabold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.extrabold,
+    fontSize: 18,
+    lineHeight: 20,
   },
   content: {
     flex: 1,
   },
+  title: {
+    color: SLIDE_COLORS.dangerText,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.optionLabel.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.optionLabel.lineHeight,
+  },
   description: {
+    color: SLIDE_COLORS.dangerText,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.regular,
+    fontSize: SLIDE_TYPOGRAPHY.meta.fontSize + 1,
+    lineHeight: 18,
+    marginTop: 2,
     opacity: 0.9,
+  },
+  ctaLabel: {
+    color: SLIDE_COLORS.danger,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.meta.fontSize + 1,
+    lineHeight: 18,
+    marginTop: 6,
   },
 });
