@@ -1,14 +1,17 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type {
   MatrixCardEntry,
   MatrixConditionMode,
   MatrixSizeCategory,
 } from '../../../contracts/template.contract';
-import { useTheme } from '../../../core/theme/ThemeProvider';
-import type { ThemeTokens } from '../../../core/theme/tokens';
-import { AppIcon } from '../../../core/ui/AppIcon';
-import { FormField } from '../../../core/ui/FormField';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideDashedButton,
+  SlideNoteCallout,
+} from '../../patient-screening/ui';
 import {
   parseMatrixCardEntries,
   serializeMatrixCardEntries,
@@ -75,8 +78,6 @@ export function MatrixCardField({
   errorMessage,
   onChange,
 }: MatrixCardFieldProps): React.JSX.Element {
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
   const [activeMode, setActiveMode] =
     useState<MatrixConditionMode>('without_medication');
   const idCounterRef = useRef(1);
@@ -170,12 +171,14 @@ export function MatrixCardField({
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               onPress={() => setActiveMode(mode.value)}
-              style={[
+              style={({ pressed }) => [
                 styles.segmentTab,
                 active ? styles.segmentTabActive : styles.segmentTabInactive,
+                pressed ? styles.pressed : null,
               ]}
             >
               <Text
+                numberOfLines={1}
                 style={[
                   styles.segmentTabText,
                   active
@@ -237,28 +240,35 @@ export function MatrixCardField({
                   accessibilityRole="button"
                   accessibilityLabel={`Xóa Dạng ${index + 1}`}
                   onPress={() => handleRemoveEntry(entry.id)}
-                  style={styles.removeButton}
+                  style={({ pressed }) => [
+                    styles.removeButton,
+                    pressed ? styles.pressed : null,
+                  ]}
                 >
-                  <Text style={styles.removeButtonText}>Xóa</Text>
+                  <Text style={styles.removeButtonText}>Xoá</Text>
                 </Pressable>
               ) : null}
             </View>
 
-            <View style={styles.fieldsStack}>
-              <FormField
+            <View style={styles.fieldBlock}>
+              <Text style={styles.fieldEyebrow}>DẠNG TỔN THƯƠNG</Text>
+              <TextInput
                 testID={`matrix-shape-${questionId}-${entry.id}`}
-                label="Dạng tổn thương"
                 accessibilityLabel={`Dạng tổn thương ${index + 1}`}
                 editable={!readOnly}
                 value={entry.lesionShape}
-                placeholder={readOnly ? 'Chưa khai báo' : 'Nhập dạng tổn thương'}
+                placeholder={readOnly ? 'Chưa khai báo' : 'Hình vòng, sẩn nhỏ...'}
+                placeholderTextColor={SLIDE_COLORS.textDisabled}
                 onChangeText={text =>
                   handleUpdateEntry(entry.id, 'lesionShape', text)
                 }
+                style={[styles.sandInput, readOnly ? styles.inputDisabled : null]}
               />
+            </View>
 
-              <View style={styles.chipGroup}>
-                <Text style={styles.chipGroupLabel}>Kích thước</Text>
+            <View style={styles.twoColRow}>
+              <View style={styles.sizeCol}>
+                <Text style={styles.fieldEyebrow}>KÍCH THƯỚC</Text>
                 <View style={styles.chipRow}>
                   {SIZE_OPTIONS.map(opt => {
                     const selected = entry.sizeCategory === opt.value;
@@ -272,13 +282,14 @@ export function MatrixCardField({
                         onPress={() =>
                           handleUpdateEntry(entry.id, 'sizeCategory', opt.value)
                         }
-                        style={[
-                          styles.chip,
+                        style={({ pressed }) => [
+                          styles.chipFlex,
                           selected
                             ? styles.chipSelected
                             : readOnly
                             ? styles.chipReadOnly
                             : styles.chipDefault,
+                          pressed && !readOnly ? styles.pressed : null,
                         ]}
                       >
                         <Text
@@ -297,58 +308,62 @@ export function MatrixCardField({
                 </View>
               </View>
 
-              <FormField
-                testID={`matrix-duration-${questionId}-${entry.id}`}
-                label="Thời gian tồn tại"
-                accessibilityLabel={`Thời gian tồn tại ${index + 1}`}
-                editable={!readOnly}
-                value={entry.durationRange}
-                placeholder={
-                  readOnly ? 'Chưa khai báo' : 'Nhập thời gian tồn tại'
-                }
-                onChangeText={text =>
-                  handleUpdateEntry(entry.id, 'durationRange', text)
-                }
-              />
+              <View style={styles.durationCol}>
+                <Text style={styles.fieldEyebrow}>TỒN TẠI</Text>
+                <TextInput
+                  testID={`matrix-duration-${questionId}-${entry.id}`}
+                  accessibilityLabel={`Thời gian tồn tại ${index + 1}`}
+                  editable={!readOnly}
+                  value={entry.durationRange}
+                  placeholder={readOnly ? 'Chưa khai báo' : '2–6 giờ'}
+                  placeholderTextColor={SLIDE_COLORS.textDisabled}
+                  onChangeText={text =>
+                    handleUpdateEntry(entry.id, 'durationRange', text)
+                  }
+                  style={[
+                    styles.sandInput,
+                    readOnly ? styles.inputDisabled : null,
+                  ]}
+                />
+              </View>
+            </View>
 
-              <View style={styles.chipGroup}>
-                <Text style={styles.chipGroupLabel}>
-                  Thời điểm hay xuất hiện
-                </Text>
-                <View style={styles.chipRow}>
-                  {TIME_OF_DAY_OPTIONS.map(period => {
-                    const checked = entry.timeOfDay.includes(period);
-                    return (
-                      <Pressable
-                        key={period}
-                        testID={`matrix-time-${questionId}-${entry.id}-${period}`}
-                        disabled={readOnly}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked, disabled: readOnly }}
-                        onPress={() => handleToggleTimeOfDay(entry, period)}
+            <View style={styles.fieldBlock}>
+              <Text style={styles.fieldEyebrow}>HAY XUẤT HIỆN</Text>
+              <View style={styles.chipRow}>
+                {TIME_OF_DAY_OPTIONS.map(period => {
+                  const checked = entry.timeOfDay.includes(period);
+                  return (
+                    <Pressable
+                      key={period}
+                      testID={`matrix-time-${questionId}-${entry.id}-${period}`}
+                      disabled={readOnly}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked, disabled: readOnly }}
+                      onPress={() => handleToggleTimeOfDay(entry, period)}
+                      style={({ pressed }) => [
+                        styles.chipFlex,
+                        checked
+                          ? styles.chipSelected
+                          : readOnly
+                          ? styles.chipReadOnly
+                          : styles.chipDefault,
+                        pressed && !readOnly ? styles.pressed : null,
+                      ]}
+                    >
+                      <Text
                         style={[
-                          styles.chip,
+                          styles.chipText,
                           checked
-                            ? styles.chipSelected
-                            : readOnly
-                            ? styles.chipReadOnly
-                            : styles.chipDefault,
+                            ? styles.chipTextSelected
+                            : styles.chipTextDefault,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            checked
-                              ? styles.chipTextSelected
-                              : styles.chipTextDefault,
-                          ]}
-                        >
-                          {period}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                        {period}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           </View>
@@ -356,17 +371,18 @@ export function MatrixCardField({
       )}
 
       {!readOnly ? (
-        <Pressable
+        <SlideDashedButton
           testID={`matrix-add-${questionId}`}
-          accessibilityRole="button"
-          accessibilityLabel="Thêm một dạng tổn thương"
+          label="+ Thêm một dạng tổn thương"
+          tone="ink"
           onPress={handleAddEntry}
-          style={styles.addButton}
-        >
-          <AppIcon name="plus" size={18} color={theme.colors.primary} />
-          <Text style={styles.addButtonText}>Thêm một dạng tổn thương</Text>
-        </Pressable>
+        />
       ) : null}
+
+      <SlideNoteCallout
+        variant="sand"
+        body="Bảng ma trận trên giấy được tách thành từng thẻ dạng tổn thương để điền được trên điện thoại."
+      />
 
       {errorMessage ? (
         <Text
@@ -381,209 +397,212 @@ export function MatrixCardField({
   );
 }
 
-function createStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    container: {
-      gap: theme.spacing.smd,
-      marginTop: theme.spacing.xs,
-    },
-    segmentedRow: {
-      flexDirection: 'row',
-      backgroundColor: theme.colors.surfaceSubtle,
-      borderRadius: theme.radii.md,
-      borderWidth: 1,
-      borderColor: theme.colors.borderSubtle,
-      padding: theme.spacing.xs,
-      gap: theme.spacing.xs,
-    },
-    segmentTab: {
-      flex: 1,
-      minHeight: theme.touchTarget.min,
-      borderRadius: theme.radii.sm,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: theme.spacing.sm,
-      gap: theme.spacing.xs,
-    },
-    segmentTabActive: {
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.primaryBorder,
-    },
-    segmentTabInactive: {
-      backgroundColor: 'transparent',
-      borderWidth: 1,
-      borderColor: 'transparent',
-    },
-    segmentTabText: {
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-    },
-    segmentTabTextActive: {
-      color: theme.colors.primary,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    segmentTabTextInactive: {
-      color: theme.colors.textMuted,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-    },
-    countBadge: {
-      minWidth: 20,
-      height: 20,
-      borderRadius: theme.radii.pill,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: theme.spacing.xs,
-    },
-    countBadgeActive: {
-      backgroundColor: theme.colors.primarySoft,
-    },
-    countBadgeInactive: {
-      backgroundColor: theme.colors.borderSubtle,
-    },
-    countBadgeText: {
-      fontSize: theme.typography.small,
-      fontVariant: ['tabular-nums'],
-    },
-    countBadgeTextActive: {
-      color: theme.colors.primary,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    countBadgeTextInactive: {
-      color: theme.colors.textMuted,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-    },
-    emptyCard: {
-      borderWidth: 1,
-      borderColor: theme.colors.borderSubtle,
-      borderRadius: theme.radii.md,
-      backgroundColor: theme.colors.surfaceSubtle,
-      padding: theme.spacing.md,
-    },
-    emptyText: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    entryCard: {
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.md,
-      backgroundColor: theme.colors.background,
-      padding: theme.spacing.smd,
-      gap: theme.spacing.sm,
-    },
-    cardHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    cardTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    removeButton: {
-      minHeight: theme.touchTarget.min,
-      paddingHorizontal: theme.spacing.smd,
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderRadius: theme.radii.sm,
-    },
-    removeButtonText: {
-      color: theme.colors.danger,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    fieldsStack: {
-      gap: theme.spacing.sm,
-    },
-    chipGroup: {
-      gap: theme.spacing.xs,
-    },
-    chipGroupLabel: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: theme.spacing.xs,
-    },
-    chip: {
-      minHeight: theme.touchTarget.min,
-      paddingHorizontal: theme.spacing.md,
-      paddingVertical: theme.spacing.sm,
-      borderRadius: theme.radii.pill,
-      borderWidth: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    chipDefault: {
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.inputBackground,
-    },
-    chipReadOnly: {
-      borderColor: theme.colors.borderSubtle,
-      backgroundColor: theme.colors.surfaceSubtle,
-    },
-    chipSelected: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.primarySoft,
-    },
-    chipText: {
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-    },
-    chipTextDefault: {
-      color: theme.colors.text,
-      fontFamily: theme.typography.fontFamily.regular,
-      fontWeight: theme.typography.fontWeight.regular,
-    },
-    chipTextSelected: {
-      color: theme.colors.primary,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    addButton: {
-      minHeight: theme.touchTarget.button,
-      borderWidth: 1,
-      borderStyle: 'dashed',
-      borderColor: theme.colors.primaryBorder,
-      borderRadius: theme.radii.button,
-      backgroundColor: theme.colors.primarySoft,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: theme.spacing.xs,
-      paddingHorizontal: theme.spacing.md,
-    },
-    addButtonText: {
-      color: theme.colors.primary,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    errorText: {
-      color: theme.colors.danger,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  container: {
+    gap: 12,
+    marginTop: 4,
+  },
+  segmentedRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  segmentTab: {
+    flex: 1,
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    gap: 6,
+  },
+  segmentTabActive: {
+    backgroundColor: SLIDE_COLORS.surface,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.ink,
+  },
+  segmentTabInactive: {
+    backgroundColor: SLIDE_COLORS.surface,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+  },
+  segmentTabText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  segmentTabTextActive: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  segmentTabTextInactive: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  countBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  countBadgeActive: {
+    backgroundColor: SLIDE_COLORS.inkSoft,
+  },
+  countBadgeInactive: {
+    backgroundColor: SLIDE_COLORS.sandBorder,
+  },
+  countBadgeText: {
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+  },
+  countBadgeTextActive: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  countBadgeTextInactive: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  emptyCard: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    backgroundColor: SLIDE_COLORS.sand,
+    padding: 16,
+  },
+  emptyText: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  entryCard: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    backgroundColor: SLIDE_COLORS.surface,
+    padding: 16,
+    gap: 12,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cardTitle: {
+    color: SLIDE_COLORS.ink,
+    fontSize: 15,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  removeButton: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 8,
+  },
+  removeButtonText: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  fieldBlock: {
+    gap: 6,
+  },
+  fieldEyebrow: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 0.6,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    textTransform: 'uppercase',
+  },
+  sandInput: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.sand,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: SLIDE_COLORS.text,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  inputDisabled: {
+    opacity: 0.72,
+  },
+  twoColRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  sizeCol: {
+    flex: 1.15,
+    gap: 6,
+  },
+  durationCol: {
+    flex: 1,
+    gap: 6,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  chipFlex: {
+    flex: 1,
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  chipDefault: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+  },
+  chipReadOnly: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    backgroundColor: SLIDE_COLORS.surfaceMuted,
+  },
+  chipSelected: {
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.ink,
+    backgroundColor: SLIDE_COLORS.inkSoft,
+  },
+  chipText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  chipTextDefault: {
+    color: SLIDE_COLORS.textSecondary,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  chipTextSelected: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  errorText: {
+    color: SLIDE_COLORS.danger,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  pressed: {
+    opacity: 0.84,
+  },
+});
