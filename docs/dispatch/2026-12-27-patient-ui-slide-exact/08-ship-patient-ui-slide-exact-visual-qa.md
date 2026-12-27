@@ -4,7 +4,7 @@ title: 'Full Gate, Visual Diff QA 1:1 Android Emulator & Ship PR tổng vào fea
 type: task-brief
 wave: 4
 size: M
-status: pending
+status: done
 primary_skill: combo-ship
 supporting_skill: verification-before-completion
 suggested_branch: feat/patient-ui-slide-exact
