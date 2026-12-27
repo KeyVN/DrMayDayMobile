@@ -76,6 +76,8 @@ describe('AllergyTriggerScreeningScreen', () => {
       ),
     );
 
+    expect(screen.getByText('TIỀN SỬ DỊ NGUYÊN')).toBeTruthy();
+    expect(screen.getByText('BA CẤP 3.1')).toBeTruthy();
     expect(screen.getByTestId('allergy-group-card-food')).toBeTruthy();
     expect(screen.getByTestId('allergy-group-card-medication')).toBeTruthy();
     expect(screen.getByTestId('allergy-group-card-insect')).toBeTruthy();
@@ -83,6 +85,11 @@ describe('AllergyTriggerScreeningScreen', () => {
     expect(screen.getByTestId('allergy-anaphylaxis-card')).toBeTruthy();
     expect(screen.getByTestId('allergy-comorbidities-card')).toBeTruthy();
     expect(screen.queryByTestId('anaphylaxis-trigger-detail-input')).toBeNull();
+    expect(screen.getByTestId('allergy-group-food-reaction-yes')).toBeTruthy();
+    expect(screen.getByTestId('allergy-group-food-reaction-no')).toBeTruthy();
+    expect(
+      screen.getByTestId('allergy-group-food-reaction-unknown'),
+    ).toBeTruthy();
 
     for (const item of SCREENING_COMORBIDITIES) {
       expect(screen.getByTestId(`comorbidity-chip-${item.key}`)).toBeTruthy();
