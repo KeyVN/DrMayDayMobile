@@ -1,20 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import type { BranchSummary } from '../../../contracts/profile.contract';
-import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AppIcon,
-  BottomSheetModal,
-  ErrorBanner,
-  LargeButton,
-  WarmCard,
-} from '../../../core/ui';
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import type { BranchSummary } from '../../../contracts/profile.contract';
+import { AppIcon, BottomSheetModal, ErrorBanner } from '../../../core/ui';
 import { listBranches } from '../../profile/api/profileRepository';
 import {
   buildGoogleMapsSearchUrl,
   DEFAULT_NEAREST_FACILITY_QUERY,
   openSafeMapUrl,
 } from '../utils/safeMapUrl';
+import { SLIDE_COLORS, SLIDE_METRICS, SLIDE_TYPOGRAPHY } from '../ui';
 
 export interface NearestBranchSheetProps {
   visible: boolean;
@@ -27,9 +27,6 @@ export function NearestBranchSheet({
   onClose,
   testID = 'nearest-branch-sheet',
 }: NearestBranchSheetProps): React.JSX.Element {
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
-
   const [branches, setBranches] = useState<BranchSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -93,12 +90,19 @@ export function NearestBranchSheet({
   }, [handleOpenMap]);
 
   const footerContent = (
-    <LargeButton
+    <Pressable
       testID="nearest-branch-search-map-button"
-      label="Tìm cơ sở y tế gần nhất trên bản đồ"
-      variant="primary"
+      accessibilityRole="button"
       onPress={handleOpenNearestFacility}
-    />
+      style={({ pressed }) => [
+        styles.primaryFooterBtn,
+        pressed ? styles.pressed : null,
+      ]}
+    >
+      <Text style={styles.primaryFooterLabel}>
+        Tìm cơ sở y tế gần nhất trên bản đồ
+      </Text>
+    </Pressable>
   );
 
   return (
@@ -124,7 +128,7 @@ export function NearestBranchSheet({
             testID="nearest-branch-loading"
             style={styles.loadingContainer}
           >
-            <ActivityIndicator size="small" color={theme.colors.primary} />
+            <ActivityIndicator size="small" color={SLIDE_COLORS.teal} />
             <Text style={styles.loadingText}>
               Đang tải danh sách cơ sở y tế...
             </Text>
@@ -140,12 +144,8 @@ export function NearestBranchSheet({
             retryLabel="Thử tải lại"
           />
         ) : branches.length === 0 ? (
-          <WarmCard
-            testID="nearest-branch-empty"
-            variant="subtle"
-            style={styles.emptyCard}
-          >
-            <AppIcon name="inbox" size={20} color={theme.colors.textMuted} />
+          <View testID="nearest-branch-empty" style={styles.emptyCard}>
+            <AppIcon name="inbox" size={20} color={SLIDE_COLORS.textMuted} />
             <Text style={styles.emptyTitle}>
               Chưa có cơ sở y tế khả dụng
             </Text>
@@ -153,7 +153,7 @@ export function NearestBranchSheet({
               Bạn vẫn có thể nhấn nút bên dưới để tìm cơ sở y tế gần nhất trên
               bản đồ.
             </Text>
-          </WarmCard>
+          </View>
         ) : (
           <View style={styles.branchList}>
             {branches.map(branch => {
@@ -162,19 +162,14 @@ export function NearestBranchSheet({
               const mapQuery = addressText || branch.branchName;
 
               return (
-                <WarmCard
+                <View
                   key={String(branch.branchId)}
                   testID={`nearest-branch-item-${branch.branchId}`}
-                  variant="default"
                   style={styles.branchCard}
                 >
                   <View style={styles.branchHeader}>
                     <View style={styles.branchIconWrap}>
-                      <AppIcon
-                        name="home"
-                        size={18}
-                        color={theme.colors.primary}
-                      />
+                      <AppIcon name="home" size={18} color={SLIDE_COLORS.teal} />
                     </View>
                     <View style={styles.branchInfo}>
                       <Text style={styles.branchName}>{branch.branchName}</Text>
@@ -189,16 +184,20 @@ export function NearestBranchSheet({
                     </View>
                   </View>
 
-                  <LargeButton
+                  <Pressable
                     testID={`nearest-branch-open-map-${branch.branchId}`}
-                    label="Mở bản đồ"
-                    variant="outline"
-                    size="compact"
+                    accessibilityRole="button"
                     onPress={() => {
                       handleOpenMap(mapQuery);
                     }}
-                  />
-                </WarmCard>
+                    style={({ pressed }) => [
+                      styles.openMapBtn,
+                      pressed ? styles.pressed : null,
+                    ]}
+                  >
+                    <Text style={styles.openMapLabel}>Mở bản đồ</Text>
+                  </Pressable>
+                </View>
               );
             })}
           </View>
@@ -208,86 +207,127 @@ export function NearestBranchSheet({
   );
 }
 
-function createStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    content: {
-      gap: theme.spacing.md,
-      paddingBottom: theme.spacing.sm,
-    },
-    loadingContainer: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: theme.spacing.lg,
-      gap: theme.spacing.sm,
-    },
-    loadingText: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    emptyCard: {
-      alignItems: 'center',
-      gap: theme.spacing.xs,
-      paddingVertical: theme.spacing.lg,
-    },
-    emptyTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-      textAlign: 'center',
-    },
-    emptyBody: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-      textAlign: 'center',
-    },
-    branchList: {
-      gap: theme.spacing.smd,
-    },
-    branchCard: {
-      gap: theme.spacing.smd,
-    },
-    branchHeader: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: theme.spacing.sm,
-    },
-    branchIconWrap: {
-      width: 34,
-      height: 34,
-      borderRadius: theme.radii.sm,
-      backgroundColor: theme.colors.primarySoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    branchInfo: {
-      flex: 1,
-      gap: theme.spacing.xxs,
-    },
-    branchName: {
-      color: theme.colors.text,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    branchAddress: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    branchPhone: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  content: {
+    gap: 12,
+    paddingBottom: 8,
+  },
+  loadingContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 24,
+    gap: 8,
+  },
+  loadingText: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  emptyCard: {
+    alignItems: 'center',
+    backgroundColor: SLIDE_COLORS.sand,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+  },
+  emptyTitle: {
+    color: SLIDE_COLORS.text,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    textAlign: 'center',
+  },
+  emptyBody: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    textAlign: 'center',
+  },
+  branchList: {
+    gap: 10,
+  },
+  branchCard: {
+    backgroundColor: SLIDE_COLORS.surface,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    padding: 14,
+    gap: 12,
+  },
+  branchHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  branchIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.tealSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  branchInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  branchName: {
+    color: SLIDE_COLORS.text,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  branchAddress: {
+    color: SLIDE_COLORS.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  branchPhone: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  openMapBtn: {
+    minHeight: 44,
+    borderRadius: 10,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.tealBorder,
+    backgroundColor: SLIDE_COLORS.tealSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  openMapLabel: {
+    color: SLIDE_COLORS.tealDark,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+  },
+  primaryFooterBtn: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    backgroundColor: SLIDE_COLORS.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  primaryFooterLabel: {
+    color: SLIDE_COLORS.onSolid,
+    fontSize: SLIDE_TYPOGRAPHY.button.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.button.lineHeight,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+});

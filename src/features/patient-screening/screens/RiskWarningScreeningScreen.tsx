@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type {
   PatientScreeningSession,
@@ -10,16 +10,7 @@ import type {
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
-import {
-  AlertBox,
-  AppIcon,
-  ErrorBanner,
-  LargeButton,
-  ScreenContainer,
-  StatusBadge,
-  WarmCard,
-} from '../../../core/ui';
+import { ErrorBanner } from '../../../core/ui';
 import { NearestBranchSheet } from '../components/NearestBranchSheet';
 import {
   evaluateScreeningRisk,
@@ -29,6 +20,15 @@ import {
   loadScreeningDraft,
   patchScreeningDraft,
 } from '../storage/screeningDraftStore';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideFlowShell,
+  SlideHeroBanner,
+  SlideNoteCallout,
+  SlidePillBadge,
+} from '../ui';
 
 export type RiskWarningScreeningScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
@@ -56,8 +56,6 @@ export function RiskWarningScreeningScreen({
   navigation,
   route,
 }: RiskWarningScreeningScreenProps): React.JSX.Element {
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
   const { isOffline } = useNetworkStatus();
   const sessionUser = useSessionStore(state => state.user);
   const userId = sessionUser?.id?.trim() || undefined;
@@ -122,282 +120,333 @@ export function RiskWarningScreeningScreen({
 
   const isHighRisk = result.recommendHospital;
 
+  const footerActions = (
+    <View style={styles.footerActions}>
+      {isHighRisk ? (
+        <>
+          <Pressable
+            testID="risk-warning-open-branches-button"
+            accessibilityRole="button"
+            onPress={handleOpenBranches}
+            style={({ pressed }) => [
+              styles.dangerPrimaryBtn,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.solidBtnLabel}>Xem cơ sở y tế gần nhất</Text>
+          </Pressable>
+          <Pressable
+            testID="risk-warning-continue-button"
+            accessibilityRole="button"
+            onPress={handleContinue}
+            style={({ pressed }) => [
+              styles.tealTextLinkBtn,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.tealTextLinkLabel}>
+              Tiếp tục khai báo bệnh án
+            </Text>
+          </Pressable>
+        </>
+      ) : (
+        <>
+          <Pressable
+            testID="risk-warning-continue-button"
+            accessibilityRole="button"
+            onPress={handleContinue}
+            style={({ pressed }) => [
+              styles.tealPrimaryBtn,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.solidBtnLabel}>Tiếp tục khai báo bệnh án</Text>
+          </Pressable>
+          <Pressable
+            testID="risk-warning-open-branches-button"
+            accessibilityRole="button"
+            onPress={handleOpenBranches}
+            style={({ pressed }) => [
+              styles.tealTextLinkBtn,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.tealTextLinkLabel}>
+              Xem cơ sở y tế gần nhất
+            </Text>
+          </Pressable>
+        </>
+      )}
+    </View>
+  );
+
   return (
-    <ScreenContainer
-      testID="risk-warning-screening-screen"
-      edges={['left', 'right']}
-      isOffline={isOffline}
-      showOfflineBanner
-    >
-      <View style={styles.stack}>
-        {saveError ? (
-          <ErrorBanner
-            testID="risk-warning-save-error"
-            title="Lưu tạm chưa thành công"
-            message={saveError}
-          />
-        ) : null}
+    <>
+      <SlideFlowShell
+        testID="risk-warning-screening-screen"
+        tone={isHighRisk ? 'danger' : 'teal'}
+        footerExtra={footerActions}
+      >
+        <View style={styles.stack}>
+          {isOffline ? (
+            <SlideNoteCallout
+              testID="risk-warning-offline-notice"
+              variant="sand"
+              body="Đang ngoại tuyến. Bạn vẫn có thể xem căn cứ cảnh báo và tiếp tục khai báo bệnh án."
+            />
+          ) : null}
 
-        {isHighRisk ? (
-          <WarmCard
-            testID="risk-warning-high-card"
-            variant="default"
-            accentColor={theme.colors.danger}
-            style={styles.highRiskCard}
-          >
-            <View style={styles.badgeRow}>
-              <StatusBadge
-                testID="risk-warning-level-badge"
-                label="Nguy cơ cao"
-                tone="danger"
-                icon="shield-alert"
-              />
-            </View>
-            <Text
-              testID="risk-warning-headline"
-              accessibilityRole="header"
-              style={styles.highRiskTitle}
-            >
-              Bạn có yếu tố nguy cơ cao — Nên đến cơ sở y tế / nhập viện để được
-              đánh giá ngay, không tự theo dõi tại nhà
-            </Text>
-            <Text style={styles.highRiskBody}>
-              Dr Mày Đay phát hiện {result.reasons.length} căn cứ cần bác sĩ
-              thăm khám trực tiếp. Vui lòng xem chi tiết bên dưới và chủ động
-              đến cơ sở y tế phù hợp.
-            </Text>
-          </WarmCard>
-        ) : (
-          <WarmCard
-            testID="risk-warning-standard-card"
-            variant="summary"
-            accentColor={theme.colors.success}
-            style={styles.standardCard}
-          >
-            <View style={styles.badgeRow}>
-              <StatusBadge
-                testID="risk-warning-level-badge"
-                label="Nguy cơ thông thường"
-                tone="ok"
-                icon="check-circle"
-              />
-            </View>
-            <Text
-              testID="risk-warning-headline"
-              accessibilityRole="header"
-              style={styles.standardTitle}
-            >
-              Chưa ghi nhận yếu tố nguy cơ cao
-            </Text>
-            <Text style={styles.standardBody}>
-              Từ thông tin sàng lọc trên Dr Mày Đay, chưa phát hiện yếu tố nguy
-              cơ nhập viện. Bạn có thể tiếp tục khai báo bệnh án hoặc kiểm tra
-              cơ sở y tế gần nhất khi cần.
-            </Text>
-          </WarmCard>
-        )}
+          {saveError ? (
+            <ErrorBanner
+              testID="risk-warning-save-error"
+              title="Lưu tạm chưa thành công"
+              message={saveError}
+            />
+          ) : null}
 
-        {isHighRisk ? (
-          <WarmCard
-            testID="risk-warning-reasons-card"
-            variant="default"
-            style={styles.reasonsCard}
-          >
-            <View style={styles.reasonsHeader}>
-              <View style={styles.reasonsTitleRow}>
-                <AppIcon
-                  name="alert-circle"
-                  size={18}
-                  color={theme.colors.danger}
-                />
-                <Text style={styles.reasonsTitle}>Căn cứ cảnh báo</Text>
-              </View>
-              <StatusBadge
-                testID="risk-warning-reasons-count-badge"
-                label={`${result.reasons.length} yếu tố`}
-                tone="danger"
-                style={styles.inlineBadge}
-              />
-            </View>
-
-            <View style={styles.reasonList}>
-              {result.reasons.map(reason => (
-                <View
-                  key={reason.code}
-                  testID={`risk-reason-item-${reason.code}`}
-                  style={styles.reasonItem}
-                >
-                  <View style={styles.reasonItemHeader}>
-                    <Text style={styles.reasonItemTitle}>{reason.title}</Text>
-                    <StatusBadge
-                      label={SOURCE_LABELS[reason.source]}
-                      tone="neutral"
-                      style={styles.inlineBadge}
-                    />
-                  </View>
-                  <Text style={styles.reasonItemDetail}>{reason.detail}</Text>
-                </View>
-              ))}
-            </View>
-          </WarmCard>
-        ) : null}
-
-        <AlertBox
-          testID="risk-warning-disclaimer"
-          tone={isHighRisk ? 'warning' : 'info'}
-          title="Lưu ý chuyên môn"
-          message={RISK_ASSESSMENT_DISCLAIMER}
-        />
-
-        <View style={styles.actions}>
           {isHighRisk ? (
-            <>
-              <LargeButton
-                testID="risk-warning-open-branches-button"
-                label="Xem cơ sở y tế gần nhất"
-                variant="danger"
-                onPress={handleOpenBranches}
-              />
-              <LargeButton
-                testID="risk-warning-continue-button"
-                label="Tiếp tục khai báo bệnh án"
-                variant="surface"
-                onPress={handleContinue}
-              />
-            </>
+            <View testID="risk-warning-high-card">
+              <SlideHeroBanner
+                tone="danger"
+                eyebrow="HỆ THỐNG TỰ ĐỘNG ĐÁNH GIÁ"
+                badgeLabel="AUTO"
+                title="Bạn có yếu tố nguy cơ cao"
+                subtitle="Nên đến cơ sở y tế / nhập viện để được đánh giá ngay, không tự theo dõi tại nhà."
+              >
+                <View style={styles.heroMetaStack}>
+                  <View
+                    testID="risk-warning-level-badge"
+                    style={styles.heroLevelPill}
+                  >
+                    <Text style={styles.heroLevelText}>Nguy cơ cao</Text>
+                  </View>
+                  <Text
+                    testID="risk-warning-headline"
+                    accessibilityRole="header"
+                    style={styles.heroSummaryText}
+                  >
+                    Dr Mày Đay phát hiện {result.reasons.length} căn cứ cần bác
+                    sĩ thăm khám trực tiếp.
+                  </Text>
+                </View>
+              </SlideHeroBanner>
+            </View>
           ) : (
-            <>
-              <LargeButton
-                testID="risk-warning-continue-button"
-                label="Tiếp tục khai báo bệnh án"
-                variant="primary"
-                onPress={handleContinue}
-              />
-              <LargeButton
-                testID="risk-warning-open-branches-button"
-                label="Xem cơ sở y tế gần nhất"
-                variant="outline"
-                onPress={handleOpenBranches}
-              />
-            </>
+            <View testID="risk-warning-standard-card">
+              <SlideHeroBanner
+                tone="teal"
+                eyebrow="HỆ THỐNG TỰ ĐỘNG ĐÁNH GIÁ"
+                badgeLabel="AUTO"
+                title="Chưa ghi nhận yếu tố nguy cơ cao"
+                subtitle="Từ thông tin sàng lọc trên Dr Mày Đay, chưa phát hiện yếu tố nguy cơ nhập viện. Bạn có thể tiếp tục khai báo bệnh án hoặc kiểm tra cơ sở y tế gần nhất khi cần."
+              >
+                <View style={styles.heroMetaStack}>
+                  <View
+                    testID="risk-warning-level-badge"
+                    style={styles.heroLevelPill}
+                  >
+                    <Text style={styles.heroLevelText}>
+                      Nguy cơ thông thường
+                    </Text>
+                  </View>
+                </View>
+              </SlideHeroBanner>
+            </View>
           )}
+
+          {isHighRisk ? (
+            <View
+              testID="risk-warning-reasons-card"
+              style={styles.reasonsSection}
+            >
+              <View style={styles.reasonsHeader}>
+                <Text style={styles.reasonsEyebrow}>CĂN CỨ CẢNH BÁO</Text>
+                <SlidePillBadge
+                  testID="risk-warning-reasons-count-badge"
+                  label={`${result.reasons.length} yếu tố`}
+                  variant="new"
+                />
+              </View>
+
+              <View style={styles.reasonList}>
+                {result.reasons.map(reason => (
+                  <View
+                    key={reason.code}
+                    testID={`risk-reason-item-${reason.code}`}
+                    style={styles.reasonCard}
+                  >
+                    <View style={styles.redDot} />
+                    <View style={styles.reasonTextCol}>
+                      <View style={styles.reasonTitleRow}>
+                        <Text style={styles.reasonItemTitle}>
+                          {reason.title}
+                        </Text>
+                        <SlidePillBadge
+                          label={SOURCE_LABELS[reason.source]}
+                          variant="neutral"
+                        />
+                      </View>
+                      {reason.detail ? (
+                        <Text style={styles.reasonItemDetail}>
+                          {reason.detail}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          <SlideNoteCallout
+            testID="risk-warning-disclaimer"
+            variant="sand"
+            body={RISK_ASSESSMENT_DISCLAIMER}
+          />
         </View>
-      </View>
+      </SlideFlowShell>
 
       <NearestBranchSheet
         visible={branchSheetVisible}
         onClose={handleCloseBranches}
       />
-    </ScreenContainer>
+    </>
   );
 }
 
-function createStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    stack: {
-      gap: theme.spacing.md,
-      paddingBottom: theme.spacing.xl,
-    },
-    badgeRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: theme.spacing.xs,
-    },
-    highRiskCard: {
-      backgroundColor: theme.colors.dangerSurface,
-      borderColor: theme.colors.dangerBorder,
-      gap: theme.spacing.sm,
-    },
-    highRiskTitle: {
-      color: theme.colors.dangerText,
-      fontSize: theme.typography.title,
-      lineHeight: theme.typography.lineHeight.title,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    highRiskBody: {
-      color: theme.colors.dangerText,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    standardCard: {
-      gap: theme.spacing.sm,
-    },
-    standardTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.title,
-      lineHeight: theme.typography.lineHeight.title,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    standardBody: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    reasonsCard: {
-      gap: theme.spacing.smd,
-    },
-    reasonsHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      flexWrap: 'wrap',
-      gap: theme.spacing.sm,
-    },
-    inlineBadge: {
-      alignSelf: 'flex-start',
-      flexShrink: 0,
-    },
-    reasonsTitleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.xs,
-      flex: 1,
-    },
-    reasonsTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.button,
-      lineHeight: theme.typography.lineHeight.button,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    reasonList: {
-      gap: theme.spacing.sm,
-    },
-    reasonItem: {
-      backgroundColor: theme.colors.surfaceSubtle,
-      borderColor: theme.colors.border,
-      borderWidth: 1,
-      borderRadius: theme.radii.md,
-      padding: theme.spacing.smd,
-      gap: theme.spacing.xs,
-    },
-    reasonItemHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      flexWrap: 'wrap',
-      gap: theme.spacing.xs,
-    },
-    reasonItemTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-      flexShrink: 1,
-    },
-    reasonItemDetail: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    actions: {
-      gap: theme.spacing.smd,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  stack: {
+    gap: 16,
+    paddingBottom: 8,
+  },
+  heroMetaStack: {
+    gap: 8,
+  },
+  heroLevelPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: SLIDE_COLORS.onSolidBadgeBg,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  heroLevelText: {
+    color: SLIDE_COLORS.onSolid,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  heroSummaryText: {
+    color: SLIDE_COLORS.onSolidMuted,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  reasonsSection: {
+    gap: 10,
+  },
+  reasonsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  reasonsEyebrow: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: SLIDE_TYPOGRAPHY.eyebrow.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.eyebrow.lineHeight,
+    letterSpacing: SLIDE_TYPOGRAPHY.eyebrow.letterSpacing,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    textTransform: 'uppercase',
+  },
+  reasonList: {
+    gap: 10,
+  },
+  reasonCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: SLIDE_COLORS.surface,
+    borderColor: SLIDE_COLORS.border,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  redDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: SLIDE_COLORS.danger,
+    marginTop: 7,
+    flexShrink: 0,
+  },
+  reasonTextCol: {
+    flex: 1,
+    gap: 4,
+  },
+  reasonTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  reasonItemTitle: {
+    flexShrink: 1,
+    color: SLIDE_COLORS.text,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+  },
+  reasonItemDetail: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  footerActions: {
+    gap: 4,
+  },
+  dangerPrimaryBtn: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    backgroundColor: SLIDE_COLORS.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  tealPrimaryBtn: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    backgroundColor: SLIDE_COLORS.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  solidBtnLabel: {
+    color: SLIDE_COLORS.onSolid,
+    fontSize: SLIDE_TYPOGRAPHY.button.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.button.lineHeight,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  tealTextLinkBtn: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  tealTextLinkLabel: {
+    color: SLIDE_COLORS.teal,
+    fontSize: 15,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+});
