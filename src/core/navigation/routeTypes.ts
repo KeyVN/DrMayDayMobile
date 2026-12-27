@@ -11,12 +11,19 @@ export interface PatientSearchCriteria {
   maxYear: string;
 }
 export type AuthStackParamList = {
+  Welcome: undefined;
   Login: undefined;
   Signup: undefined;
   ForgotPassword: undefined;
   OtpResetPassword: { phone?: string; email?: string } | undefined;
   RedAlertScreening:
-    | { returnTo?: 'Login' | 'ClassifyStart' | 'MedicalRecordHistory' }
+    | {
+        returnTo?:
+          | 'Login'
+          | 'Signup'
+          | 'ClassifyStart'
+          | 'MedicalRecordHistory';
+      }
     | undefined;
 };
 

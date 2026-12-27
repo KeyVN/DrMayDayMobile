@@ -21,7 +21,11 @@ const initialMetrics = {
   insets: { top: 44, left: 0, right: 0, bottom: 34 },
 };
 
-function renderAuthNavigator() {
+import type { AuthStackParamList } from '../../../src/core/navigation/routeTypes';
+
+function renderAuthNavigator(
+  initialRouteName: keyof AuthStackParamList = 'Login',
+) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: 0 },
@@ -33,7 +37,7 @@ function renderAuthNavigator() {
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
           <NavigationContainer>
-            <AuthNavigator />
+            <AuthNavigator initialRouteName={initialRouteName} />
           </NavigationContainer>
         </QueryClientProvider>
       </ThemeProvider>
@@ -540,6 +544,48 @@ describe('Core Auth UI & AuthNavigator (LoginScreen)', () => {
     const signupBtn = tree!.root.findByProps({ testID: 'login-signup-button' });
     const footerStyle = StyleSheet.flatten(signupBtn.parent?.props.style);
     expect(footerStyle?.paddingBottom).toBeGreaterThanOrEqual(24);
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('defaults AuthNavigator to WelcomeScreen and routes to Login and RedAlertScreening', async () => {
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator('Welcome');
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'auth-welcome-screen' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'welcome-login-btn' }).props.onPress();
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.unmount();
+    });
+
+    await act(async () => {
+      tree = renderAuthNavigator('Welcome');
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'welcome-red-alert-btn' })
+        .props.onPress();
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'red-alert-screening-screen' })
+        .length,
+    ).toBeGreaterThan(0);
 
     await act(async () => {
       tree!.unmount();
