@@ -5,6 +5,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
@@ -38,6 +39,20 @@ import { KeyValueRow } from '../../../core/ui/V3DataDisplay';
 import { WarmCard } from '../../../core/ui/WarmCard';
 import { useLogoutMutation } from '../../auth/hooks/useAuthActions';
 import { requestLibraryAccess } from '../../media/services/mediaPermissions';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideNoteCallout,
+  SlidePillBadge,
+} from '../../patient-screening/ui';
+import {
+  PATIENT_CAREER_OPTIONS,
+  loadPatientLocalBiometrics,
+  migratePendingPatientLocalBiometrics,
+  savePatientLocalBiometrics,
+  validatePatientBiometricsInput,
+} from '../storage/patientLocalBiometricsStore';
 import {
   createProfileFormSchema,
   type ProfileFormValues,
@@ -144,6 +159,36 @@ function formValuesToPayload(
   };
 }
 
+function normalizeCareerKey(value?: string | null): string {
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function deduplicateAddressText(raw?: string | null): string {
+  if (!raw) {
+    return '';
+  }
+  const seen = new Set<string>();
+  const uniqueParts: string[] = [];
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const key = normalizeCareerKey(trimmed);
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueParts.push(trimmed);
+    }
+  }
+  return uniqueParts.join(', ');
+}
+
 export function ProfileScreen({
   navigation,
 }: ProfileScreenProps): React.JSX.Element {
@@ -156,8 +201,17 @@ export function ProfileScreen({
   const isDoctor = role === 'DOCTOR';
   const logoutMutation = useLogoutMutation();
   const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null);
+  const [hisCode, setHisCode] = useState('');
+  const [heightText, setHeightText] = useState('');
+  const [weightText, setWeightText] = useState('');
+  const [biometricsErrors, setBiometricsErrors] = useState<{
+    heightCm?: string;
+    weightKg?: string;
+  }>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const patientUserId = !isDoctor ? sessionUser?.id?.trim() ?? '' : '';
 
   const schema = useMemo(() => createProfileFormSchema(), []);
 
@@ -165,11 +219,15 @@ export function ProfileScreen({
     control,
     handleSubmit,
     reset,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<ProfileFormValues>({
     defaultValues: EMPTY_FORM_VALUES,
     resolver: zodResolver(schema),
   });
+
+  const watchedCareer = watch('career');
 
   const profileQuery = useQuery({
     queryKey: PROFILE_QUERY_KEY,
@@ -188,6 +246,46 @@ export function ProfileScreen({
       setSelectedBranchId(profileQuery.data.branchId ?? null);
     }
   }, [profileQuery.data, reset]);
+
+  useEffect(() => {
+    if (isDoctor) {
+      return;
+    }
+    const resolvedId = patientUserId || profileQuery.data?.id?.trim() || '';
+    if (!resolvedId) {
+      return;
+    }
+    const stored =
+      loadPatientLocalBiometrics(resolvedId) ??
+      migratePendingPatientLocalBiometrics(
+        resolvedId,
+        sessionUser?.phone ?? null,
+      );
+    if (!stored) {
+      return;
+    }
+    setHisCode(stored.hisCode ?? '');
+    setHeightText(
+      stored.heightCm !== null && stored.heightCm !== undefined
+        ? String(stored.heightCm)
+        : '',
+    );
+    setWeightText(
+      stored.weightKg !== null && stored.weightKg !== undefined
+        ? String(stored.weightKg)
+        : '',
+    );
+    if (stored.career && !profileQuery.data?.career?.trim()) {
+      setValue('career', stored.career, { shouldDirty: false });
+    }
+  }, [
+    isDoctor,
+    patientUserId,
+    profileQuery.data?.career,
+    profileQuery.data?.id,
+    sessionUser?.phone,
+    setValue,
+  ]);
 
   const branches: BranchSummary[] = branchesQuery.data ?? [];
   const selectedBranchName =
@@ -343,6 +441,34 @@ export function ProfileScreen({
   const onSubmit = handleSubmit(values => {
     setSuccessMessage(null);
     setSubmitError(null);
+    if (!isDoctor) {
+      const bioValidation = validatePatientBiometricsInput({
+        heightText,
+        weightText,
+      });
+      if (!bioValidation.valid) {
+        setBiometricsErrors({
+          heightCm: bioValidation.heightError,
+          weightKg: bioValidation.weightError,
+        });
+        return;
+      }
+      setBiometricsErrors({});
+      const resolvedId = patientUserId || profileQuery.data?.id?.trim() || '';
+      if (resolvedId) {
+        const trimmedHis = hisCode.trim();
+        try {
+          savePatientLocalBiometrics(resolvedId, {
+            hisCode: trimmedHis.length > 0 ? trimmedHis : null,
+            heightCm: bioValidation.heightCm,
+            weightKg: bioValidation.weightKg,
+            career: values.career.trim() || null,
+          });
+        } catch {
+          // Local biometrics save must not leak unknown fields to server payload.
+        }
+      }
+    }
     updateMutation.mutate(
       formValuesToPayload(values, {
         isDoctor,
@@ -461,7 +587,7 @@ export function ProfileScreen({
                 <Text style={styles.summaryMeta} numberOfLines={2}>
                   {isDoctor
                     ? selectedBranchName ?? 'Cập nhật chi nhánh công tác'
-                    : profileQuery.data?.fullAddress ||
+                    : deduplicateAddressText(profileQuery.data?.fullAddress) ||
                       'Quản lý thông tin hành chính & BHYT'}
                 </Text>
               </View>
@@ -573,6 +699,146 @@ export function ProfileScreen({
             style={styles.bannerGap}
           />
 
+          {!isDoctor ? (
+            <View
+              testID="profile-slide-biometrics-card"
+              style={styles.slideCard}
+            >
+              <View style={styles.slideCardHeader}>
+                <Text style={styles.slideEyebrow}>THÔNG TIN HÀNH CHÍNH</Text>
+                <SlidePillBadge label="BA MẠN · A1" variant="neutral" />
+              </View>
+
+              <View style={styles.slideFieldBlock}>
+                <Text style={styles.slideLabel}>MÃ BỆNH NHÂN HIS</Text>
+                <TextInput
+                  testID="profile-input-hisCode"
+                  value={hisCode}
+                  onChangeText={setHisCode}
+                  placeholder="DL-2026-0••••"
+                  placeholderTextColor={SLIDE_COLORS.textDisabled}
+                  autoCapitalize="characters"
+                  style={[
+                    styles.slideInput,
+                    hisCode.trim().length > 0
+                      ? styles.slideInputTealActive
+                      : null,
+                  ]}
+                />
+              </View>
+
+              <View style={styles.slideTwoColRow}>
+                <View style={styles.slideHalfCol}>
+                  <Text style={styles.slideLabel}>CHIỀU CAO (cm)</Text>
+                  <TextInput
+                    testID="profile-input-heightCm"
+                    value={heightText}
+                    onChangeText={text => {
+                      setHeightText(text);
+                      if (biometricsErrors.heightCm) {
+                        setBiometricsErrors(prev => ({
+                          ...prev,
+                          heightCm: undefined,
+                        }));
+                      }
+                    }}
+                    placeholder="158"
+                    placeholderTextColor={SLIDE_COLORS.textDisabled}
+                    keyboardType="decimal-pad"
+                    style={[
+                      styles.slideInput,
+                      biometricsErrors.heightCm ? styles.slideInputError : null,
+                    ]}
+                  />
+                  {biometricsErrors.heightCm ? (
+                    <Text
+                      testID="profile-input-heightCm-error"
+                      style={styles.slideErrorText}
+                    >
+                      {biometricsErrors.heightCm}
+                    </Text>
+                  ) : null}
+                </View>
+
+                <View style={styles.slideHalfCol}>
+                  <Text style={styles.slideLabel}>CÂN NẶNG (kg)</Text>
+                  <TextInput
+                    testID="profile-input-weightKg"
+                    value={weightText}
+                    onChangeText={text => {
+                      setWeightText(text);
+                      if (biometricsErrors.weightKg) {
+                        setBiometricsErrors(prev => ({
+                          ...prev,
+                          weightKg: undefined,
+                        }));
+                      }
+                    }}
+                    placeholder="52"
+                    placeholderTextColor={SLIDE_COLORS.textDisabled}
+                    keyboardType="decimal-pad"
+                    style={[
+                      styles.slideInput,
+                      biometricsErrors.weightKg ? styles.slideInputError : null,
+                    ]}
+                  />
+                  {biometricsErrors.weightKg ? (
+                    <Text
+                      testID="profile-input-weightKg-error"
+                      style={styles.slideErrorText}
+                    >
+                      {biometricsErrors.weightKg}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+
+              <View style={styles.slideFieldBlock}>
+                <Text style={styles.slideLabel}>NGHỀ NGHIỆP</Text>
+                <View style={styles.slideCareerChipsWrap}>
+                  {PATIENT_CAREER_OPTIONS.map((option, index) => {
+                    const selected =
+                      normalizeCareerKey(watchedCareer) ===
+                      normalizeCareerKey(option);
+                    return (
+                      <Pressable
+                        key={option}
+                        testID={`profile-career-chip-${index}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        onPress={() =>
+                          setValue('career', option, { shouldDirty: true })
+                        }
+                        style={({ pressed }) => [
+                          styles.slideCareerChip,
+                          selected ? styles.slideCareerChipSelected : null,
+                          pressed ? styles.avatarActionButtonPressed : null,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.slideCareerChipText,
+                            selected
+                              ? styles.slideCareerChipTextSelected
+                              : null,
+                          ]}
+                        >
+                          {option}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <SlideNoteCallout
+                testID="profile-his-note"
+                variant="teal"
+                body="Dân tộc, địa chỉ, BHYT, người nhà... lấy tự động từ hệ thống His — không hỏi lại."
+              />
+            </View>
+          ) : null}
+
           <WarmCard style={styles.groupCard}>
             <Text style={styles.sectionTitle}>Thông tin cá nhân</Text>
 
@@ -601,7 +867,11 @@ export function ProfileScreen({
                 name="gender"
                 render={({ field: { value, onChange } }) => (
                   <SegmentedControl
-                    options={GENDER_OPTIONS}
+                    options={
+                      !isDoctor && value !== 'other'
+                        ? GENDER_OPTIONS.filter(opt => opt.value !== 'other')
+                        : GENDER_OPTIONS
+                    }
                     value={value}
                     onChange={onChange}
                     variant="grid"
@@ -623,44 +893,9 @@ export function ProfileScreen({
                   onChangeText={onChange}
                   onBlur={onBlur}
                   errorMessage={errors.yearOfBirth?.message}
-                  containerStyle={!isDoctor ? styles.fieldGap : undefined}
                 />
               )}
             />
-
-            {!isDoctor ? (
-              <>
-                <Controller
-                  control={control}
-                  name="career"
-                  render={({ field: { value, onChange, onBlur } }) => (
-                    <FormField
-                      testID="profile-input-career"
-                      label="Nghề nghiệp"
-                      value={value}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                      placeholder="Nhập nghề nghiệp"
-                      containerStyle={styles.fieldGap}
-                    />
-                  )}
-                />
-
-                <Controller
-                  control={control}
-                  name="ethnic"
-                  render={({ field: { value, onChange, onBlur } }) => (
-                    <FormField
-                      testID="profile-input-ethnic"
-                      label="Dân tộc"
-                      value={value}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                    />
-                  )}
-                />
-              </>
-            ) : null}
           </WarmCard>
 
           <WarmCard style={styles.groupCard}>
@@ -1079,6 +1314,111 @@ function createStyles(theme: ThemeTokens) {
       lineHeight: theme.typography.lineHeight.caption,
       fontFamily: theme.typography.fontFamily.regular,
       marginTop: theme.spacing.xxs,
+    },
+    slideCard: {
+      backgroundColor: SLIDE_COLORS.background,
+      borderRadius: SLIDE_METRICS.radiusCard,
+      borderWidth: SLIDE_METRICS.defaultBorderWidth,
+      borderColor: SLIDE_COLORS.border,
+      padding: 16,
+      gap: 12,
+      marginBottom: theme.spacing.md,
+    },
+    slideCardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    slideEyebrow: {
+      color: SLIDE_COLORS.teal,
+      fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+      fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+      fontSize: SLIDE_TYPOGRAPHY.eyebrow.fontSize,
+      lineHeight: SLIDE_TYPOGRAPHY.eyebrow.lineHeight,
+      letterSpacing: SLIDE_TYPOGRAPHY.eyebrow.letterSpacing,
+      textTransform: 'uppercase',
+    },
+    slideFieldBlock: {
+      gap: 6,
+    },
+    slideTwoColRow: {
+      flexDirection: 'row',
+      gap: 12,
+      alignItems: 'flex-start',
+    },
+    slideHalfCol: {
+      flex: 1,
+      gap: 6,
+    },
+    slideLabel: {
+      color: SLIDE_COLORS.textMuted,
+      fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+      fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+      fontSize: 11,
+      lineHeight: 15,
+      letterSpacing: 0.6,
+      textTransform: 'uppercase',
+    },
+    slideInput: {
+      minHeight: SLIDE_METRICS.touchMin,
+      borderRadius: SLIDE_METRICS.radiusCard,
+      borderWidth: SLIDE_METRICS.defaultBorderWidth,
+      borderColor: SLIDE_COLORS.border,
+      backgroundColor: SLIDE_COLORS.surface,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      color: SLIDE_COLORS.text,
+      fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+      fontSize: SLIDE_TYPOGRAPHY.body.fontSize,
+      lineHeight: SLIDE_TYPOGRAPHY.body.lineHeight,
+    },
+    slideInputTealActive: {
+      borderColor: SLIDE_COLORS.teal,
+      borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    },
+    slideInputError: {
+      borderColor: SLIDE_COLORS.danger,
+      borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    },
+    slideErrorText: {
+      color: SLIDE_COLORS.danger,
+      fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+      fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+      fontSize: 12,
+      lineHeight: 16,
+    },
+    slideCareerChipsWrap: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+    },
+    slideCareerChip: {
+      minHeight: 38,
+      borderRadius: SLIDE_METRICS.radiusBadge,
+      borderWidth: SLIDE_METRICS.defaultBorderWidth,
+      borderColor: SLIDE_COLORS.border,
+      backgroundColor: SLIDE_COLORS.surface,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      justifyContent: 'center',
+    },
+    slideCareerChipSelected: {
+      borderColor: SLIDE_COLORS.teal,
+      borderWidth: SLIDE_METRICS.selectedBorderWidth,
+      backgroundColor: SLIDE_COLORS.tealSoft,
+    },
+    slideCareerChipText: {
+      color: SLIDE_COLORS.textSecondary,
+      fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+      fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+      fontSize: 13,
+      lineHeight: 18,
+    },
+    slideCareerChipTextSelected: {
+      color: SLIDE_COLORS.tealDark,
+      fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+      fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
     },
   });
 }

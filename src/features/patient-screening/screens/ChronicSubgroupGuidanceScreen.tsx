@@ -1,58 +1,37 @@
-import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
-import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
-import {
-  AlertBox,
-  FilterChip,
-  LargeButton,
-  ScreenContainer,
-  SectionHeader,
-  StatusBadge,
-  WarmCard,
-} from '../../../core/ui';
 import {
   CHRONIC_GUIDANCE_COPY,
   CHRONIC_SCALE_DEFINITIONS,
-  CHRONIC_SUBGROUP_ORDER,
   CHRONIC_SUBGROUPS,
   resolveChronicSubgroup,
   type ChronicSubgroupKey,
-  type SubgroupAccentColorKey,
 } from '../content/chronicSubgroupContent';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideFlowShell,
+  SlideHeroBanner,
+  SlideNoteCallout,
+} from '../ui';
 
 export type ChronicSubgroupGuidanceScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
   'ChronicSubgroupGuidance'
 >;
 
-function getAccentColor(
-  accentKey: SubgroupAccentColorKey,
-  theme: ThemeTokens,
-): string {
-  const map: Record<SubgroupAccentColorKey, string> = {
-    primary: theme.colors.primary,
-    warning: theme.colors.warning,
-    info: theme.colors.info,
-    danger: theme.colors.danger,
-  };
-  return map[accentKey];
-}
-
 export function ChronicSubgroupGuidanceScreen({
   navigation,
   route,
 }: ChronicSubgroupGuidanceScreenProps): React.JSX.Element {
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
-
-  const [selectedSubgroup, setSelectedSubgroup] = useState<ChronicSubgroupKey>(
-    () => resolveChronicSubgroup(route.params?.initialSubgroup),
+  const [selectedSubgroup] = useState<ChronicSubgroupKey>(() =>
+    resolveChronicSubgroup(route.params?.initialSubgroup),
   );
 
   const activeSubgroup = CHRONIC_SUBGROUPS[selectedSubgroup];
-  const accentColor = getAccentColor(activeSubgroup.accentColorKey, theme);
 
   const handleStartQuestionnaire = () => {
     const templateId = route.params?.templateId;
@@ -63,262 +42,233 @@ export function ChronicSubgroupGuidanceScreen({
     navigation.navigate('CreateMedicalRecord');
   };
 
-  const handleDefer = () => {
-    navigation.navigate('MedicalRecordHistory');
-  };
-
   return (
-    <ScreenContainer
+    <SlideFlowShell
       testID="chronic-subgroup-guidance-screen"
-      edges={['left', 'right']}
-      showOfflineBanner={false}
+      tone="ink"
+      footerExtra={
+        <View style={styles.footerButtons}>
+          <Pressable
+            testID="chronic-start-questionnaire-btn"
+            accessibilityRole="button"
+            onPress={handleStartQuestionnaire}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.primaryButtonText}>
+              {CHRONIC_GUIDANCE_COPY.ctaLabel}
+            </Text>
+          </Pressable>
+        </View>
+      }
     >
-      <WarmCard variant="hero" style={styles.sectionGap}>
-        <Text style={styles.heroEyebrow}>
-          {CHRONIC_GUIDANCE_COPY.heroEyebrow}
-        </Text>
-        <Text style={styles.heroTitle}>{CHRONIC_GUIDANCE_COPY.heroTitle}</Text>
-        <Text style={styles.heroSubtitle}>
-          {CHRONIC_GUIDANCE_COPY.heroSubtitle}
-        </Text>
-      </WarmCard>
-
-      <Text style={styles.selectorLabel}>
-        {CHRONIC_GUIDANCE_COPY.selectorLabel}
-      </Text>
-      <View
-        testID="chronic-subgroup-chip-group"
-        style={styles.chipRow}
-      >
-        {CHRONIC_SUBGROUP_ORDER.map(key => {
-          const item = CHRONIC_SUBGROUPS[key];
-          return (
-            <FilterChip
-              key={key}
-              testID={`subgroup-chip-${key}`}
-              label={item.shortLabel}
-              selected={selectedSubgroup === key}
-              tone="teal"
-              onPress={() => setSelectedSubgroup(key)}
-            />
-          );
-        })}
+      <View style={styles.sectionGap}>
+        <SlideHeroBanner
+          testID="chronic-subgroup-detail-card"
+          tone="ink"
+          eyebrow={CHRONIC_GUIDANCE_COPY.heroEyebrow}
+          title={activeSubgroup.heroTitle}
+          subtitle={activeSubgroup.heroSubtitle}
+        />
       </View>
 
-      <WarmCard
-        testID="chronic-subgroup-detail-card"
-        accentColor={accentColor}
-        style={styles.sectionGap}
-      >
-        <View style={styles.cardHeaderRow}>
-          <StatusBadge
-            testID="chronic-subgroup-badge"
-            label={activeSubgroup.badgeLabel}
-            tone={activeSubgroup.badgeTone}
-          />
-        </View>
-        <Text
-          testID="chronic-subgroup-title"
-          style={styles.subgroupTitle}
-        >
-          {activeSubgroup.title}
-        </Text>
-        <Text style={styles.subgroupSubtitle}>{activeSubgroup.subtitle}</Text>
-        <Text style={styles.recommendationText}>
-          {activeSubgroup.recommendation}
-        </Text>
-      </WarmCard>
-
-      <AlertBox
-        testID="chronic-subgroup-alert"
-        tone={activeSubgroup.alertTone}
-        title={activeSubgroup.alertTitle}
-        message={activeSubgroup.alertMessage}
-        style={styles.sectionGap}
-      />
-
-      <SectionHeader
-        title={CHRONIC_GUIDANCE_COPY.scalesSectionTitle}
-        rightAccessory={
-          <StatusBadge
-            label={`${activeSubgroup.scales.length} thang điểm`}
-            tone="neutral"
-          />
-        }
-        style={styles.scalesHeader}
-      />
-
+      <Text style={styles.eyebrow}>
+        {CHRONIC_GUIDANCE_COPY.scalesSectionTitle}
+      </Text>
       <View style={styles.scaleList}>
         {activeSubgroup.scales.map(scaleKey => {
           const scale = CHRONIC_SCALE_DEFINITIONS[scaleKey];
           return (
-            <WarmCard
+            <View
               key={scale.key}
               testID={`chronic-scale-card-${scale.key}`}
-              variant="subtle"
-              style={styles.scaleCard}
+              style={styles.scaleRow}
             >
-              <View style={styles.scaleTopRow}>
-                <Text style={styles.scaleCode}>{scale.key}</Text>
-                <StatusBadge
-                  label={scale.durationOrCount}
-                  tone={scale.badgeTone}
-                />
-              </View>
-              <Text style={styles.scaleName}>{scale.name}</Text>
-              <Text style={styles.scaleSummary}>{scale.summary}</Text>
-            </WarmCard>
+              <Text style={styles.scaleRowLabel}>{scale.rowLabel}</Text>
+              <Text style={styles.scaleRowMeta}>{scale.rowMeta}</Text>
+            </View>
           );
         })}
       </View>
 
-      <AlertBox
-        testID="chronic-medical-disclaimer"
-        tone="info"
-        message={CHRONIC_GUIDANCE_COPY.medicalDisclaimer}
-        style={styles.sectionGap}
-      />
+      <View style={styles.disclaimerWrap}>
+        <SlideNoteCallout
+          testID="chronic-medical-disclaimer"
+          variant="sand"
+          body={CHRONIC_GUIDANCE_COPY.medicalDisclaimer}
+        />
+      </View>
 
       <Text testID="chronic-prefill-note" style={styles.prefillNote}>
         {CHRONIC_GUIDANCE_COPY.prefillNote}
       </Text>
-
-      <View style={styles.actionsContainer}>
-        <LargeButton
-          testID="chronic-start-questionnaire-btn"
-          label={CHRONIC_GUIDANCE_COPY.ctaLabel}
-          variant="primary"
-          onPress={handleStartQuestionnaire}
-        />
-        <LargeButton
-          testID="chronic-defer-btn"
-          label="Để sau"
-          variant="surface"
-          onPress={handleDefer}
-        />
-      </View>
-    </ScreenContainer>
+    </SlideFlowShell>
   );
 }
 
-function createStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    sectionGap: {
-      marginBottom: theme.spacing.md,
-    },
-    heroEyebrow: {
-      color: theme.colors.primaryBorder,
-      fontSize: theme.typography.small,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      marginBottom: theme.spacing.xs,
-    },
-    heroTitle: {
-      color: theme.colors.onSecondary,
-      fontSize: theme.typography.heading,
-      lineHeight: theme.typography.lineHeight.heading,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      marginBottom: theme.spacing.xs,
-    },
-    heroSubtitle: {
-      color: theme.colors.borderSubtle,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.regular,
-      fontWeight: theme.typography.fontWeight.regular,
-    },
-    selectorLabel: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.caption,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      marginBottom: theme.spacing.sm,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: theme.spacing.sm,
-      marginBottom: theme.spacing.md,
-    },
-    cardHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: theme.spacing.sm,
-    },
-    subgroupTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.title,
-      lineHeight: theme.typography.lineHeight.title,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      marginBottom: theme.spacing.xxs,
-    },
-    subgroupSubtitle: {
-      color: theme.colors.primary,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-      marginBottom: theme.spacing.sm,
-    },
-    recommendationText: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.regular,
-      fontWeight: theme.typography.fontWeight.regular,
-    },
-    scalesHeader: {
-      marginBottom: theme.spacing.sm,
-    },
-    scaleList: {
-      gap: theme.spacing.sm,
-      marginBottom: theme.spacing.md,
-    },
-    scaleCard: {
-      padding: theme.spacing.smd,
-    },
-    scaleTopRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: theme.spacing.sm,
-      marginBottom: theme.spacing.xs,
-    },
-    scaleCode: {
-      color: theme.colors.text,
-      fontSize: theme.typography.body,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    scaleName: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-      marginBottom: theme.spacing.xxs,
-    },
-    scaleSummary: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-      fontWeight: theme.typography.fontWeight.regular,
-    },
-    prefillNote: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-      textAlign: 'center',
-      marginBottom: theme.spacing.smd,
-    },
-    actionsContainer: {
-      gap: theme.spacing.smd,
-      marginBottom: theme.spacing.lg,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  sectionGap: {
+    marginBottom: 18,
+  },
+  eyebrow: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.eyebrow.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.eyebrow.lineHeight,
+    letterSpacing: SLIDE_TYPOGRAPHY.eyebrow.letterSpacing,
+    textTransform: 'uppercase',
+    marginBottom: 10,
+  },
+  scaleList: {
+    gap: 10,
+    marginBottom: 20,
+  },
+  scaleRow: {
+    minHeight: SLIDE_METRICS.touchMin,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    backgroundColor: SLIDE_COLORS.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  scaleRowLabel: {
+    flex: 1,
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+    fontSize: SLIDE_TYPOGRAPHY.body.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.body.lineHeight,
+  },
+  scaleRowMeta: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 14,
+  },
+  chip: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  chipDefault: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+  },
+  chipSelected: {
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.ink,
+    backgroundColor: SLIDE_COLORS.inkSoft,
+  },
+  chipText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  chipTextDefault: {
+    color: SLIDE_COLORS.textSecondary,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  chipTextSelected: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  detailSummary: {
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    backgroundColor: SLIDE_COLORS.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 12,
+  },
+  detailBadgeRow: {
+    marginBottom: 8,
+  },
+  subgroupTitle: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 16,
+    lineHeight: 22,
+    marginBottom: 4,
+  },
+  subgroupSubtitle: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.regular,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  disclaimerWrap: {
+    marginBottom: 12,
+  },
+  prefillNote: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  footerButtons: {
+    gap: 10,
+  },
+  primaryButton: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    backgroundColor: SLIDE_COLORS.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
+  primaryButtonText: {
+    color: SLIDE_COLORS.onSolid,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.button.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.button.lineHeight,
+  },
+  secondaryButton: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  secondaryButtonText: {
+    color: SLIDE_COLORS.textSecondary,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: SLIDE_TYPOGRAPHY.optionLabel.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.optionLabel.lineHeight,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+});

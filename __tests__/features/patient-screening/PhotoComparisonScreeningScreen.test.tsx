@@ -261,6 +261,14 @@ describe('PhotoComparisonScreeningScreen', () => {
       screen.getByTestId('photo-outcome-worsening_rapidly'),
     );
     expect(screen.getByTestId('photo-comparison-worsening-alert')).toBeTruthy();
+    expect(screen.getByText('ĐỐI CHIẾU ẢNH')).toBeTruthy();
+    expect(screen.getByText('MỚI')).toBeTruthy();
+    expect(
+      screen.getByTestId('photo-outcome-worsening_rapidly'),
+    ).toHaveStyle({
+      backgroundColor: '#FDF2F0',
+      borderColor: '#C8402F',
+    });
 
     await fireEvent.changeText(
       screen.getByTestId('photo-comparison-note-input'),

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   ALLERGY_TRIGGER_GROUPS,
@@ -14,35 +14,24 @@ import {
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useSessionStore } from '../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
-import {
-  AlertBox,
-  AppIcon,
-  FilterChip,
-  FormField,
-  LargeButton,
-  ScreenContainer,
-  StatusBadge,
-  WarmCard,
-} from '../../../core/ui';
 import {
   loadScreeningDraft,
   patchScreeningDraft,
 } from '../storage/screeningDraftStore';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideFlowShell,
+  SlideNoteCallout,
+  SlidePillBadge,
+  SlideThreeLevelScale,
+} from '../ui';
 
 export type AllergyTriggerScreeningScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
   'AllergyTriggerScreening'
 >;
-
-type ExpandedGroupsState = Record<AllergyTriggerGroupKey, boolean>;
-
-const INITIAL_EXPANDED_GROUPS: ExpandedGroupsState = {
-  food: true,
-  medication: true,
-  insect: true,
-  other: true,
-};
 
 function cloneAllergyDraft(draft: AllergyTriggersDraft): AllergyTriggersDraft {
   return {
@@ -62,19 +51,27 @@ function hasGroupContent(
   groupKey: AllergyTriggerGroupKey,
 ): boolean {
   const group = draft[groupKey];
-  return Boolean(
-    group.suspectedAgent.trim() ||
-      group.exposureDuration.trim() ||
-      group.previousSimilarReaction !== 'unknown',
-  );
+  return Boolean(group.suspectedAgent.trim() || group.exposureDuration.trim());
 }
+
+const SLIDE_GROUP_LABELS: Record<AllergyTriggerGroupKey, string> = {
+  food: 'THỨC ĂN',
+  medication: 'THUỐC',
+  insect: 'CÔN TRÙNG ĐỐT / CHÍCH',
+  other: 'YẾU TỐ KHÁC',
+};
+
+const SLIDE_GROUP_PLACEHOLDERS: Record<AllergyTriggerGroupKey, string> = {
+  food: 'Tôm biển — nổi sau 30 phút',
+  medication: 'Tên thuốc và thời gian từ lúc dùng...',
+  insect: 'Loại và thời gian từ lúc bị đốt...',
+  other: 'Mỹ phẩm, hoá chất, phấn hoa...',
+};
 
 export function AllergyTriggerScreeningScreen({
   navigation,
   route,
 }: AllergyTriggerScreeningScreenProps): React.JSX.Element {
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
   const { isOffline } = useNetworkStatus();
   const sessionUser = useSessionStore(state => state.user);
 
@@ -89,8 +86,16 @@ export function AllergyTriggerScreeningScreen({
     return createEmptyAllergyTriggersDraft();
   });
 
-  const [expandedGroups, setExpandedGroups] = useState<ExpandedGroupsState>(
-    INITIAL_EXPANDED_GROUPS,
+  const [sharedReaction, setSharedReaction] = useState<ScreeningTriState>(
+    () => {
+      for (const group of ALLERGY_TRIGGER_GROUPS) {
+        const value = draft[group.key].previousSimilarReaction;
+        if (value && value !== 'unknown') {
+          return value;
+        }
+      }
+      return 'unknown';
+    },
   );
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -116,25 +121,18 @@ export function AllergyTriggerScreeningScreen({
     }));
   };
 
-  const updateGroupReaction = (
-    groupKey: AllergyTriggerGroupKey,
-    value: ScreeningTriState,
-  ) => {
+  const updateSharedReaction = (value: ScreeningTriState) => {
     setSaveError(null);
-    setDraft(prev => ({
-      ...prev,
-      [groupKey]: {
-        ...prev[groupKey],
-        previousSimilarReaction: value,
-      },
-    }));
-  };
-
-  const toggleGroupExpanded = (groupKey: AllergyTriggerGroupKey) => {
-    setExpandedGroups(prev => ({
-      ...prev,
-      [groupKey]: !prev[groupKey],
-    }));
+    setSharedReaction(value);
+    setDraft(prev => {
+      const next = cloneAllergyDraft(prev);
+      for (const group of ALLERGY_TRIGGER_GROUPS) {
+        if (next[group.key].suspectedAgent.trim().length > 0) {
+          next[group.key].previousSimilarReaction = value;
+        }
+      }
+      return next;
+    });
   };
 
   const toggleComorbidity = (key: ScreeningComorbidityKey) => {
@@ -189,174 +187,137 @@ export function AllergyTriggerScreeningScreen({
     navigation.goBack();
   };
 
+  const footerButton = (
+    <Pressable
+      testID="allergy-screening-continue-btn"
+      accessibilityRole="button"
+      onPress={handleContinue}
+      style={({ pressed }) => [
+        styles.primaryButton,
+        pressed ? styles.pressed : null,
+      ]}
+    >
+      <Text style={styles.primaryButtonLabel}>Tiếp tục</Text>
+    </Pressable>
+  );
+
   return (
-    <ScreenContainer
+    <SlideFlowShell
       testID="allergy-trigger-screening-screen"
-      edges={['left', 'right']}
-      isOffline={isOffline}
-      showOfflineBanner
+      tone="teal"
+      progress={0.85}
+      eyebrow="TIỀN SỬ DỊ NGUYÊN"
+      badges={<SlidePillBadge label="BA CẤP 3.1" variant="neutral" />}
+      title="Yếu tố nào bạn nghi ngờ gây ra đợt này?"
+      footerExtra={footerButton}
     >
       <View style={styles.contentStack}>
-        <WarmCard variant="summary" testID="allergy-screening-intro-card">
-          <View style={styles.introHeaderRow}>
-            <Text style={styles.eyebrow}>SÀNG LỌC BƯỚC 3</Text>
-            <StatusBadge
-              label={`${filledGroupCount}/4 nhóm đã khai`}
-              tone={filledGroupCount > 0 ? 'teal' : 'neutral'}
-            />
-          </View>
-          <Text style={styles.introTitle}>
-            Yếu tố dị nguyên, phản vệ & bệnh nền
-          </Text>
-          <Text style={styles.introBody}>
-            Khai báo các tác nhân bạn nghi ngờ gây đợt triệu chứng này. Nếu
-            không nghi ngờ hoặc chưa rõ, bạn có thể để trống và bấm Tiếp tục.
-          </Text>
-        </WarmCard>
-
-        {saveError ? (
-          <AlertBox
-            testID="allergy-screening-save-error"
-            tone="danger"
-            message={saveError}
+        {isOffline ? (
+          <SlideNoteCallout
+            testID="allergy-screening-offline-notice"
+            variant="sand"
+            body="Đang ngoại tuyến. Thông tin sàng lọc vẫn được lưu tạm an toàn trên thiết bị."
           />
         ) : null}
 
-        <View style={styles.sectionBlock}>
-          <Text style={styles.sectionTitle}>4 nhóm dị nguyên nghi ngờ</Text>
-          <Text style={styles.sectionCaption}>
-            Chạm tiêu đề mỗi thẻ để thu gọn nếu không liên quan.
-          </Text>
+        {saveError ? (
+          <SlideNoteCallout
+            testID="allergy-screening-save-error"
+            variant="danger"
+            body={saveError}
+          />
+        ) : null}
 
+        <View style={styles.groupsStack}>
           {ALLERGY_TRIGGER_GROUPS.map(group => {
             const groupDraft = draft[group.key];
-            const isExpanded = expandedGroups[group.key];
             const isFilled = hasGroupContent(draft, group.key);
 
             return (
-              <WarmCard
+              <View
                 key={group.key}
                 testID={`allergy-group-card-${group.key}`}
-                style={styles.groupCard}
+                style={styles.groupBlock}
               >
-                <Pressable
-                  testID={`allergy-group-toggle-${group.key}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: isExpanded }}
-                  accessibilityLabel={`${group.title}, ${
-                    isExpanded ? 'đang mở' : 'đang thu gọn'
-                  }`}
-                  onPress={() => toggleGroupExpanded(group.key)}
-                  style={({ pressed }) => [
-                    styles.groupHeader,
-                    pressed ? styles.pressed : null,
-                  ]}
-                >
-                  <View style={styles.groupHeaderTextWrap}>
-                    <View style={styles.groupTitleRow}>
-                      <Text style={styles.groupTitle}>{group.title}</Text>
-                      {isFilled ? (
-                        <StatusBadge label="Đã nhập" tone="teal" />
-                      ) : null}
-                    </View>
-                    <Text style={styles.groupSubtitle}>{group.subtitle}</Text>
-                  </View>
-                  <View style={styles.chevronWrap}>
-                    <AppIcon
-                      name={isExpanded ? 'chevron-left' : 'chevron-right'}
-                      size={theme.icon.md}
-                      color={theme.colors.textMuted}
-                    />
-                  </View>
-                </Pressable>
+                <View style={styles.groupLabelRow}>
+                  <Text style={styles.groupLabel}>
+                    {SLIDE_GROUP_LABELS[group.key]}
+                  </Text>
+                  {isFilled ? (
+                    <SlidePillBadge label="Đã nhập" variant="acute" />
+                  ) : null}
+                </View>
 
-                {isExpanded ? (
-                  <View style={styles.groupBody}>
-                    <FormField
-                      testID={`allergy-group-${group.key}-agent`}
-                      label={group.agentLabel}
-                      placeholder={group.agentPlaceholder}
-                      value={groupDraft.suspectedAgent}
-                      onChangeText={text =>
-                        updateGroupField(group.key, 'suspectedAgent', text)
-                      }
-                    />
-
-                    <FormField
-                      testID={`allergy-group-${group.key}-duration`}
-                      label={group.durationLabel}
-                      placeholder={group.durationPlaceholder}
-                      helperText={group.durationHelperText}
-                      value={groupDraft.exposureDuration}
-                      onChangeText={text =>
-                        updateGroupField(group.key, 'exposureDuration', text)
-                      }
-                    />
-
-                    <View style={styles.questionBlock}>
-                      <Text style={styles.questionLabel}>
-                        Bạn đã từng phản ứng tương tự với yếu tố này chưa?
-                      </Text>
-                      <View style={styles.chipWrap}>
-                        {SCREENING_TRI_STATE_OPTIONS.map(option => (
-                          <FilterChip
-                            key={option.value}
-                            testID={`allergy-group-${group.key}-reaction-${option.value}`}
-                            label={option.label}
-                            tone="teal"
-                            selected={
-                              groupDraft.previousSimilarReaction ===
-                              option.value
-                            }
-                            onPress={() =>
-                              updateGroupReaction(group.key, option.value)
-                            }
-                          />
-                        ))}
-                      </View>
-                    </View>
-                  </View>
-                ) : null}
-              </WarmCard>
+                <TextInput
+                  testID={`allergy-group-${group.key}-agent`}
+                  value={groupDraft.suspectedAgent}
+                  onChangeText={text =>
+                    updateGroupField(group.key, 'suspectedAgent', text)
+                  }
+                  placeholder={SLIDE_GROUP_PLACEHOLDERS[group.key]}
+                  placeholderTextColor={SLIDE_COLORS.textDisabled}
+                  style={styles.flatInput}
+                />
+              </View>
             );
           })}
         </View>
 
-        <WarmCard
-          testID="allergy-anaphylaxis-card"
-          style={styles.sectionCard}
+        <View
+          testID="allergy-shared-reaction-box"
+          style={styles.sandReactionBox}
         >
-          <Text style={styles.sectionTitle}>Tiền sử phản vệ / dị ứng nặng</Text>
-          <Text style={styles.sectionCaption}>
-            Bạn từng bị phản vệ (sốc phản vệ, khó thở, sưng môi/lưỡi, tụt huyết
-            áp) hoặc dị ứng nghiêm trọng trước đây chưa?
+          <Text style={styles.reactionQuestion}>
+            Bạn đã từng phản ứng tương tự với yếu tố này chưa?
           </Text>
+          <SlideThreeLevelScale
+            testID="allergy-shared-reaction"
+            options={SCREENING_TRI_STATE_OPTIONS}
+            value={sharedReaction}
+            tone="teal"
+            onChange={val => updateSharedReaction(val as ScreeningTriState)}
+          />
+        </View>
 
-          <View style={styles.chipWrap}>
-            {SCREENING_TRI_STATE_OPTIONS.map(option => (
-              <FilterChip
-                key={option.value}
-                testID={`anaphylaxis-history-${option.value}`}
-                label={option.label}
-                tone="teal"
-                selected={draft.hasAnaphylaxisHistory === option.value}
-                onPress={() => handleAnaphylaxisHistoryChange(option.value)}
-              />
-            ))}
+        <View style={styles.divider} />
+
+        <View
+          testID="allergy-anaphylaxis-card"
+          style={styles.extraSectionBlock}
+        >
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Tiền sử phản vệ / dị ứng</Text>
+            <SlidePillBadge
+              label={`${filledGroupCount}/4 nhóm`}
+              variant={filledGroupCount > 0 ? 'acute' : 'neutral'}
+            />
+          </View>
+          <View style={styles.sandReactionBox}>
+            <Text style={styles.reactionQuestion}>
+              Bạn từng bị phản vệ (khó thở, sưng môi/lưỡi, tụt huyết áp) hoặc dị
+              ứng nặng trước đây chưa?
+            </Text>
+            <SlideThreeLevelScale
+              testID="anaphylaxis-history"
+              options={SCREENING_TRI_STATE_OPTIONS}
+              value={draft.hasAnaphylaxisHistory}
+              tone="teal"
+              onChange={val =>
+                handleAnaphylaxisHistoryChange(val as ScreeningTriState)
+              }
+            />
           </View>
 
           {draft.hasAnaphylaxisHistory === 'yes' ? (
             <View style={styles.anaphylaxisDetailBlock}>
-              <AlertBox
+              <SlideNoteCallout
                 testID="anaphylaxis-detail-hint"
-                tone="warn"
+                variant="danger"
                 title="Lưu ý an toàn"
-                message="Nếu nhớ tác nhân gây phản vệ (thuốc, thức ăn, nọc ong...), hãy ghi rõ để bác sĩ đánh giá nguy cơ. Bạn vẫn có thể tiếp tục nếu chưa nhớ chính xác."
+                body="Nếu nhớ tác nhân gây phản vệ (thuốc, thức ăn, nọc ong...), hãy ghi rõ để bác sĩ đánh giá nguy cơ. Bạn vẫn có thể tiếp tục nếu chưa nhớ chính xác."
               />
-              <FormField
+              <TextInput
                 testID="anaphylaxis-trigger-detail-input"
-                label="Tác nhân / chi tiết phản vệ trước đây"
-                placeholder="Ví dụ: Sốc phản vệ sau tiêm Penicillin năm 2023"
                 value={draft.anaphylaxisTriggerDetail}
                 onChangeText={text =>
                   setDraft(prev => ({
@@ -364,217 +325,281 @@ export function AllergyTriggerScreeningScreen({
                     anaphylaxisTriggerDetail: text,
                   }))
                 }
+                placeholder="Ví dụ: Sốc phản vệ sau tiêm Penicillin năm 2023"
+                placeholderTextColor={SLIDE_COLORS.textDisabled}
                 multiline
                 numberOfLines={3}
                 style={styles.multilineInput}
               />
             </View>
           ) : null}
-        </WarmCard>
+        </View>
 
-        <WarmCard
+        <View
           testID="allergy-comorbidities-card"
-          style={styles.sectionCard}
+          style={styles.extraSectionBlock}
         >
-          <View style={styles.comorbidityHeaderRow}>
+          <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Bệnh nền liên quan</Text>
-            <StatusBadge
+            <SlidePillBadge
               label={`Đã chọn ${draft.comorbidities.length}`}
-              tone={draft.comorbidities.length > 0 ? 'teal' : 'neutral'}
+              variant={draft.comorbidities.length > 0 ? 'acute' : 'neutral'}
             />
           </View>
           <Text style={styles.sectionCaption}>
-            Có thể chọn nhiều bệnh nền (giúp bác sĩ cân nhắc mức độ nguy cơ).
+            Chọn tất cả bệnh nền bạn đang có để bác sĩ cân nhắc mức độ nguy cơ.
           </Text>
 
           <View style={styles.chipWrap}>
             {SCREENING_COMORBIDITIES.map(item => {
               const selected = draft.comorbidities.includes(item.key);
               return (
-                <FilterChip
+                <Pressable
                   key={item.key}
                   testID={`comorbidity-chip-${item.key}`}
-                  label={item.label}
-                  tone="teal"
-                  selected={selected}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected }}
                   onPress={() => toggleComorbidity(item.key)}
-                />
+                  style={({ pressed }) => [
+                    styles.chip,
+                    selected ? styles.chipSelected : styles.chipUnselected,
+                    pressed ? styles.pressed : null,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.chipLabel,
+                      selected
+                        ? styles.chipLabelSelected
+                        : styles.chipLabelUnselected,
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
               );
             })}
           </View>
 
-          <FormField
-            testID="other-comorbidity-detail-input"
-            label="Bệnh nền khác (nếu có)"
-            placeholder="Ví dụ: Bệnh tuyến giáp, đái tháo đường..."
-            value={draft.otherComorbidityDetail}
-            onChangeText={text =>
-              setDraft(prev => ({
-                ...prev,
-                otherComorbidityDetail: text,
-              }))
-            }
-          />
-        </WarmCard>
-
-        <View style={styles.footerBlock}>
-          <LargeButton
-            testID="allergy-screening-continue-btn"
-            label="Tiếp tục"
-            variant="primary"
-            onPress={handleContinue}
-          />
-          <Text style={styles.footerHint}>
-            Dữ liệu sàng lọc được lưu tạm an toàn trên thiết bị và tự động xóa
-            khi bạn đăng xuất.
-          </Text>
+          <View style={styles.otherComorbidityBlock}>
+            <Text style={styles.groupLabel}>BỆNH NỀN KHÁC (NẾU CÓ)</Text>
+            <TextInput
+              testID="other-comorbidity-detail-input"
+              value={draft.otherComorbidityDetail}
+              onChangeText={text =>
+                setDraft(prev => ({
+                  ...prev,
+                  otherComorbidityDetail: text,
+                }))
+              }
+              placeholder="Ví dụ: Bệnh tuyến giáp, đái tháo đường..."
+              placeholderTextColor={SLIDE_COLORS.textDisabled}
+              style={styles.flatInput}
+            />
+          </View>
         </View>
+
+        <Text style={styles.footerHint}>
+          Dữ liệu Bước 3 được dùng chung cho cả nhánh A và B — không hỏi lại ở
+          bộ câu hỏi chi tiết.
+        </Text>
       </View>
-    </ScreenContainer>
+    </SlideFlowShell>
   );
 }
 
-function createStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    contentStack: {
-      gap: theme.spacing.md,
-    },
-    introHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: theme.spacing.sm,
-      marginBottom: theme.spacing.xs,
-    },
-    eyebrow: {
-      color: theme.colors.infoTealText,
-      fontSize: theme.typography.small,
-      lineHeight: theme.typography.lineHeight.small,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      letterSpacing: 0.4,
-    },
-    introTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.title,
-      lineHeight: theme.typography.lineHeight.title,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      marginBottom: theme.spacing.xs,
-    },
-    introBody: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    sectionBlock: {
-      gap: theme.spacing.smd,
-    },
-    sectionCard: {
-      gap: theme.spacing.smd,
-    },
-    sectionTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    sectionCaption: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    groupCard: {
-      gap: theme.spacing.smd,
-    },
-    groupHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: theme.spacing.sm,
-      minHeight: theme.touchTarget.min,
-    },
-    groupHeaderTextWrap: {
-      flex: 1,
-      gap: theme.spacing.xxs,
-    },
-    groupTitleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexWrap: 'wrap',
-      gap: theme.spacing.sm,
-    },
-    groupTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    groupSubtitle: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.small,
-      lineHeight: theme.typography.lineHeight.small,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    chevronWrap: {
-      width: 32,
-      height: 32,
-      alignItems: 'center',
-      justifyContent: 'center',
-      transform: [{ rotate: '90deg' }],
-    },
-    groupBody: {
-      gap: theme.spacing.smd,
-      paddingTop: theme.spacing.sm,
-      borderTopWidth: 1,
-      borderTopColor: theme.colors.borderSubtle,
-    },
-    questionBlock: {
-      gap: theme.spacing.sm,
-    },
-    questionLabel: {
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    chipWrap: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: theme.spacing.sm,
-    },
-    anaphylaxisDetailBlock: {
-      gap: theme.spacing.smd,
-      paddingTop: theme.spacing.xs,
-    },
-    multilineInput: {
-      minHeight: 84,
-      textAlignVertical: 'top',
-    },
-    comorbidityHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: theme.spacing.sm,
-    },
-    footerBlock: {
-      gap: theme.spacing.sm,
-      paddingTop: theme.spacing.xs,
-    },
-    footerHint: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.small,
-      lineHeight: theme.typography.lineHeight.small,
-      fontFamily: theme.typography.fontFamily.regular,
-      textAlign: 'center',
-    },
-    pressed: {
-      opacity: 0.78,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  contentStack: {
+    gap: 16,
+    paddingBottom: 8,
+  },
+  groupsStack: {
+    gap: 14,
+  },
+  groupBlock: {
+    gap: 8,
+  },
+  groupLabelRow: {
+    minHeight: 28,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  groupLabel: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: SLIDE_TYPOGRAPHY.eyebrow.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.eyebrow.lineHeight,
+    letterSpacing: SLIDE_TYPOGRAPHY.eyebrow.letterSpacing,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    textTransform: 'uppercase',
+  },
+  groupMetaRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  toggleText: {
+    color: SLIDE_COLORS.teal,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  groupBody: {
+    gap: 8,
+  },
+  flatInput: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: SLIDE_COLORS.text,
+    fontSize: SLIDE_TYPOGRAPHY.body.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.body.lineHeight,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  durationInput: {
+    minHeight: 46,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surfaceMuted,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    color: SLIDE_COLORS.text,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  sandReactionBox: {
+    backgroundColor: SLIDE_COLORS.sand,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    gap: 10,
+  },
+  reactionQuestion: {
+    color: SLIDE_COLORS.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: SLIDE_COLORS.divider,
+    marginVertical: 2,
+  },
+  extraSectionBlock: {
+    gap: 10,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  sectionTitle: {
+    flex: 1,
+    color: SLIDE_COLORS.text,
+    fontSize: 17,
+    lineHeight: 23,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  sectionCaption: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  anaphylaxisDetailBlock: {
+    gap: 10,
+  },
+  multilineInput: {
+    minHeight: 84,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: SLIDE_COLORS.text,
+    fontSize: SLIDE_TYPOGRAPHY.body.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.body.lineHeight,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    textAlignVertical: 'top',
+  },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    minHeight: 42,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipUnselected: {
+    backgroundColor: SLIDE_COLORS.surface,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+  },
+  chipSelected: {
+    backgroundColor: SLIDE_COLORS.tealSoft,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.teal,
+  },
+  chipLabel: {
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  chipLabelUnselected: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  chipLabelSelected: {
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  otherComorbidityBlock: {
+    gap: 6,
+    marginTop: 4,
+  },
+  footerHint: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: SLIDE_TYPOGRAPHY.meta.fontSize,
+    lineHeight: 17,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  primaryButton: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    backgroundColor: SLIDE_COLORS.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  primaryButtonLabel: {
+    color: SLIDE_COLORS.onSolid,
+    fontSize: SLIDE_TYPOGRAPHY.button.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.button.lineHeight,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+});

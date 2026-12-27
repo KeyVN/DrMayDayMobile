@@ -187,6 +187,8 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     );
 
     // 1. Login as Doctor (account rawRole = 'BAC_SI')
+    expect(await root.findByTestId('auth-welcome-screen')).toBeTruthy();
+    await fireEvent.press(root.getByTestId('welcome-login-btn'));
     expect(await root.findByTestId('auth-login-screen')).toBeTruthy();
     await fireEvent.changeText(
       root.getByTestId('login-identifier-input'),
@@ -253,6 +255,8 @@ describe('Doctor Flow Integration, Role Isolation & Security (EPIC-12b3)', () =>
     await act(async () => {
       await useSessionStore.getState().clearSessionAndSensitiveCache();
     });
+    expect(await root.findByTestId('auth-welcome-screen')).toBeTruthy();
+    await fireEvent.press(root.getByTestId('welcome-login-btn'));
     expect(await root.findByTestId('auth-login-screen')).toBeTruthy();
 
     await fireEvent.changeText(

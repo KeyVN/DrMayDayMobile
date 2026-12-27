@@ -102,9 +102,18 @@ describe('RiskWarningScreeningScreen', () => {
     );
 
     expect(screen.getByTestId('risk-warning-high-card')).toBeTruthy();
+    expect(screen.getByText('HỆ THỐNG TỰ ĐỘNG ĐÁNH GIÁ')).toBeTruthy();
+    expect(screen.getByText('AUTO')).toBeTruthy();
+    expect(screen.getByText('Bạn có yếu tố nguy cơ cao')).toBeTruthy();
+    expect(screen.getByText('CĂN CỨ CẢNH BÁO')).toBeTruthy();
     expect(screen.getByTestId('risk-warning-level-badge')).toHaveTextContent(
       'Nguy cơ cao',
     );
+    expect(
+      screen.getByTestId('risk-warning-open-branches-button'),
+    ).toHaveStyle({
+      backgroundColor: '#C8402F',
+    });
     expect(
       screen.getByTestId('risk-warning-reasons-count-badge'),
     ).toHaveTextContent('3 yếu tố');

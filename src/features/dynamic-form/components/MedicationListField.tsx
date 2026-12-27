@@ -1,5 +1,12 @@
 import React, { useCallback, useMemo, useRef } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type {
   MedicationAdherence,
@@ -8,11 +15,14 @@ import type {
 } from '../../../contracts/template.contract';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import type { ThemeTokens } from '../../../core/theme/tokens';
-import { AppIcon } from '../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
-import { FormField } from '../../../core/ui/FormField';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideDashedButton,
+} from '../../patient-screening/ui';
 import {
   parseMedicationListEntries,
   serializeMedicationListEntries,
@@ -35,6 +45,7 @@ export interface MedicationListFieldProps {
   savedLinks?: readonly SavedMedicationAttachment[];
   linkError?: string | null;
   errorMessage?: string;
+  isSlideMode?: boolean;
   onChange: (serialized: string) => void;
   onAttachmentsChange: (attachments: MediaAttachment[]) => void;
   onRemoveSavedLink?: (linkId: string) => void;
@@ -94,12 +105,29 @@ export function MedicationListField({
   savedLinks = [],
   linkError = null,
   errorMessage,
+  isSlideMode = true,
   onChange,
   onAttachmentsChange,
   onRemoveSavedLink,
 }: MedicationListFieldProps): React.JSX.Element {
   const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const doctorOverride = !isSlideMode;
+  const doctorStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        entryCard: {
+          borderColor: theme.colors.border,
+          backgroundColor: theme.colors.surface,
+        },
+        sandInput: {
+          backgroundColor: theme.colors.surfaceSubtle,
+          borderColor: theme.colors.border,
+          borderWidth: 1,
+          color: theme.colors.text,
+        },
+      }),
+    [theme],
+  );
   const idCounterRef = useRef(1);
 
   const isUntouched =
@@ -110,7 +138,6 @@ export function MedicationListField({
     [value],
   );
 
-  // Show 1 blank card initially when editing an untouched question (brief §7b)
   const displayedEntries = useMemo<MedicationListEntry[]>(() => {
     if (parsedEntries.length > 0) {
       return parsedEntries;
@@ -171,7 +198,10 @@ export function MedicationListField({
           <View
             key={entry.id}
             testID={`medication-card-${questionId}-${index}`}
-            style={styles.entryCard}
+            style={[
+              styles.entryCard,
+              doctorOverride ? doctorStyles.entryCard : null,
+            ]}
           >
             <View style={styles.cardHeader}>
               <Text style={styles.cardTitle}>{`Thuốc ${index + 1}`}</Text>
@@ -181,131 +211,149 @@ export function MedicationListField({
                   accessibilityRole="button"
                   accessibilityLabel={`Xóa Thuốc ${index + 1}`}
                   onPress={() => handleRemoveEntry(index)}
-                  style={styles.removeButton}
+                  style={({ pressed }) => [
+                    styles.removeButton,
+                    pressed ? styles.pressed : null,
+                  ]}
                 >
-                  <Text style={styles.removeButtonText}>Xóa</Text>
+                  <Text style={styles.removeButtonText}>Xoá</Text>
                 </Pressable>
               ) : null}
             </View>
 
             <View style={styles.fieldsStack}>
-              <FormField
+              <TextInput
                 testID={`medication-name-${questionId}-${index}`}
-                label="Tên thuốc"
                 accessibilityLabel={`Tên thuốc ${index + 1}`}
                 editable={!readOnly}
                 value={entry.drugName}
-                placeholder={readOnly ? 'Chưa khai báo' : 'Nhập tên thuốc'}
+                placeholder={readOnly ? 'Chưa khai báo' : 'Tên thuốc...'}
+                placeholderTextColor={SLIDE_COLORS.textDisabled}
                 onChangeText={text =>
                   handleUpdateEntry(index, 'drugName', text)
                 }
+                style={[
+                  styles.sandInput,
+                  doctorOverride ? doctorStyles.sandInput : null,
+                  readOnly ? styles.inputDisabled : null,
+                ]}
               />
 
               <View style={styles.twoColRow}>
-                <FormField
+                <TextInput
                   testID={`medication-dosage-${questionId}-${index}`}
-                  label="Liều dùng"
                   accessibilityLabel={`Liều dùng thuốc ${index + 1}`}
                   editable={!readOnly}
                   value={entry.dosage}
-                  placeholder={readOnly ? 'Chưa khai báo' : 'Nhập liều dùng'}
-                  containerStyle={styles.halfField}
+                  placeholder={
+                    readOnly ? 'Chưa khai báo' : 'Liều (1 viên/ngày)'
+                  }
+                  placeholderTextColor={SLIDE_COLORS.textDisabled}
                   onChangeText={text =>
                     handleUpdateEntry(index, 'dosage', text)
                   }
+                  style={[
+                    styles.sandInput,
+                    styles.halfField,
+                    readOnly ? styles.inputDisabled : null,
+                  ]}
                 />
-                <FormField
+                <TextInput
                   testID={`medication-duration-${questionId}-${index}`}
-                  label="Thời gian dùng"
                   accessibilityLabel={`Thời gian dùng thuốc ${index + 1}`}
                   editable={!readOnly}
                   value={entry.duration}
-                  placeholder={readOnly ? 'Chưa khai báo' : 'Nhập thời gian'}
-                  containerStyle={styles.halfField}
+                  placeholder={
+                    readOnly ? 'Chưa khai báo' : 'Thời gian (3 tuần)'
+                  }
+                  placeholderTextColor={SLIDE_COLORS.textDisabled}
                   onChangeText={text =>
                     handleUpdateEntry(index, 'duration', text)
                   }
+                  style={[
+                    styles.sandInput,
+                    styles.halfField,
+                    readOnly ? styles.inputDisabled : null,
+                  ]}
                 />
               </View>
 
-              <View style={styles.chipGroup}>
-                <Text style={styles.chipGroupLabel}>Mức độ tuân thủ</Text>
-                <View style={styles.chipRow}>
-                  {ADHERENCE_OPTIONS.map(opt => {
-                    const selected = entry.adherence === opt.value;
-                    return (
-                      <Pressable
-                        key={opt.value}
-                        testID={`medication-adherence-${questionId}-${index}-${opt.value}`}
-                        disabled={readOnly}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected, disabled: readOnly }}
-                        onPress={() =>
-                          handleUpdateEntry(index, 'adherence', opt.value)
-                        }
+              <View style={styles.chipRow}>
+                {ADHERENCE_OPTIONS.map(opt => {
+                  const selected = entry.adherence === opt.value;
+                  return (
+                    <Pressable
+                      key={opt.value}
+                      testID={`medication-adherence-${questionId}-${index}-${opt.value}`}
+                      disabled={readOnly}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected, disabled: readOnly }}
+                      onPress={() =>
+                        handleUpdateEntry(index, 'adherence', opt.value)
+                      }
+                      style={({ pressed }) => [
+                        styles.chipFlex,
+                        selected
+                          ? styles.chipSelected
+                          : readOnly
+                          ? styles.chipReadOnly
+                          : styles.chipDefault,
+                        pressed && !readOnly ? styles.pressed : null,
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
                         style={[
-                          styles.chip,
+                          styles.chipText,
                           selected
-                            ? styles.chipSelected
-                            : readOnly
-                            ? styles.chipReadOnly
-                            : styles.chipDefault,
+                            ? styles.chipTextSelected
+                            : styles.chipTextDefault,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            selected
-                              ? styles.chipTextSelected
-                              : styles.chipTextDefault,
-                          ]}
-                        >
-                          {opt.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
 
-              <View style={styles.chipGroup}>
-                <Text style={styles.chipGroupLabel}>Đáp ứng điều trị</Text>
-                <View style={styles.chipRow}>
-                  {RESPONSE_OPTIONS.map(opt => {
-                    const selected = entry.response === opt.value;
-                    return (
-                      <Pressable
-                        key={opt.value}
-                        testID={`medication-response-${questionId}-${index}-${opt.value}`}
-                        disabled={readOnly}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected, disabled: readOnly }}
-                        onPress={() =>
-                          handleUpdateEntry(index, 'response', opt.value)
-                        }
+              <View style={styles.chipRow}>
+                {RESPONSE_OPTIONS.map(opt => {
+                  const selected = entry.response === opt.value;
+                  return (
+                    <Pressable
+                      key={opt.value}
+                      testID={`medication-response-${questionId}-${index}-${opt.value}`}
+                      disabled={readOnly}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected, disabled: readOnly }}
+                      onPress={() =>
+                        handleUpdateEntry(index, 'response', opt.value)
+                      }
+                      style={({ pressed }) => [
+                        styles.chipFlex,
+                        selected
+                          ? styles.chipSelected
+                          : readOnly
+                          ? styles.chipReadOnly
+                          : styles.chipDefault,
+                        pressed && !readOnly ? styles.pressed : null,
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
                         style={[
-                          styles.chip,
+                          styles.chipText,
                           selected
-                            ? styles.chipSelected
-                            : readOnly
-                            ? styles.chipReadOnly
-                            : styles.chipDefault,
+                            ? styles.chipTextSelected
+                            : styles.chipTextDefault,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            selected
-                              ? styles.chipTextSelected
-                              : styles.chipTextDefault,
-                          ]}
-                        >
-                          {opt.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
             </View>
           </View>
@@ -313,16 +361,12 @@ export function MedicationListField({
       )}
 
       {!readOnly ? (
-        <Pressable
+        <SlideDashedButton
           testID={`medication-add-${questionId}`}
-          accessibilityRole="button"
-          accessibilityLabel="Thêm thuốc"
+          label="+ Thêm thuốc"
+          tone="ink"
           onPress={handleAddEntry}
-          style={styles.addButton}
-        >
-          <AppIcon name="plus" size={18} color={theme.colors.primary} />
-          <Text style={styles.addButtonText}>Thêm thuốc</Text>
-        </Pressable>
+        />
       ) : null}
 
       <View
@@ -357,7 +401,7 @@ export function MedicationListField({
                 onPress={() => onRemoveSavedLink(link.id)}
                 style={styles.savedRemoveButton}
               >
-                <Text style={styles.savedRemoveText}>Xóa</Text>
+                <Text style={styles.savedRemoveText}>Xoá</Text>
               </Pressable>
             ) : null}
           </View>
@@ -370,6 +414,7 @@ export function MedicationListField({
           maxFiles={maxImages ?? undefined}
           disabled={readOnly}
           isOffline={isOffline}
+          tone={isSlideMode ? 'ink' : 'default'}
           deferUploadWhenNoRecordId={
             !medicalRecordId?.trim() && !isMockEnabled('media')
           }
@@ -395,190 +440,175 @@ export function MedicationListField({
   );
 }
 
-function createStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    container: {
-      gap: theme.spacing.smd,
-      marginTop: theme.spacing.xs,
-    },
-    emptyCard: {
-      borderWidth: 1,
-      borderColor: theme.colors.borderSubtle,
-      borderRadius: theme.radii.md,
-      backgroundColor: theme.colors.surfaceSubtle,
-      padding: theme.spacing.md,
-    },
-    emptyText: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    entryCard: {
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.md,
-      backgroundColor: theme.colors.background,
-      padding: theme.spacing.smd,
-      gap: theme.spacing.sm,
-    },
-    cardHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    cardTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    removeButton: {
-      minHeight: theme.touchTarget.min,
-      paddingHorizontal: theme.spacing.smd,
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderRadius: theme.radii.sm,
-    },
-    removeButtonText: {
-      color: theme.colors.danger,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    fieldsStack: {
-      gap: theme.spacing.sm,
-    },
-    twoColRow: {
-      flexDirection: 'row',
-      gap: theme.spacing.sm,
-    },
-    halfField: {
-      flex: 1,
-    },
-    chipGroup: {
-      gap: theme.spacing.xs,
-    },
-    chipGroupLabel: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: theme.spacing.xs,
-    },
-    chip: {
-      minHeight: theme.touchTarget.min,
-      paddingHorizontal: theme.spacing.smd,
-      paddingVertical: theme.spacing.sm,
-      borderRadius: theme.radii.pill,
-      borderWidth: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    chipDefault: {
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.inputBackground,
-    },
-    chipReadOnly: {
-      borderColor: theme.colors.borderSubtle,
-      backgroundColor: theme.colors.surfaceSubtle,
-    },
-    chipSelected: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.primarySoft,
-    },
-    chipText: {
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-    },
-    chipTextDefault: {
-      color: theme.colors.text,
-      fontFamily: theme.typography.fontFamily.regular,
-      fontWeight: theme.typography.fontWeight.regular,
-    },
-    chipTextSelected: {
-      color: theme.colors.primary,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    addButton: {
-      minHeight: theme.touchTarget.button,
-      borderWidth: 1,
-      borderStyle: 'dashed',
-      borderColor: theme.colors.primaryBorder,
-      borderRadius: theme.radii.button,
-      backgroundColor: theme.colors.primarySoft,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: theme.spacing.xs,
-      paddingHorizontal: theme.spacing.md,
-    },
-    addButtonText: {
-      color: theme.colors.primary,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    photoCard: {
-      borderWidth: 1,
-      borderColor: theme.colors.borderSubtle,
-      borderRadius: theme.radii.md,
-      backgroundColor: theme.colors.surfaceSubtle,
-      padding: theme.spacing.smd,
-      gap: theme.spacing.sm,
-    },
-    photoHint: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-    },
-    errorBannerGap: {
-      marginBottom: theme.spacing.xs,
-    },
-    savedImageCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      borderRadius: theme.radii.sm,
-      backgroundColor: theme.colors.background,
-      padding: theme.spacing.xs,
-    },
-    savedThumbnail: {
-      width: 120,
-      height: 96,
-      borderRadius: theme.radii.sm,
-    },
-    savedRemoveButton: {
-      minHeight: theme.touchTarget.min,
-      paddingHorizontal: theme.spacing.smd,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    savedRemoveText: {
-      color: theme.colors.danger,
-      fontSize: theme.typography.caption,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    errorText: {
-      color: theme.colors.danger,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  container: {
+    gap: 12,
+    marginTop: 4,
+  },
+  emptyCard: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    backgroundColor: SLIDE_COLORS.sand,
+    padding: 16,
+  },
+  emptyText: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  entryCard: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    backgroundColor: SLIDE_COLORS.surface,
+    padding: 16,
+    gap: 10,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cardTitle: {
+    color: SLIDE_COLORS.ink,
+    fontSize: 15,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  removeButton: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 8,
+  },
+  removeButtonText: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  fieldsStack: {
+    gap: 8,
+  },
+  sandInput: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.sand,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: SLIDE_COLORS.text,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+  },
+  inputDisabled: {
+    opacity: 0.72,
+  },
+  twoColRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  halfField: {
+    flex: 1,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  chipFlex: {
+    flex: 1,
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  chipDefault: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+  },
+  chipReadOnly: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    backgroundColor: SLIDE_COLORS.surfaceMuted,
+  },
+  chipSelected: {
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.ink,
+    backgroundColor: SLIDE_COLORS.inkSoft,
+  },
+  chipText: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  chipTextDefault: {
+    color: SLIDE_COLORS.textSecondary,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  chipTextSelected: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  photoCard: {
+    borderRadius: SLIDE_METRICS.radiusCard,
+    backgroundColor: SLIDE_COLORS.sand,
+    padding: 14,
+    gap: 10,
+  },
+  photoHint: {
+    color: SLIDE_COLORS.textSecondary,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  errorBannerGap: {
+    marginBottom: 4,
+  },
+  savedImageCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.surface,
+    padding: 6,
+  },
+  savedThumbnail: {
+    width: 112,
+    height: 84,
+    borderRadius: 8,
+  },
+  savedRemoveButton: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  savedRemoveText: {
+    color: SLIDE_COLORS.danger,
+    fontSize: 13,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+  },
+  errorText: {
+    color: SLIDE_COLORS.danger,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  pressed: {
+    opacity: 0.84,
+  },
+});

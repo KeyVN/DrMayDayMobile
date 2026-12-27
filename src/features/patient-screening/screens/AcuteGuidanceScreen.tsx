@@ -1,34 +1,36 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
+import { OfflineBanner } from '../../../core/ui';
+import { ACUTE_GUIDANCE_CONTENT } from '../content/acuteGuidanceContent';
 import {
-  AlertBox,
-  AppIcon,
-  LargeButton,
-  ScreenContainer,
-  StatusBadge,
-  WarmCard,
-} from '../../../core/ui';
-import {
-  ACUTE_GUIDANCE_CONTENT,
-  type AcuteGuidanceMilestone,
-} from '../content/acuteGuidanceContent';
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideFlowShell,
+  SlideHeroBanner,
+  SlideNoteCallout,
+} from '../ui';
 
 export type AcuteGuidanceScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
   'AcuteGuidance'
 >;
 
+/**
+ * Màn tư vấn A.0 (Nhánh A — Mày đay cấp) khớp 1:1 Slide 7:
+ * - Nền trắng #FFFFFF, hero Teal #1F7D86
+ * - 3 thẻ trắng phẳng "HÃY ĐẾN CƠ SỞ Y TẾ NẾU" (không icon, không đổ bóng)
+ * - Hộp ghi chú cát ấm phẳng #F1EEE8 chờ bác sĩ duyệt câu chữ
+ * - Nút chính Teal "Khai báo chi tiết bệnh án" + link phụ "Để sau"
+ */
 export function AcuteGuidanceScreen({
   navigation,
   route,
 }: AcuteGuidanceScreenProps): React.JSX.Element {
-  const theme = useTheme();
   const { isOffline } = useNetworkStatus();
-  const styles = useMemo(() => createStyles(theme), [theme]);
 
   const rawTemplateId = route.params?.templateId;
   const templateId =
@@ -55,397 +57,203 @@ export function AcuteGuidanceScreen({
     });
   };
 
-  const getMilestonePalette = (severity: AcuteGuidanceMilestone['severity']) => {
-    switch (severity) {
-      case 'danger':
-        return {
-          surface: theme.colors.dangerSurface,
-          border: theme.colors.dangerBorder,
-          accent: theme.colors.danger,
-          text: theme.colors.dangerText,
-        };
-      case 'warning':
-        return {
-          surface: theme.colors.warningSurface,
-          border: theme.colors.warningBorder,
-          accent: theme.colors.warning,
-          text: theme.colors.warningText,
-        };
-      case 'info':
-      default:
-        return {
-          surface: theme.colors.infoSurface,
-          border: theme.colors.infoBorder,
-          accent: theme.colors.info,
-          text: theme.colors.textSecondary,
-        };
-    }
-  };
+  const footerActions = (
+    <View style={styles.footerActions}>
+      <Pressable
+        testID="acute-guidance-continue-btn"
+        accessibilityRole="button"
+        accessibilityLabel={ACUTE_GUIDANCE_CONTENT.primaryCtaLabel}
+        onPress={handleStartRecord}
+        style={({ pressed }) => [
+          styles.primaryButton,
+          pressed ? styles.pressed : null,
+        ]}
+      >
+        <Text numberOfLines={1} style={styles.primaryLabel}>
+          {ACUTE_GUIDANCE_CONTENT.primaryCtaLabel}
+        </Text>
+      </Pressable>
+
+      <Pressable
+        testID="acute-guidance-defer-btn"
+        accessibilityRole="button"
+        accessibilityLabel={ACUTE_GUIDANCE_CONTENT.secondaryCtaLabel}
+        onPress={handleDefer}
+        style={({ pressed }) => [
+          styles.secondaryButton,
+          pressed ? styles.pressed : null,
+        ]}
+      >
+        <Text numberOfLines={1} style={styles.secondaryLabel}>
+          {ACUTE_GUIDANCE_CONTENT.secondaryCtaLabel}
+        </Text>
+      </Pressable>
+    </View>
+  );
 
   return (
-    <ScreenContainer
+    <SlideFlowShell
+      tone="teal"
       testID="acute-guidance-screen"
-      edges={['left', 'right']}
-      isOffline={isOffline}
-      showOfflineBanner
+      footerExtra={footerActions}
     >
-      {hasHighRiskNotice ? (
-        <AlertBox
-          testID="acute-guidance-high-risk-notice"
-          tone="warning"
-          title={ACUTE_GUIDANCE_CONTENT.highRiskBannerTitle}
-          message={ACUTE_GUIDANCE_CONTENT.highRiskBannerMessage}
-          style={styles.sectionGap}
-        />
-      ) : null}
+      <View style={styles.content}>
+        {isOffline ? (
+          <OfflineBanner
+            testID="acute-guidance-offline-banner"
+            isOffline={isOffline}
+          />
+        ) : null}
 
-      <WarmCard
-        testID="acute-guidance-conclusion-card"
-        variant={hasHighRiskNotice ? 'default' : 'summary'}
-        accentColor={
-          hasHighRiskNotice ? theme.colors.warning : theme.colors.success
-        }
-        style={
-          hasHighRiskNotice
-            ? [styles.sectionGap, styles.highRiskConclusionCard]
-            : styles.sectionGap
-        }
-      >
-        <View style={styles.badgeRow}>
-          <StatusBadge
-            testID="acute-guidance-branch-badge"
-            label={
+        {hasHighRiskNotice ? (
+          <SlideNoteCallout
+            testID="acute-guidance-high-risk-notice"
+            variant="danger"
+            title={ACUTE_GUIDANCE_CONTENT.highRiskBannerTitle}
+            body={ACUTE_GUIDANCE_CONTENT.highRiskBannerMessage}
+          />
+        ) : null}
+
+        <View testID="acute-guidance-conclusion-card">
+          <SlideHeroBanner
+            tone="teal"
+            eyebrow={
               hasHighRiskNotice
-                ? 'Nhánh A · Cần lưu ý nguy cơ cao'
-                : ACUTE_GUIDANCE_CONTENT.badgeLabel
+                ? 'NHÁNH A · CẦN LƯU Ý NGUY CƠ CAO'
+                : ACUTE_GUIDANCE_CONTENT.heroEyebrow
             }
-            tone={hasHighRiskNotice ? 'warning' : 'success'}
-            icon={hasHighRiskNotice ? 'shield-alert' : 'check-circle'}
-          />
-          <StatusBadge
-            label={ACUTE_GUIDANCE_CONTENT.durationBadgeLabel}
-            tone={hasHighRiskNotice ? 'warning' : 'teal'}
-            icon="clock"
+            title={ACUTE_GUIDANCE_CONTENT.conclusionTitle}
+            subtitle={ACUTE_GUIDANCE_CONTENT.conclusionSummary}
           />
         </View>
 
-        <Text
-          testID="acute-guidance-title"
-          accessibilityRole="header"
-          style={styles.conclusionTitle}
+        <View
+          testID="acute-guidance-milestones-card"
+          style={styles.milestonesSection}
         >
-          {ACUTE_GUIDANCE_CONTENT.conclusionTitle}
-        </Text>
-        <Text style={styles.conclusionSummary}>
-          {ACUTE_GUIDANCE_CONTENT.conclusionSummary}
-        </Text>
-      </WarmCard>
-
-      <WarmCard
-        testID="acute-guidance-home-care-card"
-        variant="default"
-        style={styles.sectionGap}
-      >
-        <View style={styles.cardHeaderRow}>
-          <AppIcon name="home" size={20} color={theme.colors.primary} />
-          <Text style={styles.cardTitle}>
-            {ACUTE_GUIDANCE_CONTENT.homeCareTitle}
-          </Text>
-        </View>
-
-        <View style={styles.bulletList}>
-          {ACUTE_GUIDANCE_CONTENT.homeCareItems.map((item, index) => (
-            <View
-              key={`home-care-${index}`}
-              testID={`acute-guidance-home-care-item-${index}`}
-              style={styles.bulletRow}
-            >
-              <View style={styles.bulletDotWrap}>
-                <View style={styles.bulletDot} />
-              </View>
-              <Text style={styles.bulletText}>{item}</Text>
-            </View>
-          ))}
-        </View>
-      </WarmCard>
-
-      <WarmCard
-        testID="acute-guidance-milestones-card"
-        variant="default"
-        accentColor={theme.colors.danger}
-        style={styles.sectionGap}
-      >
-        <View style={styles.cardHeaderRow}>
-          <AppIcon name="alert-circle" size={20} color={theme.colors.danger} />
-          <Text style={styles.milestonesTitle}>
+          <Text style={styles.milestonesEyebrow}>
             {ACUTE_GUIDANCE_CONTENT.milestonesTitle}
           </Text>
-        </View>
-        <Text style={styles.milestonesSubtitle}>
-          {ACUTE_GUIDANCE_CONTENT.milestonesSubtitle}
-        </Text>
 
-        <View style={styles.milestoneList}>
-          {ACUTE_GUIDANCE_CONTENT.milestones.map(milestone => {
-            const palette = getMilestonePalette(milestone.severity);
-            return (
-              <View
-                key={milestone.id}
-                testID={`acute-guidance-milestone-${milestone.id}`}
-                style={[
-                  styles.milestoneItem,
-                  {
-                    backgroundColor: palette.surface,
-                    borderColor: palette.border,
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.milestoneOrderBadge,
-                    { backgroundColor: palette.accent },
-                  ]}
-                >
-                  <Text style={styles.milestoneOrderText}>
-                    {milestone.order}
-                  </Text>
-                </View>
+          <View style={styles.milestoneList}>
+            {ACUTE_GUIDANCE_CONTENT.milestones.map(milestone => {
+              const isRedFlag = milestone.id === 'red_flag';
 
-                <View style={styles.milestoneContent}>
-                  <View style={styles.milestoneTitleRow}>
-                    <AppIcon
-                      name={milestone.icon}
-                      size={16}
-                      color={palette.accent}
-                    />
+              if (isRedFlag) {
+                return (
+                  <Pressable
+                    key={milestone.id}
+                    testID="acute-guidance-red-alert-shortcut"
+                    accessibilityRole="button"
+                    accessibilityLabel={`${milestone.title}. ${milestone.redAlertShortcutLabel ?? ''}`}
+                    onPress={handleOpenRedAlert}
+                    style={({ pressed }) => [
+                      styles.milestoneCard,
+                      pressed ? styles.pressed : null,
+                    ]}
+                  >
                     <Text
-                      style={[
-                        styles.milestoneItemTitle,
-                        { color: palette.text },
-                      ]}
+                      testID={`acute-guidance-milestone-${milestone.id}`}
+                      style={styles.milestoneText}
                     >
                       {milestone.title}
                     </Text>
-                  </View>
-                  <Text style={styles.milestoneDescription}>
-                    {milestone.description}
-                  </Text>
+                  </Pressable>
+                );
+              }
 
-                  {milestone.redAlertShortcutLabel ? (
-                    <Pressable
-                      testID="acute-guidance-red-alert-shortcut"
-                      accessibilityRole="button"
-                      accessibilityLabel={milestone.redAlertShortcutLabel}
-                      onPress={handleOpenRedAlert}
-                      style={({ pressed }) => [
-                        styles.shortcutButton,
-                        pressed ? styles.shortcutPressed : null,
-                      ]}
-                    >
-                      <Text style={styles.shortcutLabel}>
-                        {milestone.redAlertShortcutLabel}
-                      </Text>
-                      <AppIcon
-                        name="chevron-right"
-                        size={16}
-                        color={theme.colors.danger}
-                      />
-                    </Pressable>
-                  ) : null}
+              return (
+                <View
+                  key={milestone.id}
+                  testID={`acute-guidance-milestone-${milestone.id}`}
+                  style={styles.milestoneCard}
+                >
+                  <Text style={styles.milestoneText}>{milestone.title}</Text>
                 </View>
-              </View>
-            );
-          })}
+              );
+            })}
+          </View>
         </View>
-      </WarmCard>
 
-      <AlertBox
-        testID="acute-guidance-disclaimer"
-        tone="info"
-        title={ACUTE_GUIDANCE_CONTENT.disclaimerTitle}
-        message={ACUTE_GUIDANCE_CONTENT.disclaimerMessage}
-        style={styles.disclaimerGap}
-      />
-
-      <View style={styles.actionsContainer}>
-        <LargeButton
-          testID="acute-guidance-continue-btn"
-          label={ACUTE_GUIDANCE_CONTENT.primaryCtaLabel}
-          variant="primary"
-          onPress={handleStartRecord}
-        />
-        <LargeButton
-          testID="acute-guidance-defer-btn"
-          label={ACUTE_GUIDANCE_CONTENT.secondaryCtaLabel}
-          variant="surface"
-          onPress={handleDefer}
+        <SlideNoteCallout
+          testID="acute-guidance-disclaimer"
+          variant="sand"
+          body={ACUTE_GUIDANCE_CONTENT.disclaimerMessage}
         />
       </View>
-    </ScreenContainer>
+    </SlideFlowShell>
   );
 }
 
-function createStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    sectionGap: {
-      marginBottom: theme.spacing.md,
-    },
-    highRiskConclusionCard: {
-      backgroundColor: theme.colors.warningSurface,
-      borderColor: theme.colors.warningBorder,
-    },
-    disclaimerGap: {
-      marginBottom: theme.spacing.lg,
-    },
-    badgeRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: theme.spacing.sm,
-      marginBottom: theme.spacing.smd,
-    },
-    conclusionTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.heading,
-      lineHeight: theme.typography.lineHeight.heading,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      marginBottom: theme.spacing.xs,
-    },
-    conclusionSummary: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    cardHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.sm,
-      marginBottom: theme.spacing.smd,
-    },
-    cardTitle: {
-      flex: 1,
-      color: theme.colors.text,
-      fontSize: theme.typography.title,
-      lineHeight: theme.typography.lineHeight.title,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    bulletList: {
-      gap: theme.spacing.smd,
-    },
-    bulletRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: theme.spacing.smd,
-    },
-    bulletDotWrap: {
-      height: theme.typography.lineHeight.body,
-      justifyContent: 'center',
-    },
-    bulletDot: {
-      width: 7,
-      height: 7,
-      borderRadius: 4,
-      backgroundColor: theme.colors.primary,
-    },
-    bulletText: {
-      flex: 1,
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    milestonesTitle: {
-      flex: 1,
-      color: theme.colors.dangerText,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.extrabold,
-      fontWeight: theme.typography.fontWeight.extrabold,
-      letterSpacing: 0.4,
-    },
-    milestonesSubtitle: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-      marginBottom: theme.spacing.smd,
-    },
-    milestoneList: {
-      gap: theme.spacing.smd,
-    },
-    milestoneItem: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      borderWidth: 1,
-      borderRadius: theme.radii.md,
-      padding: theme.spacing.smd,
-      gap: theme.spacing.smd,
-    },
-    milestoneOrderBadge: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: theme.spacing.xxs,
-    },
-    milestoneOrderText: {
-      color: theme.colors.onDanger,
-      fontSize: theme.typography.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    milestoneContent: {
-      flex: 1,
-      gap: theme.spacing.xs,
-    },
-    milestoneTitleRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.xs,
-    },
-    milestoneItemTitle: {
-      flex: 1,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    milestoneDescription: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    shortcutButton: {
-      minHeight: theme.touchTarget.min,
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      gap: theme.spacing.xs,
-      marginTop: theme.spacing.xs,
-      paddingHorizontal: theme.spacing.smd,
-      paddingVertical: theme.spacing.xs,
-      borderRadius: theme.radii.pill,
-      borderWidth: 1,
-      borderColor: theme.colors.dangerBorder,
-      backgroundColor: theme.colors.surface,
-    },
-    shortcutPressed: {
-      opacity: 0.85,
-    },
-    shortcutLabel: {
-      color: theme.colors.danger,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    actionsContainer: {
-      gap: theme.spacing.smd,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  content: {
+    paddingTop: 12,
+    gap: 18,
+  },
+  milestonesSection: {
+    gap: 10,
+  },
+  milestonesEyebrow: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.eyebrow.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.eyebrow.lineHeight,
+    letterSpacing: SLIDE_TYPOGRAPHY.eyebrow.letterSpacing,
+    textTransform: 'uppercase',
+  },
+  milestoneList: {
+    gap: 10,
+  },
+  milestoneCard: {
+    minHeight: SLIDE_METRICS.touchMin,
+    justifyContent: 'center',
+    backgroundColor: SLIDE_COLORS.surface,
+    borderColor: SLIDE_COLORS.sandBorder,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  milestoneText: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+    fontSize: SLIDE_TYPOGRAPHY.body.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.body.lineHeight,
+  },
+  footerActions: {
+    gap: 6,
+  },
+  primaryButton: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    backgroundColor: SLIDE_COLORS.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  primaryLabel: {
+    color: SLIDE_COLORS.onSolid,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.button.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.button.lineHeight,
+  },
+  secondaryButton: {
+    minHeight: SLIDE_METRICS.touchMin,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  secondaryLabel: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: SLIDE_TYPOGRAPHY.body.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.body.lineHeight,
+  },
+  pressed: {
+    opacity: 0.86,
+  },
+});

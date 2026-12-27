@@ -20,7 +20,7 @@ export function Uas7Navigator(): React.JSX.Element {
       <Stack.Screen
         name="Uas7DailyScore"
         component={Uas7DailyScoreScreen}
-        options={{ title: 'Chấm điểm UAS7' }}
+        options={{ title: 'Chấm điểm UAS7', headerShown: false }}
       />
       <Stack.Screen
         name="Uas7History"
@@ -30,7 +30,7 @@ export function Uas7Navigator(): React.JSX.Element {
       <Stack.Screen
         name="Aas7Diary"
         component={Aas7DiaryScreen}
-        options={{ title: 'Nhật ký phù mạch (AAS7)' }}
+        options={{ title: 'Nhật ký phù mạch (AAS7)', headerShown: false }}
       />
     </Stack.Navigator>
   );

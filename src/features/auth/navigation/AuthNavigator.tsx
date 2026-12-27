@@ -7,18 +7,30 @@ import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
 import { LoginScreen } from '../screens/LoginScreen';
 import { OtpResetPasswordScreen } from '../screens/OtpResetPasswordScreen';
 import { SignupScreen } from '../screens/SignupScreen';
+import { WelcomeScreen } from '../screens/WelcomeScreen';
 import { RedAlertScreeningScreen } from '../../triage/screens/RedAlertScreeningScreen';
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
 
-export function AuthNavigator(): React.JSX.Element {
+export interface AuthNavigatorProps {
+  initialRouteName?: keyof AuthStackParamList;
+}
+
+export function AuthNavigator({
+  initialRouteName = 'Welcome',
+}: AuthNavigatorProps = {}): React.JSX.Element {
   const theme = useTheme();
 
   return (
     <Stack.Navigator
-      initialRouteName="Login"
+      initialRouteName={initialRouteName}
       screenOptions={createClinicalHeaderOptions(theme)}
     >
+      <Stack.Screen
+        name="Welcome"
+        component={WelcomeScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen
         name="Login"
         component={LoginScreen}
@@ -27,7 +39,7 @@ export function AuthNavigator(): React.JSX.Element {
       <Stack.Screen
         name="Signup"
         component={SignupScreen}
-        options={{ title: 'Đăng ký' }}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="ForgotPassword"
@@ -42,7 +54,7 @@ export function AuthNavigator(): React.JSX.Element {
       <Stack.Screen
         name="RedAlertScreening"
         component={RedAlertScreeningScreen}
-        options={{ title: 'Sàng lọc báo động đỏ' }}
+        options={{ headerShown: false }}
       />
     </Stack.Navigator>
   );

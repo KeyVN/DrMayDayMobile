@@ -13,6 +13,8 @@ export type SubgroupAccentColorKey = 'primary' | 'warning' | 'info' | 'danger';
 export interface ChronicScaleDefinition {
   key: ChronicScaleKey;
   name: string;
+  rowLabel: string;
+  rowMeta: string;
   durationOrCount: string;
   summary: string;
   badgeTone: StatusBadgeTone;
@@ -22,6 +24,8 @@ export interface ChronicSubgroupItem {
   key: ChronicSubgroupKey;
   shortLabel: string;
   title: string;
+  heroTitle: string;
+  heroSubtitle: string;
   subtitle: string;
   badgeLabel: string;
   badgeTone: StatusBadgeTone;
@@ -49,6 +53,8 @@ export const CHRONIC_SCALE_DEFINITIONS: Record<
   UAS7: {
     key: 'UAS7',
     name: 'Điểm hoạt động mày đay 7 ngày',
+    rowLabel: 'UAS7 — hoạt động bệnh 7 ngày',
+    rowMeta: '7 ngày',
     durationOrCount: '7 ngày',
     summary:
       'Ghi nhận mức độ sẩn phù và ngứa mỗi ngày trong 7 ngày liên tiếp để bác sĩ đánh giá độ nặng.',
@@ -57,6 +63,8 @@ export const CHRONIC_SCALE_DEFINITIONS: Record<
   UCT: {
     key: 'UCT',
     name: 'Thang kiểm soát mày đay',
+    rowLabel: 'UCT — mức kiểm soát',
+    rowMeta: '4 câu',
     durationOrCount: '4 câu',
     summary:
       'Đánh giá mức độ kiểm soát triệu chứng và ảnh hưởng sinh hoạt trong 4 tuần gần nhất.',
@@ -65,6 +73,8 @@ export const CHRONIC_SCALE_DEFINITIONS: Record<
   AAS7: {
     key: 'AAS7',
     name: 'Điểm hoạt động phù mạch 7 ngày',
+    rowLabel: 'AAS7 — nếu có phù mạch',
+    rowMeta: '7 ngày',
     durationOrCount: '7 ngày · nếu có phù mạch',
     summary:
       'Theo dõi tần suất, thời gian kéo dài và mức độ nặng của các đợt sưng phù mạch trong 7 ngày.',
@@ -73,6 +83,8 @@ export const CHRONIC_SCALE_DEFINITIONS: Record<
   AECT: {
     key: 'AECT',
     name: 'Thang kiểm soát phù mạch',
+    rowLabel: 'AECT — kiểm soát phù mạch',
+    rowMeta: '5 câu',
     durationOrCount: '5 câu',
     summary:
       'Đánh giá khả năng kiểm soát các cơn phù mạch và mức độ đáp ứng điều trị trong 4 tuần qua.',
@@ -87,8 +99,10 @@ export const CHRONIC_SUBGROUPS: Record<
   csu: {
     key: 'csu',
     shortLabel: 'CSU',
-    title: 'CSU — Mày đay mạn tính tự phát',
-    subtitle: 'Quản lý và điều trị lâu dài',
+    title: 'CSU — mạn tính tự phát',
+    heroTitle: 'Mày đay mạn tính tự phát (CSU)',
+    heroSubtitle: 'Đến cơ sở y tế để quản lý và điều trị lâu dài.',
+    subtitle: 'Quản lý và điều trị lâu dài · UAS7, UCT, AAS7, AECT',
     badgeLabel: 'Tự phát · ≥ 6 tuần',
     badgeTone: 'teal',
     accentColorKey: 'primary',
@@ -103,8 +117,10 @@ export const CHRONIC_SUBGROUPS: Record<
   cindu: {
     key: 'cindu',
     shortLabel: 'CIndU',
-    title: 'CIndU — Mày đay mạn tính cảm ứng',
-    subtitle: 'Cần test kích thích chuyên sâu',
+    title: 'CIndU — mạn tính cảm ứng',
+    heroTitle: 'Mày đay mạn tính cảm ứng (CIndU)',
+    heroSubtitle: 'Cần test kích thích chuyên sâu (test lạnh, test áp lực) · UCT.',
+    subtitle: 'Cần test kích thích chuyên sâu (test lạnh, test áp lực) · UCT',
     badgeLabel: 'Cảm ứng · Cần test',
     badgeTone: 'info',
     accentColorKey: 'info',
@@ -120,7 +136,9 @@ export const CHRONIC_SUBGROUPS: Record<
     key: 'csu_cindu',
     shortLabel: 'CSU + CIndU',
     title: 'CSU đồng mắc CIndU',
-    subtitle: 'Test chuyên sâu + quản lý lâu dài',
+    heroTitle: 'CSU đồng mắc CIndU',
+    heroSubtitle: 'Test chuyên sâu + quản lý lâu dài · đủ 4 thang điểm.',
+    subtitle: 'Test chuyên sâu + quản lý lâu dài · đủ 4 thang điểm',
     badgeLabel: 'Đồng mắc · 4 thang điểm',
     badgeTone: 'warning',
     accentColorKey: 'warning',
@@ -136,7 +154,9 @@ export const CHRONIC_SUBGROUPS: Record<
     key: 'angioedema_only',
     shortLabel: 'Phù mạch',
     title: 'Phù mạch đơn thuần',
-    subtitle: 'Cần đánh giá y tế và tìm nguyên nhân',
+    heroTitle: 'Phù mạch đơn thuần',
+    heroSubtitle: 'Đến cơ sở y tế để đánh giá và tìm nguyên nhân.',
+    subtitle: 'Đến cơ sở y tế để đánh giá và tìm nguyên nhân',
     badgeLabel: 'Phù mạch · Khám sớm',
     badgeTone: 'danger',
     accentColorKey: 'danger',
@@ -151,17 +171,17 @@ export const CHRONIC_SUBGROUPS: Record<
 };
 
 export const CHRONIC_GUIDANCE_COPY = {
-  heroEyebrow: 'Nhánh B · Triệu chứng ≥ 6 tuần',
-  heroTitle: 'Định hướng phân nhóm mạn tính',
-  heroSubtitle:
-    'Chạm từng phân nhóm để xem cảnh báo, khuyến nghị trước khám và các thang điểm theo dõi tương ứng.',
-  selectorLabel: '4 phân nhóm mày đay mạn tính',
-  scalesSectionTitle: 'Thang điểm theo dõi cần chuẩn bị',
+  heroEyebrow: 'PHÂN NHÓM DỰ KIẾN',
+  heroTitle: 'Mày đay mạn tính ≥ 6 tuần',
+  heroSubtitle: 'Nhánh B · Cảnh báo theo phân nhóm và thang điểm tương ứng.',
+  selectorLabel: '4 PHÂN NHÓM DỰ KIẾN',
+  scalesSectionTitle: 'CẦN TRẢ LỜI THÊM',
   prefillNote:
     'Các câu đã trả lời ở Bước 3 sẽ được điền sẵn, không phải nhập lại.',
   medicalDisclaimer:
     'Phân nhóm dự kiến mang tính định hướng trước khám, bác sĩ sẽ chẩn đoán xác định tại phòng khám.',
   ctaLabel: 'Bắt đầu bộ câu hỏi mạn tính',
+  deferLabel: 'Để sau',
 } as const;
 
 export function resolveChronicSubgroup(

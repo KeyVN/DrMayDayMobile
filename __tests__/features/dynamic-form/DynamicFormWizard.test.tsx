@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import {
   QueryClient,
   QueryClientProvider,
@@ -489,6 +489,7 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     const screen = await renderWizard({
       template: standardTemplate,
       role: 'patient',
+      useSlideMode: false,
       initialDraft: {
         answers: {
           'q-onset-date': {
@@ -1015,5 +1016,59 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       'Cảnh báo đỏ (A.3. Biểu hiện hô hấp): Khó thở',
     );
     await view.unmount();
+  });
+
+  it('enables Slide Mode for patient role (white bg, 3px progress track, ink/teal tone) while keeping Warm Paper V3 for doctor role', async () => {
+    const chronicPatientView = await renderWizard({
+      template: CHRONIC_B_TEMPLATE_FALLBACK,
+      role: 'patient',
+      onSubmit: jest.fn(),
+    });
+
+    const patientRootStyle = StyleSheet.flatten(
+      chronicPatientView.getByTestId('dynamic-form-wizard').props.style,
+    );
+    const patientTrackStyle = StyleSheet.flatten(
+      chronicPatientView.getByTestId('dynamic-form-progress-track').props.style,
+    );
+    const patientFillStyle = StyleSheet.flatten(
+      chronicPatientView.getByTestId('dynamic-form-progress-fill').props.style,
+    );
+    expect(patientRootStyle.backgroundColor).toBe('#FFFFFF');
+    expect(patientTrackStyle.height).toBe(3);
+    expect(patientFillStyle.backgroundColor).toBe('#16211F');
+
+    await fireEvent.press(
+      chronicPatientView.getByTestId('dynamic-form-map-btn'),
+    );
+    expect(chronicPatientView.getByText('BỆNH ÁN MẠN TÍNH')).toBeTruthy();
+    await chronicPatientView.unmount();
+
+    const acutePatientView = await renderWizard({
+      template: ACUTE_A_TEMPLATE_FALLBACK,
+      role: 'patient',
+      onSubmit: jest.fn(),
+    });
+    const acuteFillStyle = StyleSheet.flatten(
+      acutePatientView.getByTestId('dynamic-form-progress-fill').props.style,
+    );
+    expect(acuteFillStyle.backgroundColor).toBe('#1F7D86');
+    await acutePatientView.unmount();
+
+    const doctorView = await renderWizard({
+      template: standardTemplate,
+      role: 'doctor',
+      onSubmit: jest.fn(),
+    });
+    const doctorRootStyle = StyleSheet.flatten(
+      doctorView.getByTestId('dynamic-form-wizard').props.style,
+    );
+    const doctorTrackStyle = StyleSheet.flatten(
+      doctorView.getByTestId('dynamic-form-progress-track').props.style,
+    );
+    expect(doctorRootStyle.backgroundColor).toBeUndefined();
+    expect(doctorTrackStyle.height).toBe(7);
+    expect(doctorView.getByTestId('dynamic-form-readonly-badge')).toBeTruthy();
+    await doctorView.unmount();
   });
 });

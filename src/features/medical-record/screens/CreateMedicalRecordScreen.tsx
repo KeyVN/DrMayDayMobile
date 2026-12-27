@@ -39,6 +39,10 @@ import {
   clearScreeningDraft,
   loadScreeningDraft,
 } from '../../patient-screening/storage/screeningDraftStore';
+import {
+  resolveSlideToneForTemplate,
+  SLIDE_COLORS,
+} from '../../patient-screening/ui';
 import { mediaRepository } from '../../media/api/mediaRepository';
 import {
   clearPendingLocalUploads,
@@ -229,6 +233,10 @@ export function CreateMedicalRecordScreen({
 
   const { template, isLoading, isError, error, isOffline, refetch } =
     useTemplateCache(selectedTemplateId);
+  const slideTone = useMemo(
+    () => resolveSlideToneForTemplate(template),
+    [template],
+  );
 
   const prefill = useMemo(
     () =>
@@ -404,7 +412,16 @@ export function CreateMedicalRecordScreen({
 
   const hasWizardReady = !isLoading && !isError && Boolean(template);
 
-  const headerContent = (
+  const headerContent = hasWizardReady ? (
+    prefill.prefilledQuestionIds.length > 0 ? (
+      <AlertBox
+        testID="create-record-prefill-banner"
+        tone="info"
+        message={`Đã điền sẵn ${prefill.prefilledQuestionIds.length} mục từ bước sàng lọc (Bước 3: ảnh & yếu tố dị ứng) — bạn có thể kiểm tra hoặc chỉnh sửa trước khi nộp.`}
+        style={styles.headerItemSpacing}
+      />
+    ) : null
+  ) : (
     <>
       <SegmentedControl
         variant="tabs"
@@ -414,7 +431,7 @@ export function CreateMedicalRecordScreen({
         style={styles.headerItemSpacing}
       />
 
-      {!hasWizardReady ? errorContent : null}
+      {errorContent}
 
       {prefill.prefilledQuestionIds.length > 0 ? (
         <AlertBox
@@ -430,10 +447,16 @@ export function CreateMedicalRecordScreen({
   return (
     <ScreenContainer
       testID="patient-create-record-screen"
-      edges={['left', 'right']}
+      edges={
+        hasWizardReady
+          ? ['top', 'bottom', 'left', 'right']
+          : ['top', 'left', 'right']
+      }
       scrollable={!hasWizardReady}
       isOffline={isOffline}
       showOfflineBanner={false}
+      style={hasWizardReady ? styles.slideScreenRoot : undefined}
+      contentStyle={hasWizardReady ? styles.slideScreenContent : undefined}
     >
       {isLoading ? (
         <>
@@ -461,11 +484,13 @@ export function CreateMedicalRecordScreen({
           key={`${template.id}:${userId}:${draftResetKey}`}
           template={template}
           role="patient"
+          slideTone={slideTone}
+          prefilledQuestionIds={prefill.prefilledQuestionIds}
           initialDraft={mergedInitialDraft}
           draftUpdatedAt={draftUpdatedAt}
           isSubmitting={createMutation.isPending}
           submitLabel={
-            submitStatus === 'draft' ? 'Lưu bản nháp' : 'Nộp bệnh án'
+            submitStatus === 'draft' ? 'Lưu bản nháp' : 'Hoàn tất bệnh án'
           }
           headerContent={headerContent}
           footerErrorContent={errorContent}
@@ -483,6 +508,14 @@ function createStyles(theme: ThemeTokens) {
   return StyleSheet.create({
     headerItemSpacing: {
       marginBottom: theme.spacing.sm,
+    },
+    slideScreenRoot: {
+      backgroundColor: SLIDE_COLORS.background,
+    },
+    slideScreenContent: {
+      paddingHorizontal: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
     },
   });
 }

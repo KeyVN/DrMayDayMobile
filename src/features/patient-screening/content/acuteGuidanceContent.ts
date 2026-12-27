@@ -11,6 +11,7 @@ export interface AcuteGuidanceMilestone {
 }
 
 export interface AcuteGuidanceContent {
+  heroEyebrow: string;
   badgeLabel: string;
   durationBadgeLabel: string;
   conclusionTitle: string;
@@ -31,13 +32,15 @@ export interface AcuteGuidanceContent {
 /**
  * Toàn bộ nội dung tư vấn y khoa Nhánh A (mày đay cấp < 6 tuần) được tách riêng
  * để bác sĩ lâm sàng dễ rà soát và hiệu đính câu chữ mà không cần sửa giao diện.
+ * Khớp 1:1 Slide 7 (A.0).
  */
 export const ACUTE_GUIDANCE_CONTENT: AcuteGuidanceContent = {
+  heroEyebrow: 'KẾT QUẢ SÀNG LỌC',
   badgeLabel: 'Nhánh A · Mức độ thông thường',
   durationBadgeLabel: 'Dưới 6 tuần',
   conclusionTitle: 'Mày đay cấp thông thường',
   conclusionSummary:
-    'Qua sàng lọc ban đầu, chưa ghi nhận dấu hiệu nguy hiểm khẩn cấp. Bạn có thể tiếp tục theo dõi tại nhà và khai báo bệnh án để bác sĩ đánh giá kỹ hơn.',
+    'Bạn có thể theo dõi tại nhà và dùng thuốc theo hướng dẫn nếu đã có đơn trước đó.',
   highRiskBannerTitle: 'Lưu ý từ bước sàng lọc nguy cơ cao',
   highRiskBannerMessage:
     'Bạn đã chọn tiếp tục sau cảnh báo nguy cơ. Nếu triệu chứng không thuyên giảm hoặc xuất hiện dấu hiệu bất thường, hãy đến cơ sở y tế để được bác sĩ thăm khám sớm.',
@@ -82,8 +85,7 @@ export const ACUTE_GUIDANCE_CONTENT: AcuteGuidanceContent = {
     },
   ],
   disclaimerTitle: 'Lưu ý hiệu đính chuyên môn',
-  disclaimerMessage:
-    'Nội dung tư vấn cụ thể đang chờ bác sĩ lâm sàng duyệt câu chữ. Thông tin này chỉ mang tính tham khảo và không thay thế chẩn đoán trực tiếp từ bác sĩ.',
+  disclaimerMessage: 'Nội dung tư vấn cụ thể đang chờ bác sĩ duyệt câu chữ.',
   primaryCtaLabel: 'Khai báo chi tiết bệnh án',
   secondaryCtaLabel: 'Để sau',
 };

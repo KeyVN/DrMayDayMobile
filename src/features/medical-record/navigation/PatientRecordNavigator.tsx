@@ -35,17 +35,17 @@ export function PatientRecordNavigator(): React.JSX.Element {
       <Stack.Screen
         name="RedAlertScreening"
         component={RedAlertScreeningScreen}
-        options={{ title: 'Sàng lọc báo động đỏ' }}
+        options={{ title: 'Sàng lọc báo động đỏ', headerShown: false }}
       />
       <Stack.Screen
         name="ClassifyStart"
         component={ClassifyStartScreen}
-        options={{ title: 'Phân loại triệu chứng' }}
+        options={{ title: 'Phân loại triệu chứng', headerShown: false }}
       />
       <Stack.Screen
         name="CreateMedicalRecord"
         component={CreateMedicalRecordScreen}
-        options={{ title: 'Khai báo bệnh án' }}
+        options={{ title: 'Khai báo bệnh án', headerShown: false }}
       />
       <Stack.Screen
         name="MedicalRecordDetail"
@@ -65,32 +65,32 @@ export function PatientRecordNavigator(): React.JSX.Element {
       <Stack.Screen
         name="PreVisitReport"
         component={PreVisitReportScreen}
-        options={{ title: 'Báo cáo trước tái khám' }}
+        options={{ title: 'Báo cáo trước tái khám', headerShown: false }}
       />
       <Stack.Screen
         name="AcuteGuidance"
         component={AcuteGuidanceScreen}
-        options={{ title: 'Tư vấn mày đay cấp' }}
+        options={{ title: 'Tư vấn mày đay cấp', headerShown: false }}
       />
       <Stack.Screen
         name="AllergyTriggerScreening"
         component={AllergyTriggerScreeningScreen}
-        options={{ title: 'Dị nguyên & tiền sử' }}
+        options={{ title: 'Dị nguyên & tiền sử', headerShown: false }}
       />
       <Stack.Screen
         name="ChronicSubgroupGuidance"
         component={ChronicSubgroupGuidanceScreen}
-        options={{ title: 'Định hướng mạn tính' }}
+        options={{ title: 'Định hướng mạn tính', headerShown: false }}
       />
       <Stack.Screen
         name="RiskWarningScreening"
         component={RiskWarningScreeningScreen}
-        options={{ title: 'Đánh giá nguy cơ' }}
+        options={{ title: 'Đánh giá nguy cơ', headerShown: false }}
       />
       <Stack.Screen
         name="PhotoComparisonScreening"
         component={PhotoComparisonScreeningScreen}
-        options={{ title: 'So sánh ảnh tổn thương' }}
+        options={{ title: 'So sánh ảnh tổn thương', headerShown: false }}
       />
     </Stack.Navigator>
   );

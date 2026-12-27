@@ -58,7 +58,7 @@ function wrapWithProviders(
   );
 }
 
-describe('PreVisitReportScreen (B.9)', () => {
+describe('PreVisitReportScreen (B.9a -> B.9b -> B.10)', () => {
   let queryClient: QueryClient;
   const mockNavigation = {
     navigate: jest.fn(),
@@ -78,7 +78,7 @@ describe('PreVisitReportScreen (B.9)', () => {
     jest.restoreAllMocks();
   });
 
-  it('treats 1004 as empty form and submits a new report with conditional fields', async () => {
+  it('treats 1004 as empty form, walks B.9a -> B.9b -> B.10, and submits a new report', async () => {
     const upsertSpy = jest.spyOn(
       preVisitReportRepository,
       'upsertPreVisitReport',
@@ -102,20 +102,30 @@ describe('PreVisitReportScreen (B.9)', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('previsit-summary-card')).toBeTruthy();
+      expect(screen.getByTestId('previsit-step-b9a')).toBeTruthy();
+      expect(screen.getByText('MỚI')).toBeTruthy();
       expect(screen.getByText('Chưa gửi')).toBeTruthy();
-      expect(screen.getByText('28/12/2026')).toBeTruthy();
+      expect(screen.getByText(/28\/12\/2026/)).toBeTruthy();
     });
 
-    // Submitting empty form shows validation error
-    await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
+    // Advancing empty B.9a shows validation error
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
     expect(screen.getByTestId('previsit-error-banner')).toBeTruthy();
 
-    // Non-regular adherence reveals reasons & other input
+    // Non-regular adherence reveals 6 Slide 15 reason chips & other input
     await fireEvent.press(
       screen.getByTestId('adherence-option-dung_khong_deu'),
     );
     await waitFor(() => {
       expect(screen.getByTestId('previsit-non-adherence-section')).toBeTruthy();
+      expect(
+        screen.getByTestId('non-adherence-reason-tu_giam_khi_do'),
+      ).toBeTruthy();
+      expect(
+        screen.getByTestId('non-adherence-reason-dung_khong_do'),
+      ).toBeTruthy();
     });
     await fireEvent.press(screen.getByTestId('non-adherence-reason-quen_uong'));
     await fireEvent.changeText(
@@ -123,12 +133,16 @@ describe('PreVisitReportScreen (B.9)', () => {
       'Quên buổi sáng',
     );
 
-    // Side effects toggle reveals description input
-    await fireEvent(
-      screen.getByTestId('previsit-side-effects-switch'),
-      'valueChange',
-      true,
+    // Move to B.9b
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
     );
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-step-b9b')).toBeTruthy();
+    });
+
+    // Segmented Có | Không toggle reveals side effects input
+    await fireEvent.press(screen.getByTestId('previsit-side-effects-yes'));
     await waitFor(() => {
       expect(screen.getByTestId('side-effects-description-input')).toBeTruthy();
     });
@@ -142,6 +156,18 @@ describe('PreVisitReportScreen (B.9)', () => {
       screen.getByTestId('question-for-doctor-input'),
       'Khi nào giảm liều được?',
     );
+
+    // Move to B.10
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-step-b10')).toBeTruthy();
+      expect(screen.getByTestId('previsit-photo-timeline-card')).toBeTruthy();
+      expect(screen.getByTestId('previsit-photo-infra-note')).toBeTruthy();
+      expect(screen.getByText('MỚI')).toBeTruthy();
+      expect(screen.getByText('Gửi cho bác sĩ')).toBeTruthy();
+    });
 
     await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
 
@@ -159,7 +185,7 @@ describe('PreVisitReportScreen (B.9)', () => {
     });
   });
 
-  it('renders read-only mode with warning banner when report is locked', async () => {
+  it('renders read-only mode across B.9a, B.9b, and B.10 when report is locked', async () => {
     const route: PreVisitReportScreenProps['route'] = {
       key: 'PreVisit-locked',
       name: 'PreVisitReport',
@@ -182,13 +208,26 @@ describe('PreVisitReportScreen (B.9)', () => {
       expect(screen.getByText('Đã khóa')).toBeTruthy();
     });
 
-    expect(
-      screen.getByTestId('previsit-submit-btn').props.accessibilityState
-        ?.disabled,
-    ).toBe(true);
-    expect(screen.getByTestId('question-for-doctor-input').props.editable).toBe(
-      false,
+    // Step 1 (B.9b) input is read-only
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
     );
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('question-for-doctor-input').props.editable,
+      ).toBe(false);
+    });
+
+    // Step 2 (B.10) submit button is disabled
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('previsit-submit-btn').props.accessibilityState
+          ?.disabled,
+      ).toBe(true);
+    });
   });
 
   it('locks form and shows Vietnamese message when PUT returns 1005 locked error', async () => {
@@ -216,8 +255,21 @@ describe('PreVisitReportScreen (B.9)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('previsit-submit-btn')).toBeTruthy();
       expect(screen.getByText('Đã gửi')).toBeTruthy();
+    });
+
+    // Advance B.9a -> B.9b -> B.10
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-step-b9b')).toBeTruthy();
+    });
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-submit-btn')).toBeTruthy();
     });
 
     await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
@@ -234,7 +286,6 @@ describe('PreVisitReportScreen (B.9)', () => {
   });
 
   it('shows B.9a reassurance message, syncs B.9b side-effect chips bidirectionally, and embeds B.10 timeline', async () => {
-    // Pure helper round-trip checks
     expect(
       parseSideEffectsDescription('Buồn ngủ, Khô miệng — hơi mệt buổi sáng'),
     ).toEqual({
@@ -247,7 +298,7 @@ describe('PreVisitReportScreen (B.9)', () => {
 
     jest
       .spyOn(lesionRepository, 'listLesionEpisodes')
-      .mockRejectedValueOnce(new Error('Photo service offline'));
+      .mockRejectedValue(new Error('Photo service offline'));
     const upsertSpy = jest.spyOn(
       preVisitReportRepository,
       'upsertPreVisitReport',
@@ -273,25 +324,27 @@ describe('PreVisitReportScreen (B.9)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('previsit-reassurance-box')).toBeTruthy();
       expect(screen.getByText(PREVISIT_REASSURANCE_MESSAGE)).toBeTruthy();
-      expect(screen.getByTestId('previsit-photo-timeline-card')).toBeTruthy();
-      expect(screen.getByTestId('previsit-photo-timeline-error')).toBeTruthy();
     });
 
     await fireEvent.press(screen.getByTestId('adherence-option-dung_deu'));
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-step-b9b')).toBeTruthy();
+    });
     await fireEvent.press(screen.getByTestId('response-option-do_nhieu'));
 
     // Enable side effects and tap 2 chips
-    await fireEvent(
-      screen.getByTestId('previsit-side-effects-switch'),
-      'valueChange',
-      true,
-    );
+    await fireEvent.press(screen.getByTestId('previsit-side-effects-yes'));
     await waitFor(() => {
       expect(screen.getByTestId('side-effect-chip-sleepiness')).toBeTruthy();
       expect(screen.getByTestId('side-effect-chip-dry_mouth')).toBeTruthy();
       expect(screen.getByTestId('side-effect-chip-headache')).toBeTruthy();
       expect(screen.getByTestId('side-effect-chip-weight_gain')).toBeTruthy();
       expect(screen.getByTestId('side-effect-chip-other')).toBeTruthy();
+      expect(screen.getByText('Khác (ghi rõ)')).toBeTruthy();
     });
 
     await fireEvent.press(screen.getByTestId('side-effect-chip-sleepiness'));
@@ -318,7 +371,15 @@ describe('PreVisitReportScreen (B.9)', () => {
         ?.selected,
     ).toBe(false);
 
-    // Photo API error MUST NOT block B.9 submit
+    // Go to B.10 where photo API fails; error MUST NOT block B.9 submit
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-photo-timeline-card')).toBeTruthy();
+      expect(screen.getByTestId('previsit-photo-timeline-error')).toBeTruthy();
+    });
+
     await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
     await waitFor(() => {
       expect(upsertSpy).toHaveBeenCalledWith('exam-chips', {
@@ -370,6 +431,14 @@ describe('PreVisitReportScreen (B.9)', () => {
     );
 
     await waitFor(() => {
+      expect(screen.getByTestId('previsit-step-b9a')).toBeTruthy();
+    });
+
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
+
+    await waitFor(() => {
       expect(
         screen.getByTestId('side-effect-chip-sleepiness').props
           .accessibilityState?.selected,
@@ -385,7 +454,7 @@ describe('PreVisitReportScreen (B.9)', () => {
     });
   });
 
-  it('hides reasons for dung_deu and validates required reasons and khac detail on non-adherence', async () => {
+  it('hides reasons for dung_deu / khong_ke_thuoc and validates required reasons and khac detail on non-adherence', async () => {
     const upsertSpy = jest.spyOn(
       preVisitReportRepository,
       'upsertPreVisitReport',
@@ -409,24 +478,36 @@ describe('PreVisitReportScreen (B.9)', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('adherence-option-dung_deu')).toBeTruthy();
+      expect(
+        screen.getByTestId('adherence-option-khong_ke_thuoc'),
+      ).toBeTruthy();
     });
 
     await fireEvent.press(screen.getByTestId('adherence-option-dung_deu'));
+    expect(screen.queryByTestId('previsit-non-adherence-section')).toBeNull();
+
+    await fireEvent.press(
+      screen.getByTestId('adherence-option-khong_ke_thuoc'),
+    );
     expect(screen.queryByTestId('previsit-non-adherence-section')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('adherence-option-tu_dung_thuoc'));
     await waitFor(() => {
       expect(screen.getByTestId('previsit-non-adherence-section')).toBeTruthy();
     });
-    await fireEvent.press(screen.getByTestId('response-option-nang_hon'));
-    await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
+
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
     expect(
       screen.getByText('Vui lòng chọn ít nhất 1 lý do chưa dùng thuốc đều.'),
     ).toBeTruthy();
     expect(upsertSpy).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByTestId('non-adherence-reason-khac'));
-    await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
     expect(screen.getByText('Vui lòng ghi rõ lý do khác.')).toBeTruthy();
     expect(upsertSpy).not.toHaveBeenCalled();
 
@@ -434,6 +515,35 @@ describe('PreVisitReportScreen (B.9)', () => {
       screen.getByTestId('non-adherence-other-input'),
       'Bận công tác xa',
     );
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-step-b9b')).toBeTruthy();
+    });
+    await fireEvent.press(screen.getByTestId('response-option-nang_hon'));
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-submit-btn')).toBeTruthy();
+    });
+
+    // Confirm going back preserves form state
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-back-btn'),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-step-b9b')).toBeTruthy();
+    });
+    await fireEvent.press(
+      screen.getByTestId('previsit-report-screen-primary-btn'),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('previsit-submit-btn')).toBeTruthy();
+    });
+
     await fireEvent.press(screen.getByTestId('previsit-submit-btn'));
     await waitFor(() => {
       expect(upsertSpy).toHaveBeenCalledWith('exam-cond', {

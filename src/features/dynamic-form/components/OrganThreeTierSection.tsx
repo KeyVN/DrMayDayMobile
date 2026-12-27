@@ -5,12 +5,20 @@ import type {
   DynamicFormAnswerValue,
   OrganSystemKey,
   OrganTierKey,
+  TemplateOption,
   TemplateQuestion,
   TemplateSection,
 } from '../../../contracts/template.contract';
 import { useTheme } from '../../../core/theme/ThemeProvider';
-import type { ThemeTokens } from '../../../core/theme/tokens';
-import { AppIcon } from '../../../core/ui/AppIcon';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideNoteCallout,
+  SlideOptionCard,
+  SlideThreeLevelScale,
+} from '../../patient-screening/ui';
+import { parseCheckboxValues } from '../engine/answerReducer';
 import { extractAnswerValues } from '../engine/visibilityEngine';
 import { QuestionItem } from './QuestionItem';
 
@@ -21,6 +29,7 @@ export interface OrganThreeTierSectionProps {
   readOnly: boolean;
   isOffline: boolean;
   medicalRecordId?: string;
+  isSlideMode?: boolean;
   errors: Record<string, string>;
   onTextChange: (questionId: string, value: string) => void;
   onRadioSelect: (
@@ -152,6 +161,27 @@ function isRespiratoryContext(
   return /\b(?:ho hap|duong tho|respiratory)\b/.test(questionText);
 }
 
+function isOptionRedAlert(
+  section: TemplateSection,
+  question: TemplateQuestion,
+  option: TemplateOption,
+): boolean {
+  const redValues = question.red_alert_values;
+  const redSet = new Set(redValues ?? []);
+  if (redSet.size > 0) {
+    return redSet.has(option.option_value);
+  }
+  const isRespContext = isRespiratoryContext(section, question);
+  const labelCheck = hasKeywordMatch(option.option_label, isRespContext);
+  if (labelCheck.matched) {
+    return true;
+  }
+  if (!labelCheck.negated) {
+    return hasKeywordMatch(option.option_value, isRespContext).matched;
+  }
+  return false;
+}
+
 export function detectRedAlertMatch(
   section: TemplateSection,
   questions: readonly TemplateQuestion[],
@@ -225,26 +255,13 @@ export function RedAlertBanner({
   match: RedAlertMatch;
   onRedAlertTrigger?: (reason: string) => void;
 }): React.JSX.Element {
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
-
   return (
     <View
       testID="organ-three-tier-red-alert-banner"
       accessibilityRole="alert"
       style={styles.redAlertCard}
     >
-      <View pointerEvents="none" style={styles.redAlertAccentBar} />
-      <View style={styles.redAlertHeader}>
-        <AppIcon
-          name="shield-alert"
-          size={theme.icon.md}
-          color={theme.colors.danger}
-        />
-        <Text style={styles.redAlertTitle}>
-          Cảnh báo đỏ đường thở / phản vệ
-        </Text>
-      </View>
+      <Text style={styles.redAlertTitle}>Cảnh báo đỏ đường thở / phản vệ</Text>
       <Text
         testID="organ-three-tier-red-alert-message"
         style={styles.redAlertMessage}
@@ -261,7 +278,7 @@ export function RedAlertBanner({
           onPress={() => onRedAlertTrigger(match.reason)}
           style={({ pressed }) => [
             styles.redAlertButton,
-            pressed ? styles.redAlertButtonPressed : null,
+            pressed ? styles.pressed : null,
           ]}
         >
           <Text style={styles.redAlertButtonText}>Mở sàng lọc báo động đỏ</Text>
@@ -272,13 +289,11 @@ export function RedAlertBanner({
 }
 
 /**
- * 3-tier organ card section layout (Warm Paper & Ink V3) for acute urticaria A.2–A.5.
- * Groups visible questions into:
- *   1. current_symptoms
- *   2. related_history
- *   3. compared_to_baseline
- * Empty tiers are omitted, ungrouped questions still render below, and matching
- * `red_alert_values` triggers a high-contrast danger banner with optional screening callback.
+ * Slide 8 flat 3-tier organ section layout for acute urticaria A.2–A.5:
+ *   1. current_symptoms — flat SlideOptionCard checkboxes (red #FDF2F0/#C8402F for A.3 airway danger)
+ *   2. related_history — clean wrapping Teal chip pills
+ *   3. compared_to_baseline — flat SlideThreeLevelScale
+ * Zero shadows, zero redundant icons, touch targets >= 52px.
  */
 export function OrganThreeTierSection({
   section,
@@ -287,6 +302,7 @@ export function OrganThreeTierSection({
   readOnly,
   isOffline,
   medicalRecordId,
+  isSlideMode = true,
   errors,
   onTextChange,
   onRadioSelect,
@@ -295,8 +311,29 @@ export function OrganThreeTierSection({
   onRedAlertTrigger,
 }: OrganThreeTierSectionProps): React.JSX.Element {
   const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
-
+  const doctorOverride = !isSlideMode;
+  const doctorStyles = useMemo(
+    () =>
+      StyleSheet.create({
+        organLabel: {
+          color: theme.colors.primaryDark,
+        },
+        tierEyebrow: {
+          color: theme.colors.primary,
+        },
+        tierDivider: {
+          borderTopColor: theme.colors.border,
+        },
+        historyChipSelected: {
+          backgroundColor: theme.colors.primarySoft,
+          borderColor: theme.colors.primary,
+        },
+        historyChipLabelSelected: {
+          color: theme.colors.primaryDark,
+        },
+      }),
+    [theme],
+  );
   const { visibleTiers, ungroupedQuestions } = useMemo(() => {
     const grouped: Record<OrganTierKey, TemplateQuestion[]> = {
       current_symptoms: [],
@@ -332,7 +369,7 @@ export function OrganThreeTierSection({
     ? ORGAN_SYSTEM_LABELS[section.organ_system]
     : null;
 
-  const renderQuestion = (question: TemplateQuestion) => (
+  const renderFallbackQuestion = (question: TemplateQuestion) => (
     <QuestionItem
       key={question.id}
       question={question}
@@ -340,6 +377,7 @@ export function OrganThreeTierSection({
       readOnly={readOnly}
       isOffline={isOffline}
       medicalRecordId={medicalRecordId}
+      isSlideMode={isSlideMode}
       errorMessage={errors[question.id]}
       onTextChange={onTextChange}
       onRadioSelect={onRadioSelect}
@@ -348,19 +386,203 @@ export function OrganThreeTierSection({
     />
   );
 
+  const renderTierQuestion = (
+    tierKey: OrganTierKey,
+    question: TemplateQuestion,
+  ) => {
+    const sortedOptions = [...(question.options ?? [])].sort((a, b) => {
+      if (isSlideMode && section.organ_system === 'skin') {
+        const aIsWheal = a.option_value === 'san_phu_lan_rong';
+        const bIsWheal = b.option_value === 'san_phu_lan_rong';
+        if (aIsWheal !== bIsWheal) {
+          return aIsWheal ? -1 : 1;
+        }
+      }
+      return (a.order ?? 0) - (b.order ?? 0);
+    });
+    const errorMessage = errors[question.id];
+
+    if (
+      tierKey === 'current_symptoms' &&
+      question.question_type === 'checkbox' &&
+      sortedOptions.length > 0
+    ) {
+      const selectedValues = parseCheckboxValues(
+        answers[question.id]?.answer_value,
+      );
+      const hasDangerOptions =
+        (question.red_alert_values?.length ?? 0) > 0 ||
+        section.organ_system === 'respiratory';
+
+      return (
+        <View
+          key={question.id}
+          testID={`question-card-${question.id}`}
+          style={styles.questionBlock}
+        >
+          <Text style={styles.questionHeading}>{question.question_text}</Text>
+          <Text style={styles.helperText}>Có thể chọn nhiều</Text>
+          <View style={styles.optionList}>
+            {sortedOptions.map(opt => {
+              const selected = selectedValues.includes(opt.option_value);
+              const dangerHighlight =
+                hasDangerOptions && isOptionRedAlert(section, question, opt);
+
+              return (
+                <SlideOptionCard
+                  key={opt.id}
+                  testID={`question-${question.id}-option-${opt.option_value}`}
+                  label={opt.option_label}
+                  selected={selected}
+                  mode="multiple"
+                  tone="teal"
+                  dangerHighlight={dangerHighlight}
+                  disabled={readOnly}
+                  onPress={() =>
+                    onCheckboxToggle(question.id, opt.option_value)
+                  }
+                />
+              );
+            })}
+          </View>
+          {hasDangerOptions && !redAlertMatch ? (
+            <SlideNoteCallout
+              testID="organ-three-tier-respiratory-hint"
+              variant="danger"
+              body="Chọn triệu chứng hô hấp sẽ kích hoạt lại cảnh báo Bước 0."
+            />
+          ) : null}
+          {errorMessage ? (
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          ) : null}
+        </View>
+      );
+    }
+
+    if (
+      tierKey === 'related_history' &&
+      question.question_type === 'checkbox' &&
+      sortedOptions.length > 0
+    ) {
+      const selectedValues = parseCheckboxValues(
+        answers[question.id]?.answer_value,
+      );
+
+      return (
+        <View
+          key={question.id}
+          testID={`question-card-${question.id}`}
+          style={styles.questionBlock}
+        >
+          <Text style={styles.subQuestionHeading}>
+            {question.question_text}
+          </Text>
+          <View style={styles.chipWrap}>
+            {sortedOptions.map(opt => {
+              const selected = selectedValues.includes(opt.option_value);
+              return (
+                <Pressable
+                  key={opt.id}
+                  testID={`question-${question.id}-option-${opt.option_value}`}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{
+                    checked: selected,
+                    selected,
+                    disabled: readOnly,
+                  }}
+                  accessibilityLabel={opt.option_label}
+                  disabled={readOnly}
+                  onPress={() =>
+                    onCheckboxToggle(question.id, opt.option_value)
+                  }
+                  style={({ pressed }) => [
+                    styles.historyChip,
+                    selected
+                      ? doctorOverride
+                        ? doctorStyles.historyChipSelected
+                        : styles.historyChipSelected
+                      : styles.historyChipUnselected,
+                    readOnly ? styles.disabled : null,
+                    pressed && !readOnly ? styles.pressed : null,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.historyChipLabel,
+                      selected
+                        ? doctorOverride
+                          ? doctorStyles.historyChipLabelSelected
+                          : styles.historyChipLabelSelected
+                        : styles.historyChipLabelUnselected,
+                    ]}
+                  >
+                    {opt.option_label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {errorMessage ? (
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          ) : null}
+        </View>
+      );
+    }
+
+    if (
+      tierKey === 'compared_to_baseline' &&
+      question.question_type === 'radio' &&
+      sortedOptions.length === 3
+    ) {
+      const currentValue = answers[question.id]?.answer_value ?? null;
+      const scaleOptions = sortedOptions.map(opt => ({
+        value: opt.option_value,
+        label: opt.option_label,
+      }));
+
+      return (
+        <View
+          key={question.id}
+          testID={`question-card-${question.id}`}
+          style={styles.questionBlock}
+        >
+          <Text style={styles.subQuestionHeading}>
+            {question.question_text}
+          </Text>
+          <SlideThreeLevelScale
+            testID={`question-${question.id}-option`}
+            options={scaleOptions}
+            value={currentValue}
+            tone="teal"
+            disabled={readOnly}
+            onChange={val => {
+              const matched = sortedOptions.find(o => o.option_value === val);
+              onRadioSelect(question.id, matched?.id ?? null, val);
+            }}
+          />
+          {errorMessage ? (
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          ) : null}
+        </View>
+      );
+    }
+
+    return renderFallbackQuestion(question);
+  };
+
   return (
     <View
       testID={`organ-three-tier-section-${section.id}`}
       style={styles.container}
     >
       {organLabel ? (
-        <View testID="organ-three-tier-system-badge" style={styles.organBadge}>
-          <AppIcon
-            name="layers"
-            size={theme.icon.sm}
-            color={theme.colors.primaryDark}
-          />
-          <Text style={styles.organBadgeText}>
+        <View testID="organ-three-tier-system-badge" style={styles.organRow}>
+          <Text
+            style={[
+              styles.organLabel,
+              doctorOverride ? doctorStyles.organLabel : null,
+            ]}
+          >
             {`Nhóm cơ quan: ${organLabel}`}
           </Text>
         </View>
@@ -373,167 +595,195 @@ export function OrganThreeTierSection({
         />
       ) : null}
 
-      {visibleTiers.map(tier => (
+      {visibleTiers.map((tier, index) => (
         <View
           key={tier.key}
           testID={`organ-tier-card-${tier.key}`}
-          style={styles.tierCard}
+          style={[
+            styles.tierSection,
+            index > 0 ? styles.tierDivider : null,
+            index > 0 && doctorOverride ? doctorStyles.tierDivider : null,
+          ]}
         >
-          <View style={styles.tierHeader}>
-            <View style={styles.tierIndexBadge}>
-              <Text style={styles.tierIndexText}>{tier.indexLabel}</Text>
-            </View>
-            <Text
-              testID={`organ-tier-title-${tier.key}`}
-              style={styles.tierTitle}
-            >
-              {tier.title}
-            </Text>
+          <Text
+            testID={`organ-tier-title-${tier.key}`}
+            style={[
+              styles.tierEyebrow,
+              doctorOverride ? doctorStyles.tierEyebrow : null,
+            ]}
+          >
+            {tier.title}
+          </Text>
+          <View style={styles.tierBody}>
+            {tier.items.map(item => renderTierQuestion(tier.key, item))}
           </View>
-          <View style={styles.tierBody}>{tier.items.map(renderQuestion)}</View>
         </View>
       ))}
 
       {ungroupedQuestions.length > 0 ? (
         <View testID="organ-tier-ungrouped" style={styles.ungroupedContainer}>
-          {ungroupedQuestions.map(renderQuestion)}
+          {ungroupedQuestions.map(renderFallbackQuestion)}
         </View>
       ) : null}
     </View>
   );
 }
 
-function createStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    container: {
-      gap: theme.spacing.smd,
-    },
-    organBadge: {
-      alignSelf: 'flex-start',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.xs,
-      backgroundColor: theme.colors.primarySoft,
-      borderColor: theme.colors.primaryBorder,
-      borderWidth: 1,
-      borderRadius: theme.radii.pill,
-      paddingHorizontal: theme.spacing.smd,
-      paddingVertical: theme.spacing.xs,
-    },
-    organBadgeText: {
-      color: theme.colors.primaryDark,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    redAlertCard: {
-      position: 'relative',
-      overflow: 'hidden',
-      backgroundColor: theme.colors.dangerSurface,
-      borderColor: theme.colors.dangerBorder,
-      borderWidth: 1,
-      borderRadius: theme.radii.card,
-      padding: theme.spacing.md,
-      paddingLeft: theme.spacing.md + 4,
-      gap: theme.spacing.sm,
-    },
-    redAlertAccentBar: {
-      position: 'absolute',
-      left: 0,
-      top: 0,
-      bottom: 0,
-      width: 4,
-      backgroundColor: theme.colors.danger,
-    },
-    redAlertHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.sm,
-    },
-    redAlertTitle: {
-      flex: 1,
-      color: theme.colors.danger,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    redAlertMessage: {
-      color: theme.colors.dangerText,
-      fontSize: theme.typography.body,
-      lineHeight: theme.typography.lineHeight.body,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    redAlertButton: {
-      minHeight: theme.touchTarget.min,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.danger,
-      borderRadius: theme.radii.button,
-      paddingHorizontal: theme.spacing.md,
-      marginTop: theme.spacing.xs,
-    },
-    redAlertButtonPressed: {
-      opacity: 0.88,
-    },
-    redAlertButtonText: {
-      color: theme.colors.onDanger,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    tierCard: {
-      backgroundColor: theme.colors.surface,
-      borderColor: theme.colors.border,
-      borderWidth: 1,
-      borderRadius: theme.radii.card,
-      paddingHorizontal: theme.spacing.smd,
-      paddingTop: theme.spacing.smd,
-      paddingBottom: theme.spacing.xs,
-      ...theme.shadows.sm,
-    },
-    tierHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.sm,
-      borderBottomColor: theme.colors.borderSubtle,
-      borderBottomWidth: 1,
-      paddingBottom: theme.spacing.sm,
-      marginBottom: theme.spacing.smd,
-    },
-    tierIndexBadge: {
-      width: 26,
-      height: 26,
-      borderRadius: theme.radii.pill,
-      backgroundColor: theme.colors.primarySoft,
-      borderColor: theme.colors.primaryBorder,
-      borderWidth: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    tierIndexText: {
-      color: theme.colors.primaryDark,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      fontVariant: ['tabular-nums'],
-    },
-    tierTitle: {
-      flex: 1,
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    tierBody: {
-      gap: theme.spacing.xxs,
-    },
-    ungroupedContainer: {
-      marginTop: theme.spacing.xs,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  container: {
+    gap: 16,
+  },
+  organRow: {
+    alignSelf: 'flex-start',
+  },
+  organLabel: {
+    color: SLIDE_COLORS.teal,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.eyebrow.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.eyebrow.lineHeight,
+    letterSpacing: SLIDE_TYPOGRAPHY.eyebrow.letterSpacing,
+    textTransform: 'uppercase',
+  },
+  redAlertCard: {
+    backgroundColor: SLIDE_COLORS.dangerSoft,
+    borderColor: SLIDE_COLORS.dangerBorder,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 10,
+  },
+  redAlertTitle: {
+    color: SLIDE_COLORS.danger,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.body.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.body.lineHeight,
+  },
+  redAlertMessage: {
+    color: SLIDE_COLORS.dangerText,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.regular,
+    fontSize: SLIDE_TYPOGRAPHY.body.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.body.lineHeight,
+  },
+  redAlertButton: {
+    minHeight: SLIDE_METRICS.touchMin,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: SLIDE_COLORS.danger,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    paddingHorizontal: 16,
+    marginTop: 2,
+  },
+  redAlertButtonText: {
+    color: SLIDE_COLORS.onSolid,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.button.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.button.lineHeight,
+  },
+  tierSection: {
+    gap: 10,
+  },
+  tierDivider: {
+    borderTopColor: SLIDE_COLORS.divider,
+    borderTopWidth: 1,
+    paddingTop: 18,
+  },
+  tierEyebrow: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.eyebrow.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.eyebrow.lineHeight,
+    letterSpacing: SLIDE_TYPOGRAPHY.eyebrow.letterSpacing,
+    textTransform: 'uppercase',
+  },
+  tierBody: {
+    gap: 14,
+  },
+  questionBlock: {
+    gap: 10,
+  },
+  questionHeading: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 18,
+    lineHeight: 25,
+  },
+  subQuestionHeading: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 16,
+    lineHeight: 23,
+  },
+  helperText: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.regular,
+    fontSize: SLIDE_TYPOGRAPHY.optionDescription.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.optionDescription.lineHeight,
+    marginTop: -4,
+  },
+  optionList: {
+    gap: 10,
+  },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  historyChip: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  historyChipSelected: {
+    backgroundColor: SLIDE_COLORS.tealSoft,
+    borderColor: SLIDE_COLORS.teal,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+  },
+  historyChipUnselected: {
+    backgroundColor: SLIDE_COLORS.surface,
+    borderColor: SLIDE_COLORS.border,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+  },
+  historyChipLabel: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  historyChipLabelSelected: {
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  historyChipLabelUnselected: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  errorText: {
+    color: SLIDE_COLORS.danger,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+    fontSize: SLIDE_TYPOGRAPHY.optionDescription.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.optionDescription.lineHeight,
+  },
+  ungroupedContainer: {
+    gap: 12,
+    marginTop: 4,
+  },
+  disabled: {
+    opacity: 0.55,
+  },
+  pressed: {
+    opacity: 0.86,
+  },
+});

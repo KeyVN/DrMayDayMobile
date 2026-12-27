@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 import {
   QueryClient,
   QueryClientProvider,
@@ -37,6 +37,7 @@ import {
   loadPendingRedAlertSession,
 } from '../../../src/features/triage/storage/pendingRedAlertStore';
 import { RedAlertScreeningScreen } from '../../../src/features/triage/screens/RedAlertScreeningScreen';
+import { SLIDE_COLORS } from '../../../src/features/patient-screening/ui';
 
 type PatientRedAlertProps = NativeStackScreenProps<
   PatientRecordStackParamList,
@@ -131,7 +132,13 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
       ).toBeTruthy();
     });
 
-    await fireEvent.press(screen.getByTestId('red-alert-submit-btn'));
+    // Confirm button is disabled until at least 1 symptom is selected (Slide 3 - 0.1)
+    expect(
+      screen.getByTestId('red-alert-submit-btn').props.accessibilityState
+        ?.disabled,
+    ).toBe(true);
+
+    await fireEvent.press(screen.getByTestId('red-alert-no-symptom-btn'));
 
     await waitFor(() => {
       expect(screen.getByTestId('red-alert-safe-result')).toBeTruthy();
@@ -181,13 +188,33 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('red-alert-danger-result')).toBeTruthy();
+      expect(screen.getByTestId('red-alert-modal-scrim')).toBeTruthy();
+      expect(screen.getByText('NGUY CƠ PHẢN VỆ')).toBeTruthy();
     });
+
+    // Slide 3 - 0.2: Blocking modal must have no close (×) button and ignore hardware back
+    expect(screen.queryByText('×')).toBeNull();
+    expect(screen.queryByLabelText(/đóng|close/i)).toBeNull();
+    const modalInstance = screen.getByTestId('red-alert-danger-modal');
+    expect(() => modalInstance.props.onRequestClose()).not.toThrow();
+    expect(screen.getByTestId('red-alert-danger-result')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('red-alert-call-115-btn'));
 
     await waitFor(() => {
+      expect(screen.getByTestId('red-alert-emergency-screen')).toBeTruthy();
       expect(screen.getByTestId('red-alert-call-recorded-banner')).toBeTruthy();
     });
+
+    const emergencyRoot = screen.getByTestId('red-alert-emergency-screen');
+    expect(StyleSheet.flatten(emergencyRoot.props.style).backgroundColor).toBe(
+      SLIDE_COLORS.danger,
+    );
+    expect(screen.getByText('ĐANG GỌI')).toBeTruthy();
+    expect(screen.getByTestId('red-alert-emergency-number').props.children).toBe(
+      '115',
+    );
+    expect(screen.getByText('Gửi vị trí cho tổng đài')).toBeTruthy();
 
     expect(openUrlSpy).toHaveBeenCalledWith('tel:115');
     expect(recordCallSpy).toHaveBeenCalledWith(
@@ -291,7 +318,7 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
       ).toBeTruthy();
     });
 
-    await fireEvent.press(screen.getByTestId('red-alert-submit-btn'));
+    await fireEvent.press(screen.getByTestId('red-alert-no-symptom-btn'));
 
     await waitFor(() => {
       expect(screen.getByTestId('red-alert-safe-result')).toBeTruthy();
@@ -306,6 +333,48 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
       screen.getByTestId('red-alert-continue-classify-btn'),
     );
     expect(mockNavigation.navigate).toHaveBeenCalledWith('Login');
+    clearPendingRedAlertSession();
+  });
+
+  it('navigates pre-login safe screening from Welcome flow (returnTo Signup) to Signup', async () => {
+    useSessionStore.setState({
+      token: null,
+      role: null,
+      user: null,
+      isHydrated: true,
+      sessionExpiredMessage: null,
+    });
+    const mockNavigation = {
+      navigate: jest.fn(),
+      goBack: jest.fn(),
+    } as unknown as AuthRedAlertProps['navigation'];
+    const route: AuthRedAlertProps['route'] = {
+      key: 'RedAlertScreening-welcome',
+      name: 'RedAlertScreening',
+      params: { returnTo: 'Signup' },
+    };
+
+    await render(
+      wrapWithProviders(
+        <RedAlertScreeningScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('red-alert-no-symptom-btn')).toBeTruthy();
+    });
+
+    await fireEvent.press(screen.getByTestId('red-alert-no-symptom-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('red-alert-safe-result')).toBeTruthy();
+    });
+
+    await fireEvent.press(
+      screen.getByTestId('red-alert-continue-classify-btn'),
+    );
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Signup');
     clearPendingRedAlertSession();
   });
 
@@ -357,6 +426,7 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
     await fireEvent.press(screen.getByTestId('red-alert-call-115-btn'));
 
     await waitFor(() => {
+      expect(screen.getByTestId('red-alert-emergency-screen')).toBeTruthy();
       expect(screen.getByTestId('red-alert-first-aid-panel')).toBeTruthy();
     });
 
@@ -373,6 +443,7 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
           'https://www.google.com/maps/search/?api=1&query=',
         ),
       );
+      expect(screen.getByTestId('red-alert-location-notice')).toBeTruthy();
     });
   });
 
@@ -429,10 +500,48 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
       const banner = screen.getByTestId('red-alert-error-banner');
       expect(banner).toBeTruthy();
     });
+  });
+
+  it('still transitions to 0.3 emergency guidance and shows soft error when tel:115 fails', async () => {
+    jest
+      .spyOn(Linking, 'openURL')
+      .mockRejectedValue(new Error('No dialer available'));
+    const mockNavigation = {
+      navigate: jest.fn(),
+      goBack: jest.fn(),
+    } as unknown as PatientRedAlertProps['navigation'];
+    const route: PatientRedAlertProps['route'] = {
+      key: 'RedAlertScreening-tel-fail',
+      name: 'RedAlertScreening',
+      params: undefined,
+    };
+
+    await render(
+      wrapWithProviders(
+        <RedAlertScreeningScreen navigation={mockNavigation} route={route} />,
+        queryClient,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('red-alert-symptom-has_breathing_difficulty'),
+      ).toBeTruthy();
+    });
+
+    await fireEvent.press(
+      screen.getByTestId('red-alert-symptom-has_breathing_difficulty'),
+    );
+    await fireEvent.press(screen.getByTestId('red-alert-submit-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('red-alert-call-115-btn')).toBeTruthy();
+    });
 
     await fireEvent.press(screen.getByTestId('red-alert-call-115-btn'));
 
     await waitFor(() => {
+      expect(screen.getByTestId('red-alert-emergency-screen')).toBeTruthy();
       expect(screen.getByTestId('red-alert-first-aid-panel')).toBeTruthy();
       expect(screen.getByTestId('red-alert-error-banner')).toBeTruthy();
     });

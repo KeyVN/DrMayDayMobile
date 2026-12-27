@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render } from '@testing-library/react-native';
 import type {
@@ -12,6 +13,7 @@ import {
   ACUTE_A_QUESTION_IDS,
   ACUTE_A_TEMPLATE_FALLBACK,
 } from '../../../src/features/dynamic-form/templates/acuteATemplateFallback';
+import { SLIDE_COLORS } from '../../../src/features/patient-screening/ui';
 
 function createTestQueryClient(): QueryClient {
   return new QueryClient({
@@ -330,5 +332,72 @@ describe('OrganThreeTierSection', () => {
       );
       await view.unmount();
     }
+  });
+
+  it('highlights selected A.3 danger airway options in red (#FDF2F0/#C8402F) and benign options in Teal', async () => {
+    const screen = await renderSection({
+      section: respiratorySection,
+      questions: respiratorySection.questions,
+      answers: {
+        [ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms]: {
+          question_id: ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms,
+          answer_value: JSON.stringify(['cough', 'wheezing']),
+        },
+        [ACUTE_A_QUESTION_IDS.a3RespiratoryBaseline]: {
+          question_id: ACUTE_A_QUESTION_IDS.a3RespiratoryBaseline,
+          answer_value: 'worsened',
+        },
+      },
+    });
+
+    const dangerStyle = StyleSheet.flatten(
+      screen.getByTestId(
+        `question-${ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms}-option-wheezing`,
+      ).props.style,
+    );
+    expect(dangerStyle.backgroundColor).toBe(SLIDE_COLORS.dangerSoft);
+    expect(dangerStyle.borderColor).toBe(SLIDE_COLORS.danger);
+    expect(dangerStyle.borderWidth).toBe(1.5);
+
+    const benignStyle = StyleSheet.flatten(
+      screen.getByTestId(
+        `question-${ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms}-option-cough`,
+      ).props.style,
+    );
+    expect(benignStyle.backgroundColor).toBe(SLIDE_COLORS.tealSoft);
+    expect(benignStyle.borderColor).toBe(SLIDE_COLORS.teal);
+
+    const baselineSelected = StyleSheet.flatten(
+      screen.getByTestId(
+        `question-${ACUTE_A_QUESTION_IDS.a3RespiratoryBaseline}-option-worsened`,
+      ).props.style,
+    );
+    expect(baselineSelected.backgroundColor).toBe(SLIDE_COLORS.tealSoft);
+    expect(baselineSelected.borderColor).toBe(SLIDE_COLORS.teal);
+
+    const tierCardStyle = StyleSheet.flatten(
+      screen.getByTestId('organ-tier-card-current_symptoms').props.style,
+    );
+    expect(tierCardStyle.shadowOpacity).toBeUndefined();
+    expect(tierCardStyle.elevation).toBeUndefined();
+
+    await screen.unmount();
+  });
+
+  it('shows soft red guidance hint under A.3 checkboxes before a red alert option is picked', async () => {
+    const screen = await renderSection({
+      section: respiratorySection,
+      questions: respiratorySection.questions,
+      answers: {},
+    });
+
+    const hint = screen.getByTestId('organ-three-tier-respiratory-hint');
+    expect(hint).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Chọn triệu chứng hô hấp sẽ kích hoạt lại cảnh báo Bước 0.',
+      ),
+    ).toBeTruthy();
+    await screen.unmount();
   });
 });

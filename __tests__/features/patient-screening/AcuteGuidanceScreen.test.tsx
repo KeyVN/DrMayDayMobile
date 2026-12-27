@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { onlineManager } from '@tanstack/react-query';
 import {
   cleanup,
@@ -13,6 +14,7 @@ import {
   AcuteGuidanceScreen,
   type AcuteGuidanceScreenProps,
 } from '../../../src/features/patient-screening/screens/AcuteGuidanceScreen';
+import { SLIDE_COLORS } from '../../../src/features/patient-screening/ui';
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -47,7 +49,7 @@ async function renderScreen(
   return { navigation, route };
 }
 
-describe('AcuteGuidanceScreen', () => {
+describe('AcuteGuidanceScreen (Slide 7 A.0)', () => {
   beforeEach(() => {
     onlineManager.setOnline(true);
   });
@@ -58,23 +60,21 @@ describe('AcuteGuidanceScreen', () => {
     jest.restoreAllMocks();
   });
 
-  it('renders conclusion, home-care guidance, all 3 required milestones, and disclaimer from content module', async () => {
+  it('renders Slide 7 Teal hero, 3 flat white milestone cards, warm sand disclaimer, and actions', async () => {
     await renderScreen();
 
-    expect(screen.getByTestId('acute-guidance-title')).toHaveTextContent(
-      ACUTE_GUIDANCE_CONTENT.conclusionTitle,
+    const rootStyle = StyleSheet.flatten(
+      screen.getByTestId('acute-guidance-screen').props.style,
     );
+    expect(rootStyle.backgroundColor).toBe('#FFFFFF');
+
+    expect(screen.getByText(ACUTE_GUIDANCE_CONTENT.heroEyebrow)).toBeTruthy();
+    expect(
+      screen.getByText(ACUTE_GUIDANCE_CONTENT.conclusionTitle),
+    ).toBeTruthy();
     expect(
       screen.getByText(ACUTE_GUIDANCE_CONTENT.conclusionSummary),
     ).toBeTruthy();
-
-    expect(screen.getByText(ACUTE_GUIDANCE_CONTENT.homeCareTitle)).toBeTruthy();
-    ACUTE_GUIDANCE_CONTENT.homeCareItems.forEach((item, index) => {
-      expect(
-        screen.getByTestId(`acute-guidance-home-care-item-${index}`),
-      ).toBeTruthy();
-      expect(screen.getByText(item)).toBeTruthy();
-    });
 
     expect(
       screen.getByText(ACUTE_GUIDANCE_CONTENT.milestonesTitle),
@@ -85,17 +85,29 @@ describe('AcuteGuidanceScreen', () => {
         screen.getByTestId(`acute-guidance-milestone-${milestone.id}`),
       ).toBeTruthy();
       expect(screen.getByText(milestone.title)).toBeTruthy();
-      expect(screen.getByText(milestone.description)).toBeTruthy();
     });
 
-    expect(screen.getByTestId('acute-guidance-disclaimer')).toBeTruthy();
+    const disclaimerStyle = StyleSheet.flatten(
+      screen.getByTestId('acute-guidance-disclaimer').props.style,
+    );
+    expect(disclaimerStyle.backgroundColor).toBe(SLIDE_COLORS.sand);
     expect(
       screen.getByText(ACUTE_GUIDANCE_CONTENT.disclaimerMessage),
+    ).toBeTruthy();
+
+    const continueStyle = StyleSheet.flatten(
+      screen.getByTestId('acute-guidance-continue-btn').props.style,
+    );
+    expect(continueStyle.backgroundColor).toBe(SLIDE_COLORS.teal);
+    expect(continueStyle.minHeight).toBeGreaterThanOrEqual(52);
+    expect(screen.getByText(ACUTE_GUIDANCE_CONTENT.primaryCtaLabel)).toBeTruthy();
+    expect(
+      screen.getByText(ACUTE_GUIDANCE_CONTENT.secondaryCtaLabel),
     ).toBeTruthy();
     expect(screen.queryByTestId('acute-guidance-high-risk-notice')).toBeNull();
   });
 
-  it('renders high-risk reminder banner and aligns conclusion badge tone when hasHighRiskNotice is true', async () => {
+  it('renders high-risk reminder callout and updated hero eyebrow when hasHighRiskNotice is true', async () => {
     await renderScreen({ hasHighRiskNotice: true, templateId: 'tpl-acute-1' });
 
     expect(screen.getByTestId('acute-guidance-high-risk-notice')).toBeTruthy();
@@ -105,12 +117,7 @@ describe('AcuteGuidanceScreen', () => {
     expect(
       screen.getByText(ACUTE_GUIDANCE_CONTENT.highRiskBannerMessage),
     ).toBeTruthy();
-    expect(screen.getByTestId('acute-guidance-branch-badge')).toHaveTextContent(
-      'Nhánh A · Cần lưu ý nguy cơ cao',
-    );
-    expect(
-      screen.queryByText(ACUTE_GUIDANCE_CONTENT.badgeLabel),
-    ).toBeNull();
+    expect(screen.getByText('NHÁNH A · CẦN LƯU Ý NGUY CƠ CAO')).toBeTruthy();
   });
 
   it('navigates to CreateMedicalRecord with templateId when primary CTA is pressed', async () => {
@@ -139,7 +146,7 @@ describe('AcuteGuidanceScreen', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('MedicalRecordHistory');
   });
 
-  it('opens RedAlertScreening from shortcut under red-flag milestone', async () => {
+  it('opens RedAlertScreening when pressing the red-flag milestone card', async () => {
     const { navigation } = await renderScreen();
 
     await fireEvent.press(
@@ -155,9 +162,10 @@ describe('AcuteGuidanceScreen', () => {
     onlineManager.setOnline(false);
     const { navigation } = await renderScreen();
 
-    expect(screen.getByTestId('acute-guidance-title')).toHaveTextContent(
-      ACUTE_GUIDANCE_CONTENT.conclusionTitle,
-    );
+    expect(screen.getByTestId('acute-guidance-offline-banner')).toBeTruthy();
+    expect(
+      screen.getByText(ACUTE_GUIDANCE_CONTENT.conclusionTitle),
+    ).toBeTruthy();
     expect(screen.getByTestId('acute-guidance-milestones-card')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('acute-guidance-defer-btn'));

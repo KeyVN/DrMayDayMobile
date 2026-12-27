@@ -208,6 +208,8 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
       trackClient(createTestQueryClient()),
     );
 
+    expect(await root.findByTestId('auth-welcome-screen')).toBeTruthy();
+    await fireEvent.press(root.getByTestId('welcome-login-btn'));
     expect(await root.findByTestId('auth-login-screen')).toBeTruthy();
 
     await fireEvent.changeText(
@@ -244,10 +246,7 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
       'profile-input-fullName',
     );
     await fireEvent.changeText(fullNameInput, 'Nguyễn Thị Minh');
-    await fireEvent.changeText(
-      profileView.getByTestId('profile-input-career'),
-      'Giáo viên',
-    );
+    await fireEvent.press(profileView.getByTestId('profile-career-chip-4'));
     await fireEvent.press(profileView.getByTestId('profile-save-button'));
 
     expect(await profileView.findByTestId('profile-save-success')).toBeTruthy();
@@ -260,7 +259,7 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
     });
     expect(await getToken()).toBeNull();
     expect(getMedicalMmkv().getString('drmayday-session-meta')).toBeUndefined();
-    expect(await root.findByTestId('auth-login-screen')).toBeTruthy();
+    expect(await root.findByTestId('auth-welcome-screen')).toBeTruthy();
 
     await profileView.unmount();
     await root.unmount();
@@ -288,11 +287,20 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
       trackClient(createTestQueryClient()),
     );
 
+    // Advance 2.1 -> 2.2 -> 2.3
     await fireEvent.press(
-      await classifyView.findByTestId('classify-option-opt-cq-1'),
+      classifyView.getByTestId('patient-classify-start-screen-primary-btn'),
     );
-    await fireEvent.press(classifyView.getByTestId('classify-option-opt-cq-3'));
-    await fireEvent.press(classifyView.getByTestId('classify-continue-btn'));
+    await fireEvent.press(
+      classifyView.getByTestId('patient-classify-start-screen-primary-btn'),
+    );
+
+    await fireEvent.press(
+      await classifyView.findByTestId('classify-option-opt-cq-3'),
+    );
+    await fireEvent.press(
+      classifyView.getByTestId('patient-classify-start-screen-primary-btn'),
+    );
 
     await waitFor(() => {
       expect(classifyNav.navigate).toHaveBeenCalledWith(

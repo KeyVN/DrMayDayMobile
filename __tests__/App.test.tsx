@@ -43,7 +43,7 @@ test('renders App with RootNavigator shell cleanly and hydrates session on mount
 
   expect(hydrateSpy).toHaveBeenCalledTimes(1);
   expect(
-    tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
+    tree!.root.findAllByProps({ testID: 'auth-welcome-screen' }).length,
   ).toBeGreaterThan(0);
 
   await act(async () => {
@@ -82,7 +82,8 @@ test('shows ForegroundNotificationBanner on foreground FCM message and routes on
   });
 
   expect(
-    tree!.root.findAllByProps({ testID: 'foreground-notification-banner' }).length,
+    tree!.root.findAllByProps({ testID: 'foreground-notification-banner' })
+      .length,
   ).toBeGreaterThan(0);
 
   const pressable = tree!.root.findAllByProps({

@@ -1,5 +1,7 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PatientTabsParamList } from './routeTypes';
 import { useTheme } from '../theme/ThemeProvider';
@@ -11,6 +13,22 @@ import { NotificationNavigator } from '../../features/notifications/navigation/N
 import { ProfileNavigator } from '../../features/profile/navigation/ProfileNavigator';
 
 const Tab = createBottomTabNavigator<PatientTabsParamList>();
+
+export const HIDDEN_TAB_BAR_RECORD_ROUTES: ReadonlySet<string> = new Set([
+  'RedAlertScreening',
+  'ClassifyStart',
+  'PhotoComparisonScreening',
+  'AllergyTriggerScreening',
+  'RiskWarningScreening',
+  'AcuteGuidance',
+  'ChronicSubgroupGuidance',
+  'CreateMedicalRecord',
+  'PreVisitReport',
+]);
+
+export function shouldHidePatientTabBar(routeName?: string): boolean {
+  return routeName ? HIDDEN_TAB_BAR_RECORD_ROUTES.has(routeName) : false;
+}
 
 function createTabIcon(name: AppIconName) {
   return ({ color }: { color: string }) => (
@@ -24,10 +42,25 @@ const renderLesionIcon = createTabIcon('scan');
 const renderNotificationsIcon = createTabIcon('bell');
 const renderProfileIcon = createTabIcon('user');
 
+const hiddenTabBarStyles = StyleSheet.create({
+  hidden: {
+    display: 'none',
+  },
+});
+
 export function PatientTabs(): React.JSX.Element {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, theme.spacing.sm);
+
+  const baseTabBarStyle = {
+    backgroundColor: theme.colors.background,
+    borderTopColor: theme.colors.border,
+    borderTopWidth: 1,
+    height: 60 + bottomInset,
+    paddingBottom: bottomInset,
+    paddingTop: theme.spacing.xs,
+  };
 
   return (
     <Tab.Navigator
@@ -37,14 +70,7 @@ export function PatientTabs(): React.JSX.Element {
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textMuted,
-        tabBarStyle: {
-          backgroundColor: theme.colors.background,
-          borderTopColor: theme.colors.border,
-          borderTopWidth: 1,
-          height: 60 + bottomInset,
-          paddingBottom: bottomInset,
-          paddingTop: theme.spacing.xs,
-        },
+        tabBarStyle: baseTabBarStyle,
         tabBarLabelStyle: {
           fontSize: 11,
           fontFamily: theme.typography.fontFamily.semibold,
@@ -55,9 +81,14 @@ export function PatientTabs(): React.JSX.Element {
       <Tab.Screen
         name="HomeRecords"
         component={PatientRecordNavigator}
-        options={{
-          title: 'Bệnh án',
-          tabBarIcon: renderHomeRecordsIcon,
+        options={({ route }) => {
+          const focusedRouteName = getFocusedRouteNameFromRoute(route);
+          const hideTabBar = shouldHidePatientTabBar(focusedRouteName);
+          return {
+            title: 'Bệnh án',
+            tabBarIcon: renderHomeRecordsIcon,
+            tabBarStyle: hideTabBar ? hiddenTabBarStyles.hidden : baseTabBarStyle,
+          };
         }}
       />
       <Tab.Screen

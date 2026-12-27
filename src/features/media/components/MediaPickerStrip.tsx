@@ -62,6 +62,7 @@ export interface MediaPickerStripProps {
    * automatic upload once the record is created (avoids HTTP 400).
    */
   deferUploadWhenNoRecordId?: boolean;
+  tone?: 'default' | 'ink';
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }
@@ -111,10 +112,16 @@ export function MediaPickerStrip({
   onAttachmentsChange,
   queue: externalQueue,
   deferUploadWhenNoRecordId = false,
+  tone = 'default',
   testID = 'media-picker-strip',
   style,
 }: MediaPickerStripProps): React.JSX.Element {
   const theme = useTheme();
+  const isInkTone = tone === 'ink';
+  const accentColor = isInkTone ? '#16211F' : theme.colors.primary;
+  const accentSoftBg = isInkTone ? '#EAE7E1' : theme.colors.primarySoft;
+  const accentBorder = isInkTone ? '#DCD7CE' : theme.colors.primaryBorder;
+  const dropzoneBg = isInkTone ? '#F1EEE8' : theme.colors.surfaceSubtle;
   const internalQueue = useMediaUploadQueue({
     maxFiles,
     uploadParams,
@@ -338,8 +345,8 @@ export function MediaPickerStrip({
           style={[
             styles.dropzone,
             {
-              backgroundColor: theme.colors.surfaceSubtle,
-              borderColor: theme.colors.primaryBorder,
+              backgroundColor: dropzoneBg,
+              borderColor: accentBorder,
               borderRadius: theme.radii.md,
               padding: theme.spacing.md,
               marginBottom: theme.spacing.sm,
@@ -351,31 +358,23 @@ export function MediaPickerStrip({
               style={[
                 styles.dropzoneIconBadge,
                 {
-                  backgroundColor: theme.colors.primarySoft,
+                  backgroundColor: accentSoftBg,
                   borderRadius: theme.radii.pill,
                 },
               ]}
             >
-              <AppIcon
-                name="camera"
-                size={theme.icon.md}
-                color={theme.colors.primary}
-              />
+              <AppIcon name="camera" size={theme.icon.md} color={accentColor} />
             </View>
             <View
               style={[
                 styles.dropzoneIconBadge,
                 {
-                  backgroundColor: theme.colors.primarySoft,
+                  backgroundColor: accentSoftBg,
                   borderRadius: theme.radii.pill,
                 },
               ]}
             >
-              <AppIcon
-                name="image"
-                size={theme.icon.md}
-                color={theme.colors.primary}
-              />
+              <AppIcon name="image" size={theme.icon.md} color={accentColor} />
             </View>
           </View>
           <Text
@@ -404,24 +403,61 @@ export function MediaPickerStrip({
       ) : null}
 
       <View style={[styles.actionsRow, { gap: theme.spacing.sm }]}>
-        <LargeButton
-          testID="media-picker-library-btn"
-          label="Thư viện"
-          variant="outline"
-          size="compact"
-          disabled={!canAddMore}
-          onPress={handlePickFromLibrary}
-          style={styles.actionButton}
-        />
-        <LargeButton
-          testID="media-picker-camera-btn"
-          label="Chụp ảnh"
-          variant="secondary"
-          size="compact"
-          disabled={!canAddMore}
-          onPress={handleCaptureFromCamera}
-          style={styles.actionButton}
-        />
+        {isInkTone ? (
+          <>
+            <Pressable
+              testID="media-picker-library-btn"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canAddMore }}
+              disabled={!canAddMore}
+              onPress={handlePickFromLibrary}
+              style={({ pressed }) => [
+                styles.actionButton,
+                styles.inkActionButtonOutline,
+                !canAddMore ? styles.inkActionDisabled : null,
+                pressed && canAddMore ? styles.inkActionPressed : null,
+              ]}
+            >
+              <Text style={styles.inkActionTextOutline}>Thư viện</Text>
+            </Pressable>
+            <Pressable
+              testID="media-picker-camera-btn"
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canAddMore }}
+              disabled={!canAddMore}
+              onPress={handleCaptureFromCamera}
+              style={({ pressed }) => [
+                styles.actionButton,
+                styles.inkActionButtonSolid,
+                !canAddMore ? styles.inkActionDisabled : null,
+                pressed && canAddMore ? styles.inkActionPressed : null,
+              ]}
+            >
+              <Text style={styles.inkActionTextSolid}>Chụp ảnh</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <LargeButton
+              testID="media-picker-library-btn"
+              label="Thư viện"
+              variant="outline"
+              size="compact"
+              disabled={!canAddMore}
+              onPress={handlePickFromLibrary}
+              style={styles.actionButton}
+            />
+            <LargeButton
+              testID="media-picker-camera-btn"
+              label="Chụp ảnh"
+              variant="secondary"
+              size="compact"
+              disabled={!canAddMore}
+              onPress={handleCaptureFromCamera}
+              style={styles.actionButton}
+            />
+          </>
+        )}
       </View>
 
       {isDeferredMode && localItems.length > 0 ? (
@@ -741,5 +777,39 @@ const styles = StyleSheet.create({
   itemActionText: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  inkActionButtonOutline: {
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#16211F',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  inkActionButtonSolid: {
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: '#16211F',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  inkActionTextOutline: {
+    color: '#16211F',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  inkActionTextSolid: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  inkActionDisabled: {
+    opacity: 0.45,
+  },
+  inkActionPressed: {
+    opacity: 0.84,
   },
 });

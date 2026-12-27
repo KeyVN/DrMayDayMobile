@@ -156,6 +156,8 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
       trackClient(createTestQueryClient()),
     );
 
+    expect(await root.findByTestId('auth-welcome-screen')).toBeTruthy();
+    await fireEvent.press(root.getByTestId('welcome-login-btn'));
     expect(await root.findByTestId('auth-login-screen')).toBeTruthy();
 
     await fireEvent.changeText(
@@ -194,10 +196,7 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     expect(fullNameInput.props.value).toBe('Nguyễn Văn Bệnh Nhân');
 
     await fireEvent.changeText(fullNameInput, 'Nguyễn Văn An');
-    await fireEvent.changeText(
-      profileView.getByTestId('profile-input-career'),
-      'Kỹ sư phần mềm',
-    );
+    await fireEvent.press(profileView.getByTestId('profile-career-chip-0'));
     await fireEvent.press(profileView.getByTestId('profile-save-button'));
 
     expect(await profileView.findByTestId('profile-save-success')).toBeTruthy();
@@ -210,7 +209,7 @@ describe('Wave 1-2 Core Flows Integration & Dynamic Form Benchmark (EPIC-12b0)',
     });
     expect(await getToken()).toBeNull();
     expect(getMedicalMmkv().getString('drmayday-session-meta')).toBeUndefined();
-    expect(await root.findByTestId('auth-login-screen')).toBeTruthy();
+    expect(await root.findByTestId('auth-welcome-screen')).toBeTruthy();
 
     await profileView.unmount();
     await root.unmount();

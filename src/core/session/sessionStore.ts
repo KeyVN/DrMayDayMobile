@@ -191,6 +191,21 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       clearMedicalCache();
       runSensitiveCacheClearers();
       queryClient.clear();
+    } else if (previousUserId === null) {
+      const pendingKey = 'patient-local-biometrics:pending';
+      const pendingRaw = getMedicalMmkv().getString(pendingKey);
+      if (pendingRaw) {
+        try {
+          const parsed = JSON.parse(pendingRaw) as { pendingPhone?: string };
+          const pendingDigits = (parsed.pendingPhone ?? '').replace(/\D+/g, '');
+          const userDigits = (user.phone ?? '').replace(/\D+/g, '');
+          if (!pendingDigits || !userDigits || pendingDigits !== userDigits) {
+            getMedicalMmkv().remove(pendingKey);
+          }
+        } catch {
+          getMedicalMmkv().remove(pendingKey);
+        }
+      }
     }
     await saveToken(token);
     await persistRefreshTokenDelta(refreshToken);
