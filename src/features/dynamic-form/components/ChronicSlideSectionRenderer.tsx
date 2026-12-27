@@ -256,7 +256,7 @@ function SegmentedRadioRow({
         return (
           <Pressable
             key={opt.id}
-            testID={`chronic-radio-${questionId}-${opt.option_value}`}
+            testID={`question-${questionId}-option-${opt.option_value}`}
             disabled={readOnly}
             hitSlop={compact ? HIT_SLOP_PILL : undefined}
             accessibilityRole="radio"
@@ -449,7 +449,7 @@ export function ChronicSlideSectionRenderer({
               {(manifQ.options ?? []).map(opt => (
                 <SlideOptionCard
                   key={opt.id}
-                  testID={`chronic-option-${manifQ.id}-${opt.option_value}`}
+                  testID={`question-${manifQ.id}-option-${opt.option_value}`}
                   label={opt.option_label}
                   selected={selectedManif === opt.option_value}
                   mode="single"
@@ -466,7 +466,10 @@ export function ChronicSlideSectionRenderer({
         ) : null}
 
         {orderQ ? (
-          <View style={styles.block}>
+          <View
+            testID={`question-card-${orderQ.id}`}
+            style={styles.block}
+          >
             <Text style={styles.questionTitle}>{orderQ.question_text}</Text>
             <SegmentedRadioRow
               questionId={orderQ.id}
@@ -1415,7 +1418,7 @@ export function ChronicSlideSectionRenderer({
               {detailQ ? (
                 <View style={styles.b7DetailWrap}>
                   <TextInput
-                    testID={`chronic-input-${detailQ.id}`}
+                    testID={`question-input-${detailQ.id}`}
                     accessibilityLabel={detailQ.question_text}
                     editable={!readOnly}
                     value={detailText}

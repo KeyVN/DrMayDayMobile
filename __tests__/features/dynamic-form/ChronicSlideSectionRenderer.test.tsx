@@ -113,7 +113,7 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
 
     await fireEvent.press(
       screen.getByTestId(
-        `chronic-option-${CHRONIC_B_QUESTION_IDS.b2Manifestation}-both`,
+        `question-${CHRONIC_B_QUESTION_IDS.b2Manifestation}-option-both`,
       ),
     );
     expect(props.onRadioSelect).toHaveBeenCalledWith(
