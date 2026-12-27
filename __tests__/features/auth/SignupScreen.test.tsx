@@ -28,7 +28,7 @@ function renderAuthNavigator() {
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
           <NavigationContainer>
-            <AuthNavigator />
+            <AuthNavigator initialRouteName="Login" />
           </NavigationContainer>
         </QueryClientProvider>
       </ThemeProvider>

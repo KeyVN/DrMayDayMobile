@@ -71,7 +71,7 @@ describe('RootNavigator & Auth Contracts', () => {
     });
 
     expect(
-      tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
+      tree!.root.findAllByProps({ testID: 'auth-welcome-screen' }).length,
     ).toBeGreaterThan(0);
     expect(
       tree!.root.findAllByProps({ testID: 'patient-record-history-screen' })
@@ -95,7 +95,7 @@ describe('RootNavigator & Auth Contracts', () => {
         .length,
     ).toBeGreaterThan(0);
     expect(
-      tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
+      tree!.root.findAllByProps({ testID: 'auth-welcome-screen' }).length,
     ).toBe(0);
     expect(
       tree!.root.findAllByProps({ testID: 'doctor-home-screen' }).length,
@@ -107,7 +107,7 @@ describe('RootNavigator & Auth Contracts', () => {
     });
 
     expect(
-      tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
+      tree!.root.findAllByProps({ testID: 'auth-welcome-screen' }).length,
     ).toBeGreaterThan(0);
 
     // Transition to DOCTOR -> DoctorRootStack -> DoctorTabs -> DoctorHome + V3 tab bar
@@ -138,7 +138,7 @@ describe('RootNavigator & Auth Contracts', () => {
       tree!.root.findAllByProps({ testID: 'doctor-tab-profile' }).length,
     ).toBeGreaterThan(0);
     expect(
-      tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
+      tree!.root.findAllByProps({ testID: 'auth-welcome-screen' }).length,
     ).toBe(0);
     expect(
       tree!.root.findAllByProps({ testID: 'patient-record-history-screen' })
@@ -163,7 +163,7 @@ describe('RootNavigator & Auth Contracts', () => {
     });
 
     expect(
-      tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
+      tree!.root.findAllByProps({ testID: 'auth-welcome-screen' }).length,
     ).toBeGreaterThan(0);
     expect(
       tree!.root.findAllByProps({ testID: 'patient-record-history-screen' })

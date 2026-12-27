@@ -44,7 +44,7 @@ describe('Recovery & Password Screens (ForgotPassword, OtpResetPassword, ChangeP
 
     let tree: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
-      tree = renderWithProviders(<AuthNavigator />);
+      tree = renderWithProviders(<AuthNavigator initialRouteName="Login" />);
     });
 
     // Navigate Login -> ForgotPassword
@@ -180,7 +180,7 @@ describe('Recovery & Password Screens (ForgotPassword, OtpResetPassword, ChangeP
   it('renders V3 Warm Paper surface and WarmCard on ForgotPasswordScreen and ChangePasswordScreen', async () => {
     let tree: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
-      tree = renderWithProviders(<AuthNavigator />);
+      tree = renderWithProviders(<AuthNavigator initialRouteName="Login" />);
     });
 
     await act(async () => {
@@ -220,7 +220,7 @@ describe('Recovery & Password Screens (ForgotPassword, OtpResetPassword, ChangeP
 
     let tree: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
-      tree = renderWithProviders(<AuthNavigator />);
+      tree = renderWithProviders(<AuthNavigator initialRouteName="Login" />);
     });
 
     await act(async () => {

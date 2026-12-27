@@ -208,6 +208,8 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
       trackClient(createTestQueryClient()),
     );
 
+    expect(await root.findByTestId('auth-welcome-screen')).toBeTruthy();
+    await fireEvent.press(root.getByTestId('welcome-login-btn'));
     expect(await root.findByTestId('auth-login-screen')).toBeTruthy();
 
     await fireEvent.changeText(
@@ -260,7 +262,7 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
     });
     expect(await getToken()).toBeNull();
     expect(getMedicalMmkv().getString('drmayday-session-meta')).toBeUndefined();
-    expect(await root.findByTestId('auth-login-screen')).toBeTruthy();
+    expect(await root.findByTestId('auth-welcome-screen')).toBeTruthy();
 
     await profileView.unmount();
     await root.unmount();

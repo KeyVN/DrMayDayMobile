@@ -371,6 +371,18 @@ describe('Core Auth UI & AuthNavigator (LoginScreen)', () => {
 
     await act(async () => {
       tree!.root
+        .findByProps({ testID: 'signup-visit-first-time' })
+        .props.onPress();
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-step1-next-button' })
+        .props.onPress();
+    });
+
+    await act(async () => {
+      tree!.root
         .findByProps({ testID: 'signup-fullname-input' })
         .props.onChangeText('Nguyễn Thị C');
       tree!.root
