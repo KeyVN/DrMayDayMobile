@@ -35,6 +35,13 @@ import {
   useKeyboardHeight,
 } from '../../../core/ui/useKeyboardAvoidance';
 import {
+  resolveSlideToneForTemplate,
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideSectionMapView,
+} from '../../patient-screening/ui';
+import {
   answerReducer,
   createInitialDynamicFormState,
   stripHiddenAnswers,
@@ -47,6 +54,8 @@ import {
   getVisibleQuestionsForSection,
   isSectionReadOnlyForRole,
 } from '../engine/visibilityEngine';
+import { AcuteSlideSectionRenderer } from './AcuteSlideSectionRenderer';
+import { ChronicSlideSectionRenderer } from './ChronicSlideSectionRenderer';
 import {
   detectRedAlertMatch,
   OrganThreeTierSection,
@@ -71,6 +80,10 @@ export interface DynamicFormWizardComponentProps
   initialDraft?: DynamicFormWizardDraftState | null;
   draftUpdatedAt?: string | null;
   draftDebounceMs?: number;
+  /** Patient-only Slide visual tone override ('teal' for Acute A, 'ink' for Chronic B). */
+  slideTone?: 'teal' | 'ink';
+  /** Enables Slide Mode for patient role (defaults to true). Ignored for doctor role. */
+  useSlideMode?: boolean;
   onDraftSave?: (draft: {
     answers: Record<string, DynamicFormAnswerValue>;
     currentStep: number;
@@ -123,6 +136,8 @@ export function DynamicFormWizard({
   headerContent,
   footerErrorContent,
   disableInnerScroll = false,
+  slideTone,
+  useSlideMode = true,
   onSubmit,
   onDraftChange,
   onDraftSave,
@@ -130,6 +145,9 @@ export function DynamicFormWizard({
   onRedAlertTrigger,
 }: DynamicFormWizardComponentProps): React.JSX.Element {
   const theme = useTheme();
+  const isSlideMode = role === 'patient' && useSlideMode;
+  const resolvedSlideTone: 'teal' | 'ink' =
+    slideTone ?? resolveSlideToneForTemplate(template);
   const { isOffline } = useNetworkStatus();
   const keyboardHeight = useKeyboardHeight(!disableInnerScroll);
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(
@@ -466,6 +484,15 @@ export function DynamicFormWizard({
   const progressPercent = `${Math.round(
     ((safeStepIndex + 1) / Math.max(visibleSections.length, 1)) * 100,
   )}%` as const;
+  const progressWidthStyle = useMemo(
+    () =>
+      StyleSheet.create({
+        fill: {
+          width: progressPercent,
+        },
+      }),
+    [progressPercent],
+  );
 
   const showPrevButton = !isEmpty && !isFirstStep;
   const showActionButton = !isEmpty && (!isLastStep || !readOnly);
@@ -510,6 +537,57 @@ export function DynamicFormWizard({
     setFooterHeight(prev => (prev === nextHeight ? prev : nextHeight));
   };
 
+  const renderDefaultSectionBody = (): React.ReactNode => {
+    if (!currentSection) {
+      return null;
+    }
+    if (currentSection.layout_variant === 'organ_3tier') {
+      return (
+        <OrganThreeTierSection
+          section={currentSection}
+          questions={visibleQuestions}
+          answers={state.answers}
+          readOnly={isCurrentSectionReadOnly}
+          isOffline={isOffline}
+          medicalRecordId={medicalRecordId}
+          errors={errors}
+          onTextChange={handleTextChange}
+          onRadioSelect={handleRadioSelect}
+          onCheckboxToggle={handleCheckboxToggle}
+          onAttachmentsChange={handleAttachmentsChange}
+          onRedAlertTrigger={onRedAlertTrigger}
+        />
+      );
+    }
+    return (
+      <>
+        {fallbackRedAlertMatch ? (
+          <View style={themedStyles.fallbackRedAlertWrap}>
+            <RedAlertBanner
+              match={fallbackRedAlertMatch}
+              onRedAlertTrigger={onRedAlertTrigger}
+            />
+          </View>
+        ) : null}
+        {visibleQuestions.map(question => (
+          <QuestionItem
+            key={question.id}
+            question={question}
+            answer={state.answers[question.id]}
+            readOnly={isCurrentSectionReadOnly}
+            isOffline={isOffline}
+            medicalRecordId={medicalRecordId}
+            errorMessage={errors[question.id]}
+            onTextChange={handleTextChange}
+            onRadioSelect={handleRadioSelect}
+            onCheckboxToggle={handleCheckboxToggle}
+            onAttachmentsChange={handleAttachmentsChange}
+          />
+        ))}
+      </>
+    );
+  };
+
   const bodyContent = isEmpty ? (
     <>
       {headerContent}
@@ -530,13 +608,45 @@ export function DynamicFormWizard({
         style={themedStyles.offlineBanner}
       />
 
-      <View style={themedStyles.stepHeader}>
-        <View style={styles.stepMetaRow}>
+      <View style={isSlideMode ? styles.slideStepHeader : themedStyles.stepHeader}>
+        <View
+          testID="dynamic-form-progress-track"
+          style={
+            isSlideMode
+              ? styles.slideProgressTrack
+              : themedStyles.progressTrack
+          }
+        >
+          <View
+            testID="dynamic-form-progress-fill"
+            style={[
+              styles.progressFill,
+              isSlideMode
+                ? resolvedSlideTone === 'ink'
+                  ? styles.slideProgressFillInk
+                  : styles.slideProgressFillTeal
+                : themedStyles.progressFill,
+              progressWidthStyle.fill,
+            ]}
+          />
+        </View>
+        <View
+          style={[
+            styles.stepMetaRow,
+            isSlideMode ? styles.slideStepMetaRow : null,
+          ]}
+        >
           <Text
             testID="dynamic-form-step-indicator"
             numberOfLines={1}
             accessibilityLabel={stepIndicatorAccessibilityLabel}
-            style={themedStyles.stepIndicator}
+            style={
+              isSlideMode
+                ? resolvedSlideTone === 'ink'
+                  ? styles.slideStepIndicatorInk
+                  : styles.slideStepIndicatorTeal
+                : themedStyles.stepIndicator
+            }
           >
             {stepIndicatorText}
           </Text>
@@ -547,12 +657,35 @@ export function DynamicFormWizard({
               accessibilityLabel="Mở bản đồ phần câu hỏi"
               onPress={() => setIsMapOpen(true)}
               style={({ pressed }) => [
-                themedStyles.mapButton,
+                isSlideMode
+                  ? resolvedSlideTone === 'ink'
+                    ? styles.slideMapButtonInk
+                    : styles.slideMapButtonTeal
+                  : themedStyles.mapButton,
                 pressed ? themedStyles.mapButtonPressed : null,
               ]}
             >
-              <AppIcon name="layers" size={15} color={theme.colors.primary} />
-              <Text numberOfLines={1} style={themedStyles.mapButtonLabel}>
+              <AppIcon
+                name="layers"
+                size={15}
+                color={
+                  isSlideMode
+                    ? resolvedSlideTone === 'ink'
+                      ? SLIDE_COLORS.ink
+                      : SLIDE_COLORS.tealDark
+                    : theme.colors.primary
+                }
+              />
+              <Text
+                numberOfLines={1}
+                style={
+                  isSlideMode
+                    ? resolvedSlideTone === 'ink'
+                      ? styles.slideMapButtonLabelInk
+                      : styles.slideMapButtonLabelTeal
+                    : themedStyles.mapButtonLabel
+                }
+              >
                 Bản đồ phần
               </Text>
             </Pressable>
@@ -583,28 +716,25 @@ export function DynamicFormWizard({
             ) : null}
           </View>
         ) : null}
-        <View
-          testID="dynamic-form-progress-track"
-          style={themedStyles.progressTrack}
-        >
-          <View
-            testID="dynamic-form-progress-fill"
-            style={[
-              styles.progressFill,
-              themedStyles.progressFill,
-              { width: progressPercent },
-            ]}
-          />
-        </View>
         <Text
           testID="dynamic-form-section-title"
           numberOfLines={2}
-          style={themedStyles.sectionTitle}
+          style={
+            isSlideMode
+              ? styles.slideSectionTitle
+              : themedStyles.sectionTitle
+          }
         >
           {currentSection.title}
         </Text>
         {currentSection.description ? (
-          <Text style={themedStyles.sectionDescription}>
+          <Text
+            style={
+              isSlideMode
+                ? styles.slideSectionDescription
+                : themedStyles.sectionDescription
+            }
+          >
             {currentSection.description}
           </Text>
         ) : null}
@@ -620,47 +750,42 @@ export function DynamicFormWizard({
         ) : null}
       </View>
 
-      {currentSection.layout_variant === 'organ_3tier' ? (
-        <OrganThreeTierSection
-          section={currentSection}
-          questions={visibleQuestions}
-          answers={state.answers}
-          readOnly={isCurrentSectionReadOnly}
-          isOffline={isOffline}
-          medicalRecordId={medicalRecordId}
-          errors={errors}
-          onTextChange={handleTextChange}
-          onRadioSelect={handleRadioSelect}
-          onCheckboxToggle={handleCheckboxToggle}
-          onAttachmentsChange={handleAttachmentsChange}
-          onRedAlertTrigger={onRedAlertTrigger}
-        />
+      {isSlideMode ? (
+        resolvedSlideTone === 'ink' ? (
+          <ChronicSlideSectionRenderer
+            section={currentSection}
+            questions={visibleQuestions}
+            answers={state.answers}
+            readOnly={isCurrentSectionReadOnly}
+            isOffline={isOffline}
+            medicalRecordId={medicalRecordId}
+            errors={errors}
+            onTextChange={handleTextChange}
+            onRadioSelect={handleRadioSelect}
+            onCheckboxToggle={handleCheckboxToggle}
+            onAttachmentsChange={handleAttachmentsChange}
+            onRedAlertTrigger={onRedAlertTrigger}
+            fallbackRender={renderDefaultSectionBody}
+          />
+        ) : (
+          <AcuteSlideSectionRenderer
+            section={currentSection}
+            questions={visibleQuestions}
+            answers={state.answers}
+            readOnly={isCurrentSectionReadOnly}
+            isOffline={isOffline}
+            medicalRecordId={medicalRecordId}
+            errors={errors}
+            onTextChange={handleTextChange}
+            onRadioSelect={handleRadioSelect}
+            onCheckboxToggle={handleCheckboxToggle}
+            onAttachmentsChange={handleAttachmentsChange}
+            onRedAlertTrigger={onRedAlertTrigger}
+            fallbackRender={renderDefaultSectionBody}
+          />
+        )
       ) : (
-        <>
-          {fallbackRedAlertMatch ? (
-            <View style={themedStyles.fallbackRedAlertWrap}>
-              <RedAlertBanner
-                match={fallbackRedAlertMatch}
-                onRedAlertTrigger={onRedAlertTrigger}
-              />
-            </View>
-          ) : null}
-          {visibleQuestions.map(question => (
-            <QuestionItem
-              key={question.id}
-              question={question}
-              answer={state.answers[question.id]}
-              readOnly={isCurrentSectionReadOnly}
-              isOffline={isOffline}
-              medicalRecordId={medicalRecordId}
-              errorMessage={errors[question.id]}
-              onTextChange={handleTextChange}
-              onRadioSelect={handleRadioSelect}
-              onCheckboxToggle={handleCheckboxToggle}
-              onAttachmentsChange={handleAttachmentsChange}
-            />
-          ))}
-        </>
+        renderDefaultSectionBody()
       )}
     </>
   );
@@ -670,72 +795,162 @@ export function DynamicFormWizard({
       onLayout={disableInnerScroll ? undefined : handleFooterLayout}
       style={[
         disableInnerScroll ? styles.inlineFooter : null,
-        {
-          borderTopWidth: 1,
-          borderTopColor: theme.colors.border,
-          paddingTop: theme.spacing.sm,
-          ...(disableInnerScroll ? null : { paddingBottom: theme.spacing.xs }),
-        },
+        isSlideMode
+          ? styles.slideFooter
+          : disableInnerScroll
+          ? themedStyles.footerBorderInline
+          : themedStyles.footerBorder,
       ]}
     >
       {footerErrorContent ? (
-        <View style={{ marginBottom: theme.spacing.sm }}>
-          {footerErrorContent}
-        </View>
+        <View style={themedStyles.footerErrorWrap}>{footerErrorContent}</View>
       ) : null}
       <View
         style={[
           styles.footerButtonsRow,
-          {
-            gap: theme.spacing.sm,
-          },
+          isSlideMode ? styles.slideFooterButtonsRow : themedStyles.footerGap,
         ]}
       >
-        {showPrevButton ? (
-          <LargeButton
-            testID="dynamic-form-prev-btn"
-            label="Quay lại"
-            variant="surface"
-            onPress={handlePreviousStep}
-            style={styles.footerButton}
-          />
-        ) : null}
+        {isSlideMode ? (
+          <>
+            {showPrevButton ? (
+              <Pressable
+                testID="dynamic-form-prev-btn"
+                accessibilityRole="button"
+                accessibilityLabel="Quay lại"
+                onPress={handlePreviousStep}
+                style={({ pressed }) => [
+                  styles.slideBackButton,
+                  pressed ? styles.slidePressed : null,
+                ]}
+              >
+                <Text style={styles.slideBackArrow}>←</Text>
+              </Pressable>
+            ) : null}
 
-        {!isLastStep ? (
-          <LargeButton
-            testID="dynamic-form-next-btn"
-            label="Tiếp theo"
-            variant="primary"
-            onPress={handleNextStep}
-            style={styles.footerButton}
-          />
-        ) : !readOnly ? (
-          <LargeButton
-            testID="dynamic-form-submit-btn"
-            label={submitLabel}
-            variant="primary"
-            loading={isSubmitting}
-            disabled={isOffline || isSubmitting}
-            onPress={handleFormSubmit}
-            style={styles.footerButton}
-          />
-        ) : null}
+            {!isLastStep ? (
+              <Pressable
+                testID="dynamic-form-next-btn"
+                accessibilityRole="button"
+                onPress={handleNextStep}
+                style={({ pressed }) => [
+                  styles.slidePrimaryButton,
+                  resolvedSlideTone === 'ink'
+                    ? styles.slidePrimaryInk
+                    : styles.slidePrimaryTeal,
+                  pressed ? styles.slidePressed : null,
+                ]}
+              >
+                <Text style={styles.slidePrimaryLabel}>Tiếp theo</Text>
+              </Pressable>
+            ) : !readOnly ? (
+              <Pressable
+                testID="dynamic-form-submit-btn"
+                accessibilityRole="button"
+                accessibilityState={{
+                  disabled: isOffline || isSubmitting,
+                  busy: isSubmitting,
+                }}
+                disabled={isOffline || isSubmitting}
+                onPress={handleFormSubmit}
+                style={({ pressed }) => [
+                  styles.slidePrimaryButton,
+                  resolvedSlideTone === 'ink'
+                    ? styles.slidePrimaryInk
+                    : styles.slidePrimaryTeal,
+                  isOffline || isSubmitting ? styles.slidePrimaryDisabled : null,
+                  pressed && !(isOffline || isSubmitting)
+                    ? styles.slidePressed
+                    : null,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.slidePrimaryLabel,
+                    isOffline || isSubmitting
+                      ? styles.slidePrimaryLabelDisabled
+                      : null,
+                  ]}
+                >
+                  {isSubmitting ? 'Đang gửi...' : submitLabel}
+                </Text>
+              </Pressable>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {showPrevButton ? (
+              <LargeButton
+                testID="dynamic-form-prev-btn"
+                label="Quay lại"
+                variant="surface"
+                onPress={handlePreviousStep}
+                style={styles.footerButton}
+              />
+            ) : null}
+
+            {!isLastStep ? (
+              <LargeButton
+                testID="dynamic-form-next-btn"
+                label="Tiếp theo"
+                variant="primary"
+                onPress={handleNextStep}
+                style={styles.footerButton}
+              />
+            ) : !readOnly ? (
+              <LargeButton
+                testID="dynamic-form-submit-btn"
+                label={submitLabel}
+                variant="primary"
+                loading={isSubmitting}
+                disabled={isOffline || isSubmitting}
+                onPress={handleFormSubmit}
+                style={styles.footerButton}
+              />
+            ) : null}
+          </>
+        )}
       </View>
     </View>
   ) : null;
 
   const sectionMapNode = showMapButton ? (
-    <SectionMapSheet
-      visible={isMapOpen}
-      items={sectionMapItems}
-      onSelect={handleSelectSection}
-      onClose={() => setIsMapOpen(false)}
-    />
+    isSlideMode ? (
+      <SlideSectionMapView
+        visible={isMapOpen}
+        tone={resolvedSlideTone}
+        eyebrow={
+          resolvedSlideTone === 'ink'
+            ? 'BỆNH ÁN MẠN TÍNH'
+            : 'BỆNH ÁN MÀY ĐAY CẤP'
+        }
+        title={`${visibleSections.length} phần khai báo`}
+        subtitle="Bạn có thể dừng giữa chừng, app lưu tự động."
+        items={sectionMapItems}
+        ctaLabel="Đóng bản đồ"
+        testID="section-map-sheet"
+        onSelect={handleSelectSection}
+        onClose={() => setIsMapOpen(false)}
+      />
+    ) : (
+      <SectionMapSheet
+        visible={isMapOpen}
+        items={sectionMapItems}
+        onSelect={handleSelectSection}
+        onClose={() => setIsMapOpen(false)}
+      />
+    )
   ) : null;
 
   if (disableInnerScroll) {
     return (
-      <View testID="dynamic-form-wizard" style={styles.inlineContainer}>
+      <View
+        testID="dynamic-form-wizard"
+        style={[
+          styles.inlineContainer,
+          isSlideMode ? styles.slideRoot : null,
+        ]}
+      >
         {bodyContent}
         {footerNode}
         {sectionMapNode}
@@ -749,7 +964,10 @@ export function DynamicFormWizard({
       : theme.spacing.xl;
 
   return (
-    <View testID="dynamic-form-wizard" style={styles.container}>
+    <View
+      testID="dynamic-form-wizard"
+      style={[styles.container, isSlideMode ? styles.slideRoot : null]}
+    >
       <KeyboardScrollContext.Provider value={keyboardScrollValue}>
         <ScrollView
           ref={scrollViewRef}
@@ -763,9 +981,12 @@ export function DynamicFormWizard({
           }
           onScroll={onScroll}
           scrollEventThrottle={16}
-          contentContainerStyle={{
-            paddingBottom: androidKeyboardBottomPadding,
-          }}
+          contentContainerStyle={[
+            isSlideMode ? styles.slideScrollContent : null,
+            {
+              paddingBottom: androidKeyboardBottomPadding,
+            },
+          ]}
         >
           {bodyContent}
         </ScrollView>
@@ -816,6 +1037,171 @@ const styles = StyleSheet.create({
   },
   footerButton: {
     flex: 1,
+  },
+  slideRoot: {
+    backgroundColor: SLIDE_COLORS.background,
+  },
+  slideScrollContent: {
+    paddingHorizontal: SLIDE_METRICS.screenPaddingX,
+    paddingTop: 12,
+  },
+  slideStepHeader: {
+    marginBottom: 18,
+  },
+  slideProgressTrack: {
+    height: SLIDE_METRICS.progressHeight,
+    width: '100%',
+    overflow: 'hidden',
+    backgroundColor: SLIDE_COLORS.trackBg,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    marginBottom: 12,
+  },
+  slideProgressFillTeal: {
+    backgroundColor: SLIDE_COLORS.teal,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+  },
+  slideProgressFillInk: {
+    backgroundColor: SLIDE_COLORS.ink,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+  },
+  slideStepMetaRow: {
+    marginBottom: 8,
+  },
+  slideStepIndicatorTeal: {
+    flexShrink: 1,
+    color: SLIDE_COLORS.teal,
+    fontSize: SLIDE_TYPOGRAPHY.eyebrow.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.eyebrow.lineHeight,
+    letterSpacing: SLIDE_TYPOGRAPHY.eyebrow.letterSpacing,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    textTransform: 'uppercase',
+    fontVariant: ['tabular-nums'],
+  },
+  slideStepIndicatorInk: {
+    flexShrink: 1,
+    color: SLIDE_COLORS.ink,
+    fontSize: SLIDE_TYPOGRAPHY.eyebrow.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.eyebrow.lineHeight,
+    letterSpacing: SLIDE_TYPOGRAPHY.eyebrow.letterSpacing,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    textTransform: 'uppercase',
+    fontVariant: ['tabular-nums'],
+  },
+  slideMapButtonTeal: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 36,
+    paddingHorizontal: 10,
+    gap: 5,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.tealBorder,
+    backgroundColor: SLIDE_COLORS.tealSoft,
+  },
+  slideMapButtonInk: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 36,
+    paddingHorizontal: 10,
+    gap: 5,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.inkBorder,
+    backgroundColor: SLIDE_COLORS.inkSoft,
+  },
+  slideMapButtonLabelTeal: {
+    color: SLIDE_COLORS.tealDark,
+    fontSize: SLIDE_TYPOGRAPHY.meta.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.meta.lineHeight,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+  },
+  slideMapButtonLabelInk: {
+    color: SLIDE_COLORS.ink,
+    fontSize: SLIDE_TYPOGRAPHY.meta.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.meta.lineHeight,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+  },
+  slideSectionTitle: {
+    color: SLIDE_COLORS.text,
+    fontSize: SLIDE_TYPOGRAPHY.questionTitle.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.questionTitle.lineHeight,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.extrabold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.extrabold,
+    marginTop: 4,
+  },
+  slideSectionDescription: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: SLIDE_TYPOGRAPHY.body.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.body.lineHeight,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    marginTop: 6,
+  },
+  slideFooter: {
+    borderTopWidth: 1,
+    borderTopColor: SLIDE_COLORS.divider,
+    backgroundColor: SLIDE_COLORS.background,
+    paddingHorizontal: SLIDE_METRICS.screenPaddingX,
+    paddingTop: 12,
+    paddingBottom: 12,
+  },
+  slideFooterButtonsRow: {
+    gap: 10,
+    alignItems: 'center',
+  },
+  slideBackButton: {
+    width: SLIDE_METRICS.touchMin,
+    height: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.borderStrong,
+    backgroundColor: SLIDE_COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slideBackArrow: {
+    color: SLIDE_COLORS.text,
+    fontSize: 18,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+  },
+  slidePrimaryButton: {
+    flex: 1,
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  slidePrimaryTeal: {
+    backgroundColor: SLIDE_COLORS.teal,
+  },
+  slidePrimaryInk: {
+    backgroundColor: SLIDE_COLORS.ink,
+  },
+  slidePrimaryDisabled: {
+    backgroundColor: SLIDE_COLORS.sandBorder,
+  },
+  slidePrimaryLabel: {
+    color: SLIDE_COLORS.onSolid,
+    fontSize: SLIDE_TYPOGRAPHY.button.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.button.lineHeight,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  slidePrimaryLabelDisabled: {
+    color: SLIDE_COLORS.textDisabled,
+  },
+  slidePressed: {
+    opacity: 0.85,
   },
 });
 
@@ -916,6 +1302,23 @@ function createMapButtonStyles(theme: ThemeTokens) {
       lineHeight: theme.typography.lineHeight.caption,
       fontFamily: theme.typography.fontFamily.bold,
       fontWeight: theme.typography.fontWeight.bold,
+    },
+    footerBorder: {
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.border,
+      paddingTop: theme.spacing.sm,
+      paddingBottom: theme.spacing.xs,
+    },
+    footerBorderInline: {
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.border,
+      paddingTop: theme.spacing.sm,
+    },
+    footerErrorWrap: {
+      marginBottom: theme.spacing.sm,
+    },
+    footerGap: {
+      gap: theme.spacing.sm,
     },
   });
 }
