@@ -376,7 +376,7 @@ describe('Uas7DailyScoreScreen', () => {
         .children,
     ).toBe('01/10/2026');
     expect(collectText(tree)).toContain('Ngày chấm điểm: 01/10/2026');
-    expect(collectText(tree)).toContain('Gửi điểm UAS7 ngày 01/10/2026');
+    expect(collectText(tree)).toContain('Lưu ngày T5');
 
     await act(async () => {
       tree.unmount();
@@ -391,6 +391,12 @@ describe('Uas7DailyScoreScreen', () => {
     expect(
       tree.root.findAllByProps({ testID: 'uas7-seven-day-strip' }).length,
     ).toBeGreaterThan(0);
+    expect(collectText(tree)).toContain('ĐÃ CÓ TRÊN APP');
+    expect(collectText(tree)).toContain(
+      'Sẩn phù (HSS) + ngứa (ISS) = điểm UAS ngày. Cộng 7 ngày ra UAS7.',
+    );
+    expect(collectText(tree)).toContain('0đ');
+    expect(collectText(tree)).toContain('3đ');
     for (let day = 1; day <= 7; day += 1) {
       expect(
         tree.root.findAllByProps({

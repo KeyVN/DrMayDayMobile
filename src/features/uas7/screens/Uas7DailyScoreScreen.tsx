@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type {
@@ -8,18 +14,22 @@ import type {
 } from '../../../contracts/uas7.contract';
 import type { Uas7StackParamList } from '../../../core/navigation/routeTypes';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
-import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
 import {
-  AlertBox,
   DatePickerField,
   ErrorBanner,
   FormField,
-  LargeButton,
-  ScreenContainer,
+  OfflineBanner,
   StateView,
-  WarmCard,
   formatDisplayDate,
 } from '../../../core/ui';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideFlowShell,
+  SlideNoteCallout,
+  SlidePillBadge,
+} from '../../patient-screening/ui';
 import {
   checkUas7Eligibility,
   getUas7CycleDetail,
@@ -31,31 +41,41 @@ import {
   UAS7_DUPLICATE_ERROR_MESSAGE,
   UAS7_QUERY_KEYS,
 } from '../api/uas7Repository';
-import { Uas7SevenDayStrip } from '../components/Uas7SevenDayStrip';
+import {
+  Uas7SevenDayStrip,
+  getVietnameseWeekdayShort,
+} from '../components/Uas7SevenDayStrip';
 import {
   calculateDailyTotal,
   formatLocalScoreDate,
   hasSubmittedForDate,
 } from '../utils/uas7Calculator';
 
-interface ScoreOption {
+interface ScoreRowOption {
   value: Uas7ScoreLevel;
   label: string;
-  description: string;
+  scoreLabel: string;
 }
 
-const HSS7_OPTIONS: readonly ScoreOption[] = [
-  { value: 0, label: '0', description: 'Không ngứa' },
-  { value: 1, label: '1', description: 'Nhẹ' },
-  { value: 2, label: '2', description: 'Trung bình' },
-  { value: 3, label: '3', description: 'Nặng' },
+/**
+ * Slide 16 (PL-A) wheal rows mapped to `iss7` (preserving existing repository
+ * and `Uas7HistoryScreen` field semantics where `hss7` = ngứa, `iss7` = sẩn phù).
+ */
+const WHEAL_ROW_OPTIONS: readonly ScoreRowOption[] = [
+  { value: 0, label: 'Không có', scoreLabel: '0đ' },
+  { value: 1, label: 'Ít hơn 20 sẩn', scoreLabel: '1đ' },
+  { value: 2, label: '20 – 50 sẩn', scoreLabel: '2đ' },
+  { value: 3, label: 'Hơn 50 sẩn / mảng lớn', scoreLabel: '3đ' },
 ];
 
-const ISS7_OPTIONS: readonly ScoreOption[] = [
-  { value: 0, label: '0', description: 'Không có sẩn' },
-  { value: 1, label: '1', description: 'Nhẹ (< 20)' },
-  { value: 2, label: '2', description: 'Vừa (20–50)' },
-  { value: 3, label: '3', description: 'Nặng (> 50)' },
+/**
+ * Slide 9 (B.2) itch rows mapped to `hss7`.
+ */
+const ITCH_ROW_OPTIONS: readonly ScoreRowOption[] = [
+  { value: 0, label: 'Không ngứa', scoreLabel: '0đ' },
+  { value: 1, label: 'Nhẹ — không ảnh hưởng sinh hoạt', scoreLabel: '1đ' },
+  { value: 2, label: 'Ngứa vừa — có ảnh hưởng sinh hoạt', scoreLabel: '2đ' },
+  { value: 3, label: 'Ngứa nặng — mất ngủ', scoreLabel: '3đ' },
 ];
 
 export type Uas7DailyScoreNavProps = Partial<
@@ -69,179 +89,87 @@ export type Uas7DailyScoreNavProps = Partial<
   useMock?: boolean;
 };
 
-interface ScoreSelectorProps {
+interface ScoreRowSelectorProps {
   title: string;
-  subtitle: string;
-  options: readonly ScoreOption[];
+  options: readonly ScoreRowOption[];
   selected: Uas7ScoreLevel;
   onSelect: (value: Uas7ScoreLevel) => void;
   disabled: boolean;
   testIdPrefix: string;
 }
 
-function getSeverityPalette(
-  value: Uas7ScoreLevel,
-  theme: ThemeTokens,
-): { accent: string; surface: string } {
-  switch (value) {
-    case 0:
-      return {
-        accent: theme.colors.severity0,
-        surface: theme.colors.severity0Surface,
-      };
-    case 1:
-      return {
-        accent: theme.colors.severity1,
-        surface: theme.colors.severity1Surface,
-      };
-    case 2:
-      return {
-        accent: theme.colors.severity2,
-        surface: theme.colors.severity2Surface,
-      };
-    case 3:
-      return {
-        accent: theme.colors.severity3,
-        surface: theme.colors.severity3Surface,
-      };
-  }
-}
-
-function ScoreSelector({
+function ScoreRowSelector({
   title,
-  subtitle,
   options,
   selected,
   onSelect,
   disabled,
   testIdPrefix,
-}: ScoreSelectorProps): React.JSX.Element {
-  const theme = useTheme();
-
+}: ScoreRowSelectorProps): React.JSX.Element {
   return (
-    <WarmCard style={[styles.section, { marginBottom: theme.spacing.md }]}>
-      <Text
-        style={[
-          styles.sectionTitle,
-          {
-            color: theme.colors.text,
-            fontSize: theme.typography.label,
-            fontFamily: theme.typography.fontFamily.bold,
-            fontWeight: theme.typography.fontWeight.bold,
-          },
-        ]}
-      >
-        {title}
-      </Text>
-      <Text
-        style={[
-          styles.sectionSubtitle,
-          {
-            color: theme.colors.textMuted,
-            fontSize: theme.typography.caption,
-            fontFamily: theme.typography.fontFamily.regular,
-            marginBottom: theme.spacing.sm,
-          },
-        ]}
-      >
-        {subtitle}
-      </Text>
-
-      <View style={styles.optionGrid}>
+    <View style={styles.selectorSection}>
+      <Text style={styles.selectorTitle}>{title}</Text>
+      <View style={styles.rowList}>
         {options.map(option => {
           const isSelected = selected === option.value;
-          const severity = getSeverityPalette(option.value, theme);
-          const cardBackground = disabled
-            ? theme.colors.disabledBackground
-            : isSelected
-            ? severity.surface
-            : theme.colors.surface;
-          const cardBorder = isSelected ? severity.accent : theme.colors.border;
-          const numberColor = disabled
-            ? theme.colors.disabledText
-            : isSelected
-            ? severity.accent
-            : theme.colors.text;
-          const descColor = disabled
-            ? theme.colors.disabledText
-            : isSelected
-            ? severity.accent
-            : theme.colors.textMuted;
-
           return (
             <Pressable
               key={option.value}
               testID={`${testIdPrefix}-${option.value}`}
               accessibilityRole="button"
-              accessibilityLabel={`${title} mức ${option.value} - ${option.description}`}
+              accessibilityLabel={`${title} ${option.label} ${option.scoreLabel}`}
               accessibilityState={{ selected: isSelected, disabled }}
               disabled={disabled}
               onPress={() => onSelect(option.value)}
               style={({ pressed }) => [
-                styles.optionButton,
-                {
-                  minHeight: theme.touchTarget.button + 8,
-                  borderRadius: theme.radii.md,
-                  borderColor: cardBorder,
-                  backgroundColor: cardBackground,
-                  padding: theme.spacing.sm,
-                  opacity: pressed && !disabled ? 0.88 : 1,
-                },
+                styles.scoreRow,
+                isSelected
+                  ? styles.scoreRowSelected
+                  : styles.scoreRowUnselected,
+                disabled ? styles.disabled : null,
+                pressed && !disabled ? styles.pressed : null,
               ]}
             >
-              <View
-                style={[
-                  styles.severityDot,
-                  {
-                    backgroundColor: disabled
-                      ? theme.colors.border
-                      : severity.accent,
-                  },
-                ]}
-              />
               <Text
                 style={[
-                  styles.optionNumber,
-                  styles.tabularNums,
-                  {
-                    color: numberColor,
-                    fontSize: theme.typography.title,
-                    fontFamily: theme.typography.fontFamily.extrabold,
-                    fontWeight: theme.typography.fontWeight.extrabold,
-                  },
+                  styles.scoreRowLabel,
+                  isSelected
+                    ? styles.scoreRowLabelSelected
+                    : styles.scoreRowLabelUnselected,
                 ]}
               >
                 {option.label}
               </Text>
               <Text
                 style={[
-                  styles.optionDesc,
-                  {
-                    color: descColor,
-                    fontSize: theme.typography.caption,
-                    fontFamily: isSelected
-                      ? theme.typography.fontFamily.bold
-                      : theme.typography.fontFamily.medium,
-                  },
+                  styles.scoreRowValue,
+                  styles.tabularNums,
+                  isSelected
+                    ? styles.scoreRowValueSelected
+                    : styles.scoreRowValueUnselected,
                 ]}
               >
-                {option.description}
+                {option.scoreLabel}
               </Text>
             </Pressable>
           );
         })}
       </View>
-    </WarmCard>
+    </View>
   );
 }
 
+/**
+ * Slide 16 (PL-A) & Slide 9 (B.2): Teal-toned 7-day UAS7 daily diary screen
+ * preserving full `uas7Repository` API, duplicate 1005/409 handling, edit mode,
+ * backfill date picker, and top utility links to `Uas7History` / `Aas7Diary`.
+ */
 export function Uas7DailyScoreScreen({
   navigation,
   onNavigateHistory,
   onNavigateAas7Diary,
   useMock,
 }: Uas7DailyScoreNavProps): React.JSX.Element {
-  const theme = useTheme();
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
   const todayLocal = useMemo(() => formatLocalScoreDate(new Date()), []);
@@ -340,6 +268,14 @@ export function Uas7DailyScoreScreen({
       hasSubmittedForDate(historyQuery.data ?? [], selectedDate),
     [duplicateLocked, historyQuery.data, selectedDate, todayEntry],
   );
+
+  const scoredDayCount = useMemo(() => {
+    const cycleLogs = cycleDetailQuery.data?.logs;
+    if (cycleLogs && cycleLogs.length > 0) {
+      return Math.min(7, cycleLogs.length);
+    }
+    return Math.min(7, historyQuery.data?.length ?? 0);
+  }, [cycleDetailQuery.data?.logs, historyQuery.data?.length]);
 
   const handleSelectedDateChange = (nextDate: string) => {
     setSelectedDate(nextDate);
@@ -459,23 +395,29 @@ export function Uas7DailyScoreScreen({
 
   if (eligibilityQuery.isLoading) {
     return (
-      <ScreenContainer
+      <SlideFlowShell
         testID="uas7-daily-score-screen"
-        edges={['left', 'right']}
+        tone="teal"
+        eyebrow="PHỤ LỤC A · UAS7"
+        badges={<SlidePillBadge label="ĐÃ CÓ TRÊN APP" variant="app" />}
+        scrollable={false}
       >
         <StateView
           status="loading"
           loadingMessage="Đang kiểm tra điều kiện chấm điểm UAS7..."
         />
-      </ScreenContainer>
+      </SlideFlowShell>
     );
   }
 
   if (eligibilityQuery.isError) {
     return (
-      <ScreenContainer
+      <SlideFlowShell
         testID="uas7-daily-score-screen"
-        edges={['left', 'right']}
+        tone="teal"
+        eyebrow="PHỤ LỤC A · UAS7"
+        badges={<SlidePillBadge label="ĐÃ CÓ TRÊN APP" variant="app" />}
+        scrollable={false}
       >
         <StateView
           status="error"
@@ -488,77 +430,39 @@ export function Uas7DailyScoreScreen({
             eligibilityQuery.refetch();
           }}
         />
-      </ScreenContainer>
+      </SlideFlowShell>
     );
   }
 
   const eligibility = eligibilityQuery.data;
   if (!isEligible || !activeMedicalRecordId) {
     return (
-      <ScreenContainer
+      <SlideFlowShell
         testID="uas7-daily-score-screen"
-        edges={['left', 'right']}
+        tone="teal"
+        eyebrow="PHỤ LỤC A · UAS7"
+        badges={<SlidePillBadge label="ĐÃ CÓ TRÊN APP" variant="app" />}
+        title="Nhật ký 7 ngày"
+        primaryLabel="Xem lịch sử UAS7"
+        onPrimaryPress={handleOpenHistory}
       >
-        <WarmCard
-          testID="uas7-ineligible-guide"
-          style={[
-            styles.guideCard,
-            {
-              backgroundColor: theme.colors.warningSurface,
-              borderColor: theme.colors.warningBorder,
-              padding: theme.spacing.mlg,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.guideTitle,
-              {
-                color: theme.colors.warningText,
-                fontSize: theme.typography.title,
-                fontFamily: theme.typography.fontFamily.extrabold,
-                marginBottom: theme.spacing.sm,
-              },
-            ]}
-          >
-            Chưa đủ điều kiện chấm điểm UAS7
-          </Text>
-          <Text
-            style={[
-              styles.guideText,
-              {
-                color: theme.colors.text,
-                fontSize: theme.typography.body,
-                fontFamily: theme.typography.fontFamily.regular,
-                marginBottom: theme.spacing.md,
-              },
-            ]}
-          >
-            {eligibility?.reason ??
-              'Bạn cần có một hồ sơ bệnh án đang hoạt động trước khi bắt đầu chấm điểm UAS7 hằng ngày.'}
-          </Text>
-          <Text
-            style={[
-              styles.guideHint,
-              {
-                color: theme.colors.textMuted,
-                fontSize: theme.typography.label,
-                fontFamily: theme.typography.fontFamily.regular,
-                marginBottom: theme.spacing.md,
-              },
-            ]}
-          >
-            Hướng dẫn: Vào mục Hồ sơ bệnh án để khai báo lượt khám mới, sau đó
-            quay lại đây chấm điểm mỗi ngày.
-          </Text>
-          <LargeButton
-            testID="uas7-go-history-button"
-            label="Xem lịch sử UAS7"
-            variant="surface"
-            onPress={handleOpenHistory}
+        <View testID="uas7-ineligible-guide">
+          <SlideNoteCallout
+            variant="danger"
+            title="Chưa đủ điều kiện chấm điểm UAS7"
+            body={
+              eligibility?.reason ??
+              'Bạn cần có một hồ sơ bệnh án đang hoạt động trước khi bắt đầu chấm điểm UAS7 hằng ngày.'
+            }
           />
-        </WarmCard>
-      </ScreenContainer>
+          <View style={styles.guideHintWrap}>
+            <SlideNoteCallout
+              variant="sand"
+              body="Hướng dẫn: Vào mục Hồ sơ bệnh án để khai báo lượt khám mới, sau đó quay lại đây chấm điểm mỗi ngày."
+            />
+          </View>
+        </View>
+      </SlideFlowShell>
     );
   }
 
@@ -574,343 +478,479 @@ export function Uas7DailyScoreScreen({
 
   const isTodaySelected = selectedDate === todayLocal;
   const formattedSelectedDate = formatDisplayDate(selectedDate);
+  const weekdayShort = getVietnameseWeekdayShort(selectedDate);
+
+  const primaryLabel = isEditingToday
+    ? `Lưu thay đổi ${weekdayShort || formattedSelectedDate}`
+    : alreadySubmittedToday
+    ? `Đã lưu ngày ${weekdayShort || formattedSelectedDate}`
+    : weekdayShort
+    ? `Lưu ngày ${weekdayShort}`
+    : `Lưu ngày ${formattedSelectedDate}`;
+
+  const isPrimaryDisabled = isEditingToday
+    ? isOffline || updateMutation.isPending || !todayEntry?.id
+    : isOffline || alreadySubmittedToday || submitMutation.isPending;
+
+  const handlePrimaryPress = () => {
+    setErrorMessage(null);
+    if (isEditingToday) {
+      updateMutation.mutate();
+      return;
+    }
+    submitMutation.mutate();
+  };
+
+  const isPrimaryBusy = isEditingToday
+    ? updateMutation.isPending
+    : submitMutation.isPending;
 
   return (
-    <ScreenContainer testID="uas7-daily-score-screen" edges={['left', 'right']}>
-      <DatePickerField
-        testID="uas7-score-date-input"
-        label="Ngày chấm điểm"
-        value={selectedDate}
-        maxDate={todayLocal}
-        disabled={
-          isEditingToday || submitMutation.isPending || updateMutation.isPending
-        }
-        onChange={handleSelectedDateChange}
-        containerStyle={{ marginBottom: theme.spacing.md }}
-      />
-
-      <WarmCard variant="summary" style={{ marginBottom: theme.spacing.md }}>
-        <View style={styles.summaryRow}>
-          <View style={styles.summaryMetaCol}>
-            <Text
-              style={[
-                styles.summaryLabel,
-                {
-                  color: theme.colors.infoTealText,
-                  fontSize: theme.typography.label,
-                  fontFamily: theme.typography.fontFamily.bold,
-                },
-              ]}
-            >
-              {isTodaySelected ? 'Tổng điểm hôm nay' : 'Tổng điểm ngày đã chọn'}
+    <SlideFlowShell
+      testID="uas7-daily-score-screen"
+      tone="teal"
+      progress={scoredDayCount / 7}
+      eyebrow="PHỤ LỤC A · UAS7"
+      badges={<SlidePillBadge label="ĐÃ CÓ TRÊN APP" variant="app" />}
+      title="Nhật ký 7 ngày"
+      footerExtra={
+        <View style={styles.footerStack}>
+          {isOffline ? (
+            <Text testID="uas7-offline-submit-notice" style={styles.offlineHint}>
+              Nút gửi đang tạm khóa khi ngoại tuyến. Vui lòng kết nối mạng để
+              nộp điểm UAS7.
             </Text>
-            <Text
-              style={[
-                styles.tabularNums,
-                {
-                  color: theme.colors.textMuted,
-                  fontSize: theme.typography.caption,
-                  fontFamily: theme.typography.fontFamily.regular,
-                  marginTop: theme.spacing.xxs,
-                },
-              ]}
-            >
-              {`Ngày chấm điểm: ${formattedSelectedDate}`}
-            </Text>
-          </View>
-          <Text
-            style={[
-              styles.totalScoreText,
-              styles.tabularNums,
-              {
-                color: theme.colors.primary,
-                fontSize: theme.typography.heading,
-                fontFamily: theme.typography.fontFamily.extrabold,
-              },
+          ) : null}
+          <Pressable
+            testID="uas7-submit-button"
+            accessibilityRole="button"
+            accessibilityState={{
+              disabled: isPrimaryDisabled || isPrimaryBusy,
+              busy: isPrimaryBusy,
+            }}
+            disabled={isPrimaryDisabled || isPrimaryBusy}
+            onPress={handlePrimaryPress}
+            style={({ pressed }) => [
+              styles.footerPrimaryButton,
+              isPrimaryDisabled || isPrimaryBusy
+                ? styles.footerPrimaryDisabled
+                : null,
+              pressed && !(isPrimaryDisabled || isPrimaryBusy)
+                ? styles.pressed
+                : null,
             ]}
           >
-            {`${dailyTotal}/6`}
-          </Text>
+            {isPrimaryBusy ? (
+              <ActivityIndicator color={SLIDE_COLORS.onSolid} />
+            ) : (
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.footerPrimaryLabel,
+                  isPrimaryDisabled ? styles.footerPrimaryLabelDisabled : null,
+                ]}
+              >
+                {primaryLabel}
+              </Text>
+            )}
+          </Pressable>
         </View>
-      </WarmCard>
+      }
+    >
+      <View style={styles.contentStack}>
+        <OfflineBanner testID="offline-banner" isOffline={isOffline} />
 
-      <View style={{ marginBottom: theme.spacing.md }}>
+        <View style={styles.utilityRow}>
+          <Pressable
+            testID="uas7-go-history-button"
+            accessibilityRole="button"
+            onPress={handleOpenHistory}
+            style={({ pressed }) => [
+              styles.utilityLink,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.utilityLinkText}>Lịch sử & biểu đồ</Text>
+          </Pressable>
+          <Pressable
+            testID="uas7-open-aas7-diary-button"
+            accessibilityRole="button"
+            onPress={handleOpenAas7Diary}
+            style={({ pressed }) => [
+              styles.utilityLink,
+              pressed ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.utilityLinkText}>Nhật ký phù mạch (AAS7)</Text>
+          </Pressable>
+        </View>
+
         <Uas7SevenDayStrip
           entries={historyQuery.data ?? []}
           cycle={cycleDetailQuery.data ?? activeCycle}
           referenceDate={selectedDate}
-        />
-      </View>
-
-      {successMode ? (
-        <AlertBox
-          testID="uas7-submit-success"
-          tone="success"
-          message={
-            successMode === 'update'
-              ? isTodaySelected
-                ? 'Đã cập nhật điểm UAS7 hôm nay thành công.'
-                : `Đã cập nhật điểm UAS7 ngày ${formattedSelectedDate} thành công.`
-              : isTodaySelected
-              ? 'Đã lưu điểm UAS7 hôm nay thành công.'
-              : `Đã lưu điểm UAS7 ngày ${formattedSelectedDate} thành công.`
+          selectedDate={selectedDate}
+          onSelectDate={
+            isEditingToday ||
+            submitMutation.isPending ||
+            updateMutation.isPending
+              ? undefined
+              : handleSelectedDateChange
           }
-          style={{ marginBottom: theme.spacing.md }}
+          title="Tiến độ 7 ngày"
         />
-      ) : null}
 
-      {isEditingToday ? (
-        <AlertBox
-          testID="uas7-edit-mode-banner"
-          tone="info"
-          message={`Đang chỉnh sửa điểm UAS7 ngày ${formattedSelectedDate}`}
-          style={{ marginBottom: theme.spacing.md }}
-        />
-      ) : alreadySubmittedToday ? (
-        <AlertBox
-          testID="uas7-duplicate-banner"
-          tone="warn"
-          message={UAS7_DUPLICATE_ERROR_MESSAGE}
-          style={{ marginBottom: theme.spacing.md }}
-        />
-      ) : null}
+        <View style={styles.summaryBar}>
+          <View style={styles.summaryMetaCol}>
+            <Text style={styles.summaryLabel}>
+              {isTodaySelected
+                ? 'Tổng điểm hôm nay'
+                : 'Tổng điểm ngày đã chọn'}
+            </Text>
+            <Text style={[styles.summaryDate, styles.tabularNums]}>
+              {`Ngày chấm điểm: ${formattedSelectedDate}`}
+            </Text>
+          </View>
+          <Text style={[styles.totalScoreText, styles.tabularNums]}>
+            {`${dailyTotal}/6`}
+          </Text>
+        </View>
 
-      {errorMessage && (!alreadySubmittedToday || isEditingToday) ? (
-        <ErrorBanner
-          testID="uas7-submit-error"
-          message={errorMessage}
-          style={{ marginBottom: theme.spacing.md }}
-        />
-      ) : null}
-
-      <ScoreSelector
-        title="HSS7 — Mức độ ngứa"
-        subtitle="Chọn mức độ ngứa trong 24 giờ qua (0 đến 3)"
-        options={HSS7_OPTIONS}
-        selected={hss7}
-        onSelect={setHss7}
-        disabled={isScoreSelectorDisabled}
-        testIdPrefix="uas7-hss7-option"
-      />
-
-      <ScoreSelector
-        title="ISS7 — Số lượng mảng sẩn phù"
-        subtitle="Chọn số lượng mảng sẩn phù trong 24 giờ qua (0 đến 3)"
-        options={ISS7_OPTIONS}
-        selected={iss7}
-        onSelect={setIss7}
-        disabled={isScoreSelectorDisabled}
-        testIdPrefix="uas7-iss7-option"
-      />
-
-      <FormField
-        testID="uas7-note-input"
-        label="Ghi chú (tùy chọn)"
-        value={note}
-        onChangeText={setNote}
-        editable={isNoteEditable}
-        helperText={
-          isEditingToday
-            ? 'Ghi chú giữ nguyên khi chỉnh sửa điểm trong ngày.'
-            : undefined
-        }
-        multiline
-        containerStyle={{ marginBottom: theme.spacing.lg }}
-      />
-
-      {isOffline ? (
-        <Text
-          testID="uas7-offline-submit-notice"
-          style={[
-            styles.offlineHint,
-            {
-              color: theme.colors.warning,
-              fontSize: theme.typography.caption,
-              marginBottom: theme.spacing.sm,
-            },
-          ]}
-        >
-          Nút gửi đang tạm khóa khi ngoại tuyến. Vui lòng kết nối mạng để nộp
-          điểm UAS7.
-        </Text>
-      ) : null}
-
-      <LargeButton
-        testID="uas7-submit-button"
-        label={
-          isEditingToday
-            ? isTodaySelected
-              ? 'Lưu thay đổi điểm hôm nay'
-              : `Lưu thay đổi điểm ngày ${formattedSelectedDate}`
-            : alreadySubmittedToday
-            ? isTodaySelected
-              ? 'Đã chấm điểm hôm nay'
-              : `Đã chấm điểm ngày ${formattedSelectedDate}`
-            : isTodaySelected
-            ? 'Gửi điểm UAS7 hôm nay'
-            : `Gửi điểm UAS7 ngày ${formattedSelectedDate}`
-        }
-        onPress={() => {
-          setErrorMessage(null);
-          if (isEditingToday) {
-            updateMutation.mutate();
-            return;
-          }
-          submitMutation.mutate();
-        }}
-        loading={
-          isEditingToday ? updateMutation.isPending : submitMutation.isPending
-        }
-        disabled={
-          isEditingToday
-            ? isOffline || updateMutation.isPending || !todayEntry?.id
-            : isOffline || alreadySubmittedToday || submitMutation.isPending
-        }
-        style={{ marginBottom: theme.spacing.md }}
-      />
-
-      {alreadySubmittedToday && !isEditingToday ? (
-        <LargeButton
-          testID="uas7-edit-today-button"
-          label={
-            isTodaySelected
-              ? 'Chỉnh sửa điểm hôm nay'
-              : `Chỉnh sửa điểm ngày ${formattedSelectedDate}`
-          }
-          variant="surface"
+        <DatePickerField
+          testID="uas7-score-date-input"
+          label="Chọn ngày chấm hoặc điền bù"
+          value={selectedDate}
+          maxDate={todayLocal}
           disabled={
-            isOffline ||
-            !todayEntry?.id ||
+            isEditingToday ||
             submitMutation.isPending ||
             updateMutation.isPending
           }
-          onPress={() => {
-            if (todayEntry) {
-              setHss7(todayEntry.hss7);
-              setIss7(todayEntry.iss7);
-              setNote(todayEntry.note ?? '');
-            }
-            setErrorMessage(null);
-            setSuccessMode(null);
-            setIsEditingToday(true);
-          }}
-          style={{ marginBottom: theme.spacing.md }}
+          onChange={handleSelectedDateChange}
         />
-      ) : null}
 
-      {isEditingToday ? (
-        <LargeButton
-          testID="uas7-cancel-edit-button"
-          label="Hủy chỉnh sửa"
-          variant="surface"
-          disabled={updateMutation.isPending}
-          onPress={() => {
-            if (todayEntry) {
-              setHss7(todayEntry.hss7);
-              setIss7(todayEntry.iss7);
-              setNote(todayEntry.note ?? '');
+        {successMode ? (
+          <SlideNoteCallout
+            testID="uas7-submit-success"
+            variant="teal"
+            body={
+              successMode === 'update'
+                ? isTodaySelected
+                  ? 'Đã cập nhật điểm UAS7 hôm nay thành công.'
+                  : `Đã cập nhật điểm UAS7 ngày ${formattedSelectedDate} thành công.`
+                : isTodaySelected
+                ? 'Đã lưu điểm UAS7 hôm nay thành công.'
+                : `Đã lưu điểm UAS7 ngày ${formattedSelectedDate} thành công.`
             }
-            setIsEditingToday(false);
-            setErrorMessage(null);
-          }}
-          style={{ marginBottom: theme.spacing.md }}
+          />
+        ) : null}
+
+        {isEditingToday ? (
+          <SlideNoteCallout
+            testID="uas7-edit-mode-banner"
+            variant="teal"
+            body={`Đang chỉnh sửa điểm UAS7 ngày ${formattedSelectedDate}`}
+          />
+        ) : alreadySubmittedToday ? (
+          <SlideNoteCallout
+            testID="uas7-duplicate-banner"
+            variant="sand"
+            body={UAS7_DUPLICATE_ERROR_MESSAGE}
+          />
+        ) : null}
+
+        {errorMessage && (!alreadySubmittedToday || isEditingToday) ? (
+          <ErrorBanner testID="uas7-submit-error" message={errorMessage} />
+        ) : null}
+
+        <ScoreRowSelector
+          title="Hôm nay bạn có bao nhiêu sẩn phù?"
+          options={WHEAL_ROW_OPTIONS}
+          selected={iss7}
+          onSelect={setIss7}
+          disabled={isScoreSelectorDisabled}
+          testIdPrefix="uas7-iss7-option"
         />
-      ) : null}
 
-      <LargeButton
-        testID="uas7-open-aas7-diary-button"
-        label="Nhật ký phù mạch (AAS7)"
-        variant="surface"
-        onPress={handleOpenAas7Diary}
-        style={{ marginBottom: theme.spacing.md }}
-      />
+        <ScoreRowSelector
+          title="Mức độ ngứa hôm nay"
+          options={ITCH_ROW_OPTIONS}
+          selected={hss7}
+          onSelect={setHss7}
+          disabled={isScoreSelectorDisabled}
+          testIdPrefix="uas7-hss7-option"
+        />
 
-      <LargeButton
-        testID="uas7-go-history-button"
-        label="Xem lịch sử & Biểu đồ UAS7"
-        variant="surface"
-        onPress={handleOpenHistory}
-      />
-    </ScreenContainer>
+        <SlideNoteCallout
+          testID="uas7-formula-note"
+          variant="teal"
+          body="Sẩn phù (HSS) + ngứa (ISS) = điểm UAS ngày. Cộng 7 ngày ra UAS7."
+        />
+
+        <FormField
+          testID="uas7-note-input"
+          label="Ghi chú (tùy chọn)"
+          value={note}
+          onChangeText={setNote}
+          editable={isNoteEditable}
+          helperText={
+            isEditingToday
+              ? 'Ghi chú giữ nguyên khi chỉnh sửa điểm trong ngày.'
+              : undefined
+          }
+          multiline
+        />
+
+        {alreadySubmittedToday && !isEditingToday ? (
+          <Pressable
+            testID="uas7-edit-today-button"
+            accessibilityRole="button"
+            accessibilityState={{
+              disabled:
+                isOffline ||
+                !todayEntry?.id ||
+                submitMutation.isPending ||
+                updateMutation.isPending,
+            }}
+            disabled={
+              isOffline ||
+              !todayEntry?.id ||
+              submitMutation.isPending ||
+              updateMutation.isPending
+            }
+            onPress={() => {
+              if (todayEntry) {
+                setHss7(todayEntry.hss7);
+                setIss7(todayEntry.iss7);
+                setNote(todayEntry.note ?? '');
+              }
+              setErrorMessage(null);
+              setSuccessMode(null);
+              setIsEditingToday(true);
+            }}
+            style={({ pressed }) => [
+              styles.secondaryActionButton,
+              isOffline || !todayEntry?.id ? styles.disabled : null,
+              pressed && !isOffline && todayEntry?.id ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.secondaryActionText}>
+              {isTodaySelected
+                ? 'Chỉnh sửa điểm hôm nay'
+                : `Chỉnh sửa điểm ngày ${formattedSelectedDate}`}
+            </Text>
+          </Pressable>
+        ) : null}
+
+        {isEditingToday ? (
+          <Pressable
+            testID="uas7-cancel-edit-button"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: updateMutation.isPending }}
+            disabled={updateMutation.isPending}
+            onPress={() => {
+              if (todayEntry) {
+                setHss7(todayEntry.hss7);
+                setIss7(todayEntry.iss7);
+                setNote(todayEntry.note ?? '');
+              }
+              setIsEditingToday(false);
+              setErrorMessage(null);
+            }}
+            style={({ pressed }) => [
+              styles.secondaryActionButton,
+              updateMutation.isPending ? styles.disabled : null,
+              pressed && !updateMutation.isPending ? styles.pressed : null,
+            ]}
+          >
+            <Text style={styles.secondaryActionText}>Hủy chỉnh sửa</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </SlideFlowShell>
   );
 }
 
 const styles = StyleSheet.create({
-  summaryRow: {
+  contentStack: {
+    gap: 16,
+  },
+  guideHintWrap: {
+    marginTop: 12,
+  },
+  utilityRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  utilityLink: {
+    minHeight: 36,
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.tealBorder,
+    backgroundColor: SLIDE_COLORS.tealSoft,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  utilityLinkText: {
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  summaryBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    backgroundColor: SLIDE_COLORS.tealSoft,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   summaryMetaCol: {
     flex: 1,
+    gap: 2,
   },
   summaryLabel: {
-    fontWeight: '600',
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  summaryDate: {
+    color: SLIDE_COLORS.tealNoteText,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 12,
+    lineHeight: 16,
   },
   totalScoreText: {
-    fontWeight: '700',
+    color: SLIDE_COLORS.teal,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.extrabold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.extrabold,
+    fontSize: 26,
+    lineHeight: 30,
   },
   tabularNums: {
     fontVariant: ['tabular-nums'],
   },
-  section: {
-    width: '100%',
+  selectorSection: {
+    gap: 10,
   },
-  sectionTitle: {
-    fontWeight: '700',
-  },
-  sectionSubtitle: {
-    marginTop: 2,
-  },
-  optionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  optionButton: {
-    width: '48%',
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  severityDot: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  optionNumber: {
-    fontWeight: '700',
-  },
-  optionDesc: {
-    textAlign: 'center',
-    marginTop: 2,
-  },
-  guideCard: {
-    borderWidth: 1.5,
-  },
-  guideTitle: {
-    fontWeight: '700',
-  },
-  guideText: {
+  selectorTitle: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 16,
     lineHeight: 22,
   },
-  guideHint: {
+  rowList: {
+    gap: 8,
+  },
+  scoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  scoreRowSelected: {
+    backgroundColor: SLIDE_COLORS.tealSoft,
+    borderColor: SLIDE_COLORS.teal,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+  },
+  scoreRowUnselected: {
+    backgroundColor: SLIDE_COLORS.surface,
+    borderColor: SLIDE_COLORS.border,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+  },
+  scoreRowLabel: {
+    flex: 1,
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  scoreRowLabelSelected: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  scoreRowLabelUnselected: {
+    color: SLIDE_COLORS.textSecondary,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  scoreRowValue: {
+    fontSize: 15,
     lineHeight: 20,
   },
-  noticeBanner: {
-    borderWidth: 1.5,
+  scoreRowValueSelected: {
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
   },
-  noticeText: {
-    fontWeight: '600',
+  scoreRowValueUnselected: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  secondaryActionButton: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.borderStrong,
+    backgroundColor: SLIDE_COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  secondaryActionText: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 15,
     lineHeight: 20,
   },
   offlineHint: {
-    fontWeight: '600',
+    color: SLIDE_COLORS.dangerText,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 12,
+    lineHeight: 17,
+    textAlign: 'center',
+  },
+  disabled: {
+    opacity: 0.55,
+  },
+  pressed: {
+    opacity: 0.86,
+  },
+  footerStack: {
+    gap: 8,
+  },
+  footerPrimaryButton: {
+    minHeight: SLIDE_METRICS.touchMin,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    backgroundColor: SLIDE_COLORS.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  footerPrimaryDisabled: {
+    backgroundColor: SLIDE_COLORS.sandBorder,
+  },
+  footerPrimaryLabel: {
+    color: SLIDE_COLORS.onSolid,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: SLIDE_TYPOGRAPHY.button.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.button.lineHeight,
+  },
+  footerPrimaryLabelDisabled: {
+    color: SLIDE_COLORS.textDisabled,
   },
 });

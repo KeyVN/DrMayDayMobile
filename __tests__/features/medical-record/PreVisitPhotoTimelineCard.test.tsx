@@ -124,6 +124,7 @@ describe('PreVisitPhotoTimelineCard (B.10)', () => {
       expect(screen.getByTestId('previsit-photo-item-photo-loc-1')).toBeTruthy();
       expect(screen.getByTestId('previsit-photo-item-photo-loc-2')).toBeTruthy();
       expect(screen.getByText('2 ảnh')).toBeTruthy();
+      expect(screen.getByText('Lần khám 3 · hôm nay')).toBeTruthy();
     });
 
     // Lesion type chips: Sẩn phù, Phù mạch, Khác

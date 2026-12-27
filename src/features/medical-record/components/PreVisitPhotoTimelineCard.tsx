@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,22 +16,20 @@ import type {
   LesionPhoto,
 } from '../../../contracts/lesion.contract';
 import type { MediaAttachment } from '../../../contracts/media.contract';
-import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
-import {
-  AlertBox,
-  AppIcon,
-  FilterChip,
-  LargeButton,
-  StatusBadge,
-  WarmCard,
-  formatDisplayDate,
-} from '../../../core/ui';
+import { AppIcon, formatDisplayDate } from '../../../core/ui';
 import {
   listLesionEpisodes,
   listLesionLocationsByEpisode,
   listLesionPhotosByLocation,
 } from '../../lesion/api/lesionRepository';
 import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
+import {
+  SLIDE_COLORS,
+  SLIDE_METRICS,
+  SLIDE_TYPOGRAPHY,
+  SlideDashedButton,
+  SlideNoteCallout,
+} from '../../patient-screening/ui';
 
 export const PREVISIT_LESION_TYPES = [
   { value: 'wheal', label: 'Sẩn phù' },
@@ -44,7 +43,8 @@ export type PreVisitLesionType =
 export const PREVISIT_PHOTO_TIMELINE_QUERY_KEY = (
   medicalRecordId: string | null | undefined,
   maxEpisodes: number,
-) => ['pre-visit-photo-timeline', medicalRecordId ?? 'all', maxEpisodes] as const;
+) =>
+  ['pre-visit-photo-timeline', medicalRecordId ?? 'all', maxEpisodes] as const;
 
 export interface PreVisitTimelinePhoto extends LesionPhoto {
   bodyPart: string;
@@ -123,9 +123,9 @@ function getBodyPartLabel(bodyPart: string): string {
 }
 
 /**
- * Slide 15 (B.10): Displays lesion photos grouped by recent episode/visit,
- * allows selecting current lesion type, and adding new visit photos via
- * `MediaPickerStrip` without ever blocking B.9 report submission.
+ * Slide 15 (B.10): Flat ink-toned lesion photo timeline grouped by visit/episode,
+ * with 3-option lesion type chips (`Sẩn phù | Phù mạch | Khác`) and dashed
+ * `+ Thêm ảnh cho lần khám này` trigger reusing `MediaPickerStrip`.
  */
 export function PreVisitPhotoTimelineCard({
   medicalRecordId,
@@ -136,11 +136,9 @@ export function PreVisitPhotoTimelineCard({
   testID = 'previsit-photo-timeline-card',
   style,
 }: PreVisitPhotoTimelineCardProps): React.JSX.Element {
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
-
   const [selectedLesionType, setSelectedLesionType] =
     useState<PreVisitLesionType>('wheal');
+  const [hasExplicitLesionType, setHasExplicitLesionType] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
   const [uploadedAttachments, setUploadedAttachments] = useState<
     MediaAttachment[]
@@ -154,9 +152,13 @@ export function PreVisitPhotoTimelineCard({
   });
 
   const groups = useMemo(() => timelineQuery.data ?? [], [timelineQuery.data]);
-  const totalPhotos = useMemo(
-    () => groups.reduce((sum, group) => sum + group.photos.length, 0),
+  const nonEmptyGroups = useMemo(
+    () => groups.filter(group => group.photos.length > 0),
     [groups],
+  );
+  const totalPhotos = useMemo(
+    () => nonEmptyGroups.reduce((sum, group) => sum + group.photos.length, 0),
+    [nonEmptyGroups],
   );
 
   const selectedTypeLabel =
@@ -165,116 +167,144 @@ export function PreVisitPhotoTimelineCard({
 
   const handleSelectLesionType = (type: PreVisitLesionType) => {
     setSelectedLesionType(type);
+    setHasExplicitLesionType(true);
     onLesionTypeChange?.(type);
   };
 
+  const currentVisitIndex = nonEmptyGroups.length + 1;
+  const currentVisitSubtitle =
+    uploadedAttachments.length > 0
+      ? `${selectedTypeLabel} · ${uploadedAttachments.length} ảnh mới`
+      : hasExplicitLesionType
+      ? `${selectedTypeLabel} · chưa thêm ảnh`
+      : 'Chưa chọn loại tổn thương';
+
   return (
-    <WarmCard testID={testID} style={[styles.card, style]}>
-      <View style={styles.headerRow}>
-        <View style={styles.titleWithIcon}>
-          <AppIcon name="image" size={theme.icon.md} color={theme.colors.primary} />
-          <Text style={styles.title}>
-            Thư viện ảnh tổn thương (B.10)
+    <View testID={testID} style={[styles.root, style]}>
+      <View style={styles.metaRow}>
+        <Text style={styles.metaLabel}>Dòng thời gian theo lần khám</Text>
+        <View
+          testID="previsit-photo-count-badge"
+          style={
+            totalPhotos > 0 ? styles.countPillActive : styles.countPillNeutral
+          }
+        >
+          <Text
+            style={
+              totalPhotos > 0
+                ? styles.countPillTextActive
+                : styles.countPillTextNeutral
+            }
+          >
+            {`${totalPhotos} ảnh`}
           </Text>
         </View>
-        <StatusBadge
-          testID="previsit-photo-count-badge"
-          label={`${totalPhotos} ảnh`}
-          tone={totalPhotos > 0 ? 'info' : 'neutral'}
-        />
       </View>
 
-      <Text style={styles.subtitle}>
-        Ảnh tổn thương theo các đợt gần đây giúp bác sĩ so sánh diễn tiến trước
-        buổi tái khám.
-      </Text>
-
-      <View style={styles.lesionTypeSection}>
-        <Text style={styles.sectionLabel}>Loại tổn thương hiện tại</Text>
-        <View style={styles.chipWrap}>
-          {PREVISIT_LESION_TYPES.map(option => (
-            <FilterChip
-              key={option.value}
-              testID={`previsit-lesion-type-${option.value}`}
-              label={option.label}
-              tone="teal"
-              selected={selectedLesionType === option.value}
-              disabled={readOnly}
-              onPress={() => handleSelectLesionType(option.value)}
-            />
-          ))}
-        </View>
-      </View>
-
-      {isOffline && groups.length === 0 ? (
-        <AlertBox
+      {isOffline && nonEmptyGroups.length === 0 ? (
+        <SlideNoteCallout
           testID="previsit-photo-offline-notice"
-          tone="info"
-          message="Đang ngoại tuyến — không thể tải ảnh tổn thương lúc này. Bạn vẫn có thể tiếp tục hoàn thiện báo cáo B.9."
-          style={styles.noticeBox}
+          variant="sand"
+          body="Đang ngoại tuyến — không thể tải ảnh tổn thương lúc này. Bạn vẫn có thể tiếp tục hoàn thiện báo cáo B.9."
         />
       ) : timelineQuery.isLoading ? (
         <View
           testID="previsit-photo-timeline-loading"
           style={styles.loadingWrap}
         >
-          <ActivityIndicator size="small" color={theme.colors.primary} />
+          <ActivityIndicator size="small" color={SLIDE_COLORS.ink} />
           <Text style={styles.loadingText}>Đang tải thư viện ảnh...</Text>
         </View>
       ) : timelineQuery.isError ? (
         <View testID="previsit-photo-timeline-error" style={styles.errorWrap}>
-          <AlertBox
-            tone="warn"
-            message="Không thể tải thư viện ảnh tổn thương lúc này. Lỗi tải ảnh sẽ không chặn việc gửi báo cáo B.9."
+          <SlideNoteCallout
+            variant="danger"
+            body="Không thể tải thư viện ảnh tổn thương lúc này. Lỗi tải ảnh sẽ không chặn việc gửi báo cáo B.9."
           />
           {!isOffline ? (
-            <LargeButton
+            <Pressable
               testID="previsit-photo-retry-btn"
-              label="Thử tải lại ảnh"
-              variant="outline"
-              size="compact"
+              accessibilityRole="button"
               onPress={() => {
                 timelineQuery.refetch().catch(() => undefined);
               }}
-              style={styles.retryButton}
-            />
+              style={({ pressed }) => [
+                styles.retryButton,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              <Text style={styles.retryButtonText}>Thử tải lại ảnh</Text>
+            </Pressable>
           ) : null}
         </View>
       ) : totalPhotos === 0 ? (
         <View testID="previsit-photo-timeline-empty" style={styles.emptyBox}>
-          <Text style={styles.emptyText}>
-            Chưa có ảnh tổn thương nào trong các lần khám gần đây.
-          </Text>
+          <View style={styles.emptyThumb} />
+          <View style={styles.emptyTextCol}>
+            <Text style={styles.visitTitle}>Lần khám 1 · hôm nay</Text>
+            <Text style={styles.emptyText}>
+              Chưa có ảnh tổn thương nào trong các lần khám gần đây.
+            </Text>
+          </View>
         </View>
       ) : (
         <View
           testID="previsit-photo-timeline-groups"
           style={styles.groupsContainer}
         >
-          {groups.map(group => {
-            if (group.photos.length === 0) {
-              return null;
-            }
+          {nonEmptyGroups.map((group, idx) => {
             const episodeDate = formatDisplayDate(group.episode.occurred_at);
+            const firstPhoto = group.photos[0];
+            const firstUri =
+              firstPhoto?.annotated_url ??
+              firstPhoto?.attachment?.file_url ??
+              '';
+            const bodyPartsSummary = Array.from(
+              new Set(
+                group.photos.map(photo => getBodyPartLabel(photo.bodyPart)),
+              ),
+            ).join(', ');
+            const visitHeading = `Lần khám ${idx + 1}${
+              episodeDate ? ` · ${episodeDate}` : ''
+            }`;
+
             return (
               <View
                 key={group.episode.id}
                 testID={`previsit-photo-group-${group.episode.id}`}
-                style={styles.groupBlock}
+                style={styles.visitCard}
               >
-                <View style={styles.groupHeader}>
-                  <View style={styles.groupHeaderText}>
-                    <Text style={styles.groupTitle} numberOfLines={1}>
-                      {group.episode.name}
+                <View style={styles.visitSummaryRow}>
+                  {firstUri ? (
+                    <Image
+                      source={{ uri: firstUri }}
+                      style={styles.visitThumb}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={styles.visitThumbPlaceholder}>
+                      <AppIcon
+                        name="image"
+                        size={18}
+                        color={SLIDE_COLORS.textMuted}
+                      />
+                    </View>
+                  )}
+
+                  <View style={styles.visitTextCol}>
+                    <Text style={styles.visitTitle} numberOfLines={1}>
+                      {visitHeading}
                     </Text>
-                    <Text style={styles.groupDate}>
-                      {episodeDate || group.episode.occurred_at}
+                    <Text style={styles.visitMeta} numberOfLines={1}>
+                      {`${group.episode.name}${
+                        bodyPartsSummary ? ` · ${bodyPartsSummary}` : ''
+                      }`}
                     </Text>
                   </View>
-                  <StatusBadge
-                    tone="neutral"
-                    label={`${group.photos.length} ảnh`}
-                  />
+
+                  <Text style={styles.visitPhotoCount}>
+                    {`${group.photos.length} ảnh`}
+                  </Text>
                 </View>
 
                 <ScrollView
@@ -290,29 +320,31 @@ export function PreVisitPhotoTimelineCard({
                       <View
                         key={photo.id}
                         testID={`previsit-photo-item-${photo.id}`}
-                        style={styles.photoCard}
+                        style={styles.photoChip}
                       >
                         {uri ? (
                           <Image
                             source={{ uri }}
-                            style={styles.thumbnail}
+                            style={styles.photoChipThumb}
                             resizeMode="cover"
                           />
                         ) : (
-                          <View style={styles.thumbnailPlaceholder}>
+                          <View style={styles.photoChipThumbPlaceholder}>
                             <AppIcon
                               name="image"
-                              size={theme.icon.md}
-                              color={theme.colors.textMuted}
+                              size={14}
+                              color={SLIDE_COLORS.textMuted}
                             />
                           </View>
                         )}
-                        <Text style={styles.photoLocation} numberOfLines={1}>
-                          {getBodyPartLabel(photo.bodyPart)}
-                        </Text>
-                        <Text style={styles.photoDate} numberOfLines={1}>
-                          {takenDate || photo.taken_at}
-                        </Text>
+                        <View style={styles.photoChipTextCol}>
+                          <Text style={styles.photoLocation} numberOfLines={1}>
+                            {getBodyPartLabel(photo.bodyPart)}
+                          </Text>
+                          <Text style={styles.photoDate} numberOfLines={1}>
+                            {takenDate || photo.taken_at}
+                          </Text>
+                        </View>
                       </View>
                     );
                   })}
@@ -320,21 +352,65 @@ export function PreVisitPhotoTimelineCard({
               </View>
             );
           })}
+
+          <View style={[styles.visitCard, styles.currentVisitCard]}>
+            <View style={styles.visitSummaryRow}>
+              <View style={styles.visitThumbPlaceholder} />
+              <View style={styles.visitTextCol}>
+                <Text style={styles.visitTitle}>
+                  {`Lần khám ${currentVisitIndex} · hôm nay`}
+                </Text>
+                <Text style={styles.visitMeta} numberOfLines={1}>
+                  {currentVisitSubtitle}
+                </Text>
+              </View>
+            </View>
+          </View>
         </View>
       )}
 
-      <LargeButton
+      <View style={styles.lesionTypeRow}>
+        {PREVISIT_LESION_TYPES.map(option => {
+          const selected = selectedLesionType === option.value;
+          return (
+            <Pressable
+              key={option.value}
+              testID={`previsit-lesion-type-${option.value}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected, disabled: readOnly }}
+              disabled={readOnly}
+              onPress={() => handleSelectLesionType(option.value)}
+              style={({ pressed }) => [
+                styles.typeChip,
+                selected ? styles.typeChipSelected : styles.typeChipUnselected,
+                readOnly ? styles.disabled : null,
+                pressed && !readOnly ? styles.pressed : null,
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.typeChipText,
+                  selected
+                    ? styles.typeChipTextSelected
+                    : styles.typeChipTextUnselected,
+                ]}
+              >
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <SlideDashedButton
         testID="previsit-add-photo-btn"
+        tone="ink"
         label={
-          showPicker
-            ? 'Ẩn khu vực thêm ảnh'
-            : '+ Thêm ảnh cho lần khám này'
+          showPicker ? 'Ẩn khu vực thêm ảnh' : '+ Thêm ảnh cho lần khám này'
         }
-        variant={showPicker ? 'outline' : 'secondary'}
-        size="compact"
         disabled={readOnly || isOffline}
         onPress={() => setShowPicker(prev => !prev)}
-        style={styles.addPhotoButton}
       />
 
       {showPicker ? (
@@ -358,192 +434,272 @@ export function PreVisitPhotoTimelineCard({
             onAttachmentsChange={setUploadedAttachments}
           />
           {uploadedAttachments.length > 0 ? (
-            <AlertBox
-              testID="previsit-uploaded-notice"
-              tone="success"
-              message={`Đã tải lên ${uploadedAttachments.length} ảnh mới (${selectedTypeLabel}) cho lần khám này.`}
-              style={styles.uploadedNotice}
-            />
+            <View style={styles.uploadedNotice}>
+              <SlideNoteCallout
+                testID="previsit-uploaded-notice"
+                variant="teal"
+                body={`Đã tải lên ${uploadedAttachments.length} ảnh mới (${selectedTypeLabel}) cho lần khám này.`}
+              />
+            </View>
           ) : null}
         </View>
       ) : null}
-    </WarmCard>
+    </View>
   );
 }
 
-function createStyles(theme: ThemeTokens) {
-  return StyleSheet.create({
-    card: {
-      marginBottom: theme.spacing.sm,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: theme.spacing.sm,
-    },
-    titleWithIcon: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.xs,
-      flex: 1,
-    },
-    title: {
-      flex: 1,
-      color: theme.colors.text,
-      fontSize: theme.typography.label,
-      lineHeight: theme.typography.lineHeight.label,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-    },
-    subtitle: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-      marginTop: theme.spacing.xxs,
-    },
-    lesionTypeSection: {
-      marginTop: theme.spacing.sm,
-    },
-    sectionLabel: {
-      color: theme.colors.textSecondary,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.medium,
-      fontWeight: theme.typography.fontWeight.medium,
-      marginBottom: theme.spacing.xs,
-    },
-    chipWrap: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: theme.spacing.xs,
-      paddingTop: 2,
-      paddingBottom: 4,
-    },
-    noticeBox: {
-      marginTop: theme.spacing.sm,
-    },
-    loadingWrap: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: theme.spacing.xs,
-      marginTop: theme.spacing.sm,
-      paddingVertical: theme.spacing.sm,
-    },
-    loadingText: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    errorWrap: {
-      marginTop: theme.spacing.sm,
-      gap: theme.spacing.xs,
-    },
-    retryButton: {
-      alignSelf: 'flex-start',
-    },
-    emptyBox: {
-      marginTop: theme.spacing.sm,
-      paddingVertical: theme.spacing.sm,
-      paddingHorizontal: theme.spacing.sm,
-      borderRadius: theme.radii.sm,
-      backgroundColor: theme.colors.surfaceSubtle,
-      borderWidth: 1,
-      borderColor: theme.colors.borderSubtle,
-    },
-    emptyText: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-      fontStyle: 'italic',
-    },
-    groupsContainer: {
-      marginTop: theme.spacing.sm,
-      gap: theme.spacing.sm,
-    },
-    groupBlock: {
-      borderWidth: 1,
-      borderColor: theme.colors.borderSubtle,
-      borderRadius: theme.radii.md,
-      backgroundColor: theme.colors.surfaceSubtle,
-      padding: theme.spacing.sm,
-    },
-    groupHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: theme.spacing.xs,
-      marginBottom: theme.spacing.xs,
-    },
-    groupHeaderText: {
-      flex: 1,
-    },
-    groupTitle: {
-      color: theme.colors.text,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption + 2,
-      fontFamily: theme.typography.fontFamily.bold,
-      fontWeight: theme.typography.fontWeight.bold,
-      paddingBottom: 1,
-    },
-    groupDate: {
-      color: theme.colors.textMuted,
-      fontSize: theme.typography.caption,
-      lineHeight: theme.typography.lineHeight.caption,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    photoRow: {
-      gap: theme.spacing.xs,
-      paddingTop: 2,
-      paddingBottom: 6,
-    },
-    photoCard: {
-      width: 112,
-      borderRadius: theme.radii.sm,
-      borderWidth: 1,
-      borderColor: theme.colors.borderSubtle,
-      backgroundColor: theme.colors.surface,
-      padding: 6,
-      paddingBottom: 8,
-    },
-    thumbnail: {
-      width: '100%',
-      height: 80,
-      borderRadius: theme.radii.sm,
-      marginBottom: 4,
-    },
-    thumbnailPlaceholder: {
-      width: '100%',
-      height: 80,
-      borderRadius: theme.radii.sm,
-      backgroundColor: theme.colors.surfaceSubtle,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: 4,
-    },
-    photoLocation: {
-      color: theme.colors.text,
-      fontSize: 12,
-      lineHeight: 18,
-      fontFamily: theme.typography.fontFamily.semibold,
-      fontWeight: theme.typography.fontWeight.semibold,
-    },
-    photoDate: {
-      color: theme.colors.textMuted,
-      fontSize: 11,
-      lineHeight: 16,
-      marginTop: 2,
-      fontFamily: theme.typography.fontFamily.regular,
-    },
-    addPhotoButton: {
-      marginTop: theme.spacing.sm,
-    },
-    pickerWrap: {
-      marginTop: theme.spacing.sm,
-    },
-    uploadedNotice: {
-      marginTop: theme.spacing.xs,
-    },
-  });
-}
+const styles = StyleSheet.create({
+  root: {
+    gap: 12,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  metaLabel: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  countPillActive: {
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    backgroundColor: SLIDE_COLORS.inkSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  countPillNeutral: {
+    borderRadius: SLIDE_METRICS.radiusBadge,
+    backgroundColor: SLIDE_COLORS.surfaceMuted,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  countPillTextActive: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  countPillTextNeutral: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  loadingWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  loadingText: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  errorWrap: {
+    gap: 8,
+  },
+  retryButton: {
+    alignSelf: 'flex-start',
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.inkBorder,
+    backgroundColor: SLIDE_COLORS.surface,
+    justifyContent: 'center',
+  },
+  retryButtonText: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  emptyBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.ink,
+    backgroundColor: SLIDE_COLORS.surface,
+    padding: 12,
+  },
+  emptyThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.sandBorder,
+  },
+  emptyTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  emptyText: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  groupsContainer: {
+    gap: 10,
+  },
+  visitCard: {
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    padding: 12,
+    gap: 10,
+  },
+  currentVisitCard: {
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.ink,
+  },
+  visitSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  visitThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.sandBorder,
+  },
+  visitThumbPlaceholder: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.sandBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  visitTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  visitTitle: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  visitMeta: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  visitPhotoCount: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  photoRow: {
+    gap: 8,
+  },
+  photoChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    backgroundColor: SLIDE_COLORS.surfaceMuted,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  photoChipThumb: {
+    width: 32,
+    height: 32,
+    borderRadius: 6,
+    backgroundColor: SLIDE_COLORS.sandBorder,
+  },
+  photoChipThumbPlaceholder: {
+    width: 32,
+    height: 32,
+    borderRadius: 6,
+    backgroundColor: SLIDE_COLORS.sandBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoChipTextCol: {
+    maxWidth: 100,
+  },
+  photoLocation: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  photoDate: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  lesionTypeRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+  },
+  typeChip: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  typeChipSelected: {
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.ink,
+    backgroundColor: SLIDE_COLORS.inkSoft,
+  },
+  typeChipUnselected: {
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+  },
+  typeChipText: {
+    fontSize: 14,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  typeChipTextSelected: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  typeChipTextUnselected: {
+    color: SLIDE_COLORS.textSecondary,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  pickerWrap: {
+    gap: 8,
+  },
+  uploadedNotice: {
+    marginTop: 2,
+  },
+  disabled: {
+    opacity: 0.55,
+  },
+  pressed: {
+    opacity: 0.86,
+  },
+});
