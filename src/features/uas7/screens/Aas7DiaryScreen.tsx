@@ -4,6 +4,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,7 +18,6 @@ import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import {
   DatePickerField,
   ErrorBanner,
-  FormField,
   OfflineBanner,
   formatDisplayDate,
 } from '../../../core/ui';
@@ -377,6 +377,7 @@ export function Aas7DiaryScreen({
       testID="aas7-diary-screen"
       tone="ink"
       eyebrow="PHỤ LỤC B · AAS7"
+      eyebrowColor={SLIDE_COLORS.danger}
       badges={<SlidePillBadge label="CHƯA DUYỆT" variant="new" />}
       title="Trong 24 giờ qua, bạn có đợt sưng phù nào không?"
       footerExtra={
@@ -494,37 +495,31 @@ export function Aas7DiaryScreen({
           </Pressable>
         </View>
 
-        <View style={styles.summaryRow}>
-          <View style={styles.summaryMetaCol}>
-            <Text style={styles.summaryLabel}>Tổng điểm phù mạch (AAS7)</Text>
-            <Text style={styles.summarySubtext}>
-              {hasSwelling
-                ? `Có đợt phù mạch · Ngày ${formattedDate}`
-                : `Không phù mạch · Ngày ${formattedDate}`}
+        <View style={styles.microMetaRow}>
+          <DatePickerField
+            testID="aas7-date-input"
+            label="Ngày ghi nhận"
+            value={selectedDate}
+            maxDate={todayLocal}
+            compact
+            iconColor={SLIDE_COLORS.ink}
+            disabled={saveMutation.isPending}
+            onChange={nextDate => {
+              setSelectedDate(nextDate);
+              setSuccessMessage(null);
+              setErrorMessage(null);
+              setDuplicateDetected(false);
+            }}
+          />
+          <View style={styles.scoreBadgePill}>
+            <Text
+              testID="aas7-daily-score-value"
+              style={[styles.scoreBadgeText, styles.tabularNums]}
+            >
+              {`${dailyAasScore}/12`}
             </Text>
           </View>
-          <Text
-            testID="aas7-daily-score-value"
-            style={[styles.totalScoreValue, styles.tabularNums]}
-          >
-            {`${dailyAasScore}/12`}
-          </Text>
         </View>
-
-        <DatePickerField
-          testID="aas7-date-input"
-          label="Ngày ghi nhận"
-          value={selectedDate}
-          maxDate={todayLocal}
-          iconColor={SLIDE_COLORS.ink}
-          disabled={saveMutation.isPending}
-          onChange={nextDate => {
-            setSelectedDate(nextDate);
-            setSuccessMessage(null);
-            setErrorMessage(null);
-            setDuplicateDetected(false);
-          }}
-        />
 
         {isUpdateMode ? (
           <SlideNoteCallout
@@ -557,7 +552,19 @@ export function Aas7DiaryScreen({
         {hasSwelling ? (
           <View testID="aas7-swelling-details" style={styles.detailsStack}>
             <View style={styles.shiftSection}>
-              <Text style={styles.uppercaseLabel}>THỜI ĐIỂM TRONG NGÀY</Text>
+              <View style={styles.shiftHeaderRow}>
+                <Text style={styles.uppercaseLabel}>THỜI ĐIỂM TRONG NGÀY</Text>
+                <TextInput
+                  testID="aas7-onset-input"
+                  accessibilityLabel="Giờ khởi phát (HH:mm)"
+                  value={onsetAt}
+                  onChangeText={setOnsetAt}
+                  editable={!isDisabled}
+                  placeholder="09:00"
+                  placeholderTextColor={SLIDE_COLORS.textDisabled}
+                  style={[styles.inlineTimeInput, styles.tabularNums]}
+                />
+              </View>
               <View style={styles.shiftRow}>
                 {AAS7_TIME_SHIFTS.map(shift => {
                   const selected = activeShiftId === shift.id;
@@ -595,15 +602,6 @@ export function Aas7DiaryScreen({
                   );
                 })}
               </View>
-
-              <FormField
-                testID="aas7-onset-input"
-                label="Giờ khởi phát (HH:mm)"
-                value={onsetAt}
-                onChangeText={setOnsetAt}
-                editable={!isDisabled}
-                placeholder="09:00"
-              />
             </View>
 
             <AasFourLevelCard
@@ -633,6 +631,12 @@ export function Aas7DiaryScreen({
               testIdPrefix="aas7-appearance-option"
             />
 
+            <SlideNoteCallout
+              testID="aas7-translation-disclaimer"
+              variant="danger"
+              body="Cấu trúc suy luận theo AAS7 chuẩn — cần đối chiếu bản dịch chính thức trước khi dùng."
+            />
+
             <AasFourLevelCard
               title="Mức độ nghiêm trọng chung"
               options={OVERALL_OPTIONS}
@@ -642,13 +646,13 @@ export function Aas7DiaryScreen({
               testIdPrefix="aas7-overall-option"
             />
           </View>
-        ) : null}
-
-        <SlideNoteCallout
-          testID="aas7-translation-disclaimer"
-          variant="danger"
-          body="Cấu trúc suy luận theo AAS7 chuẩn — cần đối chiếu bản dịch chính thức trước khi dùng."
-        />
+        ) : (
+          <SlideNoteCallout
+            testID="aas7-translation-disclaimer"
+            variant="danger"
+            body="Cấu trúc suy luận theo AAS7 chuẩn — cần đối chiếu bản dịch chính thức trước khi dùng."
+          />
+        )}
 
         <SlideNoteCallout
           testID="aas7-appendix-guide"
@@ -708,8 +712,50 @@ export function Aas7DiaryScreen({
 
 const styles = StyleSheet.create({
   contentStack: {
-    gap: 14,
-    paddingBottom: 24,
+    gap: 8,
+    paddingBottom: 20,
+  },
+  microMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  scoreBadgePill: {
+    minHeight: 32,
+    borderRadius: 8,
+    backgroundColor: SLIDE_COLORS.sand,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+  },
+  scoreBadgeText: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  shiftHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  inlineTimeInput: {
+    width: 60,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    textAlign: 'center',
+    fontSize: 12,
+    lineHeight: 16,
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
   },
   segmentedRow: {
     flexDirection: 'row',
@@ -786,10 +832,10 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   detailsStack: {
-    gap: 12,
+    gap: 8,
   },
   shiftSection: {
-    gap: 10,
+    gap: 6,
   },
   uppercaseLabel: {
     color: SLIDE_COLORS.textMuted,
@@ -803,15 +849,15 @@ const styles = StyleSheet.create({
   shiftRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: 8,
+    gap: 6,
   },
   shiftChip: {
     flex: 1,
-    minHeight: SLIDE_METRICS.touchMin,
-    borderRadius: SLIDE_METRICS.radiusCard,
+    minHeight: 38,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
   },
   shiftChipSelected: {
     backgroundColor: SLIDE_COLORS.inkSoft,
@@ -842,15 +888,15 @@ const styles = StyleSheet.create({
     borderWidth: SLIDE_METRICS.defaultBorderWidth,
     borderColor: SLIDE_COLORS.border,
     backgroundColor: SLIDE_COLORS.surface,
-    padding: 12,
-    gap: 10,
+    padding: 10,
+    gap: 6,
   },
   levelCardTitle: {
     color: SLIDE_COLORS.text,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
   },
   optionRow: {
     flexDirection: 'row',
@@ -859,12 +905,12 @@ const styles = StyleSheet.create({
   },
   optionButton: {
     flex: 1,
-    minHeight: SLIDE_METRICS.touchMin,
-    borderRadius: 10,
+    minHeight: 38,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   optionButtonSelected: {
     backgroundColor: SLIDE_COLORS.inkSoft,

@@ -295,6 +295,55 @@ export function RedAlertBanner({
  *   3. compared_to_baseline — flat SlideThreeLevelScale
  * Zero shadows, zero redundant icons, touch targets >= 52px.
  */
+function stripDuplicateMultiSelectHint(text: string): string {
+  return text
+    .replace(/\s*\(\s*có thể chọn nhiều[^)]*\)/gi, '')
+    .replace(/\s*[-–·]?\s*có thể chọn nhiều\.?\s*$/gi, '')
+    .trim();
+}
+
+function renderA2BaselineCards(
+  question: TemplateQuestion,
+  sortedOptions: TemplateOption[],
+  currentValue: string | null,
+  readOnly: boolean,
+  onRadioSelect: OrganThreeTierSectionProps['onRadioSelect'],
+  errorMessage?: string,
+) {
+  return (
+    <View
+      key={question.id}
+      testID={`question-card-${question.id}`}
+      style={styles.questionBlockCompact}
+    >
+      <Text style={styles.subQuestionHeading}>{question.question_text}</Text>
+      <View style={styles.optionListCompact}>
+        {sortedOptions.map(opt => {
+          const selected = currentValue === opt.option_value;
+          return (
+            <SlideOptionCard
+              key={opt.id}
+              testID={`question-${question.id}-option-${opt.option_value}`}
+              label={opt.option_label}
+              selected={selected}
+              mode="single"
+              tone="teal"
+              hideIndicator
+              disabled={readOnly}
+              onPress={() =>
+                onRadioSelect(question.id, opt.id, opt.option_value)
+              }
+            />
+          );
+        })}
+      </View>
+      {errorMessage ? (
+        <Text style={styles.errorText}>{errorMessage}</Text>
+      ) : null}
+    </View>
+  );
+}
+
 export function OrganThreeTierSection({
   section,
   questions,
@@ -334,31 +383,57 @@ export function OrganThreeTierSection({
       }),
     [theme],
   );
-  const { visibleTiers, ungroupedQuestions } = useMemo(() => {
-    const grouped: Record<OrganTierKey, TemplateQuestion[]> = {
-      current_symptoms: [],
-      related_history: [],
-      compared_to_baseline: [],
-    };
-    const rest: TemplateQuestion[] = [];
+  const { visibleTiers, ungroupedQuestions, deferredSkinPhotos } =
+    useMemo(() => {
+      const grouped: Record<OrganTierKey, TemplateQuestion[]> = {
+        current_symptoms: [],
+        related_history: [],
+        compared_to_baseline: [],
+      };
+      const rest: TemplateQuestion[] = [];
+      const deferred: TemplateQuestion[] = [];
 
-    for (const question of questions) {
-      if (question.organ_tier && question.organ_tier in grouped) {
-        grouped[question.organ_tier].push(question);
-      } else {
-        rest.push(question);
+      for (const question of questions) {
+        if (
+          isSlideMode &&
+          section.organ_system === 'skin' &&
+          question.organ_tier === 'current_symptoms' &&
+          question.question_type === 'image_upload'
+        ) {
+          deferred.push(question);
+          continue;
+        }
+        if (
+          isSlideMode &&
+          section.organ_system === 'skin' &&
+          question.organ_tier === 'related_history' &&
+          (question.question_type === 'label' ||
+            ((question.question_type === 'checkbox' ||
+              question.question_type === 'radio') &&
+              (!question.options || question.options.length === 0)))
+        ) {
+          continue;
+        }
+        if (question.organ_tier && question.organ_tier in grouped) {
+          grouped[question.organ_tier].push(question);
+        } else {
+          rest.push(question);
+        }
       }
-    }
 
-    const active = TIER_ORDER.filter(tier => grouped[tier.key].length > 0).map(
-      tier => ({
+      const active = TIER_ORDER.filter(
+        tier => grouped[tier.key].length > 0,
+      ).map(tier => ({
         ...tier,
         items: grouped[tier.key],
-      }),
-    );
+      }));
 
-    return { visibleTiers: active, ungroupedQuestions: rest };
-  }, [questions]);
+      return {
+        visibleTiers: active,
+        ungroupedQuestions: rest,
+        deferredSkinPhotos: deferred,
+      };
+    }, [isSlideMode, questions, section.organ_system]);
 
   const redAlertMatch = useMemo(
     () => detectRedAlertMatch(section, questions, answers),
@@ -412,17 +487,32 @@ export function OrganThreeTierSection({
       );
       const hasDangerOptions =
         (question.red_alert_values?.length ?? 0) > 0 ||
-        section.organ_system === 'respiratory';
+        isRespiratoryContext(section, question);
+      const displayQuestionText = isSlideMode
+        ? stripDuplicateMultiSelectHint(question.question_text)
+        : question.question_text;
 
       return (
         <View
           key={question.id}
           testID={`question-card-${question.id}`}
-          style={styles.questionBlock}
+          style={
+            isSlideMode ? styles.questionBlockCompact : styles.questionBlock
+          }
         >
-          <Text style={styles.questionHeading}>{question.question_text}</Text>
-          <Text style={styles.helperText}>Có thể chọn nhiều</Text>
-          <View style={styles.optionList}>
+          <Text
+            style={
+              isSlideMode ? styles.questionHeadingSlide : styles.questionHeading
+            }
+          >
+            {displayQuestionText}
+          </Text>
+          {!hasDangerOptions ? (
+            <Text style={styles.helperText}>Có thể chọn nhiều</Text>
+          ) : null}
+          <View
+            style={isSlideMode ? styles.optionListCompact : styles.optionList}
+          >
             {sortedOptions.map(opt => {
               const selected = selectedValues.includes(opt.option_value);
               const dangerHighlight =
@@ -451,6 +541,37 @@ export function OrganThreeTierSection({
               variant="danger"
               body="Chọn triệu chứng hô hấp sẽ kích hoạt lại cảnh báo Bước 0."
             />
+          ) : null}
+          {hasDangerOptions && redAlertMatch && isSlideMode ? (
+            <Pressable
+              testID="organ-three-tier-red-alert-banner"
+              accessibilityRole="button"
+              accessibilityLabel={`Cảnh báo phản vệ: ${redAlertMatch.labels.join(
+                ', ',
+              )}. Chạm để mở sàng lọc báo động đỏ`}
+              disabled={!onRedAlertTrigger}
+              onPress={() => onRedAlertTrigger?.(redAlertMatch.reason)}
+              style={({ pressed }) => [
+                styles.compactRedAlertBox,
+                pressed && onRedAlertTrigger ? styles.pressed : null,
+              ]}
+            >
+              <Text
+                testID="organ-three-tier-red-alert-message"
+                style={styles.compactRedAlertText}
+              >
+                {`Chọn triệu chứng hô hấp (${redAlertMatch.labels.join(
+                  ', ',
+                )}) sẽ kích hoạt lại cảnh báo Bước 0 — chạm để mở sàng lọc phản vệ (115).`}
+              </Text>
+              {onRedAlertTrigger ? (
+                <View testID="organ-three-tier-red-alert-btn">
+                  <Text style={styles.compactRedAlertLink}>
+                    Mở sàng lọc phản vệ →
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
           ) : null}
           {errorMessage ? (
             <Text style={styles.errorText}>{errorMessage}</Text>
@@ -535,6 +656,16 @@ export function OrganThreeTierSection({
       sortedOptions.length === 3
     ) {
       const currentValue = answers[question.id]?.answer_value ?? null;
+      if (isSlideMode && section.organ_system === 'skin') {
+        return renderA2BaselineCards(
+          question,
+          sortedOptions,
+          currentValue,
+          readOnly,
+          onRadioSelect,
+          errorMessage,
+        );
+      }
       const scaleOptions = sortedOptions.map(opt => ({
         value: opt.option_value,
         label: opt.option_label,
@@ -573,9 +704,9 @@ export function OrganThreeTierSection({
   return (
     <View
       testID={`organ-three-tier-section-${section.id}`}
-      style={styles.container}
+      style={isSlideMode ? styles.containerCompact : styles.container}
     >
-      {organLabel ? (
+      {organLabel && !isSlideMode ? (
         <View testID="organ-three-tier-system-badge" style={styles.organRow}>
           <Text
             style={[
@@ -588,7 +719,7 @@ export function OrganThreeTierSection({
         </View>
       ) : null}
 
-      {redAlertMatch ? (
+      {redAlertMatch && !isSlideMode ? (
         <RedAlertBanner
           match={redAlertMatch}
           onRedAlertTrigger={onRedAlertTrigger}
@@ -600,25 +731,76 @@ export function OrganThreeTierSection({
           key={tier.key}
           testID={`organ-tier-card-${tier.key}`}
           style={[
-            styles.tierSection,
-            index > 0 ? styles.tierDivider : null,
+            isSlideMode ? styles.tierSectionCompact : styles.tierSection,
+            index > 0
+              ? isSlideMode
+                ? styles.tierDividerCompact
+                : styles.tierDivider
+              : null,
             index > 0 && doctorOverride ? doctorStyles.tierDivider : null,
           ]}
         >
-          <Text
-            testID={`organ-tier-title-${tier.key}`}
-            style={[
-              styles.tierEyebrow,
-              doctorOverride ? doctorStyles.tierEyebrow : null,
-            ]}
-          >
-            {tier.title}
-          </Text>
-          <View style={styles.tierBody}>
+          {!isSlideMode ? (
+            <Text
+              testID={`organ-tier-title-${tier.key}`}
+              style={[
+                styles.tierEyebrow,
+                doctorOverride ? doctorStyles.tierEyebrow : null,
+              ]}
+            >
+              {tier.title}
+            </Text>
+          ) : null}
+          <View style={isSlideMode ? styles.tierBodyCompact : styles.tierBody}>
             {tier.items.map(item => renderTierQuestion(tier.key, item))}
+            {isSlideMode &&
+            redAlertMatch &&
+            tier.key === 'current_symptoms' &&
+            !tier.items.some(
+              item =>
+                item.question_type === 'checkbox' &&
+                ((item.red_alert_values?.length ?? 0) > 0 ||
+                  isRespiratoryContext(section, item)),
+            ) ? (
+              <Pressable
+                testID="organ-three-tier-red-alert-banner"
+                accessibilityRole="button"
+                accessibilityLabel={`Cảnh báo phản vệ: ${redAlertMatch.labels.join(
+                  ', ',
+                )}. Chạm để mở sàng lọc báo động đỏ`}
+                disabled={!onRedAlertTrigger}
+                onPress={() => onRedAlertTrigger?.(redAlertMatch.reason)}
+                style={({ pressed }) => [
+                  styles.compactRedAlertBox,
+                  pressed && onRedAlertTrigger ? styles.pressed : null,
+                ]}
+              >
+                <Text
+                  testID="organ-three-tier-red-alert-message"
+                  style={styles.compactRedAlertText}
+                >
+                  {`Cảnh báo đỏ đường thở / phản vệ: ${redAlertMatch.labels.join(
+                    ', ',
+                  )}. Hãy gọi 115 hoặc mở sàng lọc báo động đỏ ngay.`}
+                </Text>
+                {onRedAlertTrigger ? (
+                  <View testID="organ-three-tier-red-alert-btn">
+                    <Text style={styles.compactRedAlertLink}>
+                      Mở sàng lọc phản vệ →
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            ) : null}
           </View>
         </View>
       ))}
+
+      {deferredSkinPhotos.length > 0 ? (
+        <View style={styles.ungroupedContainer}>
+          {deferredSkinPhotos.map(renderFallbackQuestion)}
+        </View>
+      ) : null}
 
       {ungroupedQuestions.length > 0 ? (
         <View testID="organ-tier-ungrouped" style={styles.ungroupedContainer}>
@@ -632,6 +814,32 @@ export function OrganThreeTierSection({
 const styles = StyleSheet.create({
   container: {
     gap: 16,
+  },
+  containerCompact: {
+    gap: 12,
+  },
+  compactRedAlertBox: {
+    backgroundColor: SLIDE_COLORS.dangerSoft,
+    borderColor: SLIDE_COLORS.dangerBorder,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 4,
+  },
+  compactRedAlertText: {
+    color: SLIDE_COLORS.dangerText,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  compactRedAlertLink: {
+    color: SLIDE_COLORS.danger,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 13,
+    lineHeight: 18,
   },
   organRow: {
     alignSelf: 'flex-start',
@@ -687,10 +895,18 @@ const styles = StyleSheet.create({
   tierSection: {
     gap: 10,
   },
+  tierSectionCompact: {
+    gap: 8,
+  },
   tierDivider: {
     borderTopColor: SLIDE_COLORS.divider,
     borderTopWidth: 1,
     paddingTop: 18,
+  },
+  tierDividerCompact: {
+    borderTopColor: SLIDE_COLORS.divider,
+    borderTopWidth: 1,
+    paddingTop: 12,
   },
   tierEyebrow: {
     color: SLIDE_COLORS.textMuted,
@@ -704,8 +920,14 @@ const styles = StyleSheet.create({
   tierBody: {
     gap: 14,
   },
+  tierBodyCompact: {
+    gap: 10,
+  },
   questionBlock: {
     gap: 10,
+  },
+  questionBlockCompact: {
+    gap: 8,
   },
   questionHeading: {
     color: SLIDE_COLORS.text,
@@ -713,6 +935,13 @@ const styles = StyleSheet.create({
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
     fontSize: 18,
     lineHeight: 25,
+  },
+  questionHeadingSlide: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.extrabold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.extrabold,
+    fontSize: SLIDE_TYPOGRAPHY.questionTitle.fontSize,
+    lineHeight: SLIDE_TYPOGRAPHY.questionTitle.lineHeight,
   },
   subQuestionHeading: {
     color: SLIDE_COLORS.text,
@@ -732,16 +961,19 @@ const styles = StyleSheet.create({
   optionList: {
     gap: 10,
   },
+  optionListCompact: {
+    gap: 8,
+  },
   chipWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
   historyChip: {
-    minHeight: SLIDE_METRICS.touchMin,
-    borderRadius: SLIDE_METRICS.radiusCard,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    minHeight: 40,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },

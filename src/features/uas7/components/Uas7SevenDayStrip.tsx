@@ -27,6 +27,7 @@ export interface Uas7SevenDayStripProps {
   selectedDate?: string;
   onSelectDate?: (date: string) => void;
   title?: string;
+  hideHeader?: boolean;
   testID?: string;
 }
 
@@ -122,6 +123,7 @@ export function Uas7SevenDayStrip({
   selectedDate,
   onSelectDate,
   title = 'Dải 7 ngày chu kỳ UAS7',
+  hideHeader = false,
   testID = 'uas7-seven-day-strip',
 }: Uas7SevenDayStripProps): React.JSX.Element {
   const todayLocal = useMemo(() => formatLocalScoreDate(new Date()), []);
@@ -200,30 +202,32 @@ export function Uas7SevenDayStrip({
 
   return (
     <View testID={testID} style={styles.container}>
-      <View style={styles.headerRow}>
-        <View style={styles.headerTitleCol}>
-          <Text style={styles.title} numberOfLines={1}>
-            {title}
-          </Text>
-          <Text style={[styles.subtitleMeta, styles.tabularNums]}>
-            {`${scoredCount}/7 ngày đã chấm`}
-          </Text>
-        </View>
+      {!hideHeader ? (
+        <View style={styles.headerRow}>
+          <View style={styles.headerTitleCol}>
+            <Text style={styles.title} numberOfLines={1}>
+              {title}
+            </Text>
+            <Text style={[styles.subtitleMeta, styles.tabularNums]}>
+              {`${scoredCount}/7 ngày đã chấm`}
+            </Text>
+          </View>
 
-        <View style={styles.totalCol}>
-          <Text
-            testID={`${testID}-total`}
-            style={[styles.totalValue, styles.tabularNums]}
-          >
-            {`${totalScore}/42`}
-          </Text>
-          <SlidePillBadge
-            testID={`${testID}-severity`}
-            label={severityLabel}
-            variant={getWeeklyBadgeVariant(totalScore)}
-          />
+          <View style={styles.totalCol}>
+            <Text
+              testID={`${testID}-total`}
+              style={[styles.totalValue, styles.tabularNums]}
+            >
+              {`${totalScore}/42`}
+            </Text>
+            <SlidePillBadge
+              testID={`${testID}-severity`}
+              label={severityLabel}
+              variant={getWeeklyBadgeVariant(totalScore)}
+            />
+          </View>
         </View>
-      </View>
+      ) : null}
 
       <View style={styles.stripRow}>
         {slots.map(slot => {

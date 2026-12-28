@@ -211,9 +211,9 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
       SLIDE_COLORS.danger,
     );
     expect(screen.getByText('ĐANG GỌI')).toBeTruthy();
-    expect(screen.getByTestId('red-alert-emergency-number').props.children).toBe(
-      '115',
-    );
+    expect(
+      screen.getByTestId('red-alert-emergency-number').props.children,
+    ).toBe('115');
     expect(screen.getByText('Gửi vị trí cho tổng đài')).toBeTruthy();
 
     expect(openUrlSpy).toHaveBeenCalledWith('tel:115');
@@ -258,7 +258,7 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
     });
   });
 
-  it('navigates to RedAlertScreening from ClassifyStartScreen banner', async () => {
+  it('hides redundant red-alert banner on ClassifyStartScreen step 2.1 (Slide 5 parity)', async () => {
     const mockNavigation = {
       navigate: jest.fn(),
       goBack: jest.fn(),
@@ -277,13 +277,9 @@ describe('RedAlertScreeningScreen & Entry Points', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('classify-red-alert-banner')).toBeTruthy();
+      expect(screen.getByTestId('classify-lesion-guide-card')).toBeTruthy();
     });
-
-    await fireEvent.press(screen.getByTestId('classify-red-alert-banner'));
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('RedAlertScreening', {
-      returnTo: 'ClassifyStart',
-    });
+    expect(screen.queryByTestId('classify-red-alert-banner')).toBeNull();
   });
 
   it('saves pending session on pre-login safe screening and returns to Login', async () => {

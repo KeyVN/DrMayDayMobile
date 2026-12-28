@@ -20,6 +20,7 @@ export interface PhotoComparisonCardProps {
   newPhotoUri?: string | null;
   historyPhotos?: readonly LesionPhoto[];
   isLoadingPrevious?: boolean;
+  onPressNewPhoto?: () => void;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }
@@ -51,6 +52,7 @@ export function PhotoComparisonCard({
   newPhotoUri,
   historyPhotos = [],
   isLoadingPrevious = false,
+  onPressNewPhoto,
   testID = 'photo-comparison-card',
   style,
 }: PhotoComparisonCardProps): React.JSX.Element {
@@ -108,23 +110,52 @@ export function PhotoComparisonCard({
           <Text style={styles.todayLabel} numberOfLines={1}>
             Hôm nay
           </Text>
-          <View style={styles.newFrame}>
-            {newPhotoUri ? (
-              <Image
-                testID="photo-comparison-new-image"
-                source={{ uri: newPhotoUri }}
-                style={styles.photo}
-                resizeMode="cover"
-              />
-            ) : (
-              <View
-                testID="photo-comparison-new-empty"
-                style={styles.emptyFrame}
-              >
-                <Text style={styles.placeholderCaption}>ảnh mới chụp</Text>
-              </View>
-            )}
-          </View>
+          {onPressNewPhoto ? (
+            <Pressable
+              testID="photo-comparison-new-frame-btn"
+              accessibilityRole="button"
+              accessibilityLabel="Chạm để chụp hoặc chọn ảnh hôm nay"
+              onPress={onPressNewPhoto}
+              style={({ pressed }) => [
+                styles.newFrame,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              {newPhotoUri ? (
+                <Image
+                  testID="photo-comparison-new-image"
+                  source={{ uri: newPhotoUri }}
+                  style={styles.photo}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View
+                  testID="photo-comparison-new-empty"
+                  style={styles.emptyFrame}
+                >
+                  <Text style={styles.placeholderCaption}>ảnh mới chụp</Text>
+                </View>
+              )}
+            </Pressable>
+          ) : (
+            <View style={styles.newFrame}>
+              {newPhotoUri ? (
+                <Image
+                  testID="photo-comparison-new-image"
+                  source={{ uri: newPhotoUri }}
+                  style={styles.photo}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View
+                  testID="photo-comparison-new-empty"
+                  style={styles.emptyFrame}
+                >
+                  <Text style={styles.placeholderCaption}>ảnh mới chụp</Text>
+                </View>
+              )}
+            </View>
+          )}
         </View>
       </View>
 

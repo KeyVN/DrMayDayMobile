@@ -622,7 +622,6 @@ export function ClassifyStartScreen({
         progress={0.38}
         eyebrow="BƯỚC 2/4 · LOẠI TỔN THƯƠNG"
         title="Bạn bị nổi sẩn đỏ ngứa, hay sưng nề da không ngứa, hay cả hai?"
-        onBack={() => navigation.goBack()}
         primaryLabel="Tiếp tục"
         onPrimaryPress={() => setStep(2)}
       >
@@ -653,25 +652,6 @@ export function ClassifyStartScreen({
             );
           })}
         </View>
-
-        <Pressable
-          testID="classify-red-alert-banner"
-          accessibilityRole="button"
-          onPress={() =>
-            navigation.navigate('RedAlertScreening', {
-              returnTo: 'ClassifyStart',
-            })
-          }
-          style={({ pressed }) => [
-            styles.redAlertQuickLink,
-            pressed ? styles.pressed : null,
-          ]}
-        >
-          <AppIcon name="alert-circle" size={16} color={SLIDE_COLORS.danger} />
-          <Text style={styles.redAlertQuickLinkText}>
-            Có khó thở, sưng môi/họng? Mở sàng lọc báo động đỏ
-          </Text>
-        </Pressable>
       </SlideFlowShell>
     );
   }

@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { LesionPhoto } from '../../../contracts/lesion.contract';
 import type { MediaAttachment } from '../../../contracts/media.contract';
@@ -129,6 +136,10 @@ export function PhotoComparisonScreeningScreen({
     initialDraft?.outcome ?? null,
   );
   const [note, setNote] = useState<string>(initialDraft?.note ?? '');
+  const [showNoteInput, setShowNoteInput] = useState<boolean>(
+    Boolean(initialDraft?.note?.trim()),
+  );
+  const [pickerModalVisible, setPickerModalVisible] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -439,67 +450,8 @@ export function PhotoComparisonScreeningScreen({
           newPhotoUri={newPhotoUri}
           historyPhotos={historyPhotos}
           isLoadingPrevious={isLoadingPrevious}
+          onPressNewPhoto={() => setPickerModalVisible(true)}
         />
-
-        <View testID="photo-comparison-picker-card" style={styles.pickerWrap}>
-          {activeRecordId ? (
-            <MediaPickerStrip
-              testID="photo-comparison-media-picker"
-              label="Chụp hoặc chọn ảnh tổn thương hôm nay"
-              maxFiles={1}
-              uploadParams={uploadParams}
-              isOffline={isOffline}
-              onAttachmentsChange={handleAttachmentsChange}
-            />
-          ) : (
-            <View
-              testID="photo-comparison-local-picker"
-              style={styles.localPickerWrap}
-            >
-              <SlideNoteCallout
-                testID="photo-comparison-local-notice"
-                variant="sand"
-                body={
-                  newPhotoUri
-                    ? 'Đã chọn — tự tải lên khi nộp hồ sơ.'
-                    : 'Ảnh lưu tạm trên thiết bị và tự tải lên khi nộp hồ sơ.'
-                }
-              />
-              {localPickerError ? (
-                <ErrorBanner
-                  testID="photo-comparison-local-picker-error"
-                  message={localPickerError}
-                />
-              ) : null}
-              <View style={styles.localPickerActions}>
-                <Pressable
-                  testID="photo-comparison-local-camera-btn"
-                  accessibilityRole="button"
-                  onPress={handleLocalCameraPick}
-                  style={({ pressed }) => [
-                    styles.secondaryActionBtn,
-                    pressed ? styles.pressed : null,
-                  ]}
-                >
-                  <Text style={styles.secondaryActionLabel}>Chụp ảnh</Text>
-                </Pressable>
-                <Pressable
-                  testID="photo-comparison-local-library-btn"
-                  accessibilityRole="button"
-                  onPress={handleLocalLibraryPick}
-                  style={({ pressed }) => [
-                    styles.secondaryActionBtn,
-                    pressed ? styles.pressed : null,
-                  ]}
-                >
-                  <Text style={styles.secondaryActionLabel}>
-                    Chọn từ thư viện
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
-        </View>
 
         <View testID="photo-comparison-outcome-card" style={styles.outcomeWrap}>
           <SlideNoteCallout
@@ -531,19 +483,35 @@ export function PhotoComparisonScreeningScreen({
             />
           ) : null}
 
-          <View style={styles.noteWrap}>
-            <Text style={styles.inputLabel}>GHI CHÚ THÊM (TÙY CHỌN)</Text>
-            <TextInput
-              testID="photo-comparison-note-input"
-              value={note}
-              onChangeText={setNote}
-              placeholder="Ví dụ: Nốt sẩn nổi nhiều hơn ở cánh tay trái"
-              placeholderTextColor={SLIDE_COLORS.textDisabled}
-              multiline
-              numberOfLines={3}
-              style={styles.noteInput}
-            />
-          </View>
+          {showNoteInput ? (
+            <View style={styles.noteWrap}>
+              <Text style={styles.inputLabel}>GHI CHÚ THÊM (TÙY CHỌN)</Text>
+              <TextInput
+                testID="photo-comparison-note-input"
+                value={note}
+                onChangeText={setNote}
+                placeholder="Ví dụ: Nốt sẩn nổi nhiều hơn ở cánh tay trái"
+                placeholderTextColor={SLIDE_COLORS.textDisabled}
+                multiline
+                numberOfLines={3}
+                style={styles.noteInput}
+              />
+            </View>
+          ) : (
+            <Pressable
+              testID="photo-comparison-add-note-btn"
+              accessibilityRole="button"
+              onPress={() => setShowNoteInput(true)}
+              style={({ pressed }) => [
+                styles.addNoteLink,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              <Text style={styles.addNoteLinkText}>
+                + Thêm ghi chú (tùy chọn)
+              </Text>
+            </Pressable>
+          )}
         </View>
 
         {formError ? (
@@ -553,6 +521,87 @@ export function PhotoComparisonScreeningScreen({
           />
         ) : null}
       </View>
+
+      <Modal
+        visible={pickerModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPickerModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={styles.modalDismissArea}
+            onPress={() => setPickerModalVisible(false)}
+          />
+          <View testID="photo-comparison-picker-card" style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>Chụp hoặc chọn ảnh hôm nay</Text>
+            {activeRecordId ? (
+              <MediaPickerStrip
+                testID="photo-comparison-media-picker"
+                label="Chụp hoặc chọn ảnh tổn thương hôm nay"
+                maxFiles={1}
+                uploadParams={uploadParams}
+                isOffline={isOffline}
+                onAttachmentsChange={atts => {
+                  handleAttachmentsChange(atts);
+                  setPickerModalVisible(false);
+                }}
+              />
+            ) : (
+              <View
+                testID="photo-comparison-local-picker"
+                style={styles.localPickerWrap}
+              >
+                {localPickerError ? (
+                  <ErrorBanner
+                    testID="photo-comparison-local-picker-error"
+                    message={localPickerError}
+                  />
+                ) : null}
+                <View style={styles.localPickerActions}>
+                  <Pressable
+                    testID="photo-comparison-local-camera-btn"
+                    accessibilityRole="button"
+                    onPress={() => {
+                      handleLocalCameraPick();
+                      setPickerModalVisible(false);
+                    }}
+                    style={({ pressed }) => [
+                      styles.secondaryActionBtn,
+                      pressed ? styles.pressed : null,
+                    ]}
+                  >
+                    <Text style={styles.secondaryActionLabel}>Chụp ảnh</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="photo-comparison-local-library-btn"
+                    accessibilityRole="button"
+                    onPress={() => {
+                      handleLocalLibraryPick();
+                      setPickerModalVisible(false);
+                    }}
+                    style={({ pressed }) => [
+                      styles.secondaryActionBtn,
+                      pressed ? styles.pressed : null,
+                    ]}
+                  >
+                    <Text style={styles.secondaryActionLabel}>
+                      Chọn từ thư viện
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setPickerModalVisible(false)}
+              style={styles.modalCloseBtn}
+            >
+              <Text style={styles.modalCloseText}>Đóng</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SlideFlowShell>
   );
 }
@@ -640,5 +689,57 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+  },
+  addNoteLink: {
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    paddingHorizontal: 12,
+  },
+  addNoteLinkText: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(22, 33, 31, 0.36)',
+    justifyContent: 'flex-end',
+  },
+  modalDismissArea: {
+    flex: 1,
+  },
+  modalSheet: {
+    backgroundColor: SLIDE_COLORS.background,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 28,
+    gap: 14,
+  },
+  modalTitle: {
+    color: SLIDE_COLORS.text,
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  modalCloseBtn: {
+    minHeight: 44,
+    borderRadius: SLIDE_METRICS.radiusButton,
+    backgroundColor: SLIDE_COLORS.sand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCloseText: {
+    color: SLIDE_COLORS.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
   },
 });

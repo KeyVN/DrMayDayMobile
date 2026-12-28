@@ -571,65 +571,73 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       onSubmit: jest.fn(),
     });
 
-    // Initially neither B.3 nor B.4 is shown -> 8 visible steps
+    // Slide Mode 1-line eyebrow for B.1; big section title omitted
     expect(
       screen.getByTestId('dynamic-form-step-indicator').props.children,
-    ).toBe('Bước 1 / 8');
-    expect(
-      screen.getByTestId('dynamic-form-section-title').props.children,
-    ).toBe('B.1. Chẩn đoán trước khi đến khám');
+    ).toBe('B.1 CHẨN ĐOÁN TRƯỚC ĐÓ');
+    expect(screen.queryByTestId('dynamic-form-section-title')).toBeNull();
+    expect(screen.getByTestId('dynamic-form-prev-btn')).toBeTruthy();
 
     // Both B.1 text questions are optional -> advance straight to B.2 without entering anything
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
     expect(
-      screen.getByTestId('dynamic-form-section-title').props.children,
-    ).toBe('B.2. Thời gian & biểu hiện bệnh');
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('B.2 THỜI GIAN & BIỂU HIỆN');
     expect(
       screen.queryByTestId(
         `question-card-${CHRONIC_B_QUESTION_IDS.b2ManifestationOrder}`,
       ),
     ).toBeNull();
 
-    // Select 'wheal_only' -> 9 steps, order question stays hidden, next step is B.3
+    // Select 'wheal_only' -> next step is B.3 (1 / 4), then B.3 (2 / 4), B.3 (3 / 4) matrix
     await fireEvent.press(
       screen.getByTestId(
         `question-${CHRONIC_B_QUESTION_IDS.b2Manifestation}-option-${CHRONIC_B_MANIFESTATION_VALUES.whealOnly}`,
       ),
     );
-    expect(
-      screen.getByTestId('dynamic-form-step-indicator').props.children,
-    ).toBe('Bước 2 / 9');
-    expect(
-      screen.queryByTestId(
-        `question-card-${CHRONIC_B_QUESTION_IDS.b2ManifestationOrder}`,
-      ),
-    ).toBeNull();
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
     expect(
-      screen.getByTestId('dynamic-form-section-title').props.children,
-    ).toBe('B.3. Đặc điểm sẩn phù');
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('B.3 SẨN PHÙ · 1 / 4');
+    await fireEvent.press(
+      screen.getByTestId(
+        `question-${CHRONIC_B_QUESTION_IDS.b3CurrentActive}-option-yes`,
+      ),
+    );
+    await fireEvent.press(
+      screen.getByTestId(
+        `chronic-option-${CHRONIC_B_QUESTION_IDS.b3WhealLocations}-generalized`,
+      ),
+    );
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('B.3 SẨN PHÙ · 2 / 4');
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+    expect(
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('B.3 SẨN PHÙ · 3 / 4');
     expect(
       screen.getByTestId(
         `matrix-cards-${CHRONIC_B_QUESTION_IDS.b3LesionMatrix}`,
       ),
     ).toBeTruthy();
 
-    // Go back to B.2 and select 'angioedema_only' -> 9 steps, next step is B.4
+    // Go back through B.3 sub-steps to B.2 and select 'angioedema_only' -> next step is B.4 (1 / 3)
+    await fireEvent.press(screen.getByTestId('dynamic-form-prev-btn'));
+    await fireEvent.press(screen.getByTestId('dynamic-form-prev-btn'));
     await fireEvent.press(screen.getByTestId('dynamic-form-prev-btn'));
     await fireEvent.press(
       screen.getByTestId(
         `question-${CHRONIC_B_QUESTION_IDS.b2Manifestation}-option-${CHRONIC_B_MANIFESTATION_VALUES.angioedemaOnly}`,
       ),
     );
-    expect(
-      screen.getByTestId('dynamic-form-step-indicator').props.children,
-    ).toBe('Bước 2 / 9');
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
     expect(
-      screen.getByTestId('dynamic-form-section-title').props.children,
-    ).toBe('B.4. Đặc điểm phù mạch');
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('B.4 PHÙ MẠCH · 1 / 3');
 
-    // Go back to B.2 and select 'both' -> 10 steps, order question visible, next step is B.3
+    // Go back to B.2 and select 'both' -> order question visible, next step is B.3 (1 / 4)
     await fireEvent.press(screen.getByTestId('dynamic-form-prev-btn'));
     await fireEvent.press(
       screen.getByTestId(
@@ -637,17 +645,14 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       ),
     );
     expect(
-      screen.getByTestId('dynamic-form-step-indicator').props.children,
-    ).toBe('Bước 2 / 10');
-    expect(
       screen.getByTestId(
         `question-card-${CHRONIC_B_QUESTION_IDS.b2ManifestationOrder}`,
       ),
     ).toBeTruthy();
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
     expect(
-      screen.getByTestId('dynamic-form-section-title').props.children,
-    ).toBe('B.3. Đặc điểm sẩn phù');
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('B.3 SẨN PHÙ · 1 / 4');
 
     await screen.unmount();
   });
@@ -683,10 +688,11 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       onSubmit: jest.fn(),
     });
 
-    // A.1 is standard flat layout (9 total steps)
+    // A.1 uses 1-line Slide eyebrow + split back button
     expect(
       screen.getByTestId('dynamic-form-step-indicator').props.children,
-    ).toBe('Bước 1 / 9');
+    ).toBe('A.1 THỜI GIAN DIỄN BIẾN');
+    expect(screen.getByTestId('dynamic-form-prev-btn')).toBeTruthy();
     expect(
       screen.queryByTestId('organ-three-tier-section-aa-sec-a1'),
     ).toBeNull();
@@ -694,8 +700,8 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     // Advance to A.2 Da -> 2 tiers (no related_history)
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
     expect(
-      screen.getByTestId('dynamic-form-section-title').props.children,
-    ).toBe('A.2. Da');
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('A.2 DA · 1 / 3');
     expect(
       screen.getByTestId('organ-three-tier-section-aa-sec-a2'),
     ).toBeTruthy();
@@ -705,11 +711,11 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
       screen.getByTestId('organ-tier-card-compared_to_baseline'),
     ).toBeTruthy();
 
-    // Advance to A.3 Hô hấp -> 3 tiers + red alert trigger
+    // Advance to A.3 Hô hấp -> 3 tiers + compact tappable pink alert trigger
     await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
     expect(
-      screen.getByTestId('dynamic-form-section-title').props.children,
-    ).toBe('A.3. Hô hấp');
+      screen.getByTestId('dynamic-form-step-indicator').props.children,
+    ).toBe('A.3 HÔ HẤP');
     expect(
       screen.getByTestId('organ-three-tier-section-aa-sec-a3'),
     ).toBeTruthy();
@@ -726,7 +732,9 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(
       screen.getByTestId('organ-three-tier-red-alert-banner'),
     ).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('organ-three-tier-red-alert-btn'));
+    await fireEvent.press(
+      screen.getByTestId('organ-three-tier-red-alert-banner'),
+    );
     expect(onRedAlertTrigger).toHaveBeenCalledTimes(1);
     expect(onRedAlertTrigger).toHaveBeenCalledWith(
       'Cảnh báo đỏ (Hô hấp): Khó thở',
@@ -795,21 +803,28 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     // B.2 = 'both' -> 10 visible sections
     expect(
       screen.getByTestId('dynamic-form-step-indicator').props.children,
-    ).toBe('Bước 1 / 10');
+    ).toBe('B.1 CHẨN ĐOÁN TRƯỚC ĐÓ');
 
     await fireEvent.press(screen.getByTestId('dynamic-form-map-btn'));
     expect(screen.getByTestId('section-map-sheet')).toBeTruthy();
     expect(screen.getByTestId('section-map-sheet-item-cb-sec-b3')).toBeTruthy();
     expect(screen.getByTestId('section-map-sheet-item-cb-sec-b4')).toBeTruthy();
+    expect(screen.getByText('10 mục khai báo')).toBeTruthy();
     expect(
-      screen.getByTestId('section-map-sheet-status-cb-sec-b1'),
-    ).toHaveTextContent('Đang điền');
+      screen.getByText('B.3 và B.4 chỉ hiện theo biểu hiện bạn chọn ở B.2.'),
+    ).toBeTruthy();
     expect(
-      screen.getByTestId('section-map-sheet-status-cb-sec-b2'),
-    ).toHaveTextContent('Đã hoàn thành');
+      screen.getByTestId('section-map-sheet-item-cb-sec-b1').props
+        .accessibilityLabel,
+    ).toContain('Đang điền');
     expect(
-      screen.getByTestId('section-map-sheet-status-cb-sec-b10'),
-    ).toHaveTextContent('Chưa điền');
+      screen.getByTestId('section-map-sheet-item-cb-sec-b2').props
+        .accessibilityLabel,
+    ).toContain('Đã hoàn thành');
+    expect(
+      screen.getByTestId('section-map-sheet-item-cb-sec-b10').props
+        .accessibilityLabel,
+    ).toContain('Chưa điền');
 
     // Jump straight from B.1 (step 1) to B.10 (step 10)
     await fireEvent.press(
@@ -818,7 +833,7 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(screen.queryByTestId('section-map-sheet')).toBeNull();
     expect(
       screen.getByTestId('dynamic-form-step-indicator').props.children,
-    ).toBe('Bước 10 / 10');
+    ).toBe('B.10 ẢNH THEO DÕI TÁI KHÁM');
     expect(
       screen.getByTestId('dynamic-form-section-title').props.children,
     ).toBe('B.10. Ảnh theo dõi tái khám');
@@ -826,15 +841,17 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     // Re-open map: B.1 is now completed (has answer), B.10 is current
     await fireEvent.press(screen.getByTestId('dynamic-form-map-btn'));
     expect(
-      screen.getByTestId('section-map-sheet-status-cb-sec-b1'),
-    ).toHaveTextContent('Đã hoàn thành');
+      screen.getByTestId('section-map-sheet-item-cb-sec-b1').props
+        .accessibilityLabel,
+    ).toContain('Đã hoàn thành');
     expect(
-      screen.getByTestId('section-map-sheet-status-cb-sec-b10'),
-    ).toHaveTextContent('Đang điền');
+      screen.getByTestId('section-map-sheet-item-cb-sec-b10').props
+        .accessibilityLabel,
+    ).toContain('Đang điền');
 
     await screen.unmount();
 
-    // When B.2 is unset, B.3 and B.4 must not appear in SectionMapSheet
+    // When B.2 is unset, B.3 and B.4 STILL appear in B.map (disabled) keeping 1..10 numbering
     const hiddenView = await renderWizard({
       template: CHRONIC_B_TEMPLATE_FALLBACK,
       role: 'patient',
@@ -842,11 +859,14 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     });
     await fireEvent.press(hiddenView.getByTestId('dynamic-form-map-btn'));
     expect(
-      hiddenView.queryByTestId('section-map-sheet-item-cb-sec-b3'),
-    ).toBeNull();
+      hiddenView.getByTestId('section-map-sheet-item-cb-sec-b3').props
+        .accessibilityState?.disabled,
+    ).toBe(true);
     expect(
-      hiddenView.queryByTestId('section-map-sheet-item-cb-sec-b4'),
-    ).toBeNull();
+      hiddenView.getByTestId('section-map-sheet-item-cb-sec-b4').props
+        .accessibilityState?.disabled,
+    ).toBe(true);
+    expect(hiddenView.getByText('Bắt đầu mục B.1')).toBeTruthy();
     await hiddenView.unmount();
   });
 
@@ -958,7 +978,7 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     );
 
     expect(view.getByTestId('dynamic-form-step-indicator').props.children).toBe(
-      'Bước 9 / 9 · B.10',
+      'B.10 ẢNH THEO DÕI TÁI KHÁM',
     );
     expect(view.getByTestId('dynamic-form-section-title').props.children).toBe(
       'B.10. Ảnh theo dõi tái khám',

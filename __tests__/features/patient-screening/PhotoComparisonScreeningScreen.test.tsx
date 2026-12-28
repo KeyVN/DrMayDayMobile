@@ -240,7 +240,8 @@ describe('PhotoComparisonScreeningScreen', () => {
     expect(screen.getByTestId('photo-comparison-form-error')).toBeTruthy();
     expect(navigation.navigate).not.toHaveBeenCalled();
 
-    // Upload new photo via mocked MediaPickerStrip
+    // Open photo picker modal by tapping the right "Hôm nay" photo frame
+    await fireEvent.press(screen.getByTestId('photo-comparison-new-frame-btn'));
     await waitFor(() => {
       expect(
         screen.getByTestId('photo-comparison-media-picker-mock-upload'),
@@ -256,20 +257,19 @@ describe('PhotoComparisonScreeningScreen', () => {
       uri: MOCK_UPLOADED_ATTACHMENT.file_url,
     });
 
-    // Select worsening_rapidly and enter note
+    // Select worsening_rapidly and enter note (reveal note input via link first)
     await fireEvent.press(
       screen.getByTestId('photo-outcome-worsening_rapidly'),
     );
     expect(screen.getByTestId('photo-comparison-worsening-alert')).toBeTruthy();
     expect(screen.getByText('ĐỐI CHIẾU ẢNH')).toBeTruthy();
     expect(screen.getByText('MỚI')).toBeTruthy();
-    expect(
-      screen.getByTestId('photo-outcome-worsening_rapidly'),
-    ).toHaveStyle({
+    expect(screen.getByTestId('photo-outcome-worsening_rapidly')).toHaveStyle({
       backgroundColor: '#FDF2F0',
       borderColor: '#C8402F',
     });
 
+    await fireEvent.press(screen.getByTestId('photo-comparison-add-note-btn'));
     await fireEvent.changeText(
       screen.getByTestId('photo-comparison-note-input'),
       'Sưng lan nhanh lên cẳng tay',
@@ -429,6 +429,7 @@ describe('PhotoComparisonScreeningScreen', () => {
       ),
     );
 
+    await fireEvent.press(screen.getByTestId('photo-comparison-new-frame-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('photo-comparison-local-picker')).toBeTruthy();
     });

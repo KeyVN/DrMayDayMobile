@@ -1,4 +1,10 @@
-import React, { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Image,
   Pressable,
@@ -7,6 +13,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {
+  launchCamera,
+  launchImageLibrary,
+  type ImagePickerResponse,
+} from 'react-native-image-picker';
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import type {
   DynamicFormAnswerValue,
@@ -14,8 +25,11 @@ import type {
   TemplateQuestion,
   TemplateSection,
 } from '../../../contracts/template.contract';
-import { isMockEnabled } from '../../../core/config/mockConfig';
-import { MediaPickerStrip } from '../../media/components/MediaPickerStrip';
+import {
+  requestCameraAccess,
+  requestLibraryAccess,
+  showCameraPermissionDenied,
+} from '../../media/services/mediaPermissions';
 import {
   SLIDE_COLORS,
   SLIDE_METRICS,
@@ -23,13 +37,52 @@ import {
   SlideDashedButton,
   SlideNoteCallout,
   SlideOptionCard,
-  SlidePillBadge,
   SlideStepper,
 } from '../../patient-screening/ui';
 import { parseCheckboxValues } from '../engine/answerReducer';
 import { CHRONIC_B_QUESTION_IDS } from '../templates/chronicBTemplateFallback';
 import { MatrixCardField } from './MatrixCardField';
 import { MedicationListField } from './MedicationListField';
+
+export const CHRONIC_B3_SUBSTEP_QUESTION_IDS: readonly (readonly string[])[] = [
+  [
+    CHRONIC_B_QUESTION_IDS.b3CurrentActive,
+    CHRONIC_B_QUESTION_IDS.b3WhealPhoto,
+    CHRONIC_B_QUESTION_IDS.b3WhealLocations,
+  ],
+  [
+    CHRONIC_B_QUESTION_IDS.b3WhealCircumstances,
+    CHRONIC_B_QUESTION_IDS.b3MostFrequentCircumstance,
+  ],
+  [CHRONIC_B_QUESTION_IDS.b3LesionMatrix],
+  [CHRONIC_B_QUESTION_IDS.b3AggravatingFactors],
+];
+
+export const CHRONIC_B4_SUBSTEP_QUESTION_IDS: readonly (readonly string[])[] = [
+  [CHRONIC_B_QUESTION_IDS.b4Circumstances],
+  [
+    CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
+    CHRONIC_B_QUESTION_IDS.b4AirwaySymptoms,
+    CHRONIC_B_QUESTION_IDS.b4Laterality,
+    CHRONIC_B_QUESTION_IDS.b4TotalEpisodesCount,
+    CHRONIC_B_QUESTION_IDS.b4HospitalVisitCount,
+  ],
+  [
+    CHRONIC_B_QUESTION_IDS.b4DurationWithoutMed,
+    CHRONIC_B_QUESTION_IDS.b4DurationWithMed,
+    CHRONIC_B_QUESTION_IDS.b4Recent7DaysAas7Bridge,
+  ],
+];
+
+export function getChronicSubStepCount(section: TemplateSection): number {
+  if (section.id === 'cb-sec-b3') {
+    return CHRONIC_B3_SUBSTEP_QUESTION_IDS.length;
+  }
+  if (section.id === 'cb-sec-b4') {
+    return CHRONIC_B4_SUBSTEP_QUESTION_IDS.length;
+  }
+  return 1;
+}
 
 export interface ChronicSlideSectionRendererProps {
   section: TemplateSection;
@@ -40,6 +93,8 @@ export interface ChronicSlideSectionRendererProps {
   medicalRecordId?: string;
   /** Question IDs actually prefilled from Step 3 (CR-6 guard for B.7 highlight). */
   prefilledQuestionIds?: readonly string[];
+  /** Zero-based sub-step index for multi-part B.3 (0..3) and B.4 (0..2). */
+  subStepIndex?: number;
   errors: Record<string, string>;
   onTextChange: (qId: string, val: string) => void;
   onRadioSelect: (qId: string, optId: string | null, optVal: string) => void;
@@ -65,7 +120,7 @@ const B3_TRIGGER_SHORT_LABELS: Record<string, string> = {
   sunlight: 'Ra nắng',
   water: 'Tiếp xúc nước',
   vibration: 'Rung, lắc',
-  contact_substance: 'Vật cụ thể',
+  contact_substance: 'Vật\u00A0cụ\u00A0thể',
   food_drink: 'Thực phẩm / rượu bia',
   other: 'Khác',
 };
@@ -90,8 +145,105 @@ function getConciseB2OrderLabel(option: TemplateOption): string {
 }
 
 const PREFILL_ROW_BG = '#EEF4F4';
-const PREFILL_ROW_BORDER = '#B7D9DC';
-const PREFILL_SUBTEXT_COLOR = '#17666E';
+const PREFILL_ROW_BORDER = '#B7D5D8';
+const PREFILL_SUBTEXT_COLOR = '#1F7D86';
+
+const B3_LOCATION_SINGLE_OPTIONS: ReadonlyArray<{
+  value: string;
+  label: string;
+}> = [
+  { value: 'generalized', label: 'Khắp cơ thể, không cố định' },
+  { value: 'specific_sites', label: 'Một vài vị trí đặc biệt (ghi rõ)' },
+  { value: 'unknown', label: 'Không rõ / không để ý' },
+];
+
+const B3_FREQ_SHORT_OPTIONS: ReadonlyArray<{
+  value: string;
+  label: string;
+}> = [
+  { value: 'spontaneous_more', label: 'Ngẫu nhiên' },
+  { value: 'inducible_more', label: 'Kích thích' },
+  { value: 'equal', label: 'Tương đương' },
+];
+
+const B4_GENERAL_SLIDE_LABELS: Record<string, string> = {
+  spontaneous: 'Ngẫu nhiên',
+  physical_trigger: 'Sau áp lực, tì đè — đứng lâu, bê nặng, đồ chật',
+  food: 'Sau khi ngủ dậy',
+  other: 'Sau khi tiếp xúc lạnh',
+};
+
+const B4_DRUG_SLIDE_LABELS: Record<string, string> = {
+  nsaids: 'Thuốc giảm đau kháng viêm (NSAIDs)',
+  ace_inhibitors: 'Thuốc ức chế men chuyển',
+  opioids: 'Opioids',
+  other_drugs: 'Thuốc khác (ghi rõ)',
+};
+
+const B4_LOC_SLIDE_ORDER = [
+  'lips',
+  'eyelid',
+  'tongue',
+  'face',
+  'throat_larynx',
+  'hands',
+  'feet',
+  'genital',
+] as const;
+
+const B4_LOC_SLIDE_LABELS: Record<string, string> = {
+  lips: 'Môi',
+  eyelid: 'Mí mắt',
+  tongue: 'Lưỡi',
+  face: 'Vùng khác trên mặt',
+  throat_larynx: 'Họng – thanh quản',
+  hands: 'Bàn tay',
+  feet: 'Bàn chân',
+  genital: 'Bộ phận sinh dục',
+};
+
+const B4_ORDER_ROW_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'wheal_first', label: 'Sẩn phù' },
+  { value: 'angioedema_first', label: 'Phù mạch' },
+  { value: 'simultaneous', label: 'Đồng thời' },
+];
+
+const B4_TIMESPAN_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'under_3m', label: 'Trong 3 tháng' },
+  { value: '4_to_12m', label: '4–12 tháng' },
+  { value: 'over_1y', label: 'Trên 1 năm' },
+];
+
+const B7_CYCLE_ORDER = ['yes', 'no', 'unknown'] as const;
+
+function getB7PillLabel(val: string): string {
+  if (val === 'yes') return 'Có';
+  if (val === 'no') return 'Không';
+  if (val === 'unknown') return 'Không rõ';
+  return 'Chưa chọn';
+}
+
+function getNextB7Value(current: string): (typeof B7_CYCLE_ORDER)[number] {
+  const idx = B7_CYCLE_ORDER.indexOf(
+    current as (typeof B7_CYCLE_ORDER)[number],
+  );
+  if (idx < 0) {
+    return 'yes';
+  }
+  return B7_CYCLE_ORDER[(idx + 1) % B7_CYCLE_ORDER.length];
+}
+
+function formatB7PrefillDetail(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return 'Đã lấy từ Bước 3 — chỉ cần xác nhận';
+  }
+  const stripped = trimmed
+    .replace(/^(?:Thức ăn|Thuốc|Côn trùng|Yếu tố khác):\s*/i, '')
+    .split(/[,;]/)[0]
+    .trim();
+  return `Đã lấy từ Bước 3: ${stripped || trimmed}`;
+}
 
 const DRUG_CIRCUMSTANCE_VALUES = new Set<string>([
   'nsaids',
@@ -374,6 +526,7 @@ export function ChronicSlideSectionRenderer({
   isOffline,
   medicalRecordId,
   prefilledQuestionIds,
+  subStepIndex = 0,
   errors,
   onTextChange,
   onRadioSelect,
@@ -383,6 +536,11 @@ export function ChronicSlideSectionRenderer({
   fallbackRender,
 }: ChronicSlideSectionRendererProps): React.JSX.Element {
   const familyCounterRef = useRef(2);
+  const [expandedB7DetailId, setExpandedB7DetailId] = useState<string | null>(
+    null,
+  );
+  const [b3CustomSiteText, setB3CustomSiteText] = useState('');
+  const [b4TimeSpan, setB4TimeSpan] = useState<string>('4_to_12m');
   const prefilledSet = useMemo(
     () => new Set(prefilledQuestionIds ?? []),
     [prefilledQuestionIds],
@@ -409,6 +567,57 @@ export function ChronicSlideSectionRenderer({
     }
   }, [b2WeeksQuestion, b2WeeksRaw, onTextChange, readOnly]);
 
+  const handlePickPhoto = (
+    questionId: string,
+    existing: MediaAttachment[],
+    source: 'camera' | 'library',
+  ) => {
+    const applyResponse = (response: ImagePickerResponse) => {
+      if (response.didCancel) {
+        return;
+      }
+      if (response.errorCode === 'permission') {
+        showCameraPermissionDenied();
+        return;
+      }
+      const asset = response.assets?.[0];
+      if (!asset?.uri) {
+        return;
+      }
+      const nextAttachment: MediaAttachment = {
+        id: `local-${Date.now()}`,
+        file_url: asset.uri,
+        media_type: 'image',
+        mime_type: asset.type ?? 'image/jpeg',
+        created_at: new Date().toISOString(),
+      };
+      onAttachmentsChange(questionId, [
+        nextAttachment,
+        ...existing.slice(0, 4),
+      ]);
+    };
+
+    const run = async () => {
+      const ok =
+        source === 'camera'
+          ? await requestCameraAccess()
+          : await requestLibraryAccess();
+      if (!ok) {
+        return;
+      }
+      const response =
+        source === 'camera'
+          ? await launchCamera({ mediaType: 'photo', quality: 0.8 })
+          : await launchImageLibrary({
+              mediaType: 'photo',
+              selectionLimit: 1,
+              quality: 0.8,
+            });
+      applyResponse(response);
+    };
+    run().catch(() => undefined);
+  };
+
   const renderPhotoBlock = (q: TemplateQuestion, reuseLabel: string) => {
     const attachments = getAttachments(answers, q.id);
     const reusedPhoto = attachments[0] ?? null;
@@ -416,45 +625,45 @@ export function ChronicSlideSectionRenderer({
 
     return (
       <View key={q.id} style={styles.block}>
-        <Text style={styles.questionTitle}>{q.question_text}</Text>
-        {reusedPhoto ? (
-          <View
-            testID={`chronic-photo-reuse-${q.id}`}
-            style={styles.photoReuseCard}
-          >
+        <Text style={styles.questionTitle}>
+          Chụp ảnh vùng da đang bị sẩn phù?
+        </Text>
+        <View
+          testID={`chronic-photo-reuse-${q.id}`}
+          style={styles.photoReuseCard}
+        >
+          {reusedPhoto ? (
             <Image
               source={{ uri: reusedPhoto.file_url }}
               style={styles.photoReuseThumb}
             />
-            <View style={styles.photoReuseTextCol}>
-              <Text style={styles.photoReuseTitle}>{reuseLabel}</Text>
-              <Text style={styles.photoReuseMeta}>
-                {formattedDate
-                  ? `Chụp ${formattedDate} · vẫn còn hiệu lực`
-                  : reusedPhoto.file_description ||
-                    'Ảnh đã tải sẵn · vẫn còn hiệu lực'}
-              </Text>
-            </View>
+          ) : (
+            <View style={styles.photoReusePlaceholder} />
+          )}
+          <View style={styles.photoReuseTextCol}>
+            <Text style={styles.photoReuseTitle}>{reuseLabel}</Text>
+            <Text style={styles.photoReuseMeta}>
+              {formattedDate
+                ? `Chụp ${formattedDate} · vẫn còn hiệu lực`
+                : 'Ảnh đã tải sẵn · vẫn còn hiệu lực'}
+            </Text>
           </View>
-        ) : null}
+        </View>
 
-        <MediaPickerStrip
+        <Pressable
           testID={`media-picker-${q.id}`}
-          label="Chụp ảnh mới"
-          maxFiles={q.max_images ?? undefined}
-          disabled={readOnly}
-          isOffline={isOffline}
-          tone="ink"
-          deferUploadWhenNoRecordId={
-            !medicalRecordId?.trim() && !isMockEnabled('media')
-          }
-          uploadParams={{
-            medical_record_id: medicalRecordId?.trim() || undefined,
-            question_id: q.id,
-            category: 'lesion',
-          }}
-          onAttachmentsChange={next => onAttachmentsChange(q.id, next)}
-        />
+          accessibilityRole="button"
+          accessibilityLabel="Chụp ảnh mới"
+          disabled={readOnly || isOffline}
+          onPress={() => handlePickPhoto(q.id, attachments, 'camera')}
+          style={({ pressed }) => [
+            styles.newPhotoOutlineBtn,
+            readOnly || isOffline ? styles.inputDisabled : null,
+            pressed && !readOnly && !isOffline ? styles.pressed : null,
+          ]}
+        >
+          <Text style={styles.newPhotoOutlineText}>Chụp ảnh mới</Text>
+        </Pressable>
         <QuestionError questionId={q.id} message={errors[q.id]} />
       </View>
     );
@@ -468,10 +677,6 @@ export function ChronicSlideSectionRenderer({
 
     return (
       <View testID="chronic-section-b1" style={styles.sectionStack}>
-        <View style={styles.badgeHeaderRow}>
-          <SlidePillBadge label="BA MẠN A2" variant="chronic" />
-        </View>
-
         {[q1, q2].map(q =>
           q ? (
             <View key={q.id} style={styles.block}>
@@ -600,197 +805,274 @@ export function ChronicSlideSectionRenderer({
     const matrixQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b3LesionMatrix);
     const aggQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b3AggravatingFactors);
 
-    const circOptions = circQ?.options ?? [];
-    const spontaneousOpt = circOptions.find(
-      opt => opt.option_value === 'spontaneous',
-    );
-    const triggerOpts = circOptions.filter(
-      opt => opt.option_value !== 'spontaneous',
-    );
-    const selectedCirc = circQ ? getCheckboxValues(answers, circQ.id) : [];
+    const safeSub = Math.min(Math.max(0, subStepIndex), 3);
 
-    return (
-      <View testID="chronic-section-b3" style={styles.sectionStack}>
-        {activeQ ? (
-          <View style={styles.block}>
-            <Text style={styles.questionTitle}>{activeQ.question_text}</Text>
-            <SegmentedRadioRow
-              questionId={activeQ.id}
-              options={activeQ.options ?? []}
-              selectedValue={getRadioValue(answers, activeQ.id)}
-              readOnly={readOnly}
-              onSelect={(optId, optVal) =>
-                onRadioSelect(activeQ.id, optId, optVal)
-              }
-            />
-            <QuestionError
-              questionId={activeQ.id}
-              message={errors[activeQ.id]}
-            />
-          </View>
-        ) : null}
+    // B.3a (1/4): Active binary + Photo reuse dashed card + 3 single-select location cards
+    if (safeSub === 0) {
+      const selectedLocs = locQ ? getCheckboxValues(answers, locQ.id) : [];
+      const activeLocVal = selectedLocs[0] ?? 'generalized';
+      const activeOptions = (activeQ?.options ?? []).map(opt => ({
+        ...opt,
+        option_label:
+          opt.option_value === 'yes'
+            ? 'Có'
+            : opt.option_value === 'no'
+            ? 'Không'
+            : opt.option_label,
+      }));
 
-        {photoQ
-          ? renderPhotoBlock(photoQ, 'Dùng lại ảnh đã tải ở Bước 3')
-          : null}
-
-        {locQ ? (
-          <View style={styles.block}>
-            <Text style={styles.questionTitle}>{locQ.question_text}</Text>
-            <View style={styles.optionStack}>
-              {(locQ.options ?? []).map(opt => {
-                const checked = getCheckboxValues(answers, locQ.id).includes(
-                  opt.option_value,
-                );
-                return (
-                  <SlideOptionCard
-                    key={opt.id}
-                    testID={`chronic-option-${locQ.id}-${opt.option_value}`}
-                    label={opt.option_label}
-                    selected={checked}
-                    mode="multiple"
-                    tone="ink"
-                    disabled={readOnly}
-                    onPress={() => onCheckboxToggle(locQ.id, opt.option_value)}
-                  />
-                );
-              })}
-            </View>
-            <QuestionError questionId={locQ.id} message={errors[locQ.id]} />
-          </View>
-        ) : null}
-
-        {circQ ? (
-          <View style={styles.block}>
-            <Text style={styles.questionTitle}>{circQ.question_text}</Text>
-            {spontaneousOpt ? (
-              <SlideOptionCard
-                testID={`chronic-option-${circQ.id}-${spontaneousOpt.option_value}`}
-                label={spontaneousOpt.option_label}
-                selected={selectedCirc.includes(spontaneousOpt.option_value)}
-                mode="multiple"
-                tone="ink"
-                hideIndicator
-                disabled={readOnly}
-                onPress={() =>
-                  onCheckboxToggle(circQ.id, spontaneousOpt.option_value)
+      return (
+        <View testID="chronic-section-b3" style={styles.sectionStack}>
+          {activeQ ? (
+            <View style={styles.block}>
+              <Text style={styles.slideHeading}>
+                Hiện tại bạn có đang bị nổi sẩn phù không?
+              </Text>
+              <SegmentedRadioRow
+                questionId={activeQ.id}
+                options={activeOptions}
+                selectedValue={getRadioValue(answers, activeQ.id)}
+                readOnly={readOnly}
+                onSelect={(optId, optVal) =>
+                  onRadioSelect(activeQ.id, optId, optVal)
                 }
               />
-            ) : null}
-            <Text style={styles.subEyebrow}>CÓ YẾU TỐ KÍCH THÍCH</Text>
-            <View style={styles.chipWrap}>
-              {triggerOpts.map(opt => {
-                const checked = selectedCirc.includes(opt.option_value);
-                return (
-                  <Pressable
-                    key={opt.id}
-                    testID={`chronic-chip-${circQ.id}-${opt.option_value}`}
-                    disabled={readOnly}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked, disabled: readOnly }}
-                    onPress={() => onCheckboxToggle(circQ.id, opt.option_value)}
-                    style={({ pressed }) => [
-                      styles.wrapChip,
-                      checked
-                        ? styles.wrapChipSelected
-                        : styles.wrapChipDefault,
-                      pressed && !readOnly ? styles.pressed : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.wrapChipText,
-                        checked
-                          ? styles.wrapChipTextSelected
-                          : styles.wrapChipTextDefault,
-                      ]}
-                    >
-                      {B3_TRIGGER_SHORT_LABELS[opt.option_value] ??
-                        opt.option_label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              <QuestionError
+                questionId={activeQ.id}
+                message={errors[activeQ.id]}
+              />
             </View>
-            <QuestionError questionId={circQ.id} message={errors[circQ.id]} />
-          </View>
-        ) : null}
+          ) : null}
 
-        {freqQ ? (
-          <View style={styles.sandBox}>
-            <Text style={styles.sandBoxTitle}>{freqQ.question_text}</Text>
-            <View style={styles.freqRow}>
-              {(freqQ.options ?? []).map(opt => {
-                const selected =
-                  getRadioValue(answers, freqQ.id) === opt.option_value;
-                return (
-                  <Pressable
-                    key={opt.id}
-                    testID={`chronic-radio-${freqQ.id}-${opt.option_value}`}
-                    disabled={readOnly}
-                    accessibilityRole="radio"
-                    accessibilityState={{
-                      selected,
-                      checked: selected,
-                      disabled: readOnly,
-                    }}
-                    onPress={() =>
-                      onRadioSelect(freqQ.id, opt.id, opt.option_value)
-                    }
-                    style={({ pressed }) => [
-                      styles.freqButton,
-                      selected
-                        ? styles.wrapChipSelectedWhite
-                        : styles.wrapChipWhite,
-                      pressed && !readOnly ? styles.pressed : null,
-                    ]}
-                  >
-                    <Text
-                      numberOfLines={2}
-                      style={[
-                        styles.wrapChipText,
-                        styles.segmentChipTextCenter,
-                        selected
-                          ? styles.wrapChipTextSelected
-                          : styles.wrapChipTextDefault,
-                      ]}
-                    >
-                      {opt.option_label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <QuestionError questionId={freqQ.id} message={errors[freqQ.id]} />
-          </View>
-        ) : null}
+          {photoQ
+            ? renderPhotoBlock(photoQ, 'Dùng lại ảnh đã tải ở Bước 3')
+            : null}
 
-        {matrixQ ? (
-          <View style={styles.block}>
-            <View style={styles.titleBadgeRow}>
-              <Text style={styles.questionTitleFlex}>
-                {matrixQ.question_text}
+          {locQ ? (
+            <View style={styles.block}>
+              <Text style={styles.questionTitle}>
+                Sẩn phù xuất hiện ở đâu trên cơ thể?
               </Text>
-              <SlidePillBadge label="MA TRẬN" variant="chronic" />
+              <View style={styles.optionStack}>
+                {B3_LOCATION_SINGLE_OPTIONS.map(opt => {
+                  const selected =
+                    activeLocVal === opt.value ||
+                    (opt.value === 'generalized' &&
+                      selectedLocs.length > 0 &&
+                      !B3_LOCATION_SINGLE_OPTIONS.some(
+                        item => item.value === activeLocVal,
+                      ));
+                  return (
+                    <SlideOptionCard
+                      key={opt.value}
+                      testID={`chronic-option-${locQ.id}-${opt.value}`}
+                      label={opt.label}
+                      selected={selected}
+                      mode="single"
+                      tone="ink"
+                      hideIndicator
+                      disabled={readOnly}
+                      onPress={() =>
+                        onTextChange(locQ.id, JSON.stringify([opt.value]))
+                      }
+                    />
+                  );
+                })}
+              </View>
+              {activeLocVal === 'specific_sites' ? (
+                <TextInput
+                  testID={`chronic-b3-location-detail-${locQ.id}`}
+                  editable={!readOnly}
+                  value={b3CustomSiteText}
+                  onChangeText={setB3CustomSiteText}
+                  placeholder="Ghi rõ vị trí đặc biệt..."
+                  placeholderTextColor={SLIDE_COLORS.textDisabled}
+                  style={styles.sandInput}
+                />
+              ) : null}
+              <QuestionError questionId={locQ.id} message={errors[locQ.id]} />
             </View>
-            <MatrixCardField
-              questionId={matrixQ.id}
-              value={getTextValue(answers, matrixQ.id)}
-              readOnly={readOnly}
-              errorMessage={errors[matrixQ.id]}
-              onChange={val => onTextChange(matrixQ.id, val)}
-            />
-          </View>
-        ) : null}
+          ) : null}
+        </View>
+      );
+    }
 
+    // B.3b (2/4): Spontaneous card + trigger chips + 1-row 3-button sand box
+    if (safeSub === 1) {
+      const circOptions = circQ?.options ?? [];
+      const spontaneousOpt = circOptions.find(
+        opt => opt.option_value === 'spontaneous',
+      );
+      const triggerOpts = circOptions.filter(
+        opt => opt.option_value !== 'spontaneous',
+      );
+      const selectedCirc = circQ ? getCheckboxValues(answers, circQ.id) : [];
+
+      return (
+        <View testID="chronic-section-b3" style={styles.sectionStack}>
+          {circQ ? (
+            <View style={styles.block}>
+              <Text style={styles.slideHeading}>
+                Sẩn phù thường xuất hiện trong hoàn cảnh nào?
+              </Text>
+              {spontaneousOpt ? (
+                <SlideOptionCard
+                  testID={`chronic-option-${circQ.id}-${spontaneousOpt.option_value}`}
+                  label={spontaneousOpt.option_label}
+                  selected={selectedCirc.includes(spontaneousOpt.option_value)}
+                  mode="multiple"
+                  tone="ink"
+                  hideIndicator
+                  disabled={readOnly}
+                  onPress={() =>
+                    onCheckboxToggle(circQ.id, spontaneousOpt.option_value)
+                  }
+                />
+              ) : null}
+              <Text style={styles.subEyebrow}>CÓ YẾU TỐ KÍCH THÍCH</Text>
+              <View style={styles.chipWrap}>
+                {triggerOpts.map(opt => {
+                  const checked = selectedCirc.includes(opt.option_value);
+                  const chipLabel =
+                    B3_TRIGGER_SHORT_LABELS[opt.option_value] ??
+                    opt.option_label;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      testID={`chronic-chip-${circQ.id}-${opt.option_value}`}
+                      disabled={readOnly}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked, disabled: readOnly }}
+                      onPress={() =>
+                        onCheckboxToggle(circQ.id, opt.option_value)
+                      }
+                      style={({ pressed }) => [
+                        styles.wrapChip,
+                        checked
+                          ? styles.wrapChipSelected
+                          : styles.wrapChipDefault,
+                        pressed && !readOnly ? styles.pressed : null,
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={chipLabel.length <= 28 ? 1 : undefined}
+                        textBreakStrategy="simple"
+                        android_hyphenationFrequency="none"
+                        style={[
+                          styles.wrapChipText,
+                          checked
+                            ? styles.wrapChipTextSelected
+                            : styles.wrapChipTextDefault,
+                        ]}
+                      >
+                        {chipLabel}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <QuestionError questionId={circQ.id} message={errors[circQ.id]} />
+            </View>
+          ) : null}
+
+          {freqQ ? (
+            <View style={styles.sandBox}>
+              <Text style={styles.sandBoxTitle}>
+                Cái nào xảy ra thường xuyên hơn?
+              </Text>
+              <View style={styles.freqSingleRow}>
+                {B3_FREQ_SHORT_OPTIONS.map(item => {
+                  const matchedOpt = (freqQ.options ?? []).find(
+                    opt => opt.option_value === item.value,
+                  );
+                  const selected =
+                    getRadioValue(answers, freqQ.id) === item.value;
+                  return (
+                    <Pressable
+                      key={item.value}
+                      testID={`chronic-radio-${freqQ.id}-${item.value}`}
+                      disabled={readOnly}
+                      accessibilityRole="radio"
+                      accessibilityState={{
+                        selected,
+                        checked: selected,
+                        disabled: readOnly,
+                      }}
+                      onPress={() =>
+                        onRadioSelect(
+                          freqQ.id,
+                          matchedOpt?.id ?? null,
+                          item.value,
+                        )
+                      }
+                      style={({ pressed }) => [
+                        styles.freqSingleBtn,
+                        selected
+                          ? styles.wrapChipSelectedWhite
+                          : styles.wrapChipWhite,
+                        pressed && !readOnly ? styles.pressed : null,
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.wrapChipText,
+                          styles.segmentChipTextCenter,
+                          selected
+                            ? styles.wrapChipTextSelected
+                            : styles.wrapChipTextDefault,
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <QuestionError questionId={freqQ.id} message={errors[freqQ.id]} />
+            </View>
+          ) : null}
+        </View>
+      );
+    }
+
+    // B.3c (3/4): Matrix cards (with HAY XUẤT HIỆN Sáng | Chiều | Đêm + add + note)
+    if (safeSub === 2) {
+      return (
+        <View testID="chronic-section-b3" style={styles.sectionStackCompact}>
+          {matrixQ ? (
+            <View style={styles.blockCompact}>
+              <Text style={styles.slideHeading}>
+                Nốt sẩn của bạn trông thế nào?
+              </Text>
+              <MatrixCardField
+                questionId={matrixQ.id}
+                value={getTextValue(answers, matrixQ.id)}
+                readOnly={readOnly}
+                errorMessage={errors[matrixQ.id]}
+                onChange={val => onTextChange(matrixQ.id, val)}
+              />
+            </View>
+          ) : null}
+        </View>
+      );
+    }
+
+    // B.3d (4/4): Aggravating factors
+    return (
+      <View testID="chronic-section-b3" style={styles.sectionStack}>
         {aggQ ? (
           <View style={styles.block}>
-            <Text style={styles.questionTitle}>{aggQ.question_text}</Text>
+            <Text style={styles.slideHeading}>
+              Điều gì khiến sẩn phù nặng hơn?
+            </Text>
             <View style={styles.chipWrap}>
               {(aggQ.options ?? []).map(opt => {
                 const checked = getCheckboxValues(answers, aggQ.id).includes(
                   opt.option_value,
                 );
+                const chipLabel =
+                  B3_TRIGGER_SHORT_LABELS[opt.option_value] ?? opt.option_label;
                 return (
                   <Pressable
                     key={opt.id}
@@ -808,6 +1090,9 @@ export function ChronicSlideSectionRenderer({
                     ]}
                   >
                     <Text
+                      numberOfLines={chipLabel.length <= 28 ? 1 : undefined}
+                      textBreakStrategy="simple"
+                      android_hyphenationFrequency="none"
                       style={[
                         styles.wrapChipText,
                         checked
@@ -815,13 +1100,16 @@ export function ChronicSlideSectionRenderer({
                           : styles.wrapChipTextDefault,
                       ]}
                     >
-                      {B3_TRIGGER_SHORT_LABELS[opt.option_value] ??
-                        opt.option_label}
+                      {chipLabel}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
+            <SlideNoteCallout
+              variant="sand"
+              body="Bạn có thể chọn nhiều yếu tố làm nốt sẩn bùng phát hoặc ngứa hơn."
+            />
             <QuestionError questionId={aggQ.id} message={errors[aggQ.id]} />
           </View>
         ) : null}
@@ -842,7 +1130,6 @@ export function ChronicSlideSectionRenderer({
     const hospCountQ = questionsById.get(
       CHRONIC_B_QUESTION_IDS.b4HospitalVisitCount,
     );
-    const photoQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b4AngioedemaPhoto);
     const durNoMedQ = questionsById.get(
       CHRONIC_B_QUESTION_IDS.b4DurationWithoutMed,
     );
@@ -853,15 +1140,7 @@ export function ChronicSlideSectionRenderer({
       CHRONIC_B_QUESTION_IDS.b4Recent7DaysAas7Bridge,
     );
 
-    const circOptions = circQ?.options ?? [];
-    const generalCircOpts = circOptions.filter(
-      opt => !DRUG_CIRCUMSTANCE_VALUES.has(opt.option_value),
-    );
-    const drugCircOpts = circOptions.filter(opt =>
-      DRUG_CIRCUMSTANCE_VALUES.has(opt.option_value),
-    );
-    const selectedCirc = circQ ? getCheckboxValues(answers, circQ.id) : [];
-
+    const safeSub = Math.min(Math.max(0, subStepIndex), 2);
     const selectedLocs = locQ ? getCheckboxValues(answers, locQ.id) : [];
     const hasThroatSelected = selectedLocs.includes('throat_larynx');
     const selectedAirway = airwayQ
@@ -899,122 +1178,311 @@ export function ChronicSlideSectionRenderer({
       }
     };
 
-    return (
-      <View testID="chronic-section-b4" style={styles.sectionStack}>
-        {circQ ? (
-          <View style={styles.block}>
-            <Text style={styles.questionTitle}>{circQ.question_text}</Text>
-            <View style={styles.optionStack}>
-              {generalCircOpts.map(opt => (
-                <SlideOptionCard
-                  key={opt.id}
-                  testID={`chronic-option-${circQ.id}-${opt.option_value}`}
-                  label={opt.option_label}
-                  selected={selectedCirc.includes(opt.option_value)}
-                  mode="multiple"
-                  tone="ink"
-                  disabled={readOnly}
-                  onPress={() => onCheckboxToggle(circQ.id, opt.option_value)}
-                />
-              ))}
-            </View>
-            {drugCircOpts.length > 0 ? (
-              <>
-                <Text style={styles.subEyebrow}>SAU KHI DÙNG THUỐC</Text>
-                <View style={styles.optionStack}>
-                  {drugCircOpts.map(opt => (
-                    <SlideOptionCard
-                      key={opt.id}
-                      testID={`chronic-option-${circQ.id}-${opt.option_value}`}
-                      label={opt.option_label}
-                      selected={selectedCirc.includes(opt.option_value)}
-                      mode="multiple"
-                      tone="ink"
-                      disabled={readOnly}
-                      onPress={() =>
-                        onCheckboxToggle(circQ.id, opt.option_value)
-                      }
-                    />
-                  ))}
-                </View>
-              </>
-            ) : null}
-            <QuestionError questionId={circQ.id} message={errors[circQ.id]} />
-          </View>
-        ) : null}
+    // B.4a (1/3): Circumstances + Drug group separated
+    if (safeSub === 0) {
+      const circOptions = circQ?.options ?? [];
+      const generalCircOpts = circOptions.filter(
+        opt => !DRUG_CIRCUMSTANCE_VALUES.has(opt.option_value),
+      );
+      const drugCircOpts = circOptions.filter(opt =>
+        DRUG_CIRCUMSTANCE_VALUES.has(opt.option_value),
+      );
+      const selectedCirc = circQ ? getCheckboxValues(answers, circQ.id) : [];
 
-        {locQ ? (
-          <View style={styles.block}>
-            <Text style={styles.questionTitle}>{locQ.question_text}</Text>
-            <View style={styles.chipWrap}>
-              {(locQ.options ?? []).map(opt => {
-                const isDanger = opt.option_value === 'throat_larynx';
-                const checked = selectedLocs.includes(opt.option_value);
-                return (
-                  <Pressable
+      return (
+        <View testID="chronic-section-b4" style={styles.sectionStackCompact}>
+          {circQ ? (
+            <View style={styles.blockCompact}>
+              <Text style={styles.slideHeading}>
+                Phù mạch xuất hiện trong hoàn cảnh nào?
+              </Text>
+              <View style={styles.optionStack}>
+                {generalCircOpts.map(opt => (
+                  <SlideOptionCard
                     key={opt.id}
-                    testID={`chronic-chip-${locQ.id}-${opt.option_value}`}
+                    testID={`chronic-option-${circQ.id}-${opt.option_value}`}
+                    label={
+                      B4_GENERAL_SLIDE_LABELS[opt.option_value] ??
+                      opt.option_label
+                    }
+                    selected={selectedCirc.includes(opt.option_value)}
+                    mode="multiple"
+                    tone="ink"
+                    hideIndicator
                     disabled={readOnly}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked, disabled: readOnly }}
-                    onPress={() => handleToggleLocation(opt.option_value)}
-                    style={({ pressed }) => [
-                      styles.wrapChip,
-                      isDanger
-                        ? checked
-                          ? styles.dangerChipSelected
-                          : styles.dangerChipDefault
-                        : checked
-                        ? styles.wrapChipSelected
-                        : styles.wrapChipDefault,
-                      pressed && !readOnly ? styles.pressed : null,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.wrapChipText,
+                    onPress={() => onCheckboxToggle(circQ.id, opt.option_value)}
+                  />
+                ))}
+              </View>
+              {drugCircOpts.length > 0 ? (
+                <>
+                  <Text style={styles.subEyebrow}>SAU KHI DÙNG THUỐC</Text>
+                  <View style={styles.optionStack}>
+                    {drugCircOpts.map(opt => (
+                      <SlideOptionCard
+                        key={opt.id}
+                        testID={`chronic-option-${circQ.id}-${opt.option_value}`}
+                        label={
+                          B4_DRUG_SLIDE_LABELS[opt.option_value] ??
+                          opt.option_label
+                        }
+                        selected={selectedCirc.includes(opt.option_value)}
+                        mode="multiple"
+                        tone="ink"
+                        hideIndicator
+                        disabled={readOnly}
+                        onPress={() =>
+                          onCheckboxToggle(circQ.id, opt.option_value)
+                        }
+                      />
+                    ))}
+                  </View>
+                </>
+              ) : null}
+              <QuestionError questionId={circQ.id} message={errors[circQ.id]} />
+            </View>
+          ) : null}
+        </View>
+      );
+    }
+
+    // B.4b (2/3): Location chips (red throat) + pink alert + Một bên | Hai bên + 2 numeric boxes
+    if (safeSub === 1) {
+      const orderedLocOptions = B4_LOC_SLIDE_ORDER.map(val =>
+        (locQ?.options ?? []).find(opt => opt.option_value === val),
+      ).filter((opt): opt is TemplateOption => Boolean(opt));
+      const latOptions = (latQ?.options ?? [])
+        .filter(
+          opt =>
+            opt.option_value === 'unilateral' ||
+            opt.option_value === 'bilateral',
+        )
+        .map(opt => ({
+          ...opt,
+          option_label:
+            opt.option_value === 'unilateral' ? 'Một bên' : 'Hai bên',
+        }));
+
+      return (
+        <View testID="chronic-section-b4" style={styles.sectionStackCompact}>
+          {locQ ? (
+            <View style={styles.blockCompact}>
+              <Text style={styles.slideHeading}>Bạn bị sưng ở vị trí nào?</Text>
+              <View style={styles.chipWrap}>
+                {orderedLocOptions.map(opt => {
+                  const isDanger = opt.option_value === 'throat_larynx';
+                  const checked = selectedLocs.includes(opt.option_value);
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      testID={`chronic-chip-${locQ.id}-${opt.option_value}`}
+                      disabled={readOnly}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked, disabled: readOnly }}
+                      onPress={() => handleToggleLocation(opt.option_value)}
+                      style={({ pressed }) => [
+                        styles.wrapChip,
                         isDanger
-                          ? styles.dangerChipText
+                          ? checked
+                            ? styles.dangerChipSelected
+                            : styles.dangerChipDefault
                           : checked
-                          ? styles.wrapChipTextSelected
-                          : styles.wrapChipTextDefault,
+                          ? styles.wrapChipSelected
+                          : styles.wrapChipDefault,
+                        pressed && !readOnly ? styles.pressed : null,
                       ]}
                     >
-                      {opt.option_label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <Text
+                        style={[
+                          styles.wrapChipText,
+                          isDanger
+                            ? styles.dangerChipText
+                            : checked
+                            ? styles.wrapChipTextSelected
+                            : styles.wrapChipTextDefault,
+                        ]}
+                      >
+                        {B4_LOC_SLIDE_LABELS[opt.option_value] ??
+                          opt.option_label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <SlideNoteCallout
+                testID="chronic-b4-red-alert-note"
+                variant="danger"
+                body="Chọn họng – thanh quản kèm khó thở/khó nuốt sẽ kích hoạt lại cảnh báo phản vệ."
+              />
+              <QuestionError questionId={locQ.id} message={errors[locQ.id]} />
             </View>
-            <SlideNoteCallout
-              testID="chronic-b4-red-alert-note"
-              variant="danger"
-              body="Chọn họng – thanh quản kèm khó thở/khó nuốt sẽ kích hoạt lại cảnh báo phản vệ."
-            />
-            <QuestionError questionId={locQ.id} message={errors[locQ.id]} />
-          </View>
-        ) : null}
+          ) : null}
 
-        {airwayQ ? (
-          <View style={styles.block}>
-            <Text style={styles.subEyebrow}>TRIỆU CHỨNG ĐƯỜNG THỞ ĐI KÈM</Text>
+          {airwayQ && hasThroatSelected ? (
+            <View style={styles.blockCompact}>
+              <Text style={styles.subEyebrow}>
+                TRIỆU CHỨNG ĐƯỜNG THỞ ĐI KÈM
+              </Text>
+              <View style={styles.chipWrap}>
+                {(airwayQ.options ?? []).map(opt => {
+                  const checked = selectedAirway.includes(opt.option_value);
+                  const isRisky = opt.option_value !== 'none';
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      testID={`chronic-chip-${airwayQ.id}-${opt.option_value}`}
+                      disabled={readOnly}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked, disabled: readOnly }}
+                      onPress={() => handleToggleAirway(opt.option_value)}
+                      style={({ pressed }) => [
+                        styles.wrapChip,
+                        checked && isRisky
+                          ? styles.dangerChipSelected
+                          : checked
+                          ? styles.wrapChipSelected
+                          : styles.wrapChipDefault,
+                        pressed && !readOnly ? styles.pressed : null,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.wrapChipText,
+                          checked && isRisky
+                            ? styles.dangerChipText
+                            : checked
+                            ? styles.wrapChipTextSelected
+                            : styles.wrapChipTextDefault,
+                        ]}
+                      >
+                        {opt.option_label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <QuestionError
+                questionId={airwayQ.id}
+                message={errors[airwayQ.id]}
+              />
+            </View>
+          ) : null}
+
+          {latQ ? (
+            <View style={styles.blockCompact}>
+              <SegmentedRadioRow
+                questionId={latQ.id}
+                options={latOptions}
+                selectedValue={getRadioValue(answers, latQ.id)}
+                readOnly={readOnly}
+                compact
+                onSelect={(optId, optVal) =>
+                  onRadioSelect(latQ.id, optId, optVal)
+                }
+              />
+              <QuestionError questionId={latQ.id} message={errors[latQ.id]} />
+            </View>
+          ) : null}
+
+          {totalCountQ || hospCountQ ? (
+            <View style={styles.blockCompact}>
+              <Text style={styles.questionTitle}>
+                Từ đầu đợt bệnh này, bạn bị sưng bao nhiêu lần?
+              </Text>
+              <View style={styles.twoColRow}>
+                {totalCountQ ? (
+                  <View style={styles.halfCol}>
+                    <Text style={styles.fieldEyebrow}>TỔNG SỐ LẦN</Text>
+                    <TextInput
+                      testID={`chronic-input-${totalCountQ.id}`}
+                      accessibilityLabel="Tổng số lần bị sưng"
+                      editable={!readOnly}
+                      keyboardType="number-pad"
+                      value={getTextValue(answers, totalCountQ.id)}
+                      placeholder="0"
+                      placeholderTextColor={SLIDE_COLORS.textDisabled}
+                      onChangeText={val => onTextChange(totalCountQ.id, val)}
+                      style={[
+                        styles.numericBoxCompact,
+                        styles.numericBoxTall,
+                        readOnly ? styles.inputDisabled : null,
+                      ]}
+                    />
+                    <QuestionError
+                      questionId={totalCountQ.id}
+                      message={errors[totalCountQ.id]}
+                    />
+                  </View>
+                ) : null}
+                {hospCountQ ? (
+                  <View style={styles.halfCol}>
+                    <Text style={styles.fieldEyebrow}>PHẢI ĐẾN VIỆN</Text>
+                    <TextInput
+                      testID={`chronic-input-${hospCountQ.id}`}
+                      accessibilityLabel="Số lần phải đến viện"
+                      editable={!readOnly}
+                      keyboardType="number-pad"
+                      value={getTextValue(answers, hospCountQ.id)}
+                      placeholder="0"
+                      placeholderTextColor={SLIDE_COLORS.textDisabled}
+                      onChangeText={val => onTextChange(hospCountQ.id, val)}
+                      style={[
+                        styles.numericBoxCompact,
+                        styles.numericBoxTall,
+                        readOnly ? styles.inputDisabled : null,
+                      ]}
+                    />
+                    <QuestionError
+                      questionId={hospCountQ.id}
+                      message={errors[hospCountQ.id]}
+                    />
+                  </View>
+                ) : null}
+              </View>
+              <SlideNoteCallout
+                variant="sand"
+                body="Tách 2 ô riêng thay vì một câu gộp như bản giấy."
+              />
+            </View>
+          ) : null}
+        </View>
+      );
+    }
+
+    // B.4c (3/3): Duration chips (7 levels without med / 6 levels with med) + order & timeframe rows
+    const currentOrder = getRadioValue(
+      answers,
+      CHRONIC_B_QUESTION_IDS.b2ManifestationOrder,
+    );
+
+    return (
+      <View testID="chronic-section-b4" style={styles.sectionStackCompact}>
+        <Text style={styles.slideHeading}>Mỗi lần sưng kéo dài bao lâu?</Text>
+
+        {durNoMedQ ? (
+          <View style={styles.borderedCardCompact}>
+            <Text style={styles.borderedCardTitle}>Khi KHÔNG dùng thuốc</Text>
             <View style={styles.chipWrap}>
-              {(airwayQ.options ?? []).map(opt => {
-                const checked = selectedAirway.includes(opt.option_value);
-                const isRisky = opt.option_value !== 'none';
+              {(durNoMedQ.options ?? []).map(opt => {
+                const selected =
+                  getRadioValue(answers, durNoMedQ.id) === opt.option_value;
                 return (
                   <Pressable
                     key={opt.id}
-                    testID={`chronic-chip-${airwayQ.id}-${opt.option_value}`}
+                    testID={`chronic-radio-${durNoMedQ.id}-${opt.option_value}`}
                     disabled={readOnly}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked, disabled: readOnly }}
-                    onPress={() => handleToggleAirway(opt.option_value)}
+                    accessibilityRole="radio"
+                    accessibilityState={{
+                      selected,
+                      checked: selected,
+                      disabled: readOnly,
+                    }}
+                    onPress={() =>
+                      onRadioSelect(durNoMedQ.id, opt.id, opt.option_value)
+                    }
                     style={({ pressed }) => [
-                      styles.wrapChip,
-                      checked && isRisky
-                        ? styles.dangerChipSelected
-                        : checked
+                      styles.durationChip,
+                      selected
                         ? styles.wrapChipSelected
                         : styles.wrapChipDefault,
                       pressed && !readOnly ? styles.pressed : null,
@@ -1022,10 +1490,8 @@ export function ChronicSlideSectionRenderer({
                   >
                     <Text
                       style={[
-                        styles.wrapChipText,
-                        checked && isRisky
-                          ? styles.dangerChipText
-                          : checked
+                        styles.durationChipText,
+                        selected
                           ? styles.wrapChipTextSelected
                           : styles.wrapChipTextDefault,
                       ]}
@@ -1037,221 +1503,152 @@ export function ChronicSlideSectionRenderer({
               })}
             </View>
             <QuestionError
-              questionId={airwayQ.id}
-              message={errors[airwayQ.id]}
+              questionId={durNoMedQ.id}
+              message={errors[durNoMedQ.id]}
             />
           </View>
         ) : null}
 
-        {latQ ? (
-          <View style={styles.block}>
-            <Text style={styles.questionTitle}>{latQ.question_text}</Text>
-            <SegmentedRadioRow
-              questionId={latQ.id}
-              options={latQ.options ?? []}
-              selectedValue={getRadioValue(answers, latQ.id)}
-              readOnly={readOnly}
-              onSelect={(optId, optVal) =>
-                onRadioSelect(latQ.id, optId, optVal)
-              }
-            />
-            <QuestionError questionId={latQ.id} message={errors[latQ.id]} />
-          </View>
-        ) : null}
-
-        {totalCountQ || hospCountQ ? (
-          <View style={styles.block}>
-            <Text style={styles.questionTitle}>
-              Từ đầu đợt bệnh này, bạn bị sưng bao nhiêu lần?
-            </Text>
-            <View style={styles.twoColRow}>
-              {totalCountQ ? (
-                <View style={styles.halfCol}>
-                  <Text style={styles.fieldEyebrow}>TỔNG SỐ LẦN</Text>
-                  <TextInput
-                    testID={`chronic-input-${totalCountQ.id}`}
-                    accessibilityLabel="Tổng số lần bị sưng"
-                    editable={!readOnly}
-                    keyboardType="number-pad"
-                    value={getTextValue(answers, totalCountQ.id)}
-                    placeholder="0"
-                    placeholderTextColor={SLIDE_COLORS.textDisabled}
-                    onChangeText={val => onTextChange(totalCountQ.id, val)}
-                    style={[
-                      styles.numericBox,
-                      readOnly ? styles.inputDisabled : null,
+        {durWithMedQ ? (
+          <View style={styles.borderedCardCompact}>
+            <Text style={styles.borderedCardTitle}>Khi CÓ dùng thuốc</Text>
+            <View style={styles.chipWrap}>
+              {(durWithMedQ.options ?? []).map(opt => {
+                const selected =
+                  getRadioValue(answers, durWithMedQ.id) === opt.option_value;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    testID={`chronic-radio-${durWithMedQ.id}-${opt.option_value}`}
+                    disabled={readOnly}
+                    accessibilityRole="radio"
+                    accessibilityState={{
+                      selected,
+                      checked: selected,
+                      disabled: readOnly,
+                    }}
+                    onPress={() =>
+                      onRadioSelect(durWithMedQ.id, opt.id, opt.option_value)
+                    }
+                    style={({ pressed }) => [
+                      styles.durationChip,
+                      selected
+                        ? styles.wrapChipSelected
+                        : styles.wrapChipDefault,
+                      pressed && !readOnly ? styles.pressed : null,
                     ]}
-                  />
-                  <QuestionError
-                    questionId={totalCountQ.id}
-                    message={errors[totalCountQ.id]}
-                  />
-                </View>
-              ) : null}
-              {hospCountQ ? (
-                <View style={styles.halfCol}>
-                  <Text style={styles.fieldEyebrow}>PHẢI ĐẾN VIỆN</Text>
-                  <TextInput
-                    testID={`chronic-input-${hospCountQ.id}`}
-                    accessibilityLabel="Số lần phải đến viện"
-                    editable={!readOnly}
-                    keyboardType="number-pad"
-                    value={getTextValue(answers, hospCountQ.id)}
-                    placeholder="0"
-                    placeholderTextColor={SLIDE_COLORS.textDisabled}
-                    onChangeText={val => onTextChange(hospCountQ.id, val)}
-                    style={[
-                      styles.numericBox,
-                      readOnly ? styles.inputDisabled : null,
-                    ]}
-                  />
-                  <QuestionError
-                    questionId={hospCountQ.id}
-                    message={errors[hospCountQ.id]}
-                  />
-                </View>
-              ) : null}
+                  >
+                    <Text
+                      style={[
+                        styles.durationChipText,
+                        selected
+                          ? styles.wrapChipTextSelected
+                          : styles.wrapChipTextDefault,
+                      ]}
+                    >
+                      {opt.option_label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
-            <SlideNoteCallout
-              variant="sand"
-              body="Tách 2 ô riêng thay vì một câu gộp như bản giấy."
+            <QuestionError
+              questionId={durWithMedQ.id}
+              message={errors[durWithMedQ.id]}
             />
           </View>
         ) : null}
 
-        {photoQ
-          ? renderPhotoBlock(photoQ, 'Dùng lại ảnh đã tải ở Bước 3')
-          : null}
-
-        {durNoMedQ || durWithMedQ ? (
-          <View style={styles.block}>
-            <Text style={styles.questionTitle}>
-              Mỗi lần sưng kéo dài bao lâu?
-            </Text>
-            {durNoMedQ ? (
-              <View style={styles.borderedCard}>
-                <Text style={styles.borderedCardTitle}>
-                  Khi KHÔNG dùng thuốc
-                </Text>
-                <View style={styles.chipWrap}>
-                  {(durNoMedQ.options ?? []).map(opt => {
-                    const selected =
-                      getRadioValue(answers, durNoMedQ.id) === opt.option_value;
-                    return (
-                      <Pressable
-                        key={opt.id}
-                        testID={`chronic-radio-${durNoMedQ.id}-${opt.option_value}`}
-                        disabled={readOnly}
-                        accessibilityRole="radio"
-                        accessibilityState={{
-                          selected,
-                          checked: selected,
-                          disabled: readOnly,
-                        }}
-                        onPress={() =>
-                          onRadioSelect(durNoMedQ.id, opt.id, opt.option_value)
-                        }
-                        style={({ pressed }) => [
-                          styles.wrapChip,
-                          selected
-                            ? styles.wrapChipSelected
-                            : styles.wrapChipDefault,
-                          pressed && !readOnly ? styles.pressed : null,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.wrapChipText,
-                            selected
-                              ? styles.wrapChipTextSelected
-                              : styles.wrapChipTextDefault,
-                          ]}
-                        >
-                          {opt.option_label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <QuestionError
-                  questionId={durNoMedQ.id}
-                  message={errors[durNoMedQ.id]}
-                />
-              </View>
-            ) : null}
-
-            {durWithMedQ ? (
-              <View style={styles.borderedCard}>
-                <Text style={styles.borderedCardTitle}>Khi CÓ dùng thuốc</Text>
-                <View style={styles.chipWrap}>
-                  {(durWithMedQ.options ?? []).map(opt => {
-                    const selected =
-                      getRadioValue(answers, durWithMedQ.id) ===
-                      opt.option_value;
-                    return (
-                      <Pressable
-                        key={opt.id}
-                        testID={`chronic-radio-${durWithMedQ.id}-${opt.option_value}`}
-                        disabled={readOnly}
-                        accessibilityRole="radio"
-                        accessibilityState={{
-                          selected,
-                          checked: selected,
-                          disabled: readOnly,
-                        }}
-                        onPress={() =>
-                          onRadioSelect(
-                            durWithMedQ.id,
-                            opt.id,
-                            opt.option_value,
-                          )
-                        }
-                        style={({ pressed }) => [
-                          styles.wrapChip,
-                          selected
-                            ? styles.wrapChipSelected
-                            : styles.wrapChipDefault,
-                          pressed && !readOnly ? styles.pressed : null,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.wrapChipText,
-                            selected
-                              ? styles.wrapChipTextSelected
-                              : styles.wrapChipTextDefault,
-                          ]}
-                        >
-                          {opt.option_label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <QuestionError
-                  questionId={durWithMedQ.id}
-                  message={errors[durWithMedQ.id]}
-                />
-              </View>
-            ) : null}
+        <View style={styles.blockCompact}>
+          <Text style={styles.questionTitle}>
+            Nếu có cả hai: cái nào xuất hiện trước?
+          </Text>
+          <View style={styles.freqSingleRow}>
+            {B4_ORDER_ROW_OPTIONS.map(opt => {
+              const selected = currentOrder === opt.value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  testID={`chronic-b4-order-${opt.value}`}
+                  disabled={readOnly}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected, checked: selected }}
+                  onPress={() =>
+                    onRadioSelect(
+                      CHRONIC_B_QUESTION_IDS.b2ManifestationOrder,
+                      null,
+                      opt.value,
+                    )
+                  }
+                  style={({ pressed }) => [
+                    styles.freqSingleBtn,
+                    selected ? styles.wrapChipSelected : styles.wrapChipDefault,
+                    pressed && !readOnly ? styles.pressed : null,
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.durationChipText,
+                      selected
+                        ? styles.wrapChipTextSelected
+                        : styles.wrapChipTextDefault,
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-        ) : null}
+
+          <View style={styles.freqSingleRow}>
+            {B4_TIMESPAN_OPTIONS.map(opt => {
+              const selected = b4TimeSpan === opt.value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  testID={`chronic-b4-timespan-${opt.value}`}
+                  disabled={readOnly}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected, checked: selected }}
+                  onPress={() => setB4TimeSpan(opt.value)}
+                  style={({ pressed }) => [
+                    styles.freqSingleBtn,
+                    selected ? styles.wrapChipSelected : styles.wrapChipDefault,
+                    pressed && !readOnly ? styles.pressed : null,
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.durationChipText,
+                      selected
+                        ? styles.wrapChipTextSelected
+                        : styles.wrapChipTextDefault,
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
 
         {bridgeQ ? (
-          <View style={styles.block}>
+          <View style={styles.blockCompact}>
             <Text style={styles.questionTitle}>{bridgeQ.question_text}</Text>
             <SegmentedRadioRow
               questionId={bridgeQ.id}
               options={bridgeQ.options ?? []}
               selectedValue={getRadioValue(answers, bridgeQ.id)}
               readOnly={readOnly}
+              compact
               onSelect={(optId, optVal) =>
                 onRadioSelect(bridgeQ.id, optId, optVal)
               }
             />
-            {bridgeQ.help_text ? (
-              <SlideNoteCallout variant="sand" body={bridgeQ.help_text} />
-            ) : null}
             <QuestionError
               questionId={bridgeQ.id}
               message={errors[bridgeQ.id]}
@@ -1492,7 +1889,7 @@ export function ChronicSlideSectionRenderer({
   };
 
   const renderB7 = () => (
-    <View testID="chronic-section-b7" style={styles.sectionStack}>
+    <View testID="chronic-section-b7" style={styles.sectionStackCompact}>
       <Text style={styles.b7Subtitle}>
         Chọn Có / Không / Không rõ cho từng mục.
       </Text>
@@ -1509,16 +1906,37 @@ export function ChronicSlideSectionRenderer({
           const isPrefilledHighlight = Boolean(
             pair.prefillable && prefilledSet.has(pair.mainId) && selectedVal,
           );
-          const showDetailInput =
-            Boolean(detailQ) &&
-            (selectedVal === 'yes' || detailText.trim().length > 0);
+          const isYes = selectedVal === 'yes';
+          const isDetailExpanded =
+            Boolean(detailQ) && isYes && expandedB7DetailId === pair.mainId;
 
           const prefillNote =
             pair.mainId === CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy
-              ? detailText.trim()
-                ? `Đã lấy từ Bước 3: ${detailText.trim()}`
-                : 'Đã lấy từ Bước 3 — chỉ cần xác nhận'
+              ? formatB7PrefillDetail(detailText)
               : 'Đã lấy từ Bước 3 — chỉ cần xác nhận';
+
+          const handleCycle = () => {
+            if (readOnly) {
+              return;
+            }
+            const nextVal = getNextB7Value(selectedVal);
+            const matchedOpt = (mainQ.options ?? []).find(
+              opt => opt.option_value === nextVal,
+            );
+            onRadioSelect(mainQ.id, matchedOpt?.id ?? null, nextVal);
+            if (nextVal !== 'yes' && expandedB7DetailId === pair.mainId) {
+              setExpandedB7DetailId(null);
+            }
+          };
+
+          const handleToggleDetail = () => {
+            if (!detailQ || !isYes) {
+              return;
+            }
+            setExpandedB7DetailId(prev =>
+              prev === pair.mainId ? null : pair.mainId,
+            );
+          };
 
           return (
             <View
@@ -1529,32 +1947,62 @@ export function ChronicSlideSectionRenderer({
                 isPrefilledHighlight ? styles.b7RowPrefilled : null,
               ]}
             >
-              <View style={styles.b7RowTop}>
-                <Text style={styles.b7RowLabel}>{pair.shortLabel}</Text>
-                {isPrefilledHighlight ? (
-                  <Text
-                    testID={`chronic-b7-prefill-note-${pair.mainId}`}
-                    style={styles.b7PrefillNote}
-                  >
-                    {prefillNote}
-                  </Text>
-                ) : null}
-              </View>
+              <View style={styles.b7RowInline}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={!detailQ || !isYes}
+                  onPress={handleToggleDetail}
+                  style={styles.b7RowLeft}
+                >
+                  <Text style={styles.b7RowLabel}>{pair.shortLabel}</Text>
+                  {isPrefilledHighlight ? (
+                    <Text
+                      testID={`chronic-b7-prefill-note-${pair.mainId}`}
+                      style={styles.b7PrefillNote}
+                    >
+                      {prefillNote}
+                    </Text>
+                  ) : null}
+                </Pressable>
 
-              <SegmentedRadioRow
-                questionId={mainQ.id}
-                options={mainQ.options ?? []}
-                selectedValue={selectedVal}
-                readOnly={readOnly}
-                compact
-                onSelect={(optId, optVal) =>
-                  onRadioSelect(mainQ.id, optId, optVal)
-                }
-              />
+                <Pressable
+                  testID={`chronic-b7-cycle-${mainQ.id}`}
+                  disabled={readOnly}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${pair.shortLabel}: ${getB7PillLabel(
+                    selectedVal,
+                  )}. Chạm để đổi`}
+                  onPress={handleCycle}
+                  style={({ pressed }) => [
+                    styles.b7CyclePill,
+                    isPrefilledHighlight && isYes
+                      ? styles.b7CyclePillTeal
+                      : isYes
+                      ? styles.b7CyclePillInk
+                      : styles.b7CyclePillNeutral,
+                    pressed && !readOnly ? styles.pressed : null,
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.b7CyclePillText,
+                      isPrefilledHighlight && isYes
+                        ? styles.b7CyclePillTextTeal
+                        : isYes
+                        ? styles.b7CyclePillTextInk
+                        : styles.b7CyclePillTextNeutral,
+                    ]}
+                  >
+                    {getB7PillLabel(selectedVal)}
+                  </Text>
+                </Pressable>
+              </View>
 
               <QuestionError questionId={mainQ.id} message={errors[mainQ.id]} />
 
-              {detailQ && showDetailInput ? (
+              {detailQ && isDetailExpanded ? (
                 <View style={styles.b7DetailWrap}>
                   <TextInput
                     testID={`question-input-${detailQ.id}`}
@@ -1774,24 +2222,28 @@ export function ChronicSlideSectionRenderer({
 
 const styles = StyleSheet.create({
   sectionStack: {
-    gap: 16,
+    gap: 14,
     paddingBottom: 8,
   },
-  badgeHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
-  titleBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+  sectionStackCompact: {
     gap: 10,
+    paddingBottom: 6,
+  },
+  slideHeading: {
+    color: SLIDE_COLORS.text,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.extrabold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.extrabold,
+    fontSize: 21,
+    lineHeight: 28,
   },
   block: {
     gap: 10,
   },
-  optionStack: {
+  blockCompact: {
     gap: 8,
+  },
+  optionStack: {
+    gap: 7,
   },
   questionTitle: {
     color: SLIDE_COLORS.text,
@@ -1981,10 +2433,11 @@ const styles = StyleSheet.create({
   wrapChip: {
     minHeight: 38,
     borderRadius: 10,
-    paddingHorizontal: 11,
+    paddingHorizontal: 13,
     paddingVertical: 8,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   wrapChipDefault: {
     borderWidth: SLIDE_METRICS.defaultBorderWidth,
@@ -2009,16 +2462,15 @@ const styles = StyleSheet.create({
   wrapChipText: {
     fontSize: 13,
     lineHeight: 18,
+    letterSpacing: 0.15,
   },
   wrapChipTextDefault: {
     color: SLIDE_COLORS.textSecondary,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
-    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
   },
   wrapChipTextSelected: {
     color: SLIDE_COLORS.ink,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
-    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
   },
   dangerChipDefault: {
     borderWidth: SLIDE_METRICS.defaultBorderWidth,
@@ -2097,6 +2549,121 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
+  numericBoxTall: {
+    minHeight: 52,
+    fontSize: 20,
+  },
+  freqSingleRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  freqSingleBtn: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  durationChip: {
+    minHeight: 36,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  durationChipText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontVariant: ['tabular-nums'],
+  },
+  borderedCardCompact: {
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.sandBorder,
+    backgroundColor: SLIDE_COLORS.surface,
+    padding: 12,
+    gap: 8,
+  },
+  photoReusePlaceholder: {
+    width: 48,
+    height: 48,
+    borderRadius: 8,
+    backgroundColor: '#DDDAD2',
+  },
+  newPhotoOutlineBtn: {
+    minHeight: 48,
+    borderRadius: SLIDE_METRICS.radiusCard,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  newPhotoOutlineText: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  b7RowInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  b7RowLeft: {
+    flex: 1,
+    gap: 2,
+  },
+  b7CyclePill: {
+    minWidth: 66,
+    minHeight: 34,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  b7CyclePillTeal: {
+    backgroundColor: SLIDE_COLORS.surface,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.teal,
+  },
+  b7CyclePillInk: {
+    backgroundColor: SLIDE_COLORS.surface,
+    borderWidth: SLIDE_METRICS.selectedBorderWidth,
+    borderColor: SLIDE_COLORS.ink,
+  },
+  b7CyclePillNeutral: {
+    backgroundColor: SLIDE_COLORS.surface,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+  },
+  b7CyclePillText: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  b7CyclePillTextTeal: {
+    color: SLIDE_COLORS.teal,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  b7CyclePillTextInk: {
+    color: SLIDE_COLORS.ink,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+  },
+  b7CyclePillTextNeutral: {
+    color: SLIDE_COLORS.textMuted,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
+  },
   b7Subtitle: {
     color: SLIDE_COLORS.textMuted,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
@@ -2104,16 +2671,18 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   b7List: {
-    gap: 8,
+    gap: 7,
   },
   b7RowCard: {
+    minHeight: 50,
     borderRadius: SLIDE_METRICS.radiusCard,
     borderWidth: SLIDE_METRICS.defaultBorderWidth,
     borderColor: SLIDE_COLORS.sandBorder,
     backgroundColor: SLIDE_COLORS.surface,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 8,
+    paddingVertical: 9,
+    gap: 6,
+    justifyContent: 'center',
   },
   b7RowPrefilled: {
     backgroundColor: PREFILL_ROW_BG,

@@ -314,7 +314,6 @@ describe('AcuteSlideSectionRenderer (Slides 7–8)', () => {
       />,
     );
     expect(a1View.getByTestId('acute-slide-a1-section')).toBeTruthy();
-    expect(a1View.getByText('BA CẤP 2.1')).toBeTruthy();
     await fireEvent.press(
       a1View.getByTestId('question-CAP_A1_THOI_GIAN-option-2_days_ago'),
     );

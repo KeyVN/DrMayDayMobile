@@ -72,11 +72,6 @@ const ROW_CURRENT_STYLES: Record<'teal' | 'ink', ViewStyle> = {
   },
 };
 
-const STATUS_TEXT_STYLES: Record<'teal' | 'ink', TextStyle> = {
-  teal: { color: SLIDE_COLORS.tealDark },
-  ink: { color: SLIDE_COLORS.ink },
-};
-
 /**
  * Full-screen Slide section map view matching Slide 7 A.map (teal) and Slide 10 B.map (ink).
  * Reuses `SectionMapItem` so Wizard and custom section maps share one data contract.
@@ -117,11 +112,7 @@ export function SlideSectionMapView({
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      onRequestClose={onClose}
-    >
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View testID={testID} style={[styles.root, safeStyles.container]}>
         <ScrollView
           style={styles.flex}
@@ -142,24 +133,35 @@ export function SlideSectionMapView({
             {items.map(item => {
               const isCompleted = item.status === 'completed';
               const isCurrent = item.status === 'current';
-              const statusLabel = STATUS_LABELS[item.status];
+              const isDisabled = Boolean(item.disabled);
+              const statusLabel = isDisabled
+                ? 'Theo B.2'
+                : STATUS_LABELS[item.status];
+              const cleanTitle = item.title.replace(/^([AB]\.\d+)\.\s*/, '$1 ');
+              const numberLabel = item.displayNumber ?? item.index + 1;
 
               return (
                 <Pressable
                   key={item.id}
                   testID={`${testID}-item-${item.id}`}
+                  disabled={isDisabled}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: isCurrent }}
-                  accessibilityLabel={`${item.title}, ${statusLabel}`}
+                  accessibilityState={{
+                    selected: isCurrent,
+                    disabled: isDisabled,
+                  }}
+                  accessibilityLabel={`${cleanTitle}, ${statusLabel}`}
                   onPress={() => handleSelectItem(item.index)}
                   style={({ pressed }) => [
                     styles.row,
-                    isCompleted
+                    isDisabled
+                      ? styles.rowDisabled
+                      : isCompleted
                       ? ROW_COMPLETED_STYLES[tone]
                       : isCurrent
                       ? ROW_CURRENT_STYLES[tone]
                       : styles.rowPending,
-                    pressed ? styles.pressed : null,
+                    pressed && !isDisabled ? styles.pressed : null,
                   ]}
                 >
                   <View
@@ -168,15 +170,17 @@ export function SlideSectionMapView({
                     }
                     style={[
                       styles.circle,
-                      isCompleted || isCurrent
+                      isDisabled
+                        ? styles.circlePending
+                        : isCompleted || isCurrent
                         ? SOLID_BG_STYLES[tone]
                         : styles.circlePending,
                     ]}
                   >
-                    {isCompleted ? (
+                    {isCompleted && !isDisabled ? (
                       <AppIcon
                         name="check"
-                        size={14}
+                        size={13}
                         color={SLIDE_COLORS.onSolid}
                         strokeWidth={2.5}
                       />
@@ -184,36 +188,25 @@ export function SlideSectionMapView({
                       <Text
                         style={[
                           styles.circleText,
-                          isCurrent
+                          isCurrent && !isDisabled
                             ? styles.circleTextActive
                             : styles.circleTextPending,
                         ]}
                       >
-                        {item.index + 1}
+                        {numberLabel}
                       </Text>
                     )}
                   </View>
 
                   <Text
-                    numberOfLines={2}
+                    numberOfLines={1}
                     style={[
                       styles.itemTitle,
                       isCurrent || isCompleted ? styles.itemTitleStrong : null,
+                      isDisabled ? styles.itemTitleDisabled : null,
                     ]}
                   >
-                    {item.title}
-                  </Text>
-
-                  <Text
-                    testID={`${testID}-status-${item.id}`}
-                    style={[
-                      styles.statusLabel,
-                      isCompleted || isCurrent
-                        ? STATUS_TEXT_STYLES[tone]
-                        : styles.statusLabelPending,
-                    ]}
-                  >
-                    {statusLabel}
+                    {cleanTitle}
                   </Text>
                 </Pressable>
               );
@@ -250,11 +243,11 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: SLIDE_METRICS.screenPaddingX,
-    paddingTop: 20,
-    paddingBottom: 24,
+    paddingTop: 14,
+    paddingBottom: 18,
   },
   header: {
-    marginBottom: 16,
+    marginBottom: 12,
   },
   eyebrow: {
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
@@ -263,7 +256,7 @@ const styles = StyleSheet.create({
     lineHeight: SLIDE_TYPOGRAPHY.eyebrow.lineHeight,
     letterSpacing: SLIDE_TYPOGRAPHY.eyebrow.letterSpacing,
     textTransform: 'uppercase',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   title: {
     color: SLIDE_COLORS.text,
@@ -276,31 +269,37 @@ const styles = StyleSheet.create({
     color: SLIDE_COLORS.textMuted,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.regular,
-    fontSize: SLIDE_TYPOGRAPHY.body.fontSize,
-    lineHeight: SLIDE_TYPOGRAPHY.body.lineHeight,
-    marginTop: 6,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 4,
   },
   list: {
-    gap: 10,
+    gap: 7,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: SLIDE_METRICS.touchMin,
+    minHeight: 46,
     borderRadius: SLIDE_METRICS.radiusCard,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 10,
   },
   rowPending: {
     backgroundColor: SLIDE_COLORS.surface,
     borderColor: SLIDE_COLORS.border,
     borderWidth: SLIDE_METRICS.defaultBorderWidth,
   },
+  rowDisabled: {
+    backgroundColor: SLIDE_COLORS.surfaceMuted,
+    borderColor: SLIDE_COLORS.border,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    opacity: 0.48,
+  },
   circle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -308,8 +307,8 @@ const styles = StyleSheet.create({
     backgroundColor: SLIDE_COLORS.sand,
   },
   circleText: {
-    fontSize: 13,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 15,
     fontVariant: ['tabular-nums'],
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
@@ -325,26 +324,19 @@ const styles = StyleSheet.create({
     color: SLIDE_COLORS.text,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
-    fontSize: SLIDE_TYPOGRAPHY.optionLabel.fontSize,
-    lineHeight: SLIDE_TYPOGRAPHY.optionLabel.lineHeight,
+    fontSize: 14,
+    lineHeight: 19,
   },
   itemTitleStrong: {
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
   },
-  statusLabel: {
-    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
-    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
-    fontSize: 11,
-    lineHeight: 14,
-    flexShrink: 0,
-  },
-  statusLabelPending: {
+  itemTitleDisabled: {
     color: SLIDE_COLORS.textMuted,
   },
   footer: {
     paddingHorizontal: SLIDE_METRICS.screenPaddingX,
-    paddingTop: 12,
+    paddingTop: 10,
     backgroundColor: SLIDE_COLORS.background,
     borderTopWidth: 1,
     borderTopColor: SLIDE_COLORS.divider,

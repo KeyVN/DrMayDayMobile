@@ -78,31 +78,29 @@ describe('OrganThreeTierSection', () => {
     sec => sec.id === 'aa-sec-a3',
   )!;
 
-  it('renders A.2 skin section with Tier 1 and Tier 3 only and omits empty Tier 2', async () => {
+  it('renders A.2 skin section with Tier 1 and Tier 3 only, hides redundant Slide Mode labels, and omits empty Tier 2', async () => {
     const screen = await renderSection({
       section: skinSection,
       questions: skinSection.questions,
       answers: {},
     });
 
-    expect(screen.getByTestId('organ-three-tier-system-badge')).toBeTruthy();
-    expect(screen.getByText('Nhóm cơ quan: Da')).toBeTruthy();
+    expect(screen.queryByTestId('organ-three-tier-system-badge')).toBeNull();
+    expect(
+      screen.queryByTestId('organ-tier-title-current_symptoms'),
+    ).toBeNull();
     expect(screen.getByTestId('organ-tier-card-current_symptoms')).toBeTruthy();
     expect(screen.queryByTestId('organ-tier-card-related_history')).toBeNull();
     expect(
       screen.getByTestId('organ-tier-card-compared_to_baseline'),
     ).toBeTruthy();
     expect(
-      screen.getByTestId('organ-tier-title-current_symptoms'),
-    ).toHaveTextContent('Tầng 1 · Triệu chứng đợt này');
-    expect(
-      screen.getByTestId('organ-tier-title-compared_to_baseline'),
-    ).toHaveTextContent('Tầng 3 · So với thường ngày');
-    expect(screen.queryByTestId('organ-three-tier-red-alert-banner')).toBeNull();
+      screen.queryByTestId('organ-three-tier-red-alert-banner'),
+    ).toBeNull();
     await screen.unmount();
   });
 
-  it('renders all 3 tiers for A.3 respiratory section and triggers onRedAlertTrigger for checkbox red alert values', async () => {
+  it('renders all 3 tiers for A.3 respiratory section and triggers onRedAlertTrigger via compact tappable alert box', async () => {
     const onRedAlertTrigger = jest.fn();
     const answers: Record<string, DynamicFormAnswerValue> = {
       [ACUTE_A_QUESTION_IDS.a3RespiratorySymptoms]: {
@@ -118,7 +116,6 @@ describe('OrganThreeTierSection', () => {
       onRedAlertTrigger,
     });
 
-    expect(screen.getByText('Nhóm cơ quan: Hô hấp')).toBeTruthy();
     expect(screen.getByTestId('organ-tier-card-current_symptoms')).toBeTruthy();
     expect(screen.getByTestId('organ-tier-card-related_history')).toBeTruthy();
     expect(
@@ -132,7 +129,9 @@ describe('OrganThreeTierSection', () => {
       screen.getByTestId('organ-three-tier-red-alert-message'),
     ).toHaveTextContent(/Khó thở/);
 
-    await fireEvent.press(screen.getByTestId('organ-three-tier-red-alert-btn'));
+    await fireEvent.press(
+      screen.getByTestId('organ-three-tier-red-alert-banner'),
+    );
     expect(onRedAlertTrigger).toHaveBeenCalledTimes(1);
     expect(onRedAlertTrigger).toHaveBeenCalledWith(
       'Cảnh báo đỏ (Hô hấp): Khó thở',
@@ -216,11 +215,11 @@ describe('OrganThreeTierSection', () => {
       },
     });
 
-    expect(screen.queryByTestId('organ-three-tier-red-alert-banner')).toBeNull();
-    expect(screen.getByTestId('organ-tier-ungrouped')).toBeTruthy();
     expect(
-      screen.getByTestId('question-card-q-ungrouped-note'),
-    ).toBeTruthy();
+      screen.queryByTestId('organ-three-tier-red-alert-banner'),
+    ).toBeNull();
+    expect(screen.getByTestId('organ-tier-ungrouped')).toBeTruthy();
+    expect(screen.getByTestId('question-card-q-ungrouped-note')).toBeTruthy();
     await screen.unmount();
   });
 
@@ -326,7 +325,9 @@ describe('OrganThreeTierSection', () => {
       expect(
         view.getByTestId('organ-three-tier-red-alert-message'),
       ).toHaveTextContent(new RegExp(expectedLabel));
-      await fireEvent.press(view.getByTestId('organ-three-tier-red-alert-btn'));
+      await fireEvent.press(
+        view.getByTestId('organ-three-tier-red-alert-banner'),
+      );
       expect(onRedAlertTrigger).toHaveBeenCalledWith(
         `Cảnh báo đỏ (A.3. Hô hấp): ${expectedLabel}`,
       );

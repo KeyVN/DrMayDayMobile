@@ -103,25 +103,25 @@ describe('RiskWarningScreeningScreen', () => {
 
     expect(screen.getByTestId('risk-warning-high-card')).toBeTruthy();
     expect(screen.getByText('HỆ THỐNG TỰ ĐỘNG ĐÁNH GIÁ')).toBeTruthy();
-    expect(screen.getByText('AUTO')).toBeTruthy();
+    expect(screen.queryByText('AUTO')).toBeNull();
     expect(screen.getByText('Bạn có yếu tố nguy cơ cao')).toBeTruthy();
     expect(screen.getByText('CĂN CỨ CẢNH BÁO')).toBeTruthy();
-    expect(screen.getByTestId('risk-warning-level-badge')).toHaveTextContent(
-      'Nguy cơ cao',
+    expect(screen.getByTestId('risk-warning-open-branches-button')).toHaveStyle(
+      {
+        backgroundColor: '#C8402F',
+      },
     );
-    expect(
-      screen.getByTestId('risk-warning-open-branches-button'),
-    ).toHaveStyle({
-      backgroundColor: '#C8402F',
-    });
-    expect(
-      screen.getByTestId('risk-warning-reasons-count-badge'),
-    ).toHaveTextContent('3 yếu tố');
-    expect(screen.getByText(/Dr Mày Đay phát hiện 3 căn cứ/)).toBeTruthy();
+    expect(screen.queryByTestId('risk-warning-reasons-count-badge')).toBeNull();
     expect(screen.getByTestId('risk-warning-reasons-card')).toBeTruthy();
-    expect(screen.getByTestId('risk-reason-item-anaphylaxis_history')).toBeTruthy();
-    expect(screen.getByTestId('risk-reason-item-high_risk_comorbidity')).toBeTruthy();
-    expect(screen.getByTestId('risk-reason-item-photo_worsening_rapidly')).toBeTruthy();
+    expect(
+      screen.getByTestId('risk-reason-item-anaphylaxis_history'),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId('risk-reason-item-high_risk_comorbidity'),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId('risk-reason-item-photo_worsening_rapidly'),
+    ).toBeTruthy();
     expect(screen.getByText(RISK_ASSESSMENT_DISCLAIMER)).toBeTruthy();
 
     await waitFor(() => {
@@ -197,7 +197,9 @@ describe('RiskWarningScreeningScreen', () => {
       buildGoogleMapsSearchUrl('15A Phương Mai, Hà Nội'),
     );
 
-    await fireEvent.press(screen.getByTestId('nearest-branch-search-map-button'));
+    await fireEvent.press(
+      screen.getByTestId('nearest-branch-search-map-button'),
+    );
     expect(openUrlSpy).toHaveBeenCalledWith(
       buildGoogleMapsSearchUrl(DEFAULT_NEAREST_FACILITY_QUERY),
     );
@@ -232,7 +234,9 @@ describe('RiskWarningScreeningScreen', () => {
       expect(screen.getByTestId('nearest-branch-load-error')).toBeTruthy();
     });
 
-    await fireEvent.press(screen.getByTestId('nearest-branch-search-map-button'));
+    await fireEvent.press(
+      screen.getByTestId('nearest-branch-search-map-button'),
+    );
 
     await waitFor(() => {
       expect(openUrlSpy).toHaveBeenCalledWith(
@@ -257,9 +261,7 @@ describe('RiskWarningScreeningScreen', () => {
     );
 
     expect(screen.getByTestId('risk-warning-standard-card')).toBeTruthy();
-    expect(screen.getByTestId('risk-warning-level-badge')).toHaveTextContent(
-      'Nguy cơ thông thường',
-    );
+    expect(screen.getByText('Chưa ghi nhận yếu tố nguy cơ cao')).toBeTruthy();
     expect(
       screen.getByText(/Từ thông tin sàng lọc trên Dr Mày Đay/),
     ).toBeTruthy();

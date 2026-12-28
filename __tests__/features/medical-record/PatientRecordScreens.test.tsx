@@ -583,26 +583,21 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByTestId('create-record-prefill-banner')).toBeTruthy();
+        expect(screen.getByTestId('dynamic-form-wizard')).toBeTruthy();
       });
 
-      expect(
-        screen.getByText(
-          'Đã điền sẵn 7 mục từ bước sàng lọc (Bước 3: ảnh & yếu tố dị ứng) — bạn có thể kiểm tra hoặc chỉnh sửa trước khi nộp.',
-        ),
-      ).toBeTruthy();
+      // Slide Mode omits top AlertBox banner (prefill shown inline on B.3a & B.7 rows)
+      expect(screen.queryByTestId('create-record-prefill-banner')).toBeNull();
 
-      // Draft override ('no') must beat Step 3 prefill ('yes'), while untouched prefill detail remains.
+      // Draft override ('no') must beat Step 3 prefill ('yes') on compact B.7 cycle pill
       expect(
         screen.getByTestId(
-          `question-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}-option-no`,
-        ).props.accessibilityState?.selected,
-      ).toBe(true);
-      expect(
-        screen.getByTestId(
-          `question-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}-option-yes`,
-        ).props.accessibilityState?.selected,
-      ).toBe(false);
+          `chronic-b7-cycle-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}`,
+        ).props.accessibilityLabel,
+      ).toContain('Không');
+
+      // Tap B.7 allergy row text to expand inline detail input showing Step 3 food prefill
+      await fireEvent.press(screen.getByText('Tiền sử dị ứng thuốc / thức ăn'));
       expect(
         screen.getByTestId(
           `question-input-${CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergyDetail}`,

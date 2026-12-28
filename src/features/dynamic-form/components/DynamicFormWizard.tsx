@@ -39,6 +39,7 @@ import {
   SLIDE_COLORS,
   SLIDE_METRICS,
   SLIDE_TYPOGRAPHY,
+  SlidePillBadge,
   SlideSectionMapView,
 } from '../../patient-screening/ui';
 import {
@@ -47,15 +48,25 @@ import {
   stripHiddenAnswers,
   type DynamicFormAction,
 } from '../engine/answerReducer';
-import { validateForm, validateSection } from '../engine/formValidator';
+import {
+  validateForm,
+  validateQuestion,
+  validateSection,
+} from '../engine/formValidator';
 import {
   buildQuestionsMap,
+  filterSectionsByRole,
   filterVisibleSections,
   getVisibleQuestionsForSection,
   isSectionReadOnlyForRole,
 } from '../engine/visibilityEngine';
 import { AcuteSlideSectionRenderer } from './AcuteSlideSectionRenderer';
-import { ChronicSlideSectionRenderer } from './ChronicSlideSectionRenderer';
+import {
+  CHRONIC_B3_SUBSTEP_QUESTION_IDS,
+  CHRONIC_B4_SUBSTEP_QUESTION_IDS,
+  ChronicSlideSectionRenderer,
+  getChronicSubStepCount,
+} from './ChronicSlideSectionRenderer';
 import {
   detectRedAlertMatch,
   OrganThreeTierSection,
@@ -91,7 +102,31 @@ export interface DynamicFormWizardComponentProps
     currentStep: number;
   }) => void;
   onClearDraft?: () => void;
+  /** Optional handler invoked when tapping back from step 0 on A.1 / B.1 split footer. */
+  onExitBack?: () => void;
 }
+
+const SLIDE_EYEBROW_LABELS: Record<string, string> = {
+  'A.1': 'A.1 THỜI GIAN DIỄN BIẾN',
+  'A.2': 'A.2 DA · 1 / 3',
+  'A.3': 'A.3 HÔ HẤP',
+  'A.4': 'A.4 TUẦN HOÀN',
+  'A.5': 'A.5 TIÊU HOÁ',
+  'A.6': 'A.6 NHIỄM TRÙNG GẦN ĐÂY',
+  'A.7': 'A.7 ĐIỀU TRỊ ĐÃ DÙNG',
+  'A.8': 'A.8 TIỀN SỬ BẢN THÂN',
+  'A.9': 'A.9 TIỀN SỬ GIA ĐÌNH',
+  'B.1': 'B.1 CHẨN ĐOÁN TRƯỚC ĐÓ',
+  'B.2': 'B.2 THỜI GIAN & BIỂU HIỆN',
+  'B.5': 'B.5 CÁC ĐỢT TRƯỚC ĐÂY',
+  'B.6': 'B.6 THUỐC ĐÃ DÙNG',
+  'B.7': 'B.7 TIỀN SỬ BẢN THÂN',
+  'B.8': 'B.8 TIỀN SỬ GIA ĐÌNH',
+  'B.9': 'B.9 TUÂN THỦ & ĐÁP ỨNG',
+  'B.10': 'B.10 ẢNH THEO DÕI TÁI KHÁM',
+};
+
+const BRANCH_SECTION_CODE_RE = /^[AB]\.(?:[1-9]|10)$/;
 
 const DEFAULT_DRAFT_DEBOUNCE_MS = 400;
 
@@ -145,6 +180,7 @@ export function DynamicFormWizard({
   onDraftChange,
   onDraftSave,
   onClearDraft,
+  onExitBack,
   onRedAlertTrigger,
 }: DynamicFormWizardComponentProps): React.JSX.Element {
   const theme = useTheme();
@@ -181,6 +217,7 @@ export function DynamicFormWizard({
       ? Math.floor(initialDraft.currentStep)
       : 0,
   );
+  const [subStepIndex, setSubStepIndex] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isMapOpen, setIsMapOpen] = useState(false);
   const themedStyles = useMemo(() => createMapButtonStyles(theme), [theme]);
@@ -239,6 +276,27 @@ export function DynamicFormWizard({
     );
   }, [currentSection, questionsById, state.answers]);
 
+  const currentSectionCodeMatch = currentSection
+    ? /^([A-Z]\.(\d+))(?:\.\s*|\s+)/.exec(currentSection.title.trim())
+    : null;
+  const currentSectionCode = currentSectionCodeMatch?.[1] ?? null;
+  const currentSectionCodeNumber = currentSectionCodeMatch
+    ? Number(currentSectionCodeMatch[2])
+    : null;
+  const isBranchSlideSection = Boolean(
+    isSlideMode &&
+      currentSectionCode &&
+      BRANCH_SECTION_CODE_RE.test(currentSectionCode),
+  );
+  const subStepCount =
+    isSlideMode && resolvedSlideTone === 'ink' && currentSection
+      ? getChronicSubStepCount(currentSection)
+      : 1;
+  const safeSubStepIndex = Math.min(
+    Math.max(0, subStepIndex),
+    Math.max(0, subStepCount - 1),
+  );
+
   const clearPendingDraftTimer = useCallback(() => {
     if (draftTimerRef.current) {
       clearTimeout(draftTimerRef.current);
@@ -289,6 +347,7 @@ export function DynamicFormWizard({
     isDraftDirtyRef.current = false;
     dispatch({ type: 'RESET_ANSWERS' });
     setStepIndex(0);
+    setSubStepIndex(0);
     setErrors({});
     scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
     onClearDraft?.();
@@ -367,6 +426,43 @@ export function DynamicFormWizard({
     if (!currentSection) {
       return;
     }
+    if (subStepCount > 1 && safeSubStepIndex < subStepCount - 1) {
+      if (!isCurrentSectionReadOnly) {
+        const subStepIds =
+          currentSection.id === 'cb-sec-b3'
+            ? CHRONIC_B3_SUBSTEP_QUESTION_IDS[safeSubStepIndex] ?? []
+            : currentSection.id === 'cb-sec-b4'
+            ? CHRONIC_B4_SUBSTEP_QUESTION_IDS[safeSubStepIndex] ?? []
+            : [];
+        const subIdSet = new Set<string>(subStepIds);
+        const subErrors: Record<string, string> = {};
+        const hasThroat =
+          currentSection.id === 'cb-sec-b4' &&
+          (state.answers['cb-b4-locations']?.answer_value ?? '').includes(
+            'throat_larynx',
+          );
+        for (const question of visibleQuestions) {
+          if (!subIdSet.has(question.id)) {
+            continue;
+          }
+          if (question.id === 'cb-b4-airway-symptoms' && !hasThroat) {
+            continue;
+          }
+          const result = validateQuestion(question, state.answers[question.id]);
+          if (!result.valid && result.message) {
+            subErrors[question.id] = result.message;
+          }
+        }
+        if (Object.keys(subErrors).length > 0) {
+          setErrors(prev => ({ ...prev, ...subErrors }));
+          return;
+        }
+      }
+      setSubStepIndex(safeSubStepIndex + 1);
+      scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
+      return;
+    }
+
     const validation = validateSection(
       currentSection,
       questionsById,
@@ -376,33 +472,65 @@ export function DynamicFormWizard({
       allowEditPatientSections,
     );
     if (!validation.isValid) {
-      setErrors(prev => ({ ...prev, ...validation.errors }));
-      return;
+      // On B.4 final sub-step, skip hidden airway requirement if throat_larynx isn't checked
+      const filteredErrors = { ...validation.errors };
+      if (
+        isSlideMode &&
+        currentSection.id === 'cb-sec-b4' &&
+        !(state.answers['cb-b4-locations']?.answer_value ?? '').includes(
+          'throat_larynx',
+        )
+      ) {
+        delete filteredErrors['cb-b4-airway-symptoms'];
+      }
+      if (Object.keys(filteredErrors).length > 0) {
+        setErrors(prev => ({ ...prev, ...filteredErrors }));
+        return;
+      }
     }
     isDraftDirtyRef.current = true;
     setStepIndex(
       Math.min(safeStepIndex + 1, Math.max(0, visibleSections.length - 1)),
     );
+    setSubStepIndex(0);
     scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
   }, [
     allowEditPatientSections,
     currentSection,
+    isCurrentSectionReadOnly,
+    isSlideMode,
     questionsById,
     readOnly,
     role,
     safeStepIndex,
+    safeSubStepIndex,
     state.answers,
+    subStepCount,
+    visibleQuestions,
     visibleSections.length,
   ]);
 
   const handlePreviousStep = useCallback(() => {
+    if (safeSubStepIndex > 0) {
+      setSubStepIndex(safeSubStepIndex - 1);
+      scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
+      return;
+    }
+    if (safeStepIndex === 0 && onExitBack) {
+      onExitBack();
+      return;
+    }
     isDraftDirtyRef.current = true;
     setStepIndex(Math.max(0, safeStepIndex - 1));
+    setSubStepIndex(0);
     scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
-  }, [safeStepIndex]);
+  }, [onExitBack, safeStepIndex, safeSubStepIndex]);
 
   const handleSelectSection = useCallback(
     (targetIndex: number) => {
+      if (targetIndex < 0) {
+        return;
+      }
       const clamped = Math.min(
         Math.max(0, targetIndex),
         Math.max(0, visibleSections.length - 1),
@@ -411,6 +539,7 @@ export function DynamicFormWizard({
         isDraftDirtyRef.current = true;
       }
       setStepIndex(clamped);
+      setSubStepIndex(0);
       scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
     },
     [readOnly, safeStepIndex, visibleSections.length],
@@ -497,11 +626,48 @@ export function DynamicFormWizard({
     template,
   ]);
 
+  const chronicAllMapItems = useMemo<SectionMapItem[]>(() => {
+    if (!(isSlideMode && resolvedSlideTone === 'ink')) {
+      return sectionMapItems;
+    }
+    const allRoleSections = filterSectionsByRole(template.sections, role);
+    const statusById = new Map(sectionMapItems.map(item => [item.id, item]));
+    return allRoleSections.map((section, idx) => {
+      const visibleMatch = statusById.get(section.id);
+      if (visibleMatch) {
+        return {
+          ...visibleMatch,
+          displayNumber: idx + 1,
+        };
+      }
+      return {
+        id: section.id,
+        index: -1,
+        displayNumber: idx + 1,
+        title: section.title,
+        status: 'pending' as SectionMapItemStatus,
+        disabled: true,
+      };
+    });
+  }, [
+    isSlideMode,
+    resolvedSlideTone,
+    role,
+    sectionMapItems,
+    template.sections,
+  ]);
+
   const isEmpty = visibleSections.length === 0 || !currentSection;
-  const isFirstStep = safeStepIndex === 0;
-  const isLastStep = safeStepIndex >= Math.max(visibleSections.length - 1, 0);
+  const isFirstStep = safeStepIndex === 0 && safeSubStepIndex === 0;
+  const isLastStep =
+    safeStepIndex >= Math.max(visibleSections.length - 1, 0) &&
+    safeSubStepIndex >= Math.max(subStepCount - 1, 0);
+  const progressFraction =
+    (safeStepIndex +
+      (subStepCount > 1 ? (safeSubStepIndex + 1) / subStepCount : 1)) /
+    Math.max(visibleSections.length, 1);
   const progressPercent = `${Math.round(
-    ((safeStepIndex + 1) / Math.max(visibleSections.length, 1)) * 100,
+    Math.min(1, progressFraction) * 100,
   )}%` as const;
   const progressWidthStyle = useMemo(
     () =>
@@ -513,36 +679,74 @@ export function DynamicFormWizard({
     [progressPercent],
   );
 
-  const showPrevButton = !isEmpty && !isFirstStep;
+  const isSplitBackSection =
+    isBranchSlideSection &&
+    (currentSectionCode === 'A.1' || currentSectionCode === 'B.1');
+  const showFooterBackButton = isSlideMode
+    ? isSplitBackSection
+      ? true
+      : !isBranchSlideSection && !isEmpty && !isFirstStep
+    : !isEmpty && !isFirstStep;
+  const showHeaderBackButton = Boolean(
+    isBranchSlideSection && !isSplitBackSection && !isEmpty && !isFirstStep,
+  );
   const showActionButton = !isEmpty && (!isLastStep || !readOnly);
-  const showFooter = showPrevButton || showActionButton;
+  const showFooter = showFooterBackButton || showActionButton;
   const showMapButton = !isEmpty && visibleSections.length > 1;
   const formattedDraftTime = formatDraftTime(
     draftUpdatedAt ?? initialDraft?.updatedAt,
   );
   const showDraftBar = !readOnly && Boolean(formattedDraftTime);
 
-  const currentSectionCodeMatch = currentSection
-    ? /^([A-Z]\.(\d+))(?:\.\s*|\s+)/.exec(currentSection.title.trim())
-    : null;
-  const currentSectionCode = currentSectionCodeMatch?.[1] ?? null;
-  const currentSectionCodeNumber = currentSectionCodeMatch
-    ? Number(currentSectionCodeMatch[2])
-    : null;
   const hasStepCodeMismatch =
     currentSectionCode !== null &&
     currentSectionCodeNumber !== null &&
     currentSectionCodeNumber !== safeStepIndex + 1;
-  const stepIndicatorText = hasStepCodeMismatch
-    ? `Bước ${safeStepIndex + 1} / ${
-        visibleSections.length
-      } · ${currentSectionCode}`
-    : `Bước ${safeStepIndex + 1} / ${visibleSections.length}`;
-  const stepIndicatorAccessibilityLabel = hasStepCodeMismatch
-    ? `Bước ${safeStepIndex + 1} trên ${
-        visibleSections.length
-      }, mục ${currentSectionCode}`
-    : `Bước ${safeStepIndex + 1} trên ${visibleSections.length}`;
+  const slideEyebrowText = (() => {
+    if (!isBranchSlideSection || !currentSectionCode) {
+      return null;
+    }
+    if (currentSectionCode === 'B.3') {
+      return `B.3 SẨN PHÙ · ${safeSubStepIndex + 1} / ${subStepCount}`;
+    }
+    if (currentSectionCode === 'B.4') {
+      return `B.4 PHÙ MẠCH · ${safeSubStepIndex + 1} / ${subStepCount}`;
+    }
+    return SLIDE_EYEBROW_LABELS[currentSectionCode] ?? currentSectionCode;
+  })();
+  const slideRightBadge = (() => {
+    if (!isBranchSlideSection || !currentSectionCode) {
+      return null;
+    }
+    if (currentSectionCode === 'A.1') {
+      return <SlidePillBadge label="BA CẤP 2.1" variant="neutral" />;
+    }
+    if (currentSectionCode === 'B.1') {
+      return <SlidePillBadge label="BA MẠN A2" variant="chronic" />;
+    }
+    if (currentSectionCode === 'B.3' && safeSubStepIndex === 2) {
+      return <SlidePillBadge label="MA TRẬN" variant="chronic" />;
+    }
+    return null;
+  })();
+  const showSlideFullTitle =
+    !isBranchSlideSection ||
+    currentSectionCode === 'B.9' ||
+    currentSectionCode === 'B.10';
+  const stepIndicatorText =
+    slideEyebrowText ??
+    (hasStepCodeMismatch
+      ? `Bước ${safeStepIndex + 1} / ${
+          visibleSections.length
+        } · ${currentSectionCode}`
+      : `Bước ${safeStepIndex + 1} / ${visibleSections.length}`);
+  const stepIndicatorAccessibilityLabel =
+    slideEyebrowText ??
+    (hasStepCodeMismatch
+      ? `Bước ${safeStepIndex + 1} trên ${
+          visibleSections.length
+        }, mục ${currentSectionCode}`
+      : `Bước ${safeStepIndex + 1} trên ${visibleSections.length}`);
 
   const fallbackRedAlertMatch = useMemo(() => {
     if (!currentSection || currentSection.layout_variant === 'organ_3tier') {
@@ -630,7 +834,13 @@ export function DynamicFormWizard({
       />
 
       <View
-        style={isSlideMode ? styles.slideStepHeader : themedStyles.stepHeader}
+        style={
+          isSlideMode
+            ? isBranchSlideSection && !showSlideFullTitle
+              ? styles.slideStepHeaderCompact
+              : styles.slideStepHeader
+            : themedStyles.stepHeader
+        }
       >
         <View
           testID="dynamic-form-progress-track"
@@ -657,60 +867,85 @@ export function DynamicFormWizard({
             isSlideMode ? styles.slideStepMetaRow : null,
           ]}
         >
-          <Text
-            testID="dynamic-form-step-indicator"
-            numberOfLines={1}
-            accessibilityLabel={stepIndicatorAccessibilityLabel}
-            style={
-              isSlideMode
-                ? resolvedSlideTone === 'ink'
-                  ? styles.slideStepIndicatorInk
-                  : styles.slideStepIndicatorTeal
-                : themedStyles.stepIndicator
-            }
-          >
-            {stepIndicatorText}
-          </Text>
-          {showMapButton ? (
-            <Pressable
-              testID="dynamic-form-map-btn"
-              accessibilityRole="button"
-              accessibilityLabel="Mở bản đồ phần câu hỏi"
-              onPress={() => setIsMapOpen(true)}
-              style={({ pressed }) => [
+          <View style={styles.eyebrowLeftGroup}>
+            {showHeaderBackButton ? (
+              <Pressable
+                testID="dynamic-form-prev-btn"
+                accessibilityRole="button"
+                accessibilityLabel="Quay lại"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={handlePreviousStep}
+                style={({ pressed }) => [
+                  styles.slideHeaderBackBtn,
+                  pressed ? styles.slidePressed : null,
+                ]}
+              >
+                <Text style={styles.slideHeaderBackArrow}>←</Text>
+              </Pressable>
+            ) : null}
+            <Text
+              testID="dynamic-form-step-indicator"
+              numberOfLines={1}
+              accessibilityLabel={stepIndicatorAccessibilityLabel}
+              style={
                 isSlideMode
                   ? resolvedSlideTone === 'ink'
-                    ? styles.slideMapButtonInk
-                    : styles.slideMapButtonTeal
-                  : themedStyles.mapButton,
-                pressed ? themedStyles.mapButtonPressed : null,
-              ]}
+                    ? styles.slideStepIndicatorInk
+                    : styles.slideStepIndicatorTeal
+                  : themedStyles.stepIndicator
+              }
             >
-              <AppIcon
-                name="layers"
-                size={15}
-                color={
+              {stepIndicatorText}
+            </Text>
+          </View>
+          <View style={styles.eyebrowRightGroup}>
+            {slideRightBadge}
+            {showMapButton ? (
+              <Pressable
+                testID="dynamic-form-map-btn"
+                accessibilityRole="button"
+                accessibilityLabel="Mở bản đồ phần câu hỏi"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                onPress={() => setIsMapOpen(true)}
+                style={({ pressed }) => [
                   isSlideMode
-                    ? resolvedSlideTone === 'ink'
-                      ? SLIDE_COLORS.ink
-                      : SLIDE_COLORS.tealDark
-                    : theme.colors.primary
-                }
-              />
-              <Text
-                numberOfLines={1}
-                style={
-                  isSlideMode
-                    ? resolvedSlideTone === 'ink'
-                      ? styles.slideMapButtonLabelInk
-                      : styles.slideMapButtonLabelTeal
-                    : themedStyles.mapButtonLabel
-                }
+                    ? isBranchSlideSection
+                      ? styles.slideMapIconButton
+                      : resolvedSlideTone === 'ink'
+                      ? styles.slideMapButtonInk
+                      : styles.slideMapButtonTeal
+                    : themedStyles.mapButton,
+                  pressed ? themedStyles.mapButtonPressed : null,
+                ]}
               >
-                Bản đồ phần
-              </Text>
-            </Pressable>
-          ) : null}
+                <AppIcon
+                  name="layers"
+                  size={15}
+                  color={
+                    isSlideMode
+                      ? resolvedSlideTone === 'ink'
+                        ? SLIDE_COLORS.ink
+                        : SLIDE_COLORS.tealDark
+                      : theme.colors.primary
+                  }
+                />
+                {!isBranchSlideSection ? (
+                  <Text
+                    numberOfLines={1}
+                    style={
+                      isSlideMode
+                        ? resolvedSlideTone === 'ink'
+                          ? styles.slideMapButtonLabelInk
+                          : styles.slideMapButtonLabelTeal
+                        : themedStyles.mapButtonLabel
+                    }
+                  >
+                    Bản đồ phần
+                  </Text>
+                ) : null}
+              </Pressable>
+            ) : null}
+          </View>
         </View>
         {showDraftBar && !isSlideMode ? (
           <View style={themedStyles.draftMetaRow}>
@@ -737,25 +972,31 @@ export function DynamicFormWizard({
             ) : null}
           </View>
         ) : null}
-        <Text
-          testID="dynamic-form-section-title"
-          numberOfLines={2}
-          style={
-            isSlideMode ? styles.slideSectionTitle : themedStyles.sectionTitle
-          }
-        >
-          {currentSection.title}
-        </Text>
-        {currentSection.description ? (
-          <Text
-            style={
-              isSlideMode
-                ? styles.slideSectionDescription
-                : themedStyles.sectionDescription
-            }
-          >
-            {currentSection.description}
-          </Text>
+        {showSlideFullTitle ? (
+          <>
+            <Text
+              testID="dynamic-form-section-title"
+              numberOfLines={2}
+              style={
+                isSlideMode
+                  ? styles.slideSectionTitle
+                  : themedStyles.sectionTitle
+              }
+            >
+              {currentSection.title}
+            </Text>
+            {currentSection.description ? (
+              <Text
+                style={
+                  isSlideMode
+                    ? styles.slideSectionDescription
+                    : themedStyles.sectionDescription
+                }
+              >
+                {currentSection.description}
+              </Text>
+            ) : null}
+          </>
         ) : null}
         {role === 'doctor' &&
         currentSection.filled_by === 'patient' &&
@@ -779,6 +1020,7 @@ export function DynamicFormWizard({
             isOffline={isOffline}
             medicalRecordId={medicalRecordId}
             prefilledQuestionIds={prefilledQuestionIds}
+            subStepIndex={safeSubStepIndex}
             errors={errors}
             onTextChange={handleTextChange}
             onRadioSelect={handleRadioSelect}
@@ -833,7 +1075,7 @@ export function DynamicFormWizard({
       >
         {isSlideMode ? (
           <>
-            {showPrevButton ? (
+            {showFooterBackButton ? (
               <Pressable
                 testID="dynamic-form-prev-btn"
                 accessibilityRole="button"
@@ -909,7 +1151,7 @@ export function DynamicFormWizard({
           </>
         ) : (
           <>
-            {showPrevButton ? (
+            {showFooterBackButton ? (
               <LargeButton
                 testID="dynamic-form-prev-btn"
                 label="Quay lại"
@@ -954,10 +1196,26 @@ export function DynamicFormWizard({
             ? 'BỆNH ÁN MẠN TÍNH'
             : 'BỆNH ÁN MÀY ĐAY CẤP'
         }
-        title={`${visibleSections.length} phần khai báo`}
-        subtitle="Bạn có thể dừng giữa chừng, app lưu tự động."
-        items={sectionMapItems}
-        ctaLabel={`Tiếp tục phần ${currentSectionCode ?? safeStepIndex + 1}`}
+        title={
+          resolvedSlideTone === 'ink'
+            ? `${chronicAllMapItems.length} mục khai báo`
+            : `${visibleSections.length} phần khai báo`
+        }
+        subtitle={
+          resolvedSlideTone === 'ink'
+            ? 'B.3 và B.4 chỉ hiện theo biểu hiện bạn chọn ở B.2.'
+            : 'Bạn có thể dừng giữa chừng, app lưu tự động.'
+        }
+        items={
+          resolvedSlideTone === 'ink' ? chronicAllMapItems : sectionMapItems
+        }
+        ctaLabel={
+          resolvedSlideTone === 'ink'
+            ? safeStepIndex === 0 && sectionMapItems[0]?.status !== 'completed'
+              ? 'Bắt đầu mục B.1'
+              : `Tiếp tục mục ${currentSectionCode ?? safeStepIndex + 1}`
+            : `Tiếp tục phần ${currentSectionCode ?? safeStepIndex + 1}`
+        }
         testID="section-map-sheet"
         onSelect={handleSelectSection}
         onClose={() => setIsMapOpen(false)}
@@ -1073,7 +1331,44 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   slideStepHeader: {
-    marginBottom: 18,
+    marginBottom: 14,
+  },
+  slideStepHeaderCompact: {
+    marginBottom: 8,
+  },
+  eyebrowLeftGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minWidth: 0,
+  },
+  eyebrowRightGroup: {
+    flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  slideHeaderBackBtn: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: -4,
+  },
+  slideHeaderBackArrow: {
+    color: SLIDE_COLORS.textMuted,
+    fontSize: 16,
+    lineHeight: 18,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+  },
+  slideMapIconButton: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
   },
   slideProgressTrack: {
     height: SLIDE_METRICS.progressHeight,

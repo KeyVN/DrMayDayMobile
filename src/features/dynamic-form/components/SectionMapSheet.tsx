@@ -17,6 +17,8 @@ export interface SectionMapItem {
   title: string;
   status: SectionMapItemStatus;
   readOnlyLabel?: string;
+  disabled?: boolean;
+  displayNumber?: number;
 }
 
 export interface SectionMapSheetProps {

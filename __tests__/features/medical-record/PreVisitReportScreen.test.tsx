@@ -128,6 +128,12 @@ describe('PreVisitReportScreen (B.9a -> B.9b -> B.10)', () => {
       ).toBeTruthy();
     });
     await fireEvent.press(screen.getByTestId('non-adherence-reason-quen_uong'));
+    // Other input stays hidden until 'khac' chip is tapped
+    expect(screen.queryByTestId('non-adherence-other-input')).toBeNull();
+    await fireEvent.press(screen.getByTestId('non-adherence-reason-khac'));
+    await waitFor(() => {
+      expect(screen.getByTestId('non-adherence-other-input')).toBeTruthy();
+    });
     await fireEvent.changeText(
       screen.getByTestId('non-adherence-other-input'),
       'Quên buổi sáng',
@@ -141,8 +147,13 @@ describe('PreVisitReportScreen (B.9a -> B.9b -> B.10)', () => {
       expect(screen.getByTestId('previsit-step-b9b')).toBeTruthy();
     });
 
-    // Segmented Có | Không toggle reveals side effects input
+    // Segmented Có | Không toggle reveals side effect chips; description input reveals on 'Khác (ghi rõ)'
     await fireEvent.press(screen.getByTestId('previsit-side-effects-yes'));
+    await waitFor(() => {
+      expect(screen.getByTestId('side-effect-chip-other')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('side-effects-description-input')).toBeNull();
+    await fireEvent.press(screen.getByTestId('side-effect-chip-other'));
     await waitFor(() => {
       expect(screen.getByTestId('side-effects-description-input')).toBeTruthy();
     });
@@ -174,7 +185,7 @@ describe('PreVisitReportScreen (B.9a -> B.9b -> B.10)', () => {
     await waitFor(() => {
       expect(upsertSpy).toHaveBeenCalledWith('exam-new', {
         medication_adherence: 'dung_khong_deu',
-        non_adherence_reasons: ['quen_uong'],
+        non_adherence_reasons: ['quen_uong', 'khac'],
         non_adherence_other_reason: 'Quên buổi sáng',
         has_side_effects: true,
         side_effects_description: 'Buồn ngủ nhẹ',
@@ -349,9 +360,11 @@ describe('PreVisitReportScreen (B.9a -> B.9b -> B.10)', () => {
 
     await fireEvent.press(screen.getByTestId('side-effect-chip-sleepiness'));
     await fireEvent.press(screen.getByTestId('side-effect-chip-headache'));
+    // Reveal free-text side effect input by selecting 'Khác (ghi rõ)'
+    await fireEvent.press(screen.getByTestId('side-effect-chip-other'));
     expect(
       screen.getByTestId('side-effects-description-input').props.value,
-    ).toBe('Buồn ngủ, Đau đầu');
+    ).toBe('Buồn ngủ, Đau đầu, Khác');
 
     // Append custom note and ensure chips stay selected
     await fireEvent.changeText(

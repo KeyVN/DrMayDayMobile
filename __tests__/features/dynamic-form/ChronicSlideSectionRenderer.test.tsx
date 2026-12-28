@@ -77,11 +77,10 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
     await cleanup();
   });
 
-  it('renders B.1 with BA MẠN A2 badge, 2 optional text inputs, and warm sand guidance note', async () => {
+  it('renders B.1 with 2 optional text inputs and warm sand guidance note', async () => {
     const { props } = await renderRenderer('cb-sec-b1');
 
     expect(screen.getByTestId('chronic-section-b1')).toBeTruthy();
-    expect(screen.getByText('BA MẠN A2')).toBeTruthy();
     expect(
       screen.getByText(
         'Không nhớ rõ thì để trống — bác sĩ sẽ đối chiếu lại từ hệ thống.',
@@ -128,7 +127,7 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
     );
   });
 
-  it('renders B.3 with photo reuse card from Step 3, grouped trigger chips, and MatrixCardField', async () => {
+  it('renders B.3 across 4 sub-steps (1/4..4/4) with photo reuse, grouped triggers, matrix, and aggravating factors', async () => {
     const answers: Record<string, DynamicFormAnswerValue> = {
       [CHRONIC_B_QUESTION_IDS.b3WhealPhoto]: {
         question_id: CHRONIC_B_QUESTION_IDS.b3WhealPhoto,
@@ -142,55 +141,104 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
       },
     };
 
-    await renderRenderer('cb-sec-b3', { answers });
-
-    expect(screen.getByTestId('chronic-section-b3')).toBeTruthy();
+    // Sub-step 1/4: active binary + dashed reuse card + Chụp ảnh mới + 3 single-select locations
+    const sub0 = await renderRenderer('cb-sec-b3', {
+      answers,
+      subStepIndex: 0,
+    });
+    expect(sub0.getByTestId('chronic-section-b3')).toBeTruthy();
     expect(
-      screen.getByTestId(
+      sub0.getByTestId(
         `chronic-photo-reuse-${CHRONIC_B_QUESTION_IDS.b3WhealPhoto}`,
       ),
     ).toBeTruthy();
-    expect(screen.getByText('Dùng lại ảnh đã tải ở Bước 3')).toBeTruthy();
-    expect(screen.getByText('CÓ YẾU TỐ KÍCH THÍCH')).toBeTruthy();
-    expect(screen.getByText('MA TRẬN')).toBeTruthy();
+    expect(sub0.getByText('Dùng lại ảnh đã tải ở Bước 3')).toBeTruthy();
+    expect(sub0.getByText('Chụp ảnh mới')).toBeTruthy();
+    expect(sub0.getByText('Khắp cơ thể, không cố định')).toBeTruthy();
+    await sub0.unmount();
+
+    // Sub-step 2/4: spontaneous + trigger chips + 1-row 3-button sand box
+    const sub1 = await renderRenderer('cb-sec-b3', {
+      answers,
+      subStepIndex: 1,
+    });
+    expect(sub1.getByText('CÓ YẾU TỐ KÍCH THÍCH')).toBeTruthy();
+    expect(sub1.getByText('Ngẫu nhiên')).toBeTruthy();
+    expect(sub1.getByText('Kích thích')).toBeTruthy();
+    expect(sub1.getByText('Tương đương')).toBeTruthy();
+    await sub1.unmount();
+
+    // Sub-step 3/4: matrix cards
+    const sub2 = await renderRenderer('cb-sec-b3', {
+      answers,
+      subStepIndex: 2,
+    });
     expect(
-      screen.getByTestId(
-        `matrix-cards-${CHRONIC_B_QUESTION_IDS.b3LesionMatrix}`,
-      ),
+      sub2.getByTestId(`matrix-cards-${CHRONIC_B_QUESTION_IDS.b3LesionMatrix}`),
     ).toBeTruthy();
+    expect(sub2.getByText('HAY XUẤT HIỆN')).toBeTruthy();
+    await sub2.unmount();
+
+    // Sub-step 4/4: aggravating factors
+    const sub3 = await renderRenderer('cb-sec-b3', {
+      answers,
+      subStepIndex: 3,
+    });
+    expect(sub3.getByText('Điều gì khiến sẩn phù nặng hơn?')).toBeTruthy();
+    await sub3.unmount();
   });
 
-  it('renders B.4 with separated drug triggers, danger red throat/larynx chip calling onRedAlertTrigger, 2 count boxes, and duration cards', async () => {
+  it('renders B.4 across 3 sub-steps (1/3..3/3) with separated drugs, danger red throat chip, 2 count boxes, and 7/6 duration chips', async () => {
     const onRedAlertTrigger = jest.fn();
-    const { props } = await renderRenderer('cb-sec-b4', { onRedAlertTrigger });
 
-    expect(screen.getByTestId('chronic-section-b4')).toBeTruthy();
-    expect(screen.getByText('SAU KHI DÙNG THUỐC')).toBeTruthy();
-    expect(screen.getByText('TỔNG SỐ LẦN')).toBeTruthy();
-    expect(screen.getByText('PHẢI ĐẾN VIỆN')).toBeTruthy();
-    expect(screen.getByText('Khi KHÔNG dùng thuốc')).toBeTruthy();
-    expect(screen.getByText('Khi CÓ dùng thuốc')).toBeTruthy();
+    const sub0 = await renderRenderer('cb-sec-b4', {
+      subStepIndex: 0,
+      onRedAlertTrigger,
+    });
+    expect(sub0.getByText('SAU KHI DÙNG THUỐC')).toBeTruthy();
+    await sub0.unmount();
 
-    const throatChip = screen.getByTestId(
+    const sub1 = await renderRenderer('cb-sec-b4', {
+      subStepIndex: 1,
+      onRedAlertTrigger,
+    });
+    expect(sub1.getByText('TỔNG SỐ LẦN')).toBeTruthy();
+    expect(sub1.getByText('PHẢI ĐẾN VIỆN')).toBeTruthy();
+
+    const throatChip = sub1.getByTestId(
       `chronic-chip-${CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations}-throat_larynx`,
     );
     await fireEvent.press(throatChip);
-    expect(props.onCheckboxToggle).toHaveBeenCalledWith(
+    expect(sub1.props.onCheckboxToggle).toHaveBeenCalledWith(
       CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
       'throat_larynx',
     );
     expect(onRedAlertTrigger).toHaveBeenCalledTimes(1);
 
     await fireEvent.changeText(
-      screen.getByTestId(
+      sub1.getByTestId(
         `chronic-input-${CHRONIC_B_QUESTION_IDS.b4TotalEpisodesCount}`,
       ),
       '6',
     );
-    expect(props.onTextChange).toHaveBeenCalledWith(
+    expect(sub1.props.onTextChange).toHaveBeenCalledWith(
       CHRONIC_B_QUESTION_IDS.b4TotalEpisodesCount,
       '6',
     );
+    await sub1.unmount();
+
+    const sub2 = await renderRenderer('cb-sec-b4', {
+      subStepIndex: 2,
+      onRedAlertTrigger,
+    });
+    expect(sub2.getByText('Khi KHÔNG dùng thuốc')).toBeTruthy();
+    expect(sub2.getByText('Khi CÓ dùng thuốc')).toBeTruthy();
+    expect(sub2.getByText('>72h')).toBeTruthy();
+    expect(sub2.getByText('>48h')).toBeTruthy();
+    expect(sub2.getByText('Sẩn phù')).toBeTruthy();
+    expect(sub2.getByText('Phù mạch')).toBeTruthy();
+    expect(sub2.getByText('Đồng thời')).toBeTruthy();
+    await sub2.unmount();
   });
 
   it('triggers red alert in B.4 when airway symptom is selected while throat_larynx is already checked', async () => {
@@ -202,7 +250,11 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
       },
     };
 
-    await renderRenderer('cb-sec-b4', { answers, onRedAlertTrigger });
+    await renderRenderer('cb-sec-b4', {
+      subStepIndex: 1,
+      answers,
+      onRedAlertTrigger,
+    });
 
     await fireEvent.press(
       screen.getByTestId(
@@ -267,11 +319,20 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
     expect(StyleSheet.flatten(allergyRow.props.style).backgroundColor).toBe(
       '#EEF4F4',
     );
+    expect(StyleSheet.flatten(allergyRow.props.style).borderColor).toBe(
+      '#B7D5D8',
+    );
     expect(StyleSheet.flatten(anaphylaxisRow.props.style).backgroundColor).toBe(
       '#EEF4F4',
     );
     expect(StyleSheet.flatten(thyroidRow.props.style).backgroundColor).toBe(
       '#FFFFFF',
+    );
+    const allergyPill = screen.getByTestId(
+      `chronic-b7-cycle-${CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy}`,
+    );
+    expect(StyleSheet.flatten(allergyPill.props.style).borderColor).toBe(
+      '#1F7D86',
     );
     expect(
       screen.getByTestId(

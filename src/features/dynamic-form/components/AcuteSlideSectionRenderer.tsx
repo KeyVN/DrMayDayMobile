@@ -15,7 +15,6 @@ import {
   SLIDE_TYPOGRAPHY,
   SlideNoteCallout,
   SlideOptionCard,
-  SlidePillBadge,
 } from '../../patient-screening/ui';
 import { parseCheckboxValues } from '../engine/answerReducer';
 import { ACUTE_A_QUESTION_IDS } from '../templates/acuteATemplateFallback';
@@ -323,9 +322,6 @@ export function AcuteSlideSectionRenderer({
 
     return (
       <View testID="acute-slide-a1-section" style={styles.sectionStack}>
-        <View style={styles.badgeTopRow}>
-          <SlidePillBadge label="BA CẤP 2.1" variant="neutral" />
-        </View>
         <Text style={styles.slideHeading}>Đợt này xuất hiện từ khi nào?</Text>
 
         <View
@@ -422,9 +418,6 @@ export function AcuteSlideSectionRenderer({
 
     return (
       <View testID="acute-slide-a1-section" style={styles.sectionStack}>
-        <View style={styles.badgeTopRow}>
-          <SlidePillBadge label="BA CẤP 2.1" variant="neutral" />
-        </View>
         <Text style={styles.slideHeading}>Đợt này xuất hiện từ khi nào?</Text>
 
         <View
@@ -874,11 +867,7 @@ export function AcuteSlideSectionRenderer({
 
 const styles = StyleSheet.create({
   sectionStack: {
-    gap: 16,
-  },
-  badgeTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-start',
+    gap: 14,
   },
   slideHeading: {
     color: SLIDE_COLORS.text,

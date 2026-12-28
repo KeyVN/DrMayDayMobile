@@ -4,7 +4,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type {
   PatientScreeningSession,
   RiskAssessmentResult,
-  RiskReasonSource,
   ScreeningBranchType,
 } from '../../../contracts/patientScreening.contract';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
@@ -27,21 +26,12 @@ import {
   SlideFlowShell,
   SlideHeroBanner,
   SlideNoteCallout,
-  SlidePillBadge,
 } from '../ui';
 
 export type RiskWarningScreeningScreenProps = NativeStackScreenProps<
   PatientRecordStackParamList,
   'RiskWarningScreening'
 >;
-
-const SOURCE_LABELS: Record<RiskReasonSource, string> = {
-  anaphylaxis_history: 'Tiền sử phản vệ',
-  comorbidity: 'Bệnh nền',
-  photo_comparison: 'So sánh ảnh',
-  allergy_trigger: 'Dị nguyên',
-  red_alert: 'Báo động đỏ',
-};
 
 function resolveInitialAssessment(userId: string | undefined): {
   session: PatientScreeningSession | null;
@@ -74,9 +64,7 @@ export function RiskWarningScreeningScreen({
       patchScreeningDraft(userId, { riskAssessment: result });
       setSaveError(null);
     } catch {
-      setSaveError(
-        'Không thể lưu tạm kết quả đánh giá nguy cơ trên thiết bị.',
-      );
+      setSaveError('Không thể lưu tạm kết quả đánh giá nguy cơ trên thiết bị.');
     }
   }, [result, userId]);
 
@@ -209,48 +197,18 @@ export function RiskWarningScreeningScreen({
               <SlideHeroBanner
                 tone="danger"
                 eyebrow="HỆ THỐNG TỰ ĐỘNG ĐÁNH GIÁ"
-                badgeLabel="AUTO"
                 title="Bạn có yếu tố nguy cơ cao"
                 subtitle="Nên đến cơ sở y tế / nhập viện để được đánh giá ngay, không tự theo dõi tại nhà."
-              >
-                <View style={styles.heroMetaStack}>
-                  <View
-                    testID="risk-warning-level-badge"
-                    style={styles.heroLevelPill}
-                  >
-                    <Text style={styles.heroLevelText}>Nguy cơ cao</Text>
-                  </View>
-                  <Text
-                    testID="risk-warning-headline"
-                    accessibilityRole="header"
-                    style={styles.heroSummaryText}
-                  >
-                    Dr Mày Đay phát hiện {result.reasons.length} căn cứ cần bác
-                    sĩ thăm khám trực tiếp.
-                  </Text>
-                </View>
-              </SlideHeroBanner>
+              />
             </View>
           ) : (
             <View testID="risk-warning-standard-card">
               <SlideHeroBanner
                 tone="teal"
                 eyebrow="HỆ THỐNG TỰ ĐỘNG ĐÁNH GIÁ"
-                badgeLabel="AUTO"
                 title="Chưa ghi nhận yếu tố nguy cơ cao"
                 subtitle="Từ thông tin sàng lọc trên Dr Mày Đay, chưa phát hiện yếu tố nguy cơ nhập viện. Bạn có thể tiếp tục khai báo bệnh án hoặc kiểm tra cơ sở y tế gần nhất khi cần."
-              >
-                <View style={styles.heroMetaStack}>
-                  <View
-                    testID="risk-warning-level-badge"
-                    style={styles.heroLevelPill}
-                  >
-                    <Text style={styles.heroLevelText}>
-                      Nguy cơ thông thường
-                    </Text>
-                  </View>
-                </View>
-              </SlideHeroBanner>
+              />
             </View>
           )}
 
@@ -259,14 +217,7 @@ export function RiskWarningScreeningScreen({
               testID="risk-warning-reasons-card"
               style={styles.reasonsSection}
             >
-              <View style={styles.reasonsHeader}>
-                <Text style={styles.reasonsEyebrow}>CĂN CỨ CẢNH BÁO</Text>
-                <SlidePillBadge
-                  testID="risk-warning-reasons-count-badge"
-                  label={`${result.reasons.length} yếu tố`}
-                  variant="new"
-                />
-              </View>
+              <Text style={styles.reasonsEyebrow}>CĂN CỨ CẢNH BÁO</Text>
 
               <View style={styles.reasonList}>
                 {result.reasons.map(reason => (
@@ -276,22 +227,9 @@ export function RiskWarningScreeningScreen({
                     style={styles.reasonCard}
                   >
                     <View style={styles.redDot} />
-                    <View style={styles.reasonTextCol}>
-                      <View style={styles.reasonTitleRow}>
-                        <Text style={styles.reasonItemTitle}>
-                          {reason.title}
-                        </Text>
-                        <SlidePillBadge
-                          label={SOURCE_LABELS[reason.source]}
-                          variant="neutral"
-                        />
-                      </View>
-                      {reason.detail ? (
-                        <Text style={styles.reasonItemDetail}>
-                          {reason.detail}
-                        </Text>
-                      ) : null}
-                    </View>
+                    <Text numberOfLines={2} style={styles.reasonItemTitle}>
+                      {reason.title}
+                    </Text>
                   </View>
                 ))}
               </View>
@@ -365,7 +303,7 @@ const styles = StyleSheet.create({
   },
   reasonCard: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 10,
     backgroundColor: SLIDE_COLORS.surface,
     borderColor: SLIDE_COLORS.border,
@@ -379,33 +317,15 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: SLIDE_COLORS.danger,
-    marginTop: 7,
     flexShrink: 0,
   },
-  reasonTextCol: {
-    flex: 1,
-    gap: 4,
-  },
-  reasonTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
   reasonItemTitle: {
-    flexShrink: 1,
+    flex: 1,
     color: SLIDE_COLORS.text,
     fontSize: 15,
     lineHeight: 21,
-    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
-    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
-  },
-  reasonItemDetail: {
-    color: SLIDE_COLORS.textMuted,
-    fontSize: 13,
-    lineHeight: 19,
-    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
   },
   footerActions: {
     gap: 4,

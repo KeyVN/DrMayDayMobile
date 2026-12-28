@@ -24,6 +24,8 @@ export interface SlideFlowShellProps {
   tone: SlideTone;
   progress?: number;
   eyebrow?: string;
+  /** Optional override for the eyebrow text color (e.g. #C8402F on PL-B AAS7). */
+  eyebrowColor?: string;
   badges?: ReactNode;
   title?: string;
   subtitle?: string;
@@ -83,6 +85,7 @@ export function SlideFlowShell({
   tone,
   progress,
   eyebrow,
+  eyebrowColor,
   badges,
   title,
   subtitle,
@@ -155,7 +158,9 @@ export function SlideFlowShell({
       >
         {clampedProgress !== undefined ? (
           <View
-            testID={testID ? `${testID}-progress-track` : 'slide-progress-track'}
+            testID={
+              testID ? `${testID}-progress-track` : 'slide-progress-track'
+            }
             style={styles.progressTrack}
           >
             <View
@@ -192,7 +197,11 @@ export function SlideFlowShell({
               {eyebrow ? (
                 <Text
                   numberOfLines={1}
-                  style={[styles.eyebrow, EYEBROW_TEXT_STYLES[tone]]}
+                  style={[
+                    styles.eyebrow,
+                    EYEBROW_TEXT_STYLES[tone],
+                    eyebrowColor ? { color: eyebrowColor } : null,
+                  ]}
                 >
                   {eyebrow}
                 </Text>
@@ -204,9 +213,7 @@ export function SlideFlowShell({
                 {badges}
                 {onOpenMap ? (
                   <Pressable
-                    testID={
-                      testID ? `${testID}-map-btn` : 'slide-flow-map-btn'
-                    }
+                    testID={testID ? `${testID}-map-btn` : 'slide-flow-map-btn'}
                     accessibilityRole="button"
                     accessibilityLabel="Mở bản đồ phần câu hỏi"
                     hitSlop={6}

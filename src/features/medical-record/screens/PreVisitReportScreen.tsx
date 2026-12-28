@@ -681,20 +681,23 @@ export function PreVisitReportScreen({
                 })}
               </View>
 
-              <TextInput
-                testID="non-adherence-other-input"
-                value={nonAdherenceOtherReason}
-                onChangeText={setNonAdherenceOtherReason}
-                editable={!isReadOnly}
-                multiline
-                placeholder="Nhập thêm lý do khác (nếu có)"
-                placeholderTextColor={SLIDE_COLORS.textMuted}
-                textAlignVertical="top"
-                style={[
-                  styles.textAreaCompact,
-                  isReadOnly ? styles.inputDisabled : null,
-                ]}
-              />
+              {nonAdherenceReasons.includes(NON_ADHERENCE_REASON_OTHER) ||
+              nonAdherenceOtherReason.trim().length > 0 ? (
+                <TextInput
+                  testID="non-adherence-other-input"
+                  value={nonAdherenceOtherReason}
+                  onChangeText={setNonAdherenceOtherReason}
+                  editable={!isReadOnly}
+                  multiline
+                  placeholder="Nhập thêm lý do khác (nếu có)"
+                  placeholderTextColor={SLIDE_COLORS.textMuted}
+                  textAlignVertical="top"
+                  style={[
+                    styles.textAreaCompact,
+                    isReadOnly ? styles.inputDisabled : null,
+                  ]}
+                />
+              ) : null}
             </View>
           ) : null}
 
@@ -819,20 +822,24 @@ export function PreVisitReportScreen({
                 })}
               </View>
 
-              <TextInput
-                testID="side-effects-description-input"
-                value={sideEffectsDescription}
-                onChangeText={setSideEffectsDescription}
-                editable={!isReadOnly}
-                multiline
-                placeholder="Mô tả thêm tác dụng phụ bạn đã gặp..."
-                placeholderTextColor={SLIDE_COLORS.textMuted}
-                textAlignVertical="top"
-                style={[
-                  styles.textAreaCompact,
-                  isReadOnly ? styles.inputDisabled : null,
-                ]}
-              />
+              {selectedSideEffectLabels.includes('Khác') ||
+              parseSideEffectsDescription(sideEffectsDescription).note.length >
+                0 ? (
+                <TextInput
+                  testID="side-effects-description-input"
+                  value={sideEffectsDescription}
+                  onChangeText={setSideEffectsDescription}
+                  editable={!isReadOnly}
+                  multiline
+                  placeholder="Mô tả thêm tác dụng phụ bạn đã gặp..."
+                  placeholderTextColor={SLIDE_COLORS.textMuted}
+                  textAlignVertical="top"
+                  style={[
+                    styles.textAreaCompact,
+                    isReadOnly ? styles.inputDisabled : null,
+                  ]}
+                />
+              ) : null}
             </View>
           ) : null}
 
@@ -904,7 +911,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    marginBottom: 14,
+    marginBottom: 8,
   },
   metaStripText: {
     flex: 1,
@@ -914,13 +921,13 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   stepContent: {
-    gap: 16,
+    gap: 12,
   },
   optionList: {
-    gap: 10,
+    gap: 8,
   },
   subSection: {
-    gap: 10,
+    gap: 8,
   },
   uppercaseLabel: {
     color: SLIDE_COLORS.textMuted,
@@ -937,10 +944,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    minHeight: 40,
-    borderRadius: SLIDE_METRICS.radiusBadge,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    minHeight: 38,
+    borderRadius: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1006,37 +1013,37 @@ const styles = StyleSheet.create({
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
   },
   responseSection: {
-    gap: 12,
-    marginTop: 4,
+    gap: 8,
+    marginTop: 0,
   },
   sectionQuestion: {
     color: SLIDE_COLORS.text,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
-    fontSize: 17,
-    lineHeight: 24,
+    fontSize: 16,
+    lineHeight: 22,
   },
   textAreaCompact: {
-    minHeight: 72,
+    minHeight: 68,
     borderRadius: SLIDE_METRICS.radiusCard,
     borderWidth: SLIDE_METRICS.defaultBorderWidth,
     borderColor: SLIDE_COLORS.border,
     backgroundColor: SLIDE_COLORS.surface,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 10,
     color: SLIDE_COLORS.text,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
     fontSize: 14,
     lineHeight: 20,
   },
   textAreaQuestion: {
-    minHeight: 92,
+    minHeight: 72,
     borderRadius: SLIDE_METRICS.radiusCard,
     borderWidth: SLIDE_METRICS.defaultBorderWidth,
     borderColor: SLIDE_COLORS.border,
     backgroundColor: SLIDE_COLORS.surface,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 10,
     color: SLIDE_COLORS.text,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.regular,
     fontSize: 14,

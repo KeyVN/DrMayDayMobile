@@ -441,8 +441,8 @@ export function MatrixCardField({
 
 const styles = StyleSheet.create({
   container: {
-    gap: 12,
-    marginTop: 4,
+    gap: 10,
+    marginTop: 2,
   },
   segmentedRow: {
     flexDirection: 'row',
@@ -450,16 +450,16 @@ const styles = StyleSheet.create({
   },
   segmentTab: {
     flex: 1,
-    minHeight: SLIDE_METRICS.touchMin,
+    minHeight: 44,
     borderRadius: SLIDE_METRICS.radiusCard,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     gap: 6,
   },
   segmentTabActive: {
-    backgroundColor: SLIDE_COLORS.surface,
+    backgroundColor: SLIDE_COLORS.inkSoft,
     borderWidth: SLIDE_METRICS.selectedBorderWidth,
     borderColor: SLIDE_COLORS.ink,
   },
@@ -528,8 +528,8 @@ const styles = StyleSheet.create({
     borderColor: SLIDE_COLORS.sandBorder,
     borderRadius: SLIDE_METRICS.radiusCard,
     backgroundColor: SLIDE_COLORS.surface,
-    padding: 16,
-    gap: 12,
+    padding: 12,
+    gap: 10,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -570,11 +570,11 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   sandInput: {
-    minHeight: SLIDE_METRICS.touchMin,
+    minHeight: 42,
     borderRadius: 10,
     backgroundColor: SLIDE_COLORS.sand,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     color: SLIDE_COLORS.text,
     fontSize: 14,
     lineHeight: 20,
@@ -601,10 +601,10 @@ const styles = StyleSheet.create({
   },
   chipFlex: {
     flex: 1,
-    minHeight: SLIDE_METRICS.touchMin,
+    minHeight: 40,
     borderRadius: 10,
     paddingHorizontal: 8,
-    paddingVertical: 10,
+    paddingVertical: 8,
     justifyContent: 'center',
     alignItems: 'center',
   },

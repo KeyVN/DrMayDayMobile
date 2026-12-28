@@ -74,6 +74,8 @@ export interface DatePickerFieldProps {
   valueMode?: DateValueMode;
   rightAccessory?: React.ReactNode;
   iconColor?: string;
+  /** Renders a compact inline pill trigger without a label block. */
+  compact?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
   testID?: string;
   accessibilityLabel?: string;
@@ -101,6 +103,7 @@ export function DatePickerField({
   valueMode = 'date',
   rightAccessory,
   iconColor,
+  compact = false,
   containerStyle,
   testID = 'date-picker-field',
   accessibilityLabel,
@@ -604,30 +607,34 @@ export function DatePickerField({
   );
 
   return (
-    <View style={[styles.container, containerStyle]}>
-      <Text
-        style={{
-          color: theme.colors.text,
-          fontSize: theme.typography.label,
-          lineHeight: theme.typography.lineHeight.label,
-          fontFamily: theme.typography.fontFamily.semibold,
-          fontWeight: theme.typography.fontWeight.semibold,
-          marginBottom: theme.spacing.sm,
-        }}
-      >
-        {displayLabel}
-      </Text>
+    <View style={[compact ? null : styles.container, containerStyle]}>
+      {!compact ? (
+        <Text
+          style={{
+            color: theme.colors.text,
+            fontSize: theme.typography.label,
+            lineHeight: theme.typography.lineHeight.label,
+            fontFamily: theme.typography.fontFamily.semibold,
+            fontWeight: theme.typography.fontWeight.semibold,
+            marginBottom: theme.spacing.sm,
+          }}
+        >
+          {displayLabel}
+        </Text>
+      ) : null}
 
       <View
         style={[
           styles.triggerWrapper,
-          {
-            minHeight: theme.touchTarget.button,
-            borderWidth,
-            borderColor,
-            backgroundColor,
-            borderRadius: theme.radii.input,
-          },
+          compact
+            ? [styles.compactTriggerWrapper, { borderColor, backgroundColor }]
+            : {
+                minHeight: theme.touchTarget.button,
+                borderWidth,
+                borderColor,
+                backgroundColor,
+                borderRadius: theme.radii.input,
+              },
         ]}
       >
         <DateTrigger
@@ -643,21 +650,28 @@ export function DatePickerField({
           accessibilityHint={accessibilityHint ?? shownHelperText}
           accessibilityState={{ disabled: !isInteractive, expanded: isOpen }}
           onPress={handleOpen}
-          style={({ pressed }) => [
-            styles.triggerPressable,
-            {
-              minHeight: theme.touchTarget.button,
-              paddingHorizontal: theme.spacing.md,
-              paddingVertical: theme.spacing.smd,
-              opacity: pressed && isInteractive ? 0.8 : 1,
-            },
-          ]}
+          style={({ pressed }) =>
+            compact
+              ? [
+                  styles.compactTriggerPressable,
+                  pressed && isInteractive ? styles.pressedCompact : null,
+                ]
+              : [
+                  styles.triggerPressable,
+                  {
+                    minHeight: theme.touchTarget.button,
+                    paddingHorizontal: theme.spacing.md,
+                    paddingVertical: theme.spacing.smd,
+                    opacity: pressed && isInteractive ? 0.8 : 1,
+                  },
+                ]
+          }
         >
           <Text
             testID={`${testID}-display`}
             numberOfLines={1}
             style={[
-              styles.triggerText,
+              compact ? styles.compactTriggerText : styles.triggerText,
               styles.tabularNums,
               {
                 color: !isInteractive
@@ -665,16 +679,18 @@ export function DatePickerField({
                   : displayValue
                   ? theme.colors.text
                   : theme.colors.textPlaceholder,
-                fontSize: theme.typography.body,
-                fontFamily: theme.typography.fontFamily.regular,
+                fontFamily: compact
+                  ? theme.typography.fontFamily.medium
+                  : theme.typography.fontFamily.regular,
               },
+              !compact ? { fontSize: theme.typography.body } : null,
             ]}
           >
             {displayValue || shownPlaceholder}
           </Text>
           <AppIcon
             name="calendar"
-            size={theme.icon.md}
+            size={compact ? 14 : theme.icon.md}
             color={
               isInteractive
                 ? iconColor ?? theme.colors.primary
@@ -759,6 +775,31 @@ export function DatePickerField({
 const styles = StyleSheet.create({
   container: {
     width: '100%',
+  },
+  compactTriggerWrapper: {
+    minHeight: 32,
+    borderWidth: 1,
+    borderRadius: 8,
+    flexShrink: 0,
+    alignSelf: 'flex-start',
+  },
+  compactTriggerPressable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    gap: 6,
+  },
+  compactTriggerText: {
+    flexShrink: 0,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  pressedCompact: {
+    opacity: 0.8,
   },
   triggerWrapper: {
     flexDirection: 'row',

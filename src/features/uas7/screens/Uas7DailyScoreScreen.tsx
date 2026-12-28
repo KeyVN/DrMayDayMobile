@@ -269,14 +269,6 @@ export function Uas7DailyScoreScreen({
     [duplicateLocked, historyQuery.data, selectedDate, todayEntry],
   );
 
-  const scoredDayCount = useMemo(() => {
-    const cycleLogs = cycleDetailQuery.data?.logs;
-    if (cycleLogs && cycleLogs.length > 0) {
-      return Math.min(7, cycleLogs.length);
-    }
-    return Math.min(7, historyQuery.data?.length ?? 0);
-  }, [cycleDetailQuery.data?.logs, historyQuery.data?.length]);
-
   const handleSelectedDateChange = (nextDate: string) => {
     setSelectedDate(nextDate);
     setDuplicateLocked(false);
@@ -509,7 +501,6 @@ export function Uas7DailyScoreScreen({
     <SlideFlowShell
       testID="uas7-daily-score-screen"
       tone="teal"
-      progress={scoredDayCount / 7}
       eyebrow="PHỤ LỤC A · UAS7"
       badges={<SlidePillBadge label="ĐÃ CÓ TRÊN APP" variant="app" />}
       title="Nhật ký 7 ngày"
@@ -564,35 +555,63 @@ export function Uas7DailyScoreScreen({
         <OfflineBanner testID="offline-banner" isOffline={isOffline} />
 
         <View style={styles.utilityRow}>
-          <Pressable
-            testID="uas7-go-history-button"
-            accessibilityRole="button"
-            onPress={handleOpenHistory}
-            style={({ pressed }) => [
-              styles.utilityLink,
-              pressed ? styles.pressed : null,
-            ]}
-          >
-            <Text style={styles.utilityLinkText}>Lịch sử & biểu đồ</Text>
-          </Pressable>
-          <Pressable
-            testID="uas7-open-aas7-diary-button"
-            accessibilityRole="button"
-            onPress={handleOpenAas7Diary}
-            style={({ pressed }) => [
-              styles.utilityLink,
-              pressed ? styles.pressed : null,
-            ]}
-          >
-            <Text style={styles.utilityLinkText}>Nhật ký phù mạch (AAS7)</Text>
-          </Pressable>
+          <View style={styles.utilityLeft}>
+            <Pressable
+              testID="uas7-go-history-button"
+              accessibilityRole="button"
+              onPress={handleOpenHistory}
+              style={({ pressed }) => [
+                styles.utilityLink,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              <Text style={styles.utilityLinkText}>Lịch sử</Text>
+            </Pressable>
+            <Pressable
+              testID="uas7-open-aas7-diary-button"
+              accessibilityRole="button"
+              onPress={handleOpenAas7Diary}
+              style={({ pressed }) => [
+                styles.utilityLink,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              <Text style={styles.utilityLinkText}>AAS7</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.utilityRight}>
+            <DatePickerField
+              testID="uas7-score-date-input"
+              label="Chọn ngày chấm hoặc điền bù"
+              value={selectedDate}
+              maxDate={todayLocal}
+              compact
+              disabled={
+                isEditingToday ||
+                submitMutation.isPending ||
+                updateMutation.isPending
+              }
+              onChange={handleSelectedDateChange}
+            />
+            <View style={styles.dailyScorePill}>
+              <Text style={[styles.dailyScorePillText, styles.tabularNums]}>
+                {`${dailyTotal}/6`}
+              </Text>
+            </View>
+          </View>
         </View>
+
+        <Text style={styles.hiddenSrMeta}>
+          {`Ngày chấm điểm: ${formattedSelectedDate}`}
+        </Text>
 
         <Uas7SevenDayStrip
           entries={historyQuery.data ?? []}
           cycle={cycleDetailQuery.data ?? activeCycle}
           referenceDate={selectedDate}
           selectedDate={selectedDate}
+          hideHeader
           onSelectDate={
             isEditingToday ||
             submitMutation.isPending ||
@@ -601,33 +620,6 @@ export function Uas7DailyScoreScreen({
               : handleSelectedDateChange
           }
           title="Tiến độ 7 ngày"
-        />
-
-        <View style={styles.summaryBar}>
-          <View style={styles.summaryMetaCol}>
-            <Text style={styles.summaryLabel}>
-              {isTodaySelected ? 'Tổng điểm hôm nay' : 'Tổng điểm ngày đã chọn'}
-            </Text>
-            <Text style={[styles.summaryDate, styles.tabularNums]}>
-              {`Ngày chấm điểm: ${formattedSelectedDate}`}
-            </Text>
-          </View>
-          <Text style={[styles.totalScoreText, styles.tabularNums]}>
-            {`${dailyTotal}/6`}
-          </Text>
-        </View>
-
-        <DatePickerField
-          testID="uas7-score-date-input"
-          label="Chọn ngày chấm hoặc điền bù"
-          value={selectedDate}
-          maxDate={todayLocal}
-          disabled={
-            isEditingToday ||
-            submitMutation.isPending ||
-            updateMutation.isPending
-          }
-          onChange={handleSelectedDateChange}
         />
 
         {successMode ? (
@@ -673,6 +665,12 @@ export function Uas7DailyScoreScreen({
           testIdPrefix="uas7-iss7-option"
         />
 
+        <SlideNoteCallout
+          testID="uas7-formula-note"
+          variant="teal"
+          body="Sẩn phù (HSS) + ngứa (ISS) = điểm UAS ngày. Cộng 7 ngày ra UAS7."
+        />
+
         <ScoreRowSelector
           title="Mức độ ngứa hôm nay"
           options={ITCH_ROW_OPTIONS}
@@ -680,12 +678,6 @@ export function Uas7DailyScoreScreen({
           onSelect={setHss7}
           disabled={isScoreSelectorDisabled}
           testIdPrefix="uas7-hss7-option"
-        />
-
-        <SlideNoteCallout
-          testID="uas7-formula-note"
-          variant="teal"
-          body="Sẩn phù (HSS) + ngứa (ISS) = điểm UAS ngày. Cộng 7 ngày ra UAS7."
         />
 
         <FormField
@@ -782,12 +774,23 @@ const styles = StyleSheet.create({
   },
   utilityRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  utilityLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  utilityRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   utilityLink: {
     minHeight: 32,
-    borderRadius: SLIDE_METRICS.radiusBadge,
+    borderRadius: 8,
     borderWidth: SLIDE_METRICS.defaultBorderWidth,
     borderColor: SLIDE_COLORS.tealBorder,
     backgroundColor: SLIDE_COLORS.tealSoft,
@@ -799,7 +802,27 @@ const styles = StyleSheet.create({
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
     fontSize: 12,
-    lineHeight: 16,
+    lineHeight: 15,
+  },
+  dailyScorePill: {
+    minHeight: 32,
+    borderRadius: 8,
+    backgroundColor: SLIDE_COLORS.tealSoft,
+    paddingHorizontal: 8,
+    justifyContent: 'center',
+  },
+  dailyScorePillText: {
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
+    fontSize: 12,
+    lineHeight: 15,
+  },
+  hiddenSrMeta: {
+    fontSize: 11,
+    lineHeight: 14,
+    color: SLIDE_COLORS.textMuted,
+    marginTop: -6,
   },
   summaryBar: {
     flexDirection: 'row',
@@ -839,27 +862,27 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   selectorSection: {
-    gap: 10,
+    gap: 7,
   },
   selectorTitle: {
     color: SLIDE_COLORS.text,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.bold,
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.bold,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 15,
+    lineHeight: 20,
   },
   rowList: {
-    gap: 8,
+    gap: 7,
   },
   scoreRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: SLIDE_METRICS.touchMin,
+    minHeight: 46,
     borderRadius: SLIDE_METRICS.radiusCard,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 10,
   },
   scoreRowSelected: {
     backgroundColor: SLIDE_COLORS.tealSoft,
