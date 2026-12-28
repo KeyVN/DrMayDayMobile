@@ -723,6 +723,13 @@ export const CHRONIC_B_TEMPLATE_FALLBACK: Template = {
           order: 3,
           help_text: CHRONIC_B_RED_ALERT_HELP_TEXT,
           red_alert_values: ['dyspnea', 'dysphagia', 'hoarseness'],
+          condition_rules: [
+            {
+              question_id: CHRONIC_B_QUESTION_IDS.b4AngioedemaLocations,
+              operator: 'in',
+              value: ['throat_larynx'],
+            },
+          ],
           options: [
             {
               id: 'cb-opt-b4-air-none',

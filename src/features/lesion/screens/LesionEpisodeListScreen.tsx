@@ -18,6 +18,7 @@ import {
   WarmCard,
 } from '../../../core/ui';
 import { getMockMedicalRecordStatus } from '../api/lesionMock';
+import { patientRecordRepository } from '../../medical-record/api/patientRecordRepository';
 import { checkUas7Eligibility } from '../../uas7/api/uas7Repository';
 import {
   deleteLesionEpisode,
@@ -78,15 +79,33 @@ export function LesionEpisodeListScreen({
     !explicitMedicalRecordId && !isMockEnabled('lesion');
 
   const eligibilityQuery = useQuery({
-    queryKey: ['lesion', 'active-record-eligibility'],
-    queryFn: () => checkUas7Eligibility(),
+    queryKey: ['lesion', 'active-record-id'],
+    queryFn: async (): Promise<string | null> => {
+      try {
+        const eligibility = await checkUas7Eligibility();
+        if (
+          eligibility?.active_record_id != null &&
+          String(eligibility.active_record_id).trim().length > 0
+        ) {
+          return String(eligibility.active_record_id).trim();
+        }
+      } catch {
+        // Fall back to patient medical records (covers active CAP records too).
+      }
+      const page = await patientRecordRepository.getMyMedicalRecords();
+      const activePriority = ['in_progress', 'pending', 'draft'];
+      for (const status of activePriority) {
+        const match = page.items.find(item => item.status === status);
+        if (match?.id) {
+          return String(match.id).trim();
+        }
+      }
+      return null;
+    },
     enabled: shouldResolveLiveRecordId,
   });
 
-  const resolvedLiveRecordId =
-    eligibilityQuery.data?.active_record_id != null
-      ? String(eligibilityQuery.data.active_record_id)
-      : '';
+  const resolvedLiveRecordId = eligibilityQuery.data?.trim() ?? '';
 
   const medicalRecordId =
     explicitMedicalRecordId ??

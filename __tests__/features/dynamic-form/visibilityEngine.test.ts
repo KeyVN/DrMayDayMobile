@@ -391,7 +391,9 @@ describe('visibilityEngine', () => {
         filled_by: 'patient',
         order: 4,
         is_required: false,
-        condition_rules: [{ question_id: 'q-mid', operator: 'eq', value: 'ok' }],
+        condition_rules: [
+          { question_id: 'q-mid', operator: 'eq', value: 'ok' },
+        ],
         questions: [
           {
             id: 'q-leaf',
@@ -408,7 +410,9 @@ describe('visibilityEngine', () => {
         filled_by: 'patient',
         order: 5,
         is_required: false,
-        condition_rules: [{ question_id: 'q-cyc-b', operator: 'eq', value: '1' }],
+        condition_rules: [
+          { question_id: 'q-cyc-b', operator: 'eq', value: '1' },
+        ],
         questions: [
           {
             id: 'q-cyc-a',
@@ -425,7 +429,9 @@ describe('visibilityEngine', () => {
         filled_by: 'patient',
         order: 6,
         is_required: false,
-        condition_rules: [{ question_id: 'q-cyc-a', operator: 'eq', value: '1' }],
+        condition_rules: [
+          { question_id: 'q-cyc-a', operator: 'eq', value: '1' },
+        ],
         questions: [
           {
             id: 'q-cyc-b',
@@ -498,5 +504,72 @@ describe('visibilityEngine', () => {
     expect(isSectionVisible(sections[6], qMap, answersHiddenMid, sByQ)).toBe(
       false,
     );
+  });
+
+  it('hides sections whose questions are all hidden by parent rules while keeping empty stub sections visible', () => {
+    const sections: TemplateSection[] = [
+      {
+        id: 'sec-b2',
+        title: 'B.2',
+        filled_by: 'patient',
+        order: 1,
+        is_required: false,
+        questions: [
+          {
+            id: 'MAN_B2_BIEU_HIEN',
+            question_text: 'Biểu hiện',
+            question_type: 'radio',
+            allow_image: false,
+            is_required: true,
+          },
+        ],
+      },
+      {
+        id: 'sec-b3',
+        title: 'B.3',
+        filled_by: 'patient',
+        order: 2,
+        is_required: false,
+        questions: [
+          {
+            id: 'MAN_B3_HIEN_TAI',
+            question_text: 'Sẩn phù hiện tại',
+            question_type: 'radio',
+            allow_image: false,
+            is_required: false,
+            parent_question_id: 'MAN_B2_BIEU_HIEN',
+            show_if_answer: ['san_phu', 'ca_hai'],
+          },
+        ],
+      },
+      {
+        id: 'sec-empty-stub',
+        title: 'Empty stub',
+        filled_by: 'patient',
+        order: 3,
+        is_required: false,
+        questions: [],
+      },
+    ];
+
+    expect(
+      filterVisibleSections(sections, 'patient', {}).map(s => s.id),
+    ).toEqual(['sec-b2', 'sec-empty-stub']);
+    expect(
+      filterVisibleSections(sections, 'patient', {
+        MAN_B2_BIEU_HIEN: {
+          question_id: 'MAN_B2_BIEU_HIEN',
+          answer_value: 'phu_mach',
+        },
+      }).map(s => s.id),
+    ).toEqual(['sec-b2', 'sec-empty-stub']);
+    expect(
+      filterVisibleSections(sections, 'patient', {
+        MAN_B2_BIEU_HIEN: {
+          question_id: 'MAN_B2_BIEU_HIEN',
+          answer_value: 'san_phu',
+        },
+      }).map(s => s.id),
+    ).toEqual(['sec-b2', 'sec-b3', 'sec-empty-stub']);
   });
 });

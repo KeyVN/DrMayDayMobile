@@ -93,7 +93,16 @@ function findOptionByValue(
   question: TemplateQuestion,
   optionValue: string,
 ): TemplateOption | undefined {
-  return question.options?.find(option => option.option_value === optionValue);
+  const normalizedTarget = optionValue.trim().toLowerCase();
+  const aliases =
+    normalizedTarget === 'yes'
+      ? ['yes', 'co', 'có', 'true', '1']
+      : normalizedTarget === 'no'
+      ? ['no', 'khong', 'không', 'false', '0']
+      : [normalizedTarget];
+  return question.options?.find(option =>
+    aliases.includes(option.option_value.trim().toLowerCase()),
+  );
 }
 
 function buildScreeningPhotoAttachment(
@@ -284,7 +293,8 @@ export function buildScreeningPrefillAnswers(
     );
   }
 
-  const b7AnaphylaxisDetailId = CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail;
+  const b7AnaphylaxisDetailId =
+    CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail;
   const anaphylaxisDetail = allergy.anaphylaxisTriggerDetail.trim();
   if (
     allergy.hasAnaphylaxisHistory === 'yes' &&

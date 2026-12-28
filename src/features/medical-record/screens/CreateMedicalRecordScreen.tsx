@@ -48,6 +48,9 @@ import {
   clearPendingLocalUploads,
   listPendingLocalUploads,
 } from '../../media/services/pendingLocalUploads';
+import { submitUas7DailyScore } from '../../uas7/api/uas7Repository';
+import { formatLocalScoreDate } from '../../uas7/utils/uas7Calculator';
+import type { Uas7ScoreLevel } from '../../../contracts/uas7.contract';
 import {
   isMedicalRecordConflictError,
   patientRecordRepository,
@@ -108,11 +111,11 @@ function mapAnswersToPayload(
     }));
 }
 
-function uploadPendingLocalPhotosBestEffort(
+async function uploadPendingLocalPhotosBestEffort(
   recordId: string,
   screeningPhotoUri?: string | null,
   screeningAttachmentId?: string | null,
-): void {
+): Promise<void> {
   const pending = listPendingLocalUploads();
   clearPendingLocalUploads();
 
@@ -151,9 +154,14 @@ function uploadPendingLocalPhotosBestEffort(
     );
   }
 
-  if (tasks.length > 0) {
-    Promise.allSettled(tasks).catch(() => undefined);
+  if (tasks.length === 0) {
+    return;
   }
+
+  await Promise.race([
+    Promise.allSettled(tasks),
+    new Promise<void>(resolve => setTimeout(resolve, 8000)),
+  ]).catch(() => undefined);
 }
 
 export function CreateMedicalRecordScreen({
@@ -280,12 +288,23 @@ export function CreateMedicalRecordScreen({
         },
       );
     },
-    onSuccess: created => {
-      uploadPendingLocalPhotosBestEffort(
+    onSuccess: async created => {
+      await uploadPendingLocalPhotosBestEffort(
         created.id,
         screeningSession?.photoComparison?.newPhotoUri,
         screeningSession?.photoComparison?.newAttachmentId,
       );
+      const day1 = screeningSession?.uas7Day1;
+      const isChronicRecord =
+        (created.record_type ?? '').trim().toUpperCase() === 'MAN';
+      if (day1 && isChronicRecord) {
+        await submitUas7DailyScore({
+          medical_record_id: created.id,
+          score_date: formatLocalScoreDate(new Date()),
+          hss7: day1.itchScore as Uas7ScoreLevel,
+          iss7: day1.whealScore as Uas7ScoreLevel,
+        }).catch(() => undefined);
+      }
       if (userId) {
         if (template?.id) {
           clearFormDraft(userId, template.id);
@@ -303,8 +322,15 @@ export function CreateMedicalRecordScreen({
           queryKey: PATIENT_RECORD_QUERY_KEYS.all,
         })
         .catch(() => undefined);
-      navigation.replace('MedicalRecordDetail', {
-        medicalRecordId: created.id,
+      navigation.reset({
+        index: 1,
+        routes: [
+          { name: 'MedicalRecordHistory' },
+          {
+            name: 'MedicalRecordDetail',
+            params: { medicalRecordId: created.id },
+          },
+        ],
       });
     },
     onError: err => {
@@ -478,6 +504,7 @@ export function CreateMedicalRecordScreen({
           slideTone={slideTone}
           prefilledQuestionIds={prefill.prefilledQuestionIds}
           initialDraft={mergedInitialDraft}
+          initialMapOpen={Boolean(route.params?.showOverviewMap)}
           draftUpdatedAt={draftUpdatedAt}
           isSubmitting={createMutation.isPending}
           submitLabel={
@@ -489,6 +516,11 @@ export function CreateMedicalRecordScreen({
           onClearDraft={handleClearDraft}
           onRedAlertTrigger={handleRedAlertTrigger}
           onExitBack={() => navigation.goBack()}
+          onShouldHandleHardwareBack={() =>
+            typeof navigation?.isFocused === 'function'
+              ? navigation.isFocused()
+              : true
+          }
           onSubmit={handleSubmit}
         />
       )}

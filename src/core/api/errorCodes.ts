@@ -87,6 +87,9 @@ const KNOWN_ENGLISH_MESSAGE_FALLBACKS: Record<string, string> = {
   'request conflicts with the current resource state':
     DEFAULT_ERROR_MESSAGES['1005'],
   'resource was not found': DEFAULT_ERROR_MESSAGES['1004'],
+  'invalid username/phone number or password': DEFAULT_ERROR_MESSAGES['1007'],
+  'invalid credentials': DEFAULT_ERROR_MESSAGES['1007'],
+  'wrong password': DEFAULT_ERROR_MESSAGES['1007'],
   'verification failed or expired': DEFAULT_ERROR_MESSAGES['1008'],
   'an unexpected error occurred': DEFAULT_ERROR_MESSAGES.UNKNOWN,
 };

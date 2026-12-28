@@ -49,6 +49,8 @@ export type BackendLogoutPayload = LogoutRequestDto;
 interface RawUserRecord {
   id?: string | number;
   user_id?: string | number;
+  person_id?: string | number;
+  personId?: string | number;
   full_name?: string;
   fullName?: string;
   phone?: string;
@@ -399,6 +401,14 @@ export function mapAuthResponseToSession(
       ? String(rawId)
       : fallback?.user?.id ?? 'unknown';
 
+  const rawPersonId = rawUser.person_id ?? rawUser.personId;
+  const personId =
+    rawPersonId !== undefined &&
+    rawPersonId !== null &&
+    String(rawPersonId).trim().length > 0
+      ? String(rawPersonId).trim()
+      : fallback?.user?.personId;
+
   const rawEmail =
     typeof rawUser.email === 'string' && rawUser.email.trim().length > 0
       ? rawUser.email.trim()
@@ -409,6 +419,7 @@ export function mapAuthResponseToSession(
     role,
     user: {
       id: userId,
+      ...(personId ? { personId } : {}),
       role,
       fullName:
         rawUser.full_name ?? rawUser.fullName ?? fallback?.user?.fullName,

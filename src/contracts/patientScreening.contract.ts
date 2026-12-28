@@ -66,7 +66,8 @@ export const ALLERGY_TRIGGER_GROUPS: ReadonlyArray<AllergyTriggerGroupMeta> = [
   {
     key: 'medication',
     title: 'Thuốc',
-    subtitle: 'Kháng sinh, giảm đau NSAID, thuốc đông y, thực phẩm chức năng...',
+    subtitle:
+      'Kháng sinh, giảm đau NSAID, thuốc đông y, thực phẩm chức năng...',
     agentLabel: 'Thuốc nghi ngờ',
     agentPlaceholder: 'Ví dụ: Amoxicillin, Ibuprofen',
     durationLabel: 'Thời gian từ lúc dùng thuốc đến khi nổi triệu chứng',
@@ -156,13 +157,23 @@ export interface RiskAssessmentResult {
   evaluatedAt: string;
 }
 
+export type ScreeningLesionType = 'wheal' | 'angioedema' | 'both';
+
+export interface ScreeningUas7Day1Draft {
+  whealScore: number;
+  itchScore: number;
+  recordedAt: string;
+}
+
 export interface PatientScreeningSession {
   userId: string;
   branchType?: ScreeningBranchType;
+  lesionType?: ScreeningLesionType;
   templateId?: string;
   photoComparison?: PhotoComparisonDraft;
   allergyTriggers?: AllergyTriggersDraft;
   riskAssessment?: RiskAssessmentResult;
+  uas7Day1?: ScreeningUas7Day1Draft;
   updatedAt: string;
 }
 
@@ -263,13 +274,28 @@ export const riskAssessmentResultSchema: z.ZodType<RiskAssessmentResult> =
     evaluatedAt: z.string().min(1),
   });
 
+export const screeningLesionTypeSchema = z.enum([
+  'wheal',
+  'angioedema',
+  'both',
+]);
+
+export const screeningUas7Day1DraftSchema: z.ZodType<ScreeningUas7Day1Draft> =
+  z.object({
+    whealScore: z.number().int().min(0).max(3),
+    itchScore: z.number().int().min(0).max(3),
+    recordedAt: z.string().min(1),
+  });
+
 export const patientScreeningSessionSchema: z.ZodType<PatientScreeningSession> =
   z.object({
     userId: z.string().min(1),
     branchType: screeningBranchTypeSchema.optional(),
+    lesionType: screeningLesionTypeSchema.optional(),
     templateId: z.string().min(1).optional(),
     photoComparison: photoComparisonDraftSchema.optional(),
     allergyTriggers: allergyTriggersDraftSchema.optional(),
     riskAssessment: riskAssessmentResultSchema.optional(),
+    uas7Day1: screeningUas7Day1DraftSchema.optional(),
     updatedAt: z.string().min(1),
   });

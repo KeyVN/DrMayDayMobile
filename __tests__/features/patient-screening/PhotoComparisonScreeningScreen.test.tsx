@@ -247,6 +247,9 @@ describe('PhotoComparisonScreeningScreen', () => {
         screen.getByTestId('photo-comparison-media-picker-mock-upload'),
       ).toBeTruthy();
     });
+    expect(screen.getByTestId('photo-comparison-picker-card')).toHaveStyle({
+      paddingBottom: 54,
+    });
     expect(lastCapturedUploadParams?.record_id).toBe('rec-active-99');
     await fireEvent.press(
       screen.getByTestId('photo-comparison-media-picker-mock-upload'),

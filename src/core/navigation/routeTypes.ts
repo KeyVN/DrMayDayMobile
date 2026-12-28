@@ -12,7 +12,7 @@ export interface PatientSearchCriteria {
 }
 export type AuthStackParamList = {
   Welcome: undefined;
-  Login: undefined;
+  Login: { prefillIdentifier?: string; hisNotice?: string } | undefined;
   Signup: undefined;
   ForgotPassword: undefined;
   OtpResetPassword: { phone?: string; email?: string } | undefined;
@@ -43,7 +43,9 @@ export type PatientRecordStackParamList = {
     | { returnTo?: 'ClassifyStart' | 'MedicalRecordHistory' }
     | undefined;
   ClassifyStart: undefined;
-  CreateMedicalRecord: { templateId?: string } | undefined;
+  CreateMedicalRecord:
+    | { templateId?: string; showOverviewMap?: boolean }
+    | undefined;
   MedicalRecordDetail: { medicalRecordId: string };
   PatientLabResult: { medicalRecordId: string; labRequestId?: string };
   PatientPrescription: { medicalRecordId: string };
@@ -64,6 +66,7 @@ export type PatientRecordStackParamList = {
         initialSubgroup?: 'csu' | 'cindu' | 'csu_cindu' | 'angioedema_only';
       }
     | undefined;
+  ChronicUas7Day1: { templateId?: string } | undefined;
   RiskWarningScreening:
     | { templateId?: string; branchType?: 'acute' | 'chronic' }
     | undefined;

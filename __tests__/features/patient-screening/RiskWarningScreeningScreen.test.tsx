@@ -277,6 +277,7 @@ describe('RiskWarningScreeningScreen', () => {
     await fireEvent.press(screen.getByTestId('risk-warning-continue-button'));
     expect(navigation.navigate).toHaveBeenCalledWith('CreateMedicalRecord', {
       templateId: 'tmpl-default-1',
+      showOverviewMap: true,
     });
   });
 

@@ -96,7 +96,7 @@ export function SlideSectionMapView({
           paddingTop: insets.top,
         },
         footer: {
-          paddingBottom: Math.max(insets.bottom, 16),
+          paddingBottom: Math.max(20, insets.bottom + 16),
         },
       }),
     [insets.bottom, insets.top],

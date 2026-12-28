@@ -371,5 +371,23 @@ describe('authMapper', () => {
         gender: 'Nu',
       });
     });
+
+    it('P1-1: preserves personId from backend login response user.person_id', () => {
+      const session = mapAuthResponseToSession({
+        code: '1000',
+        data: {
+          access_token: 'jwt-patient-94',
+          user: {
+            user_id: 94,
+            person_id: 113,
+            full_name: 'Tran Thi Angio',
+            phone_number: '0987290128',
+            role_name: 'benh_nhan',
+          },
+        },
+      });
+      expect(session.user.id).toBe('94');
+      expect(session.user.personId).toBe('113');
+    });
   });
 });

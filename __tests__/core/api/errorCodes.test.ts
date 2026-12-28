@@ -411,7 +411,13 @@ describe('errorCodes', () => {
       ],
     ])(
       'localizes default English server message (status=%d, code=%s, msg=%p)',
-      (status, rawCode, serverMessage, expectedMessage, expectedAuthExpired) => {
+      (
+        status,
+        rawCode,
+        serverMessage,
+        expectedMessage,
+        expectedAuthExpired,
+      ) => {
         const normalized = normalizeApiError({
           response: {
             status,
@@ -635,6 +641,25 @@ describe('errorCodes', () => {
       expect(isNotFoundApiError({ code: '1005', status: 409 })).toBe(false);
       expect(isNotFoundApiError(null)).toBe(false);
       expect(isNotFoundApiError('not-an-object')).toBe(false);
+    });
+  });
+
+  describe('P2-8 localized wrong password', () => {
+    it('maps English invalid credential message to Vietnamese 1007 copy', () => {
+      const normalized = normalizeApiError({
+        response: {
+          status: 401,
+          data: {
+            code: '1007',
+            message: 'Invalid username/phone number or password',
+          },
+        },
+      });
+      expect(normalized.code).toBe('1007');
+      expect(normalized.message).toBe(
+        'Thông tin đăng nhập hoặc mật khẩu không chính xác.',
+      );
+      expect(normalized.isAuthExpired).toBe(false);
     });
   });
 });

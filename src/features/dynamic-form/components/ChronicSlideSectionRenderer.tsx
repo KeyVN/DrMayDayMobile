@@ -25,11 +25,13 @@ import type {
   TemplateQuestion,
   TemplateSection,
 } from '../../../contracts/template.contract';
+import { useSessionStore } from '../../../core/session/sessionStore';
 import {
   requestCameraAccess,
   requestLibraryAccess,
   showCameraPermissionDenied,
 } from '../../media/services/mediaPermissions';
+import { loadScreeningDraft } from '../../patient-screening/storage/screeningDraftStore';
 import {
   SLIDE_COLORS,
   SLIDE_METRICS,
@@ -216,21 +218,41 @@ const B4_TIMESPAN_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
 
 const B7_CYCLE_ORDER = ['yes', 'no', 'unknown'] as const;
 
+function normalizeB7TriState(val: string): 'yes' | 'no' | 'unknown' | '' {
+  const lower = val.trim().toLowerCase();
+  if (lower === 'yes' || lower === 'co') return 'yes';
+  if (lower === 'no' || lower === 'khong') return 'no';
+  if (lower === 'unknown' || lower === 'khong_ro') return 'unknown';
+  return '';
+}
+
 function getB7PillLabel(val: string): string {
-  if (val === 'yes') return 'Có';
-  if (val === 'no') return 'Không';
-  if (val === 'unknown') return 'Không rõ';
-  return 'Chưa chọn';
+  const norm = normalizeB7TriState(val);
+  if (norm === 'yes') return 'Có';
+  if (norm === 'no') return 'Không';
+  if (norm === 'unknown') return 'Không rõ';
+  return 'Chưa chọn ▾';
 }
 
 function getNextB7Value(current: string): (typeof B7_CYCLE_ORDER)[number] {
-  const idx = B7_CYCLE_ORDER.indexOf(
-    current as (typeof B7_CYCLE_ORDER)[number],
-  );
+  const norm = normalizeB7TriState(current);
+  const idx = B7_CYCLE_ORDER.indexOf(norm as (typeof B7_CYCLE_ORDER)[number]);
   if (idx < 0) {
     return 'yes';
   }
   return B7_CYCLE_ORDER[(idx + 1) % B7_CYCLE_ORDER.length];
+}
+
+function resolveB7OptionForCanonical(
+  options: TemplateOption[] | undefined,
+  canonical: (typeof B7_CYCLE_ORDER)[number],
+): TemplateOption | undefined {
+  if (!options || options.length === 0) {
+    return undefined;
+  }
+  return options.find(
+    opt => normalizeB7TriState(opt.option_value) === canonical,
+  );
 }
 
 function formatB7PrefillDetail(raw: string): string {
@@ -256,44 +278,52 @@ const HIT_SLOP_PILL = { top: 4, bottom: 4, left: 2, right: 2 } as const;
 
 const B7_PAIRS: ReadonlyArray<{
   mainId: string;
+  liveId: string;
   detailId: string;
   shortLabel: string;
   prefillable?: boolean;
 }> = [
   {
     mainId: CHRONIC_B_QUESTION_IDS.b7AtopicDiseases,
+    liveId: 'MAN_B7_CO_DIA',
     detailId: CHRONIC_B_QUESTION_IDS.b7AtopicDiseasesDetail,
     shortLabel: 'Bệnh lý cơ địa — viêm da cơ địa, hen, viêm mũi dị ứng',
   },
   {
     mainId: CHRONIC_B_QUESTION_IDS.b7ThyroidDisease,
+    liveId: 'MAN_B7_TUYEN_GIAP',
     detailId: CHRONIC_B_QUESTION_IDS.b7ThyroidDiseaseDetail,
     shortLabel: 'Bệnh lý tuyến giáp',
   },
   {
     mainId: CHRONIC_B_QUESTION_IDS.b7AutoimmuneDisease,
+    liveId: 'MAN_B7_TU_MIEN',
     detailId: CHRONIC_B_QUESTION_IDS.b7AutoimmuneDiseaseDetail,
     shortLabel: 'Bệnh tự miễn',
   },
   {
     mainId: CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
+    liveId: 'MAN_B7_DI_UNG',
     detailId: CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergyDetail,
     shortLabel: 'Tiền sử dị ứng thuốc / thức ăn',
     prefillable: true,
   },
   {
     mainId: CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+    liveId: 'MAN_B7_PHAN_VE',
     detailId: CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail,
     shortLabel: 'Đã từng bị phản vệ',
     prefillable: true,
   },
   {
     mainId: CHRONIC_B_QUESTION_IDS.b7ChronicInfection,
+    liveId: 'MAN_B7_VIEM_NHIEM_MAN',
     detailId: CHRONIC_B_QUESTION_IDS.b7ChronicInfectionDetail,
     shortLabel: 'Viêm nhiễm mạn tính — viêm xoang, H.pylori...',
   },
   {
     mainId: CHRONIC_B_QUESTION_IDS.b7OtherDiseases,
+    liveId: 'MAN_B7_BENH_KHAC',
     detailId: CHRONIC_B_QUESTION_IDS.b7OtherDiseasesDetail,
     shortLabel: 'Bệnh lý khác',
   },
@@ -439,12 +469,16 @@ function sortYesNoUnknownOptions(options: TemplateOption[]): TemplateOption[] {
     no: 1,
     unknown: 2,
   };
-  const allMatch = options.every(opt => opt.option_value in rank);
+  const allMatch = options.every(
+    opt => normalizeB7TriState(opt.option_value) in rank,
+  );
   if (!allMatch) {
     return options;
   }
   return [...options].sort(
-    (a, b) => (rank[a.option_value] ?? 9) - (rank[b.option_value] ?? 9),
+    (a, b) =>
+      (rank[normalizeB7TriState(a.option_value)] ?? 9) -
+      (rank[normalizeB7TriState(b.option_value)] ?? 9),
   );
 }
 
@@ -536,9 +570,26 @@ export function ChronicSlideSectionRenderer({
   fallbackRender,
 }: ChronicSlideSectionRendererProps): React.JSX.Element {
   const familyCounterRef = useRef(2);
-  const [expandedB7DetailId, setExpandedB7DetailId] = useState<string | null>(
-    null,
-  );
+  const userId = useSessionStore(state => state.user?.id?.trim() ?? '');
+  const screeningPhotoFallback = useMemo(() => {
+    if (!userId) {
+      return null;
+    }
+    try {
+      const draft = loadScreeningDraft(userId);
+      const uri = draft?.photoComparison?.newPhotoUri?.trim();
+      if (!uri) {
+        return null;
+      }
+      return {
+        uri,
+        createdAt: draft?.photoComparison?.comparedAt ?? draft?.updatedAt,
+      };
+    } catch {
+      return null;
+    }
+  }, [userId]);
+  const [expandedB7RowId, setExpandedB7RowId] = useState<string | null>(null);
   const [b3CustomSiteText, setB3CustomSiteText] = useState('');
   const [b4TimeSpan, setB4TimeSpan] = useState<string>('4_to_12m');
   const prefilledSet = useMemo(
@@ -621,7 +672,11 @@ export function ChronicSlideSectionRenderer({
   const renderPhotoBlock = (q: TemplateQuestion, reuseLabel: string) => {
     const attachments = getAttachments(answers, q.id);
     const reusedPhoto = attachments[0] ?? null;
-    const formattedDate = formatAttachmentDate(reusedPhoto?.created_at);
+    const effectiveUri =
+      reusedPhoto?.file_url?.trim() || screeningPhotoFallback?.uri || '';
+    const formattedDate = formatAttachmentDate(
+      reusedPhoto?.created_at ?? screeningPhotoFallback?.createdAt,
+    );
 
     return (
       <View key={q.id} style={styles.block}>
@@ -632,9 +687,10 @@ export function ChronicSlideSectionRenderer({
           testID={`chronic-photo-reuse-${q.id}`}
           style={styles.photoReuseCard}
         >
-          {reusedPhoto ? (
+          {effectiveUri ? (
             <Image
-              source={{ uri: reusedPhoto.file_url }}
+              testID={`chronic-photo-reuse-image-${q.id}`}
+              source={{ uri: effectiveUri }}
               style={styles.photoReuseThumb}
             />
           ) : (
@@ -810,7 +866,7 @@ export function ChronicSlideSectionRenderer({
     // B.3a (1/4): Active binary + Photo reuse dashed card + 3 single-select location cards
     if (safeSub === 0) {
       const selectedLocs = locQ ? getCheckboxValues(answers, locQ.id) : [];
-      const activeLocVal = selectedLocs[0] ?? 'generalized';
+      const activeLocVal = selectedLocs[0] ?? '';
       const activeOptions = (activeQ?.options ?? []).map(opt => ({
         ...opt,
         option_label:
@@ -1888,147 +1944,213 @@ export function ChronicSlideSectionRenderer({
     );
   };
 
-  const renderB7 = () => (
-    <View testID="chronic-section-b7" style={styles.sectionStackCompact}>
-      <Text style={styles.b7Subtitle}>
-        Chọn Có / Không / Không rõ cho từng mục.
-      </Text>
+  const renderB7 = () => {
+    const matchedPairs = B7_PAIRS.filter(
+      pair => questionsById.has(pair.mainId) || questionsById.has(pair.liveId),
+    );
+    if (matchedPairs.length === 0) {
+      return <>{fallbackRender()}</>;
+    }
 
-      <View style={styles.b7List}>
-        {B7_PAIRS.map(pair => {
-          const mainQ = questionsById.get(pair.mainId);
-          if (!mainQ) {
-            return null;
-          }
-          const detailQ = questionsById.get(pair.detailId);
-          const selectedVal = getRadioValue(answers, mainQ.id);
-          const detailText = detailQ ? getTextValue(answers, detailQ.id) : '';
-          const isPrefilledHighlight = Boolean(
-            pair.prefillable && prefilledSet.has(pair.mainId) && selectedVal,
-          );
-          const isYes = selectedVal === 'yes';
-          const isDetailExpanded =
-            Boolean(detailQ) && isYes && expandedB7DetailId === pair.mainId;
+    return (
+      <View testID="chronic-section-b7" style={styles.sectionStackCompact}>
+        <Text style={styles.b7Subtitle}>
+          Chọn Có / Không / Không rõ cho từng mục.
+        </Text>
 
-          const prefillNote =
-            pair.mainId === CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy
-              ? formatB7PrefillDetail(detailText)
-              : 'Đã lấy từ Bước 3 — chỉ cần xác nhận';
-
-          const handleCycle = () => {
-            if (readOnly) {
-              return;
+        <View style={styles.b7List}>
+          {matchedPairs.map(pair => {
+            const mainQ =
+              questionsById.get(pair.mainId) ?? questionsById.get(pair.liveId);
+            if (!mainQ) {
+              return null;
             }
-            const nextVal = getNextB7Value(selectedVal);
-            const matchedOpt = (mainQ.options ?? []).find(
-              opt => opt.option_value === nextVal,
+            const detailQ = questionsById.get(pair.detailId);
+            const selectedVal = getRadioValue(answers, mainQ.id);
+            const normalizedVal = normalizeB7TriState(selectedVal);
+            const detailText = detailQ ? getTextValue(answers, detailQ.id) : '';
+            const isPrefilledHighlight = Boolean(
+              pair.prefillable &&
+                (prefilledSet.has(pair.mainId) || prefilledSet.has(mainQ.id)) &&
+                normalizedVal !== 'unknown' &&
+                (normalizedVal === 'yes' || detailText.trim().length > 0),
             );
-            onRadioSelect(mainQ.id, matchedOpt?.id ?? null, nextVal);
-            if (nextVal !== 'yes' && expandedB7DetailId === pair.mainId) {
-              setExpandedB7DetailId(null);
-            }
-          };
-
-          const handleToggleDetail = () => {
-            if (!detailQ || !isYes) {
-              return;
-            }
-            setExpandedB7DetailId(prev =>
-              prev === pair.mainId ? null : pair.mainId,
+            const isYes = normalizedVal === 'yes';
+            const hasRowError = Boolean(
+              errors[mainQ.id] || (detailQ && errors[detailQ.id]),
             );
-          };
+            const isRowExpanded = expandedB7RowId === mainQ.id || hasRowError;
+            const b7Options: TemplateOption[] =
+              mainQ.options && mainQ.options.length > 0
+                ? mainQ.options.map(opt => {
+                    const normOpt = normalizeB7TriState(opt.option_value);
+                    return normOpt
+                      ? { ...opt, option_label: getB7PillLabel(normOpt) }
+                      : opt;
+                  })
+                : B7_CYCLE_ORDER.map((val, idx) => ({
+                    id: `${mainQ.id}-opt-${val}`,
+                    option_value: val,
+                    option_label: getB7PillLabel(val),
+                    trigger_image_upload: false,
+                    order: idx + 1,
+                  }));
 
-          return (
-            <View
-              key={pair.mainId}
-              testID={`chronic-b7-row-${pair.mainId}`}
-              style={[
-                styles.b7RowCard,
-                isPrefilledHighlight ? styles.b7RowPrefilled : null,
-              ]}
-            >
-              <View style={styles.b7RowInline}>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={!detailQ || !isYes}
-                  onPress={handleToggleDetail}
-                  style={styles.b7RowLeft}
-                >
-                  <Text style={styles.b7RowLabel}>{pair.shortLabel}</Text>
-                  {isPrefilledHighlight ? (
-                    <Text
-                      testID={`chronic-b7-prefill-note-${pair.mainId}`}
-                      style={styles.b7PrefillNote}
-                    >
-                      {prefillNote}
-                    </Text>
-                  ) : null}
-                </Pressable>
+            const prefillNote =
+              pair.mainId === CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy ||
+              (pair.mainId === CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory &&
+                detailText.trim().length > 0)
+                ? formatB7PrefillDetail(detailText)
+                : 'Đã lấy từ Bước 3 — chỉ cần xác nhận';
 
-                <Pressable
-                  testID={`chronic-b7-cycle-${mainQ.id}`}
-                  disabled={readOnly}
-                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${pair.shortLabel}: ${getB7PillLabel(
-                    selectedVal,
-                  )}. Chạm để đổi`}
-                  onPress={handleCycle}
-                  style={({ pressed }) => [
-                    styles.b7CyclePill,
-                    isPrefilledHighlight && isYes
-                      ? styles.b7CyclePillTeal
-                      : isYes
-                      ? styles.b7CyclePillInk
-                      : styles.b7CyclePillNeutral,
-                    pressed && !readOnly ? styles.pressed : null,
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.b7CyclePillText,
+            const handleCycle = () => {
+              if (readOnly) {
+                return;
+              }
+              const nextCanonical = getNextB7Value(selectedVal);
+              const matchedOpt = resolveB7OptionForCanonical(
+                mainQ.options,
+                nextCanonical,
+              );
+              const nextVal = matchedOpt?.option_value ?? nextCanonical;
+              onRadioSelect(mainQ.id, matchedOpt?.id ?? null, nextVal);
+              if (nextCanonical !== 'yes' && expandedB7RowId === mainQ.id) {
+                setExpandedB7RowId(null);
+              }
+            };
+
+            const handleToggleRow = () => {
+              if (readOnly && (!detailQ || !isYes)) {
+                return;
+              }
+              setExpandedB7RowId(prev => (prev === mainQ.id ? null : mainQ.id));
+            };
+
+            const handleSelectOption = (
+              optId: string | null,
+              optVal: string,
+            ) => {
+              onRadioSelect(mainQ.id, optId, optVal);
+              if (normalizeB7TriState(optVal) === 'yes' && detailQ) {
+                setExpandedB7RowId(mainQ.id);
+              } else {
+                setExpandedB7RowId(null);
+              }
+            };
+
+            return (
+              <View
+                key={mainQ.id}
+                testID={`chronic-b7-row-${mainQ.id}`}
+                style={[
+                  styles.b7RowCard,
+                  isPrefilledHighlight ? styles.b7RowPrefilled : null,
+                ]}
+              >
+                <View style={styles.b7RowInline}>
+                  <Pressable
+                    testID={`chronic-b7-toggle-${mainQ.id}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: isRowExpanded }}
+                    disabled={readOnly && (!detailQ || !isYes)}
+                    onPress={handleToggleRow}
+                    style={styles.b7RowLeft}
+                  >
+                    <Text style={styles.b7RowLabel}>{pair.shortLabel}</Text>
+                    {isPrefilledHighlight ? (
+                      <Text
+                        testID={`chronic-b7-prefill-note-${mainQ.id}`}
+                        style={styles.b7PrefillNote}
+                      >
+                        {prefillNote}
+                      </Text>
+                    ) : null}
+                  </Pressable>
+
+                  <Pressable
+                    testID={`chronic-b7-cycle-${mainQ.id}`}
+                    disabled={readOnly}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${pair.shortLabel}: ${getB7PillLabel(
+                      selectedVal,
+                    )}. Chạm để đổi`}
+                    onPress={handleCycle}
+                    style={({ pressed }) => [
+                      styles.b7CyclePill,
                       isPrefilledHighlight && isYes
-                        ? styles.b7CyclePillTextTeal
+                        ? styles.b7CyclePillTeal
                         : isYes
-                        ? styles.b7CyclePillTextInk
-                        : styles.b7CyclePillTextNeutral,
+                        ? styles.b7CyclePillInk
+                        : styles.b7CyclePillNeutral,
+                      pressed && !readOnly ? styles.pressed : null,
                     ]}
                   >
-                    {getB7PillLabel(selectedVal)}
-                  </Text>
-                </Pressable>
-              </View>
-
-              <QuestionError questionId={mainQ.id} message={errors[mainQ.id]} />
-
-              {detailQ && isDetailExpanded ? (
-                <View style={styles.b7DetailWrap}>
-                  <TextInput
-                    testID={`question-input-${detailQ.id}`}
-                    accessibilityLabel={detailQ.question_text}
-                    editable={!readOnly}
-                    value={detailText}
-                    placeholder={detailQ.placeholder || 'Ghi rõ chi tiết...'}
-                    placeholderTextColor={SLIDE_COLORS.textDisabled}
-                    onChangeText={val => onTextChange(detailQ.id, val)}
-                    style={[
-                      styles.b7DetailInput,
-                      readOnly ? styles.inputDisabled : null,
-                    ]}
-                  />
-                  <QuestionError
-                    questionId={detailQ.id}
-                    message={errors[detailQ.id]}
-                  />
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.b7CyclePillText,
+                        isPrefilledHighlight && isYes
+                          ? styles.b7CyclePillTextTeal
+                          : isYes
+                          ? styles.b7CyclePillTextInk
+                          : styles.b7CyclePillTextNeutral,
+                      ]}
+                    >
+                      {getB7PillLabel(selectedVal)}
+                    </Text>
+                  </Pressable>
                 </View>
-              ) : null}
-            </View>
-          );
-        })}
+
+                {isRowExpanded && !readOnly ? (
+                  <View
+                    testID={`chronic-b7-options-${mainQ.id}`}
+                    style={styles.b7OptionsWrap}
+                  >
+                    <SegmentedRadioRow
+                      questionId={mainQ.id}
+                      options={b7Options}
+                      selectedValue={selectedVal}
+                      readOnly={readOnly}
+                      compact
+                      onSelect={handleSelectOption}
+                    />
+                  </View>
+                ) : null}
+
+                <QuestionError
+                  questionId={mainQ.id}
+                  message={errors[mainQ.id]}
+                />
+
+                {detailQ && isYes && isRowExpanded ? (
+                  <View style={styles.b7DetailWrap}>
+                    <TextInput
+                      testID={`question-input-${detailQ.id}`}
+                      accessibilityLabel={detailQ.question_text}
+                      editable={!readOnly}
+                      value={detailText}
+                      placeholder={detailQ.placeholder || 'Ghi rõ chi tiết...'}
+                      placeholderTextColor={SLIDE_COLORS.textDisabled}
+                      onChangeText={val => onTextChange(detailQ.id, val)}
+                      style={[
+                        styles.b7DetailInput,
+                        readOnly ? styles.inputDisabled : null,
+                      ]}
+                    />
+                    <QuestionError
+                      questionId={detailQ.id}
+                      message={errors[detailQ.id]}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   const renderB8 = () => {
     const famQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b8FamilyHistory);
@@ -2216,6 +2338,9 @@ export function ChronicSlideSectionRenderer({
     case 'cb-sec-b8':
       return renderB8();
     default:
+      if (/^B\.7(?:\.|\s|$)/i.test(section.title.trim())) {
+        return renderB7();
+      }
       return <>{fallbackRender()}</>;
   }
 }
@@ -2707,6 +2832,9 @@ const styles = StyleSheet.create({
   },
   b7DetailWrap: {
     gap: 4,
+  },
+  b7OptionsWrap: {
+    paddingTop: 2,
   },
   b7DetailInput: {
     minHeight: 44,

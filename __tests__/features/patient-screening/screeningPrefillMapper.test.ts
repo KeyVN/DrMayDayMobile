@@ -223,7 +223,9 @@ describe('screeningPrefillMapper', () => {
       const detail =
         result.answers[CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergyDetail]
           ?.answer_text ?? '';
-      expect(detail).toContain('Thức ăn: Tôm hùm, sau 30 phút, từng phản ứng tương tự');
+      expect(detail).toContain(
+        'Thức ăn: Tôm hùm, sau 30 phút, từng phản ứng tương tự',
+      );
       expect(detail).toContain('Thuốc: Amoxicillin, sau 1 giờ');
       expect(detail).toContain('Côn trùng: Kiến lửa, sau 15 phút');
       expect(detail).toContain('Yếu tố khác: Gió lạnh');
@@ -361,9 +363,7 @@ describe('screeningPrefillMapper', () => {
         },
         [CHRONIC_B_QUESTION_IDS.b3WhealPhoto]: {
           question_id: CHRONIC_B_QUESTION_IDS.b3WhealPhoto,
-          attachments: [
-            { id: 'att-prefill', file_url: 'file:///prefill.jpg' },
-          ],
+          attachments: [{ id: 'att-prefill', file_url: 'file:///prefill.jpg' }],
         },
         [CHRONIC_B_QUESTION_IDS.b7AtopicDiseases]: {
           question_id: CHRONIC_B_QUESTION_IDS.b7AtopicDiseases,
@@ -430,6 +430,66 @@ describe('screeningPrefillMapper', () => {
       const merged = mergePrefillWithDraft(prefillAnswers, null);
       expect(merged).toEqual(prefillAnswers);
       expect(merged).not.toBe(prefillAnswers);
+    });
+
+    it('P2-7: matches Vietnamese/uppercase option aliases when prefilling B.7 anaphylaxis', () => {
+      const template: Template = {
+        id: 'tmpl-chronic',
+        name: 'Mày đay mạn tính',
+        version: '1.0',
+        sections: [
+          {
+            id: 'cb-sec-b7',
+            title: 'B.7',
+            order: 7,
+            filled_by: 'patient',
+            is_required: false,
+            questions: [
+              {
+                id: CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+                section_id: 'cb-sec-b7',
+                question_text: 'Đã từng bị phản vệ?',
+                question_type: 'radio',
+                is_required: true,
+                allow_image: false,
+                order: 1,
+                options: [
+                  {
+                    id: 'opt-co',
+                    option_label: 'Có',
+                    option_value: 'co',
+                    order: 1,
+                    trigger_image_upload: false,
+                  },
+                  {
+                    id: 'opt-khong',
+                    option_label: 'Không',
+                    option_value: 'khong',
+                    order: 2,
+                    trigger_image_upload: false,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      const session: PatientScreeningSession = {
+        userId: 'pat-94',
+        allergyTriggers: {
+          ...createEmptyAllergyTriggersDraft(),
+          hasAnaphylaxisHistory: 'yes',
+        },
+        updatedAt: '2026-12-28T00:00:00.000Z',
+      };
+      const res = buildScreeningPrefillAnswers(session, template);
+      expect(res.prefilledQuestionIds).toContain(
+        CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+      );
+      expect(
+        res.answers[CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory]
+          ?.question_option_id,
+      ).toBe('opt-co');
     });
   });
 });

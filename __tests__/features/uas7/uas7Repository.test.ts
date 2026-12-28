@@ -747,4 +747,26 @@ describe('uas7Repository', () => {
     expect(blocked.is_eligible).toBe(false);
     expect(blocked.reason).toBe('Hồ sơ đã bị khóa.');
   });
+
+  it('converts HTTP 409 / code 1005 on eligibility into structured ineligible state instead of throwing (Bug 8)', async () => {
+    jest.spyOn(apiClient, 'get').mockRejectedValueOnce(
+      new ApiError('Request conflicts with the current resource state', {
+        code: '1005',
+        status: 409,
+        normalized: {
+          code: '1005',
+          rawCode: '1005',
+          httpStatus: 409,
+          message: 'Request conflicts with the current resource state',
+          isAuthExpired: false,
+          retryable: false,
+        },
+      }),
+    );
+
+    const result = await checkUas7Eligibility({ useMock: false });
+    expect(result.eligible).toBe(false);
+    expect(result.is_eligible).toBe(false);
+    expect(result.reason).toContain('mạn tính');
+  });
 });

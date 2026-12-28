@@ -4,6 +4,8 @@ import {
   photoComparisonDraftSchema,
   riskAssessmentResultSchema,
   screeningBranchTypeSchema,
+  screeningLesionTypeSchema,
+  screeningUas7Day1DraftSchema,
   type PatientScreeningSession,
 } from '../../../contracts/patientScreening.contract';
 import { getMedicalMmkv } from '../../../core/storage/mmkvStorage';
@@ -26,10 +28,12 @@ const screeningDraftStorageSchema = z.object({
   version: z.literal(SCREENING_DRAFT_SCHEMA_VERSION),
   userId: z.string().min(1),
   branchType: screeningBranchTypeSchema.optional(),
+  lesionType: screeningLesionTypeSchema.optional(),
   templateId: z.string().min(1).optional(),
   photoComparison: photoComparisonDraftSchema.optional(),
   allergyTriggers: allergyTriggersDraftSchema.optional(),
   riskAssessment: riskAssessmentResultSchema.optional(),
+  uas7Day1: screeningUas7Day1DraftSchema.optional(),
   updatedAt: z.string().min(1),
 });
 
@@ -51,6 +55,9 @@ function stripUndefinedFields(
   if (session.branchType !== undefined) {
     result.branchType = session.branchType;
   }
+  if (session.lesionType !== undefined) {
+    result.lesionType = session.lesionType;
+  }
   if (session.templateId !== undefined) {
     result.templateId = session.templateId;
   }
@@ -62,6 +69,9 @@ function stripUndefinedFields(
   }
   if (session.riskAssessment !== undefined) {
     result.riskAssessment = session.riskAssessment;
+  }
+  if (session.uas7Day1 !== undefined) {
+    result.uas7Day1 = session.uas7Day1;
   }
   return result;
 }
@@ -82,10 +92,12 @@ export function saveScreeningDraft(
   const session = stripUndefinedFields({
     userId,
     branchType: input.branchType,
+    lesionType: input.lesionType,
     templateId: normalizedTemplateId ? normalizedTemplateId : undefined,
     photoComparison: input.photoComparison,
     allergyTriggers: input.allergyTriggers,
     riskAssessment: input.riskAssessment,
+    uas7Day1: input.uas7Day1,
     updatedAt: input.updatedAt ?? new Date().toISOString(),
   });
 
@@ -117,6 +129,8 @@ export function patchScreeningDraft(
     userId: normalizedUserId,
     branchType:
       patch.branchType !== undefined ? patch.branchType : existing?.branchType,
+    lesionType:
+      patch.lesionType !== undefined ? patch.lesionType : existing?.lesionType,
     templateId:
       patch.templateId !== undefined ? patch.templateId : existing?.templateId,
     photoComparison:
@@ -131,6 +145,8 @@ export function patchScreeningDraft(
       patch.riskAssessment !== undefined
         ? patch.riskAssessment
         : existing?.riskAssessment,
+    uas7Day1:
+      patch.uas7Day1 !== undefined ? patch.uas7Day1 : existing?.uas7Day1,
     updatedAt: patch.updatedAt ?? new Date().toISOString(),
   });
 }
@@ -164,10 +180,12 @@ export function loadScreeningDraft(
     return stripUndefinedFields({
       userId: parsed.userId,
       branchType: parsed.branchType,
+      lesionType: parsed.lesionType,
       templateId: parsed.templateId,
       photoComparison: parsed.photoComparison,
       allergyTriggers: parsed.allergyTriggers,
       riskAssessment: parsed.riskAssessment,
+      uas7Day1: parsed.uas7Day1,
       updatedAt: parsed.updatedAt,
     });
   } catch {

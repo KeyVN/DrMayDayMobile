@@ -116,7 +116,7 @@ export async function getOrCreateMedicalEncryptionKey(): Promise<string> {
   const generated = generateRandomHexKey(16);
   await Keychain.setGenericPassword(MEDICAL_MMKV_KEYCHAIN_USERNAME, generated, {
     service: MEDICAL_MMKV_KEYCHAIN_SERVICE,
-    accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED,
+    accessible: Keychain.ACCESSIBLE.AFTER_FIRST_UNLOCK,
   });
   return generated;
 }

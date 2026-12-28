@@ -86,7 +86,7 @@ export function BottomSheetModal({
     borderTopRightRadius: theme.radii.hero,
     maxHeight: maxSheetHeight,
     marginBottom: Platform.OS === 'android' ? keyboardHeight : 0,
-    paddingBottom: keyboardHeight > 0 ? 16 : Math.max(28, insets.bottom + 12),
+    paddingBottom: keyboardHeight > 0 ? 16 : Math.max(28, insets.bottom + 20),
   };
 
   return (

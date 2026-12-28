@@ -22,6 +22,7 @@ export const HIDDEN_TAB_BAR_RECORD_ROUTES: ReadonlySet<string> = new Set([
   'RiskWarningScreening',
   'AcuteGuidance',
   'ChronicSubgroupGuidance',
+  'ChronicUas7Day1',
   'CreateMedicalRecord',
   'PreVisitReport',
 ]);
@@ -68,6 +69,7 @@ export function PatientTabs(): React.JSX.Element {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
+        tabBarAllowFontScaling: false,
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.textMuted,
         tabBarStyle: baseTabBarStyle,
@@ -87,7 +89,9 @@ export function PatientTabs(): React.JSX.Element {
           return {
             title: 'Bệnh án',
             tabBarIcon: renderHomeRecordsIcon,
-            tabBarStyle: hideTabBar ? hiddenTabBarStyles.hidden : baseTabBarStyle,
+            tabBarStyle: hideTabBar
+              ? hiddenTabBarStyles.hidden
+              : baseTabBarStyle,
           };
         }}
       />

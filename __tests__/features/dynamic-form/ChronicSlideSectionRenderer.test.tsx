@@ -433,4 +433,191 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
     await renderRenderer('cb-sec-b10', { fallbackRender: fallbackB10 });
     expect(fallbackB10).toHaveBeenCalledTimes(1);
   });
+
+  it('P1-2: does not fake-select generalized on B.3a when answers are empty', async () => {
+    await renderRenderer('cb-sec-b3', {
+      subStepIndex: 0,
+      answers: {},
+    });
+
+    const genBtn = screen.getByTestId(
+      `chronic-option-${CHRONIC_B_QUESTION_IDS.b3WhealLocations}-generalized`,
+    );
+    expect(genBtn.props.accessibilityState?.selected).toBe(false);
+    expect(genBtn.props.accessibilityState?.checked).toBe(false);
+  });
+
+  it('B.7: tapping row text opens Có | Không | Không rõ options, shows Chưa chọn ▾ when empty, keeps cycle pill working, and auto-expands on error', async () => {
+    const { props } = await renderRenderer('cb-sec-b7', {
+      answers: {},
+      prefilledQuestionIds: [],
+    });
+
+    const anaPill = screen.getByTestId(
+      `chronic-b7-cycle-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}`,
+    );
+    expect(screen.getAllByText('Chưa chọn ▾').length).toBeGreaterThanOrEqual(7);
+
+    // Pill cycling still works
+    await fireEvent.press(anaPill);
+    expect(props.onRadioSelect).toHaveBeenCalledWith(
+      CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+      expect.any(String),
+      'yes',
+    );
+
+    // Tap directly on row text when empty -> expands 3 inline options
+    await fireEvent.press(screen.getByText('Đã từng bị phản vệ'));
+    expect(
+      screen.getByTestId(
+        `chronic-b7-options-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}`,
+      ),
+    ).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByTestId(
+        `question-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}-option-no`,
+      ),
+    );
+    expect(props.onRadioSelect).toHaveBeenCalledWith(
+      CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+      expect.any(String),
+      'no',
+    );
+
+    await cleanup();
+
+    // Auto-expand when row has validation error
+    await renderRenderer('cb-sec-b7', {
+      answers: {},
+      errors: {
+        [CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy]: 'Vui lòng chọn mục này',
+      },
+    });
+    expect(
+      screen.getByTestId(
+        `chronic-b7-options-${CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy}`,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('B.7: does NOT highlight row in #EEF4F4 when prefilled value is unknown or empty without detail', async () => {
+    const answers: Record<string, DynamicFormAnswerValue> = {
+      [CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
+        answer_value: 'unknown',
+      },
+      [CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory]: {
+        question_id: CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+        answer_value: 'unknown',
+      },
+    };
+
+    await renderRenderer('cb-sec-b7', {
+      answers,
+      prefilledQuestionIds: [
+        CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
+        CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
+      ],
+    });
+
+    const allergyRow = screen.getByTestId(
+      `chronic-b7-row-${CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy}`,
+    );
+    const anaRow = screen.getByTestId(
+      `chronic-b7-row-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}`,
+    );
+    expect(StyleSheet.flatten(allergyRow.props.style).backgroundColor).toBe(
+      '#FFFFFF',
+    );
+    expect(StyleSheet.flatten(anaRow.props.style).backgroundColor).toBe(
+      '#FFFFFF',
+    );
+    expect(
+      screen.queryByTestId(
+        `chronic-b7-prefill-note-${CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy}`,
+      ),
+    ).toBeNull();
+    expect(
+      screen.queryByTestId(
+        `chronic-b7-prefill-note-${CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory}`,
+      ),
+    ).toBeNull();
+  });
+
+  it('B.7: renders compact 7-row UI for live MAN_TU_KHAI section (MAN_B7_* with co/khong/khong_ro)', async () => {
+    const liveSection: TemplateSection = {
+      id: '23',
+      title: 'B.7 Tiền sử bản thân',
+      filled_by: 'patient',
+      order: 7,
+      is_required: false,
+      questions: [
+        {
+          id: 'MAN_B7_PHAN_VE',
+          question_text: 'Đã từng bị phản vệ?',
+          question_type: 'radio',
+          allow_image: false,
+          is_required: false,
+          options: [
+            {
+              id: 'o1',
+              option_value: 'co',
+              option_label: 'Có (ghi rõ)',
+              trigger_image_upload: false,
+            },
+            {
+              id: 'o2',
+              option_value: 'khong',
+              option_label: 'Không',
+              trigger_image_upload: false,
+            },
+            {
+              id: 'o3',
+              option_value: 'khong_ro',
+              option_label: 'Không rõ',
+              trigger_image_upload: false,
+            },
+          ],
+        },
+      ],
+    };
+    const onRadioSelect = jest.fn();
+    await render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <ThemeProvider>
+          <ChronicSlideSectionRenderer
+            section={liveSection}
+            questions={liveSection.questions}
+            answers={{}}
+            readOnly={false}
+            isOffline={false}
+            errors={{}}
+            onTextChange={jest.fn()}
+            onRadioSelect={onRadioSelect}
+            onCheckboxToggle={jest.fn()}
+            onAttachmentsChange={jest.fn()}
+            fallbackRender={() => null}
+          />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId('chronic-section-b7')).toBeTruthy();
+    expect(screen.getByText('Chưa chọn ▾')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Đã từng bị phản vệ'));
+    expect(
+      screen.getByTestId('chronic-b7-options-MAN_B7_PHAN_VE'),
+    ).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByTestId('question-MAN_B7_PHAN_VE-option-co'),
+    );
+    expect(onRadioSelect).toHaveBeenCalledWith('MAN_B7_PHAN_VE', 'o1', 'co');
+  });
 });

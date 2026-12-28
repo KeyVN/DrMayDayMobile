@@ -27,6 +27,7 @@ import {
 } from '../../../core/api/zodCoercion';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { getSessionState } from '../../../core/session/sessionStore';
+import { getMedicalMmkv } from '../../../core/storage/mmkvStorage';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
 import {
   mediaAttachmentSchema,
@@ -83,6 +84,25 @@ const classifyResultSchema: z.ZodType<ClassifyTemplateResult> = z.object({
   reason: optionalNullableString,
 });
 
+const coercedAnswerValueSchema = z
+  .unknown()
+  .optional()
+  .transform(value => {
+    if (value === undefined || value === null) {
+      return null;
+    }
+    if (Array.isArray(value)) {
+      return JSON.stringify(value);
+    }
+    if (typeof value === 'string') {
+      return value;
+    }
+    if (typeof value === 'number' || typeof value === 'boolean') {
+      return String(value);
+    }
+    return null;
+  });
+
 const medicalRecordAnswerSchema = z.object({
   id: idSchema.optional(),
   question_id: idSchema,
@@ -91,12 +111,13 @@ const medicalRecordAnswerSchema = z.object({
     .optional()
     .transform(v => v ?? null),
   answer_text: optionalNullableString,
-  answer_value: optionalNullableString,
+  answer_value: coercedAnswerValueSchema,
   attachments: z
     .array(mediaAttachmentSchema)
     .nullable()
     .optional()
     .transform(v => v ?? undefined),
+  created_at: z.string().nullable().optional(),
   updated_at: z.string().optional(),
 });
 
@@ -370,6 +391,7 @@ function resolvePatientId(explicitPatientId?: string): string | undefined {
   const user = getSessionState().user as
     | ({
         id?: string;
+        personId?: string;
         patient_id?: string | number;
         person_id?: string | number;
       } | null)
@@ -390,6 +412,9 @@ function resolvePatientId(explicitPatientId?: string): string | undefined {
     String(user.person_id).trim()
   ) {
     return String(user.person_id).trim();
+  }
+  if (user.personId && user.personId.trim()) {
+    return user.personId.trim();
   }
   return user.id?.trim() || undefined;
 }
@@ -1332,6 +1357,10 @@ export const patientRecordRepository = {
       throw recordsSettled.reason;
     }
 
+    const session = getSessionState();
+    const isOwnPatientQuery =
+      session.role === 'PATIENT' && !params?.patient_id?.trim();
+
     const recordsList: MedicalRecordSummary[] = [];
     if (recordsSettled.status === 'fulfilled') {
       const rawItems = extractMedicalRecordList(
@@ -1339,7 +1368,10 @@ export const patientRecordRepository = {
       );
       for (const rawItem of rawItems) {
         const mapped = mapRawMedicalRecordToSummary(rawItem, patientId);
-        if (mapped && String(mapped.patient_id) === String(patientId)) {
+        if (
+          mapped &&
+          (isOwnPatientQuery || String(mapped.patient_id) === String(patientId))
+        ) {
           recordsList.push(mapped);
         }
       }
@@ -1369,7 +1401,85 @@ export const patientRecordRepository = {
       }
     }
 
-    const merged = mergeMedicalRecordSummaries(recordsList, historyList);
+    let merged = mergeMedicalRecordSummaries(recordsList, historyList).map(
+      item => {
+        if (item.created_at) {
+          return item;
+        }
+        try {
+          const cachedRaw = getMedicalMmkv().getString(
+            `medical-record:detail:${item.id}`,
+          );
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw) as { created_at?: unknown };
+            if (
+              typeof cached.created_at === 'string' &&
+              cached.created_at.trim().length > 0
+            ) {
+              return { ...item, created_at: cached.created_at };
+            }
+          }
+        } catch {
+          // Ignore corrupted cache entry
+        }
+        return item;
+      },
+    );
+
+    const missingDateItems = merged
+      .filter(item => !item.created_at && item.id.trim().length > 0)
+      .slice(0, 5);
+    if (missingDateItems.length > 0) {
+      const backfilled = await Promise.allSettled(
+        missingDateItems.map(async item => {
+          const res = await apiClient.get<SlideApiEnvelope<unknown>>(
+            `/api/v1/medical_records/${encodeURIComponent(item.id)}/answers`,
+          );
+          const raw = res.data?.data;
+          const entries: unknown[] = Array.isArray(raw)
+            ? raw
+            : raw && typeof raw === 'object'
+            ? Array.isArray((raw as Record<string, unknown>).items)
+              ? ((raw as Record<string, unknown>).items as unknown[])
+              : Array.isArray((raw as Record<string, unknown>).answers)
+              ? ((raw as Record<string, unknown>).answers as unknown[])
+              : []
+            : [];
+          let earliest: string | undefined;
+          let earliestMs = Number.POSITIVE_INFINITY;
+          for (const entry of entries) {
+            if (!entry || typeof entry !== 'object') {
+              continue;
+            }
+            const obj = entry as Record<string, unknown>;
+            const rawTs = obj.created_at ?? obj.updated_at;
+            if (typeof rawTs !== 'string' || !rawTs.trim()) {
+              continue;
+            }
+            const ms = Date.parse(rawTs.trim());
+            if (!Number.isNaN(ms) && ms < earliestMs) {
+              earliestMs = ms;
+              earliest = rawTs.trim();
+            }
+          }
+          return { id: item.id, created_at: earliest };
+        }),
+      );
+      const dateById = new Map<string, string>();
+      for (const result of backfilled) {
+        if (result.status === 'fulfilled' && result.value.created_at) {
+          dateById.set(result.value.id, result.value.created_at);
+        }
+      }
+      if (dateById.size > 0) {
+        merged = merged.map(item => {
+          const filled = dateById.get(item.id);
+          return !item.created_at && filled
+            ? { ...item, created_at: filled }
+            : item;
+        });
+      }
+    }
     const filtered = params?.status
       ? merged.filter(item => item.status === params.status)
       : merged;
@@ -1462,9 +1572,71 @@ export const patientRecordRepository = {
     const response = await apiClient.get<SlideApiEnvelope<unknown>>(
       `/api/v1/medical-records/${encodeURIComponent(medicalRecordId)}`,
     );
-    const detail = medicalRecordDetailSchema.parse(
+    let detail = medicalRecordDetailSchema.parse(
       normalizeDetailPayload(response.data.data),
     );
+
+    if (detail.answers.length === 0) {
+      try {
+        const answersRes = await apiClient.get<SlideApiEnvelope<unknown>>(
+          `/api/v1/medical_records/${encodeURIComponent(
+            medicalRecordId,
+          )}/answers`,
+        );
+        const rawAnswers = Array.isArray(answersRes.data?.data)
+          ? answersRes.data.data
+          : [];
+        if (rawAnswers.length > 0) {
+          const parsedAnswers = z
+            .array(medicalRecordAnswerSchema)
+            .safeParse(rawAnswers);
+          if (parsedAnswers.success && parsedAnswers.data.length > 0) {
+            const earliestCreatedAt = rawAnswers
+              .map(item =>
+                item && typeof item === 'object'
+                  ? (item as Record<string, unknown>).created_at
+                  : null,
+              )
+              .filter(
+                (val): val is string =>
+                  typeof val === 'string' && val.trim().length > 0,
+              )
+              .sort()[0];
+            detail = {
+              ...detail,
+              answers: parsedAnswers.data,
+              created_at: detail.created_at || earliestCreatedAt || '',
+            };
+          }
+        }
+      } catch (err) {
+        if (!isNotFoundApiError(err)) {
+          // Ignore 405/network issues on answers hydration so record detail stays usable.
+        }
+      }
+    }
+
+    if (detail.answers.length === 0) {
+      try {
+        const cachedRaw = getMedicalMmkv().getString(
+          `medical-record:detail:${medicalRecordId}`,
+        );
+        if (cachedRaw) {
+          const parsedCached = medicalRecordDetailSchema.safeParse(
+            JSON.parse(cachedRaw),
+          );
+          if (parsedCached.success && parsedCached.data.answers.length > 0) {
+            detail = {
+              ...detail,
+              answers: parsedCached.data.answers,
+              created_at: detail.created_at || parsedCached.data.created_at,
+            };
+          }
+        }
+      } catch {
+        // Ignore corrupted cache entry
+      }
+    }
 
     const needsExamHydration =
       !detail.exam_id ||

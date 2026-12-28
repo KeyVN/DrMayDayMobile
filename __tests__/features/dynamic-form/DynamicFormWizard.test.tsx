@@ -779,6 +779,71 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     await screen.unmount();
   });
 
+  it('P2-10: shows Tiếp tục on B.8 when B.9/B.10 follow and Hoàn tất bệnh án only on last step', async () => {
+    const templateWithB8AndB9: Template = {
+      id: 'tmpl-chronic-b8-b9',
+      name: 'Mày đay mạn tính',
+      version: '1.0',
+      sections: [
+        {
+          id: 'cb-sec-b8',
+          title: 'B.8 Tiền sử gia đình',
+          order: 1,
+          filled_by: 'patient',
+          is_required: false,
+          questions: [
+            {
+              id: 'q-b8-fam',
+              section_id: 'cb-sec-b8',
+              question_text: 'Tiền sử gia đình?',
+              question_type: 'text',
+              is_required: false,
+              allow_image: false,
+              order: 1,
+              options: [],
+            },
+          ],
+        },
+        {
+          id: 'cb-sec-b9',
+          title: 'B.9 Tuân thủ điều trị',
+          order: 2,
+          filled_by: 'patient',
+          is_required: false,
+          questions: [
+            {
+              id: 'q-b9-note',
+              section_id: 'cb-sec-b9',
+              question_text: 'Ghi chú',
+              question_type: 'text',
+              is_required: false,
+              allow_image: false,
+              order: 1,
+              options: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    const screen = await renderWizard({
+      template: templateWithB8AndB9,
+      role: 'patient',
+      onSubmit: jest.fn(),
+    });
+
+    expect(screen.getByTestId('dynamic-form-next-btn')).toBeTruthy();
+    expect(screen.getByText('Tiếp tục')).toBeTruthy();
+    expect(screen.queryByText('Hoàn tất bệnh án')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('dynamic-form-next-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('dynamic-form-submit-btn')).toBeTruthy();
+    });
+
+    await screen.unmount();
+  });
+
   it('opens SectionMapSheet on CHRONIC_B_TEMPLATE_FALLBACK, hides hidden B.3/B.4, reflects completion status, and jumps directly', async () => {
     const screen = await renderWizard({
       template: CHRONIC_B_TEMPLATE_FALLBACK,
@@ -1090,5 +1155,79 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(doctorTrackStyle.height).toBe(7);
     expect(doctorView.getByTestId('dynamic-form-readonly-badge')).toBeTruthy();
     await doctorView.unmount();
+  });
+
+  it('opens overview map immediately on mount when initialMapOpen is true (Bugs 2 & 6)', async () => {
+    const view = await renderWizard({
+      template: ACUTE_A_TEMPLATE_FALLBACK,
+      role: 'patient',
+      initialMapOpen: true,
+      onSubmit: jest.fn(),
+    });
+
+    expect(view.getByTestId('section-map-sheet')).toBeTruthy();
+    expect(view.getByText('BỆNH ÁN MÀY ĐAY CẤP')).toBeTruthy();
+    await view.unmount();
+  });
+
+  it('does not loop back to B.4 when angioedema_only record is submitted without throat_larynx (Bug 7)', async () => {
+    const onSubmit = jest.fn().mockResolvedValue(undefined);
+    const view = await renderWizard({
+      template: CHRONIC_B_TEMPLATE_FALLBACK,
+      role: 'patient',
+      initialDraft: {
+        currentStep: 9,
+        answers: {
+          'cb-b2-total-weeks': {
+            question_id: 'cb-b2-total-weeks',
+            answer_text: '14',
+            answer_value: '14',
+          },
+          'cb-b2-manifestation': {
+            question_id: 'cb-b2-manifestation',
+            answer_value: 'angioedema_only',
+          },
+          'cb-b4-locations': {
+            question_id: 'cb-b4-locations',
+            answer_value: JSON.stringify(['lips']),
+          },
+          'cb-b4-laterality': {
+            question_id: 'cb-b4-laterality',
+            answer_value: 'unilateral',
+          },
+          'cb-b4-total-episodes-count': {
+            question_id: 'cb-b4-total-episodes-count',
+            answer_text: '3',
+            answer_value: '3',
+          },
+          'cb-b4-hospital-visit-count': {
+            question_id: 'cb-b4-hospital-visit-count',
+            answer_text: '1',
+            answer_value: '1',
+          },
+          'cb-b4-duration-without-med': {
+            question_id: 'cb-b4-duration-without-med',
+            answer_value: '1_to_6h',
+          },
+          'cb-b4-recent-7d-aas7-bridge': {
+            question_id: 'cb-b4-recent-7d-aas7-bridge',
+            answer_value: 'no',
+          },
+          'cb-b7-drug-food-allergy': {
+            question_id: 'cb-b7-drug-food-allergy',
+            answer_value: 'no',
+          },
+          'cb-b7-anaphylaxis-history': {
+            question_id: 'cb-b7-anaphylaxis-history',
+            answer_value: 'no',
+          },
+        },
+      },
+      onSubmit,
+    });
+
+    await fireEvent.press(view.getByTestId('dynamic-form-submit-btn'));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    await view.unmount();
   });
 });

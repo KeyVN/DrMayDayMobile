@@ -49,6 +49,8 @@ export interface LoginRequest {
 export interface LoginResponseUserInfo {
   user_id?: number | string;
   id?: number | string;
+  person_id?: number | string;
+  personId?: number | string;
   username?: string;
   full_name?: string;
   phone_number?: string;
@@ -158,6 +160,7 @@ export interface LogoutRequestDto {
 
 export interface AuthUserSummary {
   id: string;
+  personId?: string;
   role: UserRole;
   fullName?: string;
   phone?: string;

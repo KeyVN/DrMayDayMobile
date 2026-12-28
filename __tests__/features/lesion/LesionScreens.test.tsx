@@ -85,9 +85,7 @@ describe('Lesion Screens & Gallery', () => {
     );
 
     await waitFor(() => {
-      expect(
-        screen.getByTestId('lesion-no-active-record-banner'),
-      ).toBeTruthy();
+      expect(screen.getByTestId('lesion-no-active-record-banner')).toBeTruthy();
     });
     expect(screen.queryByTestId('lesion-create-episode-btn')).toBeNull();
   });
@@ -181,7 +179,9 @@ describe('Lesion Screens & Gallery', () => {
     await fireEvent.press(deleteBtn);
 
     await waitFor(() => {
-      expect(screen.getByTestId('lesion-list-mutation-error')).toHaveTextContent(
+      expect(
+        screen.getByTestId('lesion-list-mutation-error'),
+      ).toHaveTextContent(
         /Đợt tổn thương vẫn còn vị trí hoặc hình ảnh đính kèm\./,
       );
     });
@@ -212,10 +212,7 @@ describe('Lesion Screens & Gallery', () => {
     const Wrapper = createWrapper(queryClient);
     const screen = await render(
       <Wrapper>
-        <LesionPhotoScreen
-          locationId="loc-001"
-          aiPredictPort={failingAiPort}
-        />
+        <LesionPhotoScreen locationId="loc-001" aiPredictPort={failingAiPort} />
       </Wrapper>,
     );
 
@@ -243,5 +240,50 @@ describe('Lesion Screens & Gallery', () => {
     await waitFor(() => {
       expect(screen.getByText(/Sẩn phù: 12/)).toBeTruthy();
     });
+  });
+
+  it('P1-4: falls back to patientRecordRepository active CAP record when UAS7 eligibility has no active_record_id', async () => {
+    const mockConfig = require('../../../src/core/config/mockConfig');
+    const uas7Repo = require('../../../src/features/uas7/api/uas7Repository');
+    const recordRepo = require('../../../src/features/medical-record/api/patientRecordRepository');
+    const lesionRepo = require('../../../src/features/lesion/api/lesionRepository');
+
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    jest
+      .spyOn(uas7Repo, 'checkUas7Eligibility')
+      .mockResolvedValue({ eligible: false, active_record_id: null });
+    jest
+      .spyOn(recordRepo.patientRecordRepository, 'getMyMedicalRecords')
+      .mockResolvedValue({
+        items: [
+          {
+            id: '85',
+            patient_id: '91',
+            template_id: 'CAP_TU_KHAI',
+            status: 'pending',
+          },
+        ],
+        page: 1,
+        limit: 20,
+        total_records: 1,
+        total_pages: 1,
+      });
+    const listSpy = jest
+      .spyOn(lesionRepo, 'listLesionEpisodes')
+      .mockResolvedValue([]);
+
+    const Wrapper = createWrapper(queryClient);
+    const view = await render(
+      <Wrapper>
+        <LesionEpisodeListScreen />
+      </Wrapper>,
+    );
+
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenCalledWith({ medical_record_id: '85' });
+    });
+    expect(view.queryByTestId('lesion-no-active-record-banner')).toBeNull();
+    expect(view.getByTestId('lesion-create-episode-btn')).toBeTruthy();
+    jest.restoreAllMocks();
   });
 });

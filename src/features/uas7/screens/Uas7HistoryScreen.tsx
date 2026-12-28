@@ -58,7 +58,11 @@ export function Uas7HistoryScreen({
   const activeCycle = useMemo(() => {
     const list = cyclesQuery.data ?? [];
     return (
-      list.find(c => c.cycle_status === 'DANG_HOAT_DONG') ??
+      list.find(
+        c =>
+          c.cycle_status === 'DANG_HOAT_DONG' ||
+          c.cycle_status === 'DANG_THEO_DOI',
+      ) ??
       list[list.length - 1] ??
       null
     );

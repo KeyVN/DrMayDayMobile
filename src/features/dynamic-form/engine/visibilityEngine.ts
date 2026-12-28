@@ -207,9 +207,20 @@ export function filterVisibleSections(
   const questionsById = buildQuestionsMap(roleSections);
   const sectionByQuestionId = buildQuestionToSectionMap(roleSections);
 
-  return roleSections.filter(section =>
-    isSectionVisible(section, questionsById, answersMap, sectionByQuestionId),
-  );
+  return roleSections.filter(section => {
+    if (
+      !isSectionVisible(section, questionsById, answersMap, sectionByQuestionId)
+    ) {
+      return false;
+    }
+    if (section.questions.length > 0) {
+      return (
+        getVisibleQuestionsForSection(section, questionsById, answersMap)
+          .length > 0
+      );
+    }
+    return true;
+  });
 }
 
 /**

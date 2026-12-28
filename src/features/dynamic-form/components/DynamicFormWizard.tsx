@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  BackHandler,
   Platform,
   Pressable,
   ScrollView,
@@ -97,6 +98,8 @@ export interface DynamicFormWizardComponentProps
   useSlideMode?: boolean;
   /** Question IDs that were actually prefilled from Step 3 (CR-6 guard for B.7 highlight). */
   prefilledQuestionIds?: readonly string[];
+  /** Open the full-screen SlideSectionMapView (A.map / B.map) immediately on mount. */
+  initialMapOpen?: boolean;
   onDraftSave?: (draft: {
     answers: Record<string, DynamicFormAnswerValue>;
     currentStep: number;
@@ -104,6 +107,8 @@ export interface DynamicFormWizardComponentProps
   onClearDraft?: () => void;
   /** Optional handler invoked when tapping back from step 0 on A.1 / B.1 split footer. */
   onExitBack?: () => void;
+  /** Optional focus guard so hardware back only intercepts when the hosting screen is focused. */
+  onShouldHandleHardwareBack?: () => boolean;
 }
 
 const SLIDE_EYEBROW_LABELS: Record<string, string> = {
@@ -176,11 +181,13 @@ export function DynamicFormWizard({
   slideTone,
   useSlideMode = true,
   prefilledQuestionIds,
+  initialMapOpen = false,
   onSubmit,
   onDraftChange,
   onDraftSave,
   onClearDraft,
   onExitBack,
+  onShouldHandleHardwareBack,
   onRedAlertTrigger,
 }: DynamicFormWizardComponentProps): React.JSX.Element {
   const theme = useTheme();
@@ -219,7 +226,9 @@ export function DynamicFormWizard({
   );
   const [subStepIndex, setSubStepIndex] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [isMapOpen, setIsMapOpen] = useState(false);
+  const [isMapOpen, setIsMapOpen] = useState(
+    Boolean(initialMapOpen && isSlideMode),
+  );
   const themedStyles = useMemo(() => createMapButtonStyles(theme), [theme]);
   const isDraftDirtyRef = useRef(false);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -526,6 +535,35 @@ export function DynamicFormWizard({
     scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
   }, [onExitBack, safeStepIndex, safeSubStepIndex]);
 
+  useEffect(() => {
+    if (!isSlideMode || disableInnerScroll) {
+      return undefined;
+    }
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (onShouldHandleHardwareBack && !onShouldHandleHardwareBack()) {
+        return false;
+      }
+      if (isMapOpen) {
+        setIsMapOpen(false);
+        return true;
+      }
+      if (safeSubStepIndex > 0 || safeStepIndex > 0) {
+        handlePreviousStep();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [
+    disableInnerScroll,
+    handlePreviousStep,
+    isMapOpen,
+    isSlideMode,
+    onShouldHandleHardwareBack,
+    safeStepIndex,
+    safeSubStepIndex,
+  ]);
+
   const handleSelectSection = useCallback(
     (targetIndex: number) => {
       if (targetIndex < 0) {
@@ -608,11 +646,38 @@ export function DynamicFormWizard({
       allowEditPatientSections,
     );
     if (!validation.isValid) {
-      setErrors(validation.errors);
-      if (validation.firstInvalidSectionIndex !== null) {
-        setStepIndex(validation.firstInvalidSectionIndex);
+      const filteredErrors = { ...validation.errors };
+      const hasThroat = (
+        state.answers['cb-b4-locations']?.answer_value ?? ''
+      ).includes('throat_larynx');
+      if (!hasThroat) {
+        delete filteredErrors['cb-b4-airway-symptoms'];
       }
-      return;
+      const remainingErrorIds = Object.keys(filteredErrors);
+      if (remainingErrorIds.length > 0) {
+        setErrors(filteredErrors);
+        const firstSectionIdx =
+          validation.firstInvalidSectionIndex !== null
+            ? validation.firstInvalidSectionIndex
+            : safeStepIndex;
+        const targetSection = visibleSections[firstSectionIdx];
+        let targetSubStep = 0;
+        if (targetSection?.id === 'cb-sec-b3') {
+          const foundIdx = CHRONIC_B3_SUBSTEP_QUESTION_IDS.findIndex(ids =>
+            ids.some(id => remainingErrorIds.includes(id)),
+          );
+          targetSubStep = foundIdx >= 0 ? foundIdx : 0;
+        } else if (targetSection?.id === 'cb-sec-b4') {
+          const foundIdx = CHRONIC_B4_SUBSTEP_QUESTION_IDS.findIndex(ids =>
+            ids.some(id => remainingErrorIds.includes(id)),
+          );
+          targetSubStep = foundIdx >= 0 ? foundIdx : 0;
+        }
+        setStepIndex(firstSectionIdx);
+        setSubStepIndex(targetSubStep);
+        scrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
+        return;
+      }
     }
     const stripped = stripHiddenAnswers(template, role, state.answers);
     await onSubmit(stripped);
@@ -622,8 +687,10 @@ export function DynamicFormWizard({
     onSubmit,
     readOnly,
     role,
+    safeStepIndex,
     state.answers,
     template,
+    visibleSections,
   ]);
 
   const chronicAllMapItems = useMemo<SectionMapItem[]>(() => {
@@ -1067,6 +1134,21 @@ export function DynamicFormWizard({
       {footerErrorContent ? (
         <View style={themedStyles.footerErrorWrap}>{footerErrorContent}</View>
       ) : null}
+      {isSlideMode &&
+      currentSection &&
+      Object.keys(errors).some(id =>
+        visibleQuestions.some(q => q.id === id),
+      ) ? (
+        <View
+          testID="dynamic-form-validation-summary"
+          accessibilityRole="alert"
+          style={styles.slideValidationSummary}
+        >
+          <Text style={styles.slideValidationSummaryText}>
+            Vui lòng hoàn thành các mục còn thiếu phía trên trước khi tiếp tục.
+          </Text>
+        </View>
+      ) : null}
       <View
         style={[
           styles.footerButtonsRow,
@@ -1103,11 +1185,7 @@ export function DynamicFormWizard({
                   pressed ? styles.slidePressed : null,
                 ]}
               >
-                <Text style={styles.slidePrimaryLabel}>
-                  {currentSectionCode === 'B.8'
-                    ? 'Hoàn tất bệnh án'
-                    : 'Tiếp tục'}
-                </Text>
+                <Text style={styles.slidePrimaryLabel}>Tiếp tục</Text>
               </Pressable>
             ) : !readOnly ? (
               <Pressable
@@ -1350,25 +1428,45 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   slideHeaderBackBtn: {
-    width: 24,
-    height: 24,
+    minWidth: 36,
+    minHeight: 36,
+    borderRadius: 10,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: -4,
   },
   slideHeaderBackArrow: {
-    color: SLIDE_COLORS.textMuted,
+    color: SLIDE_COLORS.text,
     fontSize: 16,
     lineHeight: 18,
     fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
     fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
   },
   slideMapIconButton: {
-    width: 28,
-    height: 28,
+    minWidth: 36,
+    minHeight: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
+    borderRadius: 10,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.border,
+    backgroundColor: SLIDE_COLORS.surface,
+  },
+  slideValidationSummary: {
+    marginBottom: 8,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.dangerSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  slideValidationSummaryText: {
+    color: SLIDE_COLORS.danger,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.medium,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.medium,
   },
   slideProgressTrack: {
     height: SLIDE_METRICS.progressHeight,

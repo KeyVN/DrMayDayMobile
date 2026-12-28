@@ -138,11 +138,11 @@ export function RedAlertScreeningScreen({
       StyleSheet.create({
         modalBackdropInset: {
           paddingTop: Math.max(insets.top, 24),
-          paddingBottom: Math.max(insets.bottom, 16),
+          paddingBottom: Math.max(24, insets.bottom + 16),
         },
         emergencySafeInset: {
           paddingTop: Math.max(insets.top, 24),
-          paddingBottom: Math.max(insets.bottom, 24),
+          paddingBottom: Math.max(24, insets.bottom + 16),
         },
       }),
     [insets.bottom, insets.top],
@@ -371,7 +371,10 @@ export function RedAlertScreeningScreen({
 
         <View style={styles.emergencyCenter}>
           <Text style={styles.emergencyEyebrow}>ĐANG GỌI</Text>
-          <Text testID="red-alert-emergency-number" style={styles.emergencyPhone}>
+          <Text
+            testID="red-alert-emergency-number"
+            style={styles.emergencyPhone}
+          >
             {emergencyPhone}
           </Text>
           <Text style={styles.emergencyDescription}>
@@ -546,7 +549,9 @@ export function RedAlertScreeningScreen({
           />
         }
         title="Bạn có đang gặp phải tình trạng nào sau đây không?"
-        subtitle={'Chọn tất cả nếu có. Nếu không có dấu hiệu nào, bấm "Không có".'}
+        subtitle={
+          'Chọn tất cả nếu có. Nếu không có dấu hiệu nào, bấm "Không có".'
+        }
         footerExtra={
           <View style={styles.checklistFooter}>
             <Pressable

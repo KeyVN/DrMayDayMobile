@@ -357,6 +357,7 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
     const mockNavigation = {
       navigate: jest.fn(),
       replace: jest.fn(),
+      reset: jest.fn(),
       goBack: jest.fn(),
     } as unknown as CreateMedicalRecordScreenProps['navigation'];
 
@@ -467,10 +468,18 @@ describe('Patient Medical Record Screens (EPIC-06)', () => {
       expect(
         payload.answers.find(a => a.question_id === 'q-rash-severity'),
       ).toBeUndefined();
-      expect(mockNavigation.replace).toHaveBeenCalledWith(
-        'MedicalRecordDetail',
-        expect.objectContaining({ medicalRecordId: expect.any(String) }),
-      );
+      expect(mockNavigation.reset).toHaveBeenCalledWith({
+        index: 1,
+        routes: [
+          { name: 'MedicalRecordHistory' },
+          {
+            name: 'MedicalRecordDetail',
+            params: expect.objectContaining({
+              medicalRecordId: expect.any(String),
+            }),
+          },
+        ],
+      });
     });
 
     it('synchronously restores MMKV draft when selecting an already-cached template via TemplatePickerView', async () => {

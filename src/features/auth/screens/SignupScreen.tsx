@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,7 +19,12 @@ import { useSessionStore } from '../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { AppIcon } from '../../../core/ui/AppIcon';
 import { ErrorBanner } from '../../../core/ui/ErrorBanner';
-import { useSafeAreaInsetsSafe } from '../../../core/ui/useKeyboardAvoidance';
+import {
+  KeyboardScrollContext,
+  useAutoScrollFocusedInput,
+  useKeyboardHeight,
+  useSafeAreaInsetsSafe,
+} from '../../../core/ui/useKeyboardAvoidance';
 import {
   SLIDE_COLORS,
   SLIDE_METRICS,
@@ -38,6 +44,10 @@ import {
   type PatientVisitType,
 } from '../../profile/storage/patientLocalBiometricsStore';
 import { getAuthErrorMessage, useSignupMutation } from '../hooks';
+import {
+  findHisAccountHint,
+  saveHisAccountHint,
+} from '../storage/hisAccountHintStore';
 import {
   signupFormSchema,
   type SignupFormValues,
@@ -69,6 +79,15 @@ export function SignupScreen({
   navigation,
 }: SignupScreenProps): React.JSX.Element {
   const insets = useSafeAreaInsetsSafe();
+  const keyboardHeight = useKeyboardHeight();
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView> | null>(
+    null,
+  );
+  const { onScroll, keyboardScrollValue } = useAutoScrollFocusedInput(
+    scrollViewRef,
+    keyboardHeight,
+    108,
+  );
   const { isOffline } = useNetworkStatus();
   const signupMutation = useSignupMutation();
 
@@ -91,6 +110,23 @@ export function SignupScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (
+        typeof navigation?.isFocused === 'function' &&
+        !navigation.isFocused()
+      ) {
+        return false;
+      }
+      if (step === 2) {
+        setStep(1);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [navigation, step]);
+
   const dynamicStyles = useMemo(
     () =>
       StyleSheet.create({
@@ -98,10 +134,19 @@ export function SignupScreen({
           paddingTop: Math.max(insets.top, 12),
         },
         footerSafeBottom: {
-          paddingBottom: Math.max(insets.bottom, 16),
+          paddingBottom:
+            Platform.OS === 'android' && keyboardHeight > 0
+              ? 12
+              : Math.max(16, insets.bottom + 12),
+        },
+        androidKeyboardPad: {
+          paddingBottom:
+            Platform.OS === 'android' && keyboardHeight > 0
+              ? keyboardHeight + 48
+              : 36,
         },
       }),
-    [insets.bottom, insets.top],
+    [insets.bottom, insets.top, keyboardHeight],
   );
 
   const {
@@ -124,6 +169,19 @@ export function SignupScreen({
 
   const handleContinueFromStep1 = () => {
     setSubmitError(null);
+    if (visitType === 'returning') {
+      const matchedHint = findHisAccountHint(hisCode);
+      if (matchedHint) {
+        const displayName = matchedHint.fullName
+          ? ` (${matchedHint.fullName})`
+          : '';
+        navigation.navigate('Login', {
+          prefillIdentifier: matchedHint.identifier,
+          hisNotice: `Đã tìm thấy tài khoản gắn với mã HIS ${matchedHint.hisCode}${displayName}. Chỉ cần nhập mật khẩu để đăng nhập, không cần khai báo lại thông tin.`,
+        });
+        return;
+      }
+    }
     setStep(2);
   };
 
@@ -176,6 +234,13 @@ export function SignupScreen({
         session?.user?.id?.trim() ||
         useSessionStore.getState().user?.id?.trim() ||
         '';
+      if (normalizedHisCode.length > 0) {
+        saveHisAccountHint({
+          hisCode: normalizedHisCode,
+          identifier: values.phone.trim(),
+          fullName: values.full_name.trim(),
+        });
+      }
       if (resolvedUserId) {
         migratePendingPatientLocalBiometrics(
           resolvedUserId,
@@ -218,132 +283,408 @@ export function SignupScreen({
           ) : null}
         </View>
 
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={
-            Platform.OS === 'ios' ? 'interactive' : 'on-drag'
-          }
-        >
-          {step === 1 ? (
-            <View style={styles.stepContainer}>
-              <Text style={styles.stepTitle}>
-                Bạn đã từng khám tại viện chưa?
-              </Text>
+        <KeyboardScrollContext.Provider value={keyboardScrollValue}>
+          <ScrollView
+            ref={scrollViewRef}
+            style={styles.flex}
+            contentContainerStyle={[
+              styles.scrollContent,
+              dynamicStyles.androidKeyboardPad,
+            ]}
+            showsVerticalScrollIndicator={false}
+            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={
+              Platform.OS === 'ios' ? 'interactive' : 'on-drag'
+            }
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+          >
+            {step === 1 ? (
+              <View style={styles.stepContainer}>
+                <Text style={styles.stepTitle}>
+                  Bạn đã từng khám tại viện chưa?
+                </Text>
 
-              <View style={styles.optionStack}>
-                <SlideOptionCard
-                  testID="signup-visit-returning"
-                  label="Đã khám — tôi có mã bệnh nhân His"
-                  selected={visitType === 'returning'}
-                  mode="single"
-                  tone="teal"
-                  onPress={() => setVisitType('returning')}
-                />
-                <SlideOptionCard
-                  testID="signup-visit-first-time"
-                  label="Lần đầu — tạo hồ sơ mới"
-                  selected={visitType === 'first_time'}
-                  mode="single"
-                  tone="teal"
-                  onPress={() => {
-                    setVisitType('first_time');
-                    setHisCode('');
-                  }}
-                />
-              </View>
-
-              {visitType === 'returning' ? (
-                <View style={styles.hisBlock}>
-                  <Text style={styles.uppercaseLabel}>MÃ BỆNH NHÂN HIS</Text>
-                  <TextInput
-                    testID="signup-his-code-input"
-                    value={hisCode}
-                    onChangeText={setHisCode}
-                    onFocus={() => setHisFocused(true)}
-                    onBlur={() => setHisFocused(false)}
-                    placeholder="DL-2026-0••••"
-                    placeholderTextColor={SLIDE_COLORS.textDisabled}
-                    autoCapitalize="characters"
-                    style={[
-                      styles.input,
-                      hisFocused ||
-                      hisCode.trim().length > 0 ||
-                      visitType === 'returning'
-                        ? styles.inputTealActive
-                        : null,
-                    ]}
+                <View style={styles.optionStack}>
+                  <SlideOptionCard
+                    testID="signup-visit-returning"
+                    label="Đã khám — tôi có mã bệnh nhân HIS"
+                    selected={visitType === 'returning'}
+                    mode="single"
+                    tone="teal"
+                    onPress={() => setVisitType('returning')}
                   />
-                  <Text style={styles.helperText}>
-                    Mã in trên sổ khám hoặc phiếu thu của bạn.
-                  </Text>
+                  <SlideOptionCard
+                    testID="signup-visit-first-time"
+                    label="Lần đầu — tạo hồ sơ mới"
+                    selected={visitType === 'first_time'}
+                    mode="single"
+                    tone="teal"
+                    onPress={() => {
+                      setVisitType('first_time');
+                      setHisCode('');
+                    }}
+                  />
                 </View>
-              ) : null}
-            </View>
-          ) : (
-            <View style={styles.stepContainer}>
-              <ErrorBanner
-                testID="signup-error-banner"
-                message={submitError}
-                style={styles.bannerGap}
-              />
 
-              <Controller
-                control={control}
-                name="full_name"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View style={styles.fieldBlock}>
-                    <Text style={styles.uppercaseLabel}>HỌ VÀ TÊN</Text>
+                {visitType === 'returning' ? (
+                  <View style={styles.hisBlock}>
+                    <Text style={styles.uppercaseLabel}>MÃ BỆNH NHÂN HIS</Text>
                     <TextInput
-                      testID="signup-fullname-input"
-                      value={value}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                      placeholder="Nguyễn Thị M."
+                      testID="signup-his-code-input"
+                      value={hisCode}
+                      onChangeText={setHisCode}
+                      onFocus={() => setHisFocused(true)}
+                      onBlur={() => setHisFocused(false)}
+                      placeholder="DL-2026-0••••"
                       placeholderTextColor={SLIDE_COLORS.textDisabled}
+                      autoCapitalize="characters"
                       style={[
                         styles.input,
-                        errors.full_name ? styles.inputError : null,
+                        hisFocused ||
+                        hisCode.trim().length > 0 ||
+                        visitType === 'returning'
+                          ? styles.inputTealActive
+                          : null,
                       ]}
                     />
-                    {errors.full_name?.message ? (
-                      <Text style={styles.errorText}>
-                        {errors.full_name.message}
+                    <Text style={styles.helperText}>
+                      Mã in trên sổ khám hoặc phiếu thu của bạn.
+                    </Text>
+                    <Pressable
+                      testID="signup-returning-login-shortcut"
+                      accessibilityRole="button"
+                      onPress={() => navigation.navigate('Login')}
+                      style={({ pressed }) => [
+                        styles.hisLoginShortcut,
+                        pressed ? styles.pressed : null,
+                      ]}
+                    >
+                      <Text style={styles.hisLoginShortcutText}>
+                        Đã có tài khoản Dr Mày Đay với mã HIS này? Đăng nhập
+                        ngay
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            ) : (
+              <View style={styles.stepContainer}>
+                <ErrorBanner
+                  testID="signup-error-banner"
+                  message={submitError}
+                  style={styles.bannerGap}
+                />
+
+                <Controller
+                  control={control}
+                  name="full_name"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View style={styles.fieldBlock}>
+                      <Text style={styles.uppercaseLabel}>HỌ VÀ TÊN</Text>
+                      <TextInput
+                        testID="signup-fullname-input"
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        placeholder="Nguyễn Thị M."
+                        placeholderTextColor={SLIDE_COLORS.textDisabled}
+                        style={[
+                          styles.input,
+                          errors.full_name ? styles.inputError : null,
+                        ]}
+                      />
+                      {errors.full_name?.message ? (
+                        <Text style={styles.errorText}>
+                          {errors.full_name.message}
+                        </Text>
+                      ) : null}
+                    </View>
+                  )}
+                />
+
+                <View style={styles.twoColRow}>
+                  <Controller
+                    control={control}
+                    name="date_of_birth"
+                    render={({ field: { onChange, onBlur } }) => (
+                      <View style={styles.halfCol}>
+                        <Text style={styles.uppercaseLabel}>NĂM SINH</Text>
+                        <TextInput
+                          testID="signup-dob-input"
+                          value={birthInputText}
+                          onChangeText={text => {
+                            setBirthInputText(text);
+                            onChange(normalizeBirthInputToDob(text));
+                          }}
+                          onBlur={onBlur}
+                          placeholder="1991"
+                          placeholderTextColor={SLIDE_COLORS.textDisabled}
+                          keyboardType="numbers-and-punctuation"
+                          maxLength={10}
+                          style={[
+                            styles.input,
+                            errors.date_of_birth ? styles.inputError : null,
+                          ]}
+                        />
+                        {errors.date_of_birth?.message ? (
+                          <Text style={styles.errorText}>
+                            {errors.date_of_birth.message}
+                          </Text>
+                        ) : null}
+                      </View>
+                    )}
+                  />
+
+                  <Controller
+                    control={control}
+                    name="gender"
+                    render={({ field: { onChange, value } }) => (
+                      <View style={styles.halfCol}>
+                        <Text style={styles.uppercaseLabel}>GIỚI TÍNH</Text>
+                        <View
+                          testID="signup-gender-control"
+                          style={styles.genderRow}
+                        >
+                          {GENDER_OPTIONS.map(option => {
+                            const selected = (value ?? 'Nam') === option.value;
+                            return (
+                              <Pressable
+                                key={option.value}
+                                testID={option.testID}
+                                accessibilityRole="radio"
+                                accessibilityState={{
+                                  checked: selected,
+                                  selected,
+                                }}
+                                onPress={() => onChange(option.value)}
+                                style={({ pressed }) => [
+                                  styles.genderButton,
+                                  selected ? styles.genderButtonSelected : null,
+                                  pressed ? styles.pressed : null,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.genderLabel,
+                                    selected
+                                      ? styles.genderLabelSelected
+                                      : null,
+                                  ]}
+                                >
+                                  {option.label}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    )}
+                  />
+                </View>
+
+                <Controller
+                  control={control}
+                  name="phone"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View style={styles.fieldBlock}>
+                      <Text style={styles.uppercaseLabel}>
+                        SỐ ĐIỆN THOẠI LIÊN HỆ
+                      </Text>
+                      <TextInput
+                        testID="signup-phone-input"
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        placeholder="09•• ••• 421"
+                        placeholderTextColor={SLIDE_COLORS.textDisabled}
+                        keyboardType="phone-pad"
+                        style={[
+                          styles.input,
+                          errors.phone ? styles.inputError : null,
+                        ]}
+                      />
+                      {errors.phone?.message ? (
+                        <Text style={styles.errorText}>
+                          {errors.phone.message}
+                        </Text>
+                      ) : null}
+                    </View>
+                  )}
+                />
+
+                <View style={styles.twoColRow}>
+                  <View style={styles.halfCol}>
+                    <Text style={styles.uppercaseLabel}>CHIỀU CAO (cm)</Text>
+                    <TextInput
+                      testID="signup-height-input"
+                      value={heightText}
+                      onChangeText={text => {
+                        setHeightText(text);
+                        if (biometricsErrors.heightCm) {
+                          setBiometricsErrors(prev => ({
+                            ...prev,
+                            heightCm: undefined,
+                          }));
+                        }
+                      }}
+                      placeholder="158"
+                      placeholderTextColor={SLIDE_COLORS.textDisabled}
+                      keyboardType="decimal-pad"
+                      style={[
+                        styles.input,
+                        biometricsErrors.heightCm ? styles.inputError : null,
+                      ]}
+                    />
+                    {biometricsErrors.heightCm ? (
+                      <Text
+                        testID="signup-height-error"
+                        style={styles.errorText}
+                      >
+                        {biometricsErrors.heightCm}
                       </Text>
                     ) : null}
                   </View>
-                )}
-              />
 
-              <View style={styles.twoColRow}>
+                  <View style={styles.halfCol}>
+                    <Text style={styles.uppercaseLabel}>CÂN NẶNG (kg)</Text>
+                    <TextInput
+                      testID="signup-weight-input"
+                      value={weightText}
+                      onChangeText={text => {
+                        setWeightText(text);
+                        if (biometricsErrors.weightKg) {
+                          setBiometricsErrors(prev => ({
+                            ...prev,
+                            weightKg: undefined,
+                          }));
+                        }
+                      }}
+                      placeholder="52"
+                      placeholderTextColor={SLIDE_COLORS.textDisabled}
+                      keyboardType="decimal-pad"
+                      style={[
+                        styles.input,
+                        biometricsErrors.weightKg ? styles.inputError : null,
+                      ]}
+                    />
+                    {biometricsErrors.weightKg ? (
+                      <Text
+                        testID="signup-weight-error"
+                        style={styles.errorText}
+                      >
+                        {biometricsErrors.weightKg}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+
+                <View style={styles.fieldBlock}>
+                  <Text style={styles.uppercaseLabel}>NGHỀ NGHIỆP</Text>
+                  <Pressable
+                    testID="signup-career-selector"
+                    accessibilityRole="button"
+                    accessibilityLabel="Chọn nghề nghiệp"
+                    accessibilityState={{ expanded: careerOpen }}
+                    onPress={() => setCareerOpen(prev => !prev)}
+                    style={({ pressed }) => [
+                      styles.selectTrigger,
+                      careerOpen ? styles.inputTealActive : null,
+                      pressed ? styles.pressed : null,
+                    ]}
+                  >
+                    <Text
+                      style={
+                        career
+                          ? styles.selectValueText
+                          : styles.selectPlaceholder
+                      }
+                    >
+                      {career || 'Chọn nghề nghiệp'}
+                    </Text>
+                    <Text style={styles.caretText}>
+                      {careerOpen ? '▴' : '▾'}
+                    </Text>
+                  </Pressable>
+
+                  {careerOpen ? (
+                    <View
+                      testID="signup-career-options"
+                      style={styles.dropdownPanel}
+                    >
+                      {PATIENT_CAREER_OPTIONS.map((option, index) => {
+                        const selected = career === option;
+                        return (
+                          <Pressable
+                            key={option}
+                            testID={`signup-career-option-${index}`}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected }}
+                            onPress={() => {
+                              setCareer(option);
+                              setCareerOpen(false);
+                            }}
+                            style={({ pressed }) => [
+                              styles.dropdownItem,
+                              index > 0 ? styles.dropdownItemDivider : null,
+                              selected ? styles.dropdownItemSelected : null,
+                              pressed ? styles.pressed : null,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.dropdownItemText,
+                                selected
+                                  ? styles.dropdownItemTextSelected
+                                  : null,
+                              ]}
+                            >
+                              {option}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </View>
+
+                <SlideNoteCallout
+                  testID="signup-his-note"
+                  variant="teal"
+                  body="Dân tộc, địa chỉ, BHYT, người nhà... lấy tự động từ hệ thống HIS — không hỏi lại."
+                />
+
+                <View style={styles.credentialsDivider} />
+                <Text style={styles.credentialsHeading}>
+                  THÔNG TIN TÀI KHOẢN
+                </Text>
+
                 <Controller
                   control={control}
-                  name="date_of_birth"
-                  render={({ field: { onChange, onBlur } }) => (
-                    <View style={styles.halfCol}>
-                      <Text style={styles.uppercaseLabel}>NĂM SINH</Text>
+                  name="email"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View style={styles.fieldBlock}>
+                      <Text style={styles.uppercaseLabel}>
+                        EMAIL (TÙY CHỌN)
+                      </Text>
                       <TextInput
-                        testID="signup-dob-input"
-                        value={birthInputText}
-                        onChangeText={text => {
-                          setBirthInputText(text);
-                          onChange(normalizeBirthInputToDob(text));
-                        }}
+                        testID="signup-email-input"
+                        value={value ?? ''}
+                        onChangeText={onChange}
                         onBlur={onBlur}
-                        placeholder="1991"
+                        placeholder="Nhập email"
                         placeholderTextColor={SLIDE_COLORS.textDisabled}
-                        keyboardType="numbers-and-punctuation"
-                        maxLength={10}
+                        autoCapitalize="none"
+                        keyboardType="email-address"
                         style={[
                           styles.input,
-                          errors.date_of_birth ? styles.inputError : null,
+                          errors.email ? styles.inputError : null,
                         ]}
                       />
-                      {errors.date_of_birth?.message ? (
+                      {errors.email?.message ? (
                         <Text style={styles.errorText}>
-                          {errors.date_of_birth.message}
+                          {errors.email.message}
                         </Text>
                       ) : null}
                     </View>
@@ -352,354 +693,135 @@ export function SignupScreen({
 
                 <Controller
                   control={control}
-                  name="gender"
-                  render={({ field: { onChange, value } }) => (
-                    <View style={styles.halfCol}>
-                      <Text style={styles.uppercaseLabel}>GIỚI TÍNH</Text>
+                  name="password"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View style={styles.fieldBlock}>
+                      <Text style={styles.uppercaseLabel}>MẬT KHẨU</Text>
                       <View
-                        testID="signup-gender-control"
-                        style={styles.genderRow}
+                        style={[
+                          styles.passwordWrap,
+                          errors.password ? styles.inputError : null,
+                        ]}
                       >
-                        {GENDER_OPTIONS.map(option => {
-                          const selected = (value ?? 'Nam') === option.value;
-                          return (
-                            <Pressable
-                              key={option.value}
-                              testID={option.testID}
-                              accessibilityRole="radio"
-                              accessibilityState={{
-                                checked: selected,
-                                selected,
-                              }}
-                              onPress={() => onChange(option.value)}
-                              style={({ pressed }) => [
-                                styles.genderButton,
-                                selected ? styles.genderButtonSelected : null,
-                                pressed ? styles.pressed : null,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.genderLabel,
-                                  selected ? styles.genderLabelSelected : null,
-                                ]}
-                              >
-                                {option.label}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
+                        <TextInput
+                          testID="signup-password-input"
+                          value={value}
+                          onChangeText={onChange}
+                          onFocus={() => {
+                            setTimeout(() => {
+                              scrollViewRef.current?.scrollToEnd?.({
+                                animated: true,
+                              });
+                            }, 120);
+                          }}
+                          onBlur={onBlur}
+                          placeholder="Tối thiểu 6 ký tự"
+                          placeholderTextColor={SLIDE_COLORS.textDisabled}
+                          secureTextEntry={!showPassword}
+                          autoCapitalize="none"
+                          style={styles.passwordInput}
+                        />
+                        <Pressable
+                          testID="signup-password-toggle"
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'
+                          }
+                          hitSlop={8}
+                          onPress={() => setShowPassword(prev => !prev)}
+                          style={styles.eyeButton}
+                        >
+                          <AppIcon
+                            name={showPassword ? 'eye-off' : 'eye'}
+                            size={18}
+                            color={SLIDE_COLORS.textMuted}
+                          />
+                        </Pressable>
                       </View>
+                      {errors.password?.message ? (
+                        <Text style={styles.errorText}>
+                          {errors.password.message}
+                        </Text>
+                      ) : null}
+                    </View>
+                  )}
+                />
+
+                <Controller
+                  control={control}
+                  name="confirm_password"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View style={styles.fieldBlock}>
+                      <Text style={styles.uppercaseLabel}>
+                        XÁC NHẬN MẬT KHẨU
+                      </Text>
+                      <View
+                        style={[
+                          styles.passwordWrap,
+                          errors.confirm_password ? styles.inputError : null,
+                        ]}
+                      >
+                        <TextInput
+                          testID="signup-confirm-password-input"
+                          value={value}
+                          onChangeText={onChange}
+                          onFocus={() => {
+                            setTimeout(() => {
+                              scrollViewRef.current?.scrollToEnd?.({
+                                animated: true,
+                              });
+                            }, 120);
+                          }}
+                          onBlur={onBlur}
+                          placeholder="Nhập lại mật khẩu"
+                          placeholderTextColor={SLIDE_COLORS.textDisabled}
+                          secureTextEntry={!showConfirmPassword}
+                          autoCapitalize="none"
+                          style={styles.passwordInput}
+                        />
+                        <Pressable
+                          testID="signup-confirm-password-toggle"
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            showConfirmPassword
+                              ? 'Ẩn xác nhận mật khẩu'
+                              : 'Hiện xác nhận mật khẩu'
+                          }
+                          hitSlop={8}
+                          onPress={() => setShowConfirmPassword(prev => !prev)}
+                          style={styles.eyeButton}
+                        >
+                          <AppIcon
+                            name={showConfirmPassword ? 'eye-off' : 'eye'}
+                            size={18}
+                            color={SLIDE_COLORS.textMuted}
+                          />
+                        </Pressable>
+                      </View>
+                      {errors.confirm_password?.message ? (
+                        <Text style={styles.errorText}>
+                          {errors.confirm_password.message}
+                        </Text>
+                      ) : null}
                     </View>
                   )}
                 />
               </View>
+            )}
 
-              <Controller
-                control={control}
-                name="phone"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View style={styles.fieldBlock}>
-                    <Text style={styles.uppercaseLabel}>
-                      SỐ ĐIỆN THOẠI LIÊN HỆ
-                    </Text>
-                    <TextInput
-                      testID="signup-phone-input"
-                      value={value}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                      placeholder="09•• ••• 421"
-                      placeholderTextColor={SLIDE_COLORS.textDisabled}
-                      keyboardType="phone-pad"
-                      style={[
-                        styles.input,
-                        errors.phone ? styles.inputError : null,
-                      ]}
-                    />
-                    {errors.phone?.message ? (
-                      <Text style={styles.errorText}>
-                        {errors.phone.message}
-                      </Text>
-                    ) : null}
-                  </View>
-                )}
-              />
-
-              <View style={styles.twoColRow}>
-                <View style={styles.halfCol}>
-                  <Text style={styles.uppercaseLabel}>CHIỀU CAO (cm)</Text>
-                  <TextInput
-                    testID="signup-height-input"
-                    value={heightText}
-                    onChangeText={text => {
-                      setHeightText(text);
-                      if (biometricsErrors.heightCm) {
-                        setBiometricsErrors(prev => ({
-                          ...prev,
-                          heightCm: undefined,
-                        }));
-                      }
-                    }}
-                    placeholder="158"
-                    placeholderTextColor={SLIDE_COLORS.textDisabled}
-                    keyboardType="decimal-pad"
-                    style={[
-                      styles.input,
-                      biometricsErrors.heightCm ? styles.inputError : null,
-                    ]}
-                  />
-                  {biometricsErrors.heightCm ? (
-                    <Text testID="signup-height-error" style={styles.errorText}>
-                      {biometricsErrors.heightCm}
-                    </Text>
-                  ) : null}
-                </View>
-
-                <View style={styles.halfCol}>
-                  <Text style={styles.uppercaseLabel}>CÂN NẶNG (kg)</Text>
-                  <TextInput
-                    testID="signup-weight-input"
-                    value={weightText}
-                    onChangeText={text => {
-                      setWeightText(text);
-                      if (biometricsErrors.weightKg) {
-                        setBiometricsErrors(prev => ({
-                          ...prev,
-                          weightKg: undefined,
-                        }));
-                      }
-                    }}
-                    placeholder="52"
-                    placeholderTextColor={SLIDE_COLORS.textDisabled}
-                    keyboardType="decimal-pad"
-                    style={[
-                      styles.input,
-                      biometricsErrors.weightKg ? styles.inputError : null,
-                    ]}
-                  />
-                  {biometricsErrors.weightKg ? (
-                    <Text testID="signup-weight-error" style={styles.errorText}>
-                      {biometricsErrors.weightKg}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-
-              <View style={styles.fieldBlock}>
-                <Text style={styles.uppercaseLabel}>NGHỀ NGHIỆP</Text>
-                <Pressable
-                  testID="signup-career-selector"
-                  accessibilityRole="button"
-                  accessibilityLabel="Chọn nghề nghiệp"
-                  accessibilityState={{ expanded: careerOpen }}
-                  onPress={() => setCareerOpen(prev => !prev)}
-                  style={({ pressed }) => [
-                    styles.selectTrigger,
-                    careerOpen ? styles.inputTealActive : null,
-                    pressed ? styles.pressed : null,
-                  ]}
-                >
-                  <Text
-                    style={
-                      career ? styles.selectValueText : styles.selectPlaceholder
-                    }
-                  >
-                    {career || 'Chọn nghề nghiệp'}
-                  </Text>
-                  <Text style={styles.caretText}>{careerOpen ? '▴' : '▾'}</Text>
-                </Pressable>
-
-                {careerOpen ? (
-                  <View
-                    testID="signup-career-options"
-                    style={styles.dropdownPanel}
-                  >
-                    {PATIENT_CAREER_OPTIONS.map((option, index) => {
-                      const selected = career === option;
-                      return (
-                        <Pressable
-                          key={option}
-                          testID={`signup-career-option-${index}`}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected }}
-                          onPress={() => {
-                            setCareer(option);
-                            setCareerOpen(false);
-                          }}
-                          style={({ pressed }) => [
-                            styles.dropdownItem,
-                            index > 0 ? styles.dropdownItemDivider : null,
-                            selected ? styles.dropdownItemSelected : null,
-                            pressed ? styles.pressed : null,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.dropdownItemText,
-                              selected ? styles.dropdownItemTextSelected : null,
-                            ]}
-                          >
-                            {option}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                ) : null}
-              </View>
-
-              <SlideNoteCallout
-                testID="signup-his-note"
-                variant="teal"
-                body="Dân tộc, địa chỉ, BHYT, người nhà... lấy tự động từ hệ thống His — không hỏi lại."
-              />
-
-              <View style={styles.credentialsDivider} />
-              <Text style={styles.credentialsHeading}>THÔNG TIN TÀI KHOẢN</Text>
-
-              <Controller
-                control={control}
-                name="email"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View style={styles.fieldBlock}>
-                    <Text style={styles.uppercaseLabel}>EMAIL (TÙY CHỌN)</Text>
-                    <TextInput
-                      testID="signup-email-input"
-                      value={value ?? ''}
-                      onChangeText={onChange}
-                      onBlur={onBlur}
-                      placeholder="Nhập email"
-                      placeholderTextColor={SLIDE_COLORS.textDisabled}
-                      autoCapitalize="none"
-                      keyboardType="email-address"
-                      style={[
-                        styles.input,
-                        errors.email ? styles.inputError : null,
-                      ]}
-                    />
-                    {errors.email?.message ? (
-                      <Text style={styles.errorText}>
-                        {errors.email.message}
-                      </Text>
-                    ) : null}
-                  </View>
-                )}
-              />
-
-              <Controller
-                control={control}
-                name="password"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View style={styles.fieldBlock}>
-                    <Text style={styles.uppercaseLabel}>MẬT KHẨU</Text>
-                    <View
-                      style={[
-                        styles.passwordWrap,
-                        errors.password ? styles.inputError : null,
-                      ]}
-                    >
-                      <TextInput
-                        testID="signup-password-input"
-                        value={value}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        placeholder="Tối thiểu 6 ký tự"
-                        placeholderTextColor={SLIDE_COLORS.textDisabled}
-                        secureTextEntry={!showPassword}
-                        autoCapitalize="none"
-                        style={styles.passwordInput}
-                      />
-                      <Pressable
-                        testID="signup-password-toggle"
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'
-                        }
-                        hitSlop={8}
-                        onPress={() => setShowPassword(prev => !prev)}
-                        style={styles.eyeButton}
-                      >
-                        <AppIcon
-                          name={showPassword ? 'eye-off' : 'eye'}
-                          size={18}
-                          color={SLIDE_COLORS.textMuted}
-                        />
-                      </Pressable>
-                    </View>
-                    {errors.password?.message ? (
-                      <Text style={styles.errorText}>
-                        {errors.password.message}
-                      </Text>
-                    ) : null}
-                  </View>
-                )}
-              />
-
-              <Controller
-                control={control}
-                name="confirm_password"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View style={styles.fieldBlock}>
-                    <Text style={styles.uppercaseLabel}>XÁC NHẬN MẬT KHẨU</Text>
-                    <View
-                      style={[
-                        styles.passwordWrap,
-                        errors.confirm_password ? styles.inputError : null,
-                      ]}
-                    >
-                      <TextInput
-                        testID="signup-confirm-password-input"
-                        value={value}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        placeholder="Nhập lại mật khẩu"
-                        placeholderTextColor={SLIDE_COLORS.textDisabled}
-                        secureTextEntry={!showConfirmPassword}
-                        autoCapitalize="none"
-                        style={styles.passwordInput}
-                      />
-                      <Pressable
-                        testID="signup-confirm-password-toggle"
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          showConfirmPassword
-                            ? 'Ẩn xác nhận mật khẩu'
-                            : 'Hiện xác nhận mật khẩu'
-                        }
-                        hitSlop={8}
-                        onPress={() => setShowConfirmPassword(prev => !prev)}
-                        style={styles.eyeButton}
-                      >
-                        <AppIcon
-                          name={showConfirmPassword ? 'eye-off' : 'eye'}
-                          size={18}
-                          color={SLIDE_COLORS.textMuted}
-                        />
-                      </Pressable>
-                    </View>
-                    {errors.confirm_password?.message ? (
-                      <Text style={styles.errorText}>
-                        {errors.confirm_password.message}
-                      </Text>
-                    ) : null}
-                  </View>
-                )}
-              />
-            </View>
-          )}
-
-          <Pressable
-            testID="signup-back-to-login-button"
-            accessibilityRole="button"
-            onPress={() => navigation.navigate('Login')}
-            style={styles.backLink}
-          >
-            <Text style={styles.backLinkPrompt}>
-              Đã có tài khoản?{' '}
-              <Text style={styles.backLinkText}>Quay lại Đăng nhập</Text>
-            </Text>
-          </Pressable>
-        </ScrollView>
+            <Pressable
+              testID="signup-back-to-login-button"
+              accessibilityRole="button"
+              onPress={() => navigation.navigate('Login')}
+              style={styles.backLink}
+            >
+              <Text style={styles.backLinkPrompt}>
+                Đã có tài khoản?{' '}
+                <Text style={styles.backLinkText}>Quay lại Đăng nhập</Text>
+              </Text>
+            </Pressable>
+          </ScrollView>
+        </KeyboardScrollContext.Provider>
 
         <View style={[styles.footer, dynamicStyles.footerSafeBottom]}>
           {step === 1 ? (
@@ -1081,5 +1203,21 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.86,
+  },
+  hisLoginShortcut: {
+    marginTop: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: SLIDE_COLORS.tealSoft,
+    borderWidth: SLIDE_METRICS.defaultBorderWidth,
+    borderColor: SLIDE_COLORS.tealBorder,
+  },
+  hisLoginShortcutText: {
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 13,
+    lineHeight: 18,
   },
 });

@@ -429,6 +429,23 @@ function formatVietnamScoreDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+export const UAS7_NOT_ELIGIBLE_MESSAGE =
+  'Nhật ký UAS7 7 ngày chỉ áp dụng khi bạn có hồ sơ mày đay mạn tính (≥ 6 tuần) đang hoạt động. Hồ sơ hiện tại của bạn đang ở nhánh cấp tính hoặc chưa được tạo.';
+
+function isUas7IneligibleOrNotFoundError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+  const httpStatus = error.status ?? error.normalized?.httpStatus;
+  const code = String(error.normalized?.code ?? error.code ?? '');
+  return (
+    httpStatus === 409 ||
+    httpStatus === 404 ||
+    code === '1005' ||
+    code === '1004'
+  );
+}
+
 /**
  * `GET /api/v1/uas7-scores/eligibility` — Check whether Patient is eligible for daily UAS7 scoring.
  */
@@ -437,15 +454,31 @@ export async function checkUas7Eligibility(
 ): Promise<Uas7EligibilityResponse> {
   const useMock = options?.useMock ?? isMockEnabled('uas7');
   const localDate = options?.date ?? formatVietnamScoreDate(new Date());
-  const rawResponse = useMock
-    ? await mockCheckUas7Eligibility()
-    : (
-        await apiClient.get('/api/v1/uas7-scores/eligibility', {
-          params: { date: localDate },
-        })
-      ).data;
+  try {
+    const rawResponse = useMock
+      ? await mockCheckUas7Eligibility()
+      : (
+          await apiClient.get('/api/v1/uas7-scores/eligibility', {
+            params: { date: localDate },
+          })
+        ).data;
 
-  return uas7EligibilitySchema.parse(unwrapEnvelopeData(rawResponse));
+    return uas7EligibilitySchema.parse(unwrapEnvelopeData(rawResponse));
+  } catch (error) {
+    if (!useMock && isUas7IneligibleOrNotFoundError(error)) {
+      return {
+        eligible: false,
+        is_eligible: false,
+        medical_record_id: null,
+        active_record_id: null,
+        active_cycle_id: null,
+        current_day_in_cycle: null,
+        today_score_id: null,
+        reason: UAS7_NOT_ELIGIBLE_MESSAGE,
+      };
+    }
+    throw error;
+  }
 }
 
 export const getUas7Eligibility = checkUas7Eligibility;
@@ -657,17 +690,24 @@ export async function getUas7History(
   }
 
   const hasQuery = Object.keys(queryParams).length > 0;
-  const rawResponse = (
-    await apiClient.get(
-      `/api/v1/uas7-scores/patient/${encodeURIComponent(patientId)}`,
-      hasQuery ? { params: queryParams } : undefined,
-    )
-  ).data;
+  try {
+    const rawResponse = (
+      await apiClient.get(
+        `/api/v1/uas7-scores/patient/${encodeURIComponent(patientId)}`,
+        hasQuery ? { params: queryParams } : undefined,
+      )
+    ).data;
 
-  const parsed = z
-    .array(uas7HistoryEntrySchema)
-    .parse(extractArray(rawResponse));
-  return sortEntriesByDateAsc(parsed);
+    const parsed = z
+      .array(uas7HistoryEntrySchema)
+      .parse(extractArray(rawResponse));
+    return sortEntriesByDateAsc(parsed);
+  } catch (error) {
+    if (isUas7IneligibleOrNotFoundError(error)) {
+      return [];
+    }
+    throw error;
+  }
 }
 
 /**
@@ -686,17 +726,24 @@ export async function getUas7Cycles(
     });
   }
 
-  const rawResponse = useMock
-    ? await mockGetUas7Cycles(resolvedPatientId || undefined)
-    : (
-        await apiClient.get(
-          `/api/v1/patients/${encodeURIComponent(
-            resolvedPatientId,
-          )}/uas7-cycles`,
-        )
-      ).data;
+  try {
+    const rawResponse = useMock
+      ? await mockGetUas7Cycles(resolvedPatientId || undefined)
+      : (
+          await apiClient.get(
+            `/api/v1/patients/${encodeURIComponent(
+              resolvedPatientId,
+            )}/uas7-cycles`,
+          )
+        ).data;
 
-  return z.array(uas7CycleSchema).parse(extractArray(rawResponse));
+    return z.array(uas7CycleSchema).parse(extractArray(rawResponse));
+  } catch (error) {
+    if (!useMock && isUas7IneligibleOrNotFoundError(error)) {
+      return [];
+    }
+    throw error;
+  }
 }
 
 /**

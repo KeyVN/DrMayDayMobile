@@ -18,7 +18,7 @@ import type {
   TemplateSection,
   UpsertAnswersRequest,
 } from '../../../contracts/template.contract';
-import { apiClient } from '../../../core/api/apiClient';
+import { ApiError, apiClient } from '../../../core/api/apiClient';
 import {
   zodOptionalStringNumber,
   zodStringBoolean,
@@ -317,6 +317,9 @@ function normalizeShowIfAnswer(
   }
   if (typeof raw === 'object') {
     const record = raw as Record<string, unknown>;
+    if (Array.isArray(record.in)) {
+      return record.in.map(String);
+    }
     if (Array.isArray(record.values)) {
       return record.values.map(String);
     }
@@ -389,6 +392,152 @@ function normalizeRawTemplate(raw: unknown): unknown {
 
 export function parseTemplate(raw: unknown): Template {
   return templateSchema.parse(normalizeRawTemplate(raw));
+}
+
+function isAnswerImagesUnsupportedError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+  const httpStatus = error.status ?? error.normalized?.httpStatus;
+  const code = String(error.normalized?.code ?? error.code ?? '');
+  return (
+    httpStatus === 404 ||
+    httpStatus === 405 ||
+    code === '1001' ||
+    code === '1004'
+  );
+}
+
+const IMAGE_EXT_REGEX = /\.(?:jpe?g|png|webp|heic|heif|gif)(?:\?|$)/i;
+const LEGACY_DYNAMIC_FORM_CATEGORIES = new Set([
+  'dynamic_form',
+  'lesion_photo',
+  'lesion',
+  '',
+]);
+
+function normalizeAttachmentRecord(
+  raw: unknown,
+): (MediaAttachment & { file_description?: string | null }) | null {
+  if (typeof raw !== 'object' || raw === null) {
+    return null;
+  }
+  const rec = raw as Record<string, unknown>;
+  const rawId = rec.attachment_id ?? rec.id;
+  const rawUrl = rec.file_url ?? rec.url;
+  if (
+    (typeof rawId !== 'string' && typeof rawId !== 'number') ||
+    typeof rawUrl !== 'string' ||
+    rawUrl.trim().length === 0
+  ) {
+    return null;
+  }
+  const id = String(rawId);
+  const fileFormat =
+    typeof rec.file_format === 'string' ? rec.file_format.trim() : undefined;
+  const mimeType =
+    typeof rec.mime_type === 'string'
+      ? rec.mime_type.trim()
+      : fileFormat
+      ? `image/${fileFormat.replace(/^\./, '').toLowerCase()}`
+      : undefined;
+  const mediaType =
+    typeof rec.media_type === 'string' ? rec.media_type.trim() : undefined;
+  const purposeCategory =
+    typeof rec.purpose_category === 'string'
+      ? rec.purpose_category.trim()
+      : undefined;
+  const category =
+    typeof rec.category === 'string' ? rec.category.trim() : purposeCategory;
+  const fileDescription =
+    typeof rec.file_description === 'string'
+      ? rec.file_description.trim()
+      : typeof rec.description === 'string'
+      ? rec.description.trim()
+      : null;
+  const sizeVal = rec.file_size_bytes ?? rec.size_bytes;
+  const sizeBytes =
+    typeof sizeVal === 'number' && Number.isFinite(sizeVal)
+      ? sizeVal
+      : typeof sizeVal === 'string' && Number.isFinite(Number(sizeVal))
+      ? Number(sizeVal)
+      : undefined;
+  const createdAt =
+    typeof rec.created_at === 'string' && rec.created_at.trim().length > 0
+      ? rec.created_at
+      : new Date(0).toISOString();
+
+  return {
+    id,
+    attachment_id: id,
+    file_url: rawUrl,
+    ...(mediaType ? { media_type: mediaType } : {}),
+    ...(purposeCategory ? { purpose_category: purposeCategory } : {}),
+    ...(category ? { category } : {}),
+    ...(fileDescription !== null
+      ? { file_description: fileDescription, description: fileDescription }
+      : {}),
+    ...(sizeBytes !== undefined
+      ? { size_bytes: sizeBytes, file_size_bytes: sizeBytes }
+      : {}),
+    ...(mimeType ? { mime_type: mimeType } : {}),
+    ...(fileFormat ? { file_format: fileFormat } : {}),
+    created_at: createdAt,
+  };
+}
+
+function isImageAttachment(
+  att: MediaAttachment & { file_description?: string | null },
+): boolean {
+  if (att.media_type && att.media_type.toUpperCase() === 'IMAGE') {
+    return true;
+  }
+  if (att.mime_type && att.mime_type.toLowerCase().startsWith('image/')) {
+    return true;
+  }
+  return IMAGE_EXT_REGEX.test(att.file_url);
+}
+
+async function fetchRecordAttachmentsAsAnswerLinks(params: {
+  question_id?: string;
+  medical_record_id: string;
+}): Promise<AnswerImageLink[]> {
+  const response = await apiClient.get<SlideApiEnvelope<unknown>>(
+    '/api/v1/attachments',
+    { params: { record_id: params.medical_record_id } },
+  );
+  const items = extractArrayPayload(response.data);
+  const targetDesc = params.question_id
+    ? `question:${params.question_id}`
+    : null;
+  const links: AnswerImageLink[] = [];
+
+  for (const raw of items) {
+    const att = normalizeAttachmentRecord(raw);
+    if (!att || !isImageAttachment(att)) {
+      continue;
+    }
+    const desc = (att.file_description ?? '').trim();
+    const hasQuestionTag = desc.startsWith('question:');
+    const cat = (att.purpose_category ?? att.category ?? '').toLowerCase();
+    const matchesQuestion = targetDesc
+      ? desc === targetDesc ||
+        (!hasQuestionTag && LEGACY_DYNAMIC_FORM_CATEGORIES.has(cat))
+      : true;
+    if (!matchesQuestion) {
+      continue;
+    }
+    links.push({
+      id: att.id,
+      medical_record_id: params.medical_record_id,
+      question_id: params.question_id ?? '',
+      option_value: null,
+      attachment_id: att.id,
+      attachment: att,
+      created_at: att.created_at ?? new Date(0).toISOString(),
+    });
+  }
+  return links;
 }
 
 export const templateRepository = {
@@ -559,20 +708,35 @@ export const templateRepository = {
       return answerImageLinkSchema.parse(raw);
     }
 
-    const response = await apiClient.post<SlideApiEnvelope<unknown>>(
-      '/api/v1/answer-images',
-      {
-        medical_record_id: input.medical_record_id,
-        question_id: input.question_id,
-        option_value: input.option_value ?? null,
-        attachment_id: input.attachment.id,
-      },
-    );
-    return answerImageLinkSchema.parse(unwrapEnvelopeData(response.data));
+    try {
+      const response = await apiClient.post<SlideApiEnvelope<unknown>>(
+        '/api/v1/answer-images',
+        {
+          medical_record_id: input.medical_record_id,
+          question_id: input.question_id,
+          option_value: input.option_value ?? null,
+          attachment_id: input.attachment.id,
+        },
+      );
+      return answerImageLinkSchema.parse(unwrapEnvelopeData(response.data));
+    } catch (error) {
+      if (isAnswerImagesUnsupportedError(error)) {
+        return {
+          id: input.attachment.id,
+          medical_record_id: input.medical_record_id,
+          question_id: input.question_id,
+          option_value: input.option_value ?? null,
+          attachment_id: input.attachment.id,
+          attachment: input.attachment,
+          created_at: input.attachment.created_at ?? new Date().toISOString(),
+        };
+      }
+      throw error;
+    }
   },
 
   /**
-   * `GET /api/v1/answer-images/{answer_id}` (or legacy query filter):
+   * `GET /api/v1/answer-images/{answer_id}` (or fallback to `GET /api/v1/attachments?record_id=`):
    * Get linked answer images for an answer / question / medical record.
    */
   async getAnswerImages(params: {
@@ -585,17 +749,37 @@ export const templateRepository = {
       return z.array(answerImageLinkSchema).parse(raw);
     }
 
-    const response = params.answer_id
-      ? await apiClient.get<SlideApiEnvelope<unknown>>(
-          `/api/v1/answer-images/${encodeURIComponent(params.answer_id)}`,
-        )
-      : await apiClient.get<SlideApiEnvelope<unknown>>(
-          '/api/v1/answer-images',
-          { params },
-        );
-    return z
-      .array(answerImageLinkSchema)
-      .parse(extractArrayPayload(response.data));
+    if (!params.answer_id && params.medical_record_id) {
+      return fetchRecordAttachmentsAsAnswerLinks({
+        question_id: params.question_id,
+        medical_record_id: params.medical_record_id,
+      });
+    }
+
+    try {
+      const response = params.answer_id
+        ? await apiClient.get<SlideApiEnvelope<unknown>>(
+            `/api/v1/answer-images/${encodeURIComponent(params.answer_id)}`,
+          )
+        : await apiClient.get<SlideApiEnvelope<unknown>>(
+            '/api/v1/answer-images',
+            { params },
+          );
+      return z
+        .array(answerImageLinkSchema)
+        .parse(extractArrayPayload(response.data));
+    } catch (error) {
+      if (isAnswerImagesUnsupportedError(error)) {
+        if (params.medical_record_id) {
+          return fetchRecordAttachmentsAsAnswerLinks({
+            question_id: params.question_id,
+            medical_record_id: params.medical_record_id,
+          });
+        }
+        return [];
+      }
+      throw error;
+    }
   },
 
   /**
@@ -607,8 +791,18 @@ export const templateRepository = {
       return;
     }
 
-    await apiClient.delete<SlideApiEnvelope<null>>(
-      `/api/v1/answer-images/${encodeURIComponent(answerImageId)}`,
-    );
+    try {
+      await apiClient.delete<SlideApiEnvelope<null>>(
+        `/api/v1/answer-images/${encodeURIComponent(answerImageId)}`,
+      );
+    } catch (error) {
+      if (isAnswerImagesUnsupportedError(error)) {
+        await apiClient.delete<SlideApiEnvelope<null>>(
+          `/api/v1/attachments/${encodeURIComponent(answerImageId)}`,
+        );
+        return;
+      }
+      throw error;
+    }
   },
 };

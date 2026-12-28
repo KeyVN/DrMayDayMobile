@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -27,6 +27,7 @@ const LOGIN_SCREEN_EDGES = ['top', 'bottom', 'left', 'right'] as const;
 
 export function LoginScreen({
   navigation,
+  route,
 }: LoginScreenProps): React.JSX.Element {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -40,17 +41,27 @@ export function LoginScreen({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
+  const prefillIdentifier = route?.params?.prefillIdentifier?.trim() ?? '';
+  const hisNotice = route?.params?.hisNotice?.trim() || null;
+
   const {
     control,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
     defaultValues: {
-      identifier: '',
+      identifier: prefillIdentifier,
       password: '',
     },
   });
+
+  useEffect(() => {
+    if (prefillIdentifier) {
+      setValue('identifier', prefillIdentifier);
+    }
+  }, [prefillIdentifier, setValue]);
 
   const onSubmit = async (values: LoginFormValues) => {
     setSubmitError(null);
@@ -69,10 +80,13 @@ export function LoginScreen({
   const successMessage =
     !submitError && sessionNoticeType === 'success'
       ? sessionExpiredMessage
+      : !submitError
+      ? hisNotice
       : null;
   const errorMessage = successMessage
     ? null
-    : submitError ?? sessionExpiredMessage;
+    : submitError ??
+      (sessionNoticeType === 'success' ? null : sessionExpiredMessage);
 
   return (
     <ScreenContainer

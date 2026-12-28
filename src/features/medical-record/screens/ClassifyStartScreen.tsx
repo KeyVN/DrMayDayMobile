@@ -1,5 +1,12 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BackHandler,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -377,6 +384,27 @@ export function ClassifyStartScreen({
     useState<WhealDurationChoice>('1_24h');
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (
+        typeof navigation?.isFocused === 'function' &&
+        !navigation.isFocused()
+      ) {
+        return false;
+      }
+      if (step === 3) {
+        setStep(2);
+        return true;
+      }
+      if (step === 2) {
+        setStep(1);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [navigation, step]);
+
   const questionsQuery = useQuery<ClassifyQuestion[], Error>({
     queryKey: PATIENT_RECORD_QUERY_KEYS.classifyQuestions(),
     queryFn: () => patientRecordRepository.getClassifyQuestions(),
@@ -407,6 +435,7 @@ export function ClassifyStartScreen({
           patchScreeningDraft(userId, {
             templateId: result.template_id,
             branchType,
+            lesionType: selectedLesion,
           });
         } catch {
           // Best-effort draft persistence; route params still carry templateId & branchType.

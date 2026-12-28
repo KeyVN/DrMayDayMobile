@@ -595,9 +595,9 @@ describe('templateRepository & ansimg01/ansimg03/ansimg04', () => {
     expect(parsedLegacyAndNew.sections[2].questions[0].organ_tier).toBe(
       'current_symptoms',
     );
-    expect(parsedLegacyAndNew.sections[2].questions[0].red_alert_values).toEqual(
-      ['wheezing', 'dyspnea'],
-    );
+    expect(
+      parsedLegacyAndNew.sections[2].questions[0].red_alert_values,
+    ).toEqual(['wheezing', 'dyspnea']);
 
     const parsedAcute = parseTemplate(ACUTE_A_TEMPLATE_FALLBACK);
     expect(parsedAcute.sections).toHaveLength(9);
@@ -636,5 +636,81 @@ describe('templateRepository & ansimg01/ansimg03/ansimg04', () => {
       a7.questions.find(q => q.id === ACUTE_A_QUESTION_IDS.a7Medications)
         ?.question_type,
     ).toBe('medication_list');
+  });
+
+  it('loads saved images via /api/v1/attachments?record_id= instead of unsupported /api/v1/answer-images (Bug 3)', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: [
+          {
+            attachment_id: 58,
+            record_id: 82,
+            original_file_name: 'lesion.jpg',
+            file_url: 'http://160.191.46.107:9000/drmayday/lesion.jpg',
+            file_format: 'jpg',
+            media_type: 'IMAGE',
+            file_size_bytes: 169376,
+            purpose_category: 'dynamic_form',
+            created_at: '2026-12-28T14:58:36Z',
+          },
+          {
+            attachment_id: 59,
+            record_id: 82,
+            original_file_name: 'other.jpg',
+            file_url: 'http://160.191.46.107:9000/drmayday/other.jpg',
+            file_format: 'jpg',
+            media_type: 'IMAGE',
+            file_size_bytes: 12000,
+            purpose_category: 'dynamic_form',
+            file_description: 'question:OTHER_Q',
+            created_at: '2026-12-28T14:59:00Z',
+          },
+        ],
+      },
+    });
+
+    const links = await templateRepository.getAnswerImages({
+      question_id: 'CAP_A2_ANH',
+      medical_record_id: '82',
+    });
+
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/attachments', {
+      params: { record_id: '82' },
+    });
+    expect(links).toHaveLength(1);
+    expect(links[0].attachment_id).toBe('58');
+    expect(links[0].attachment.file_url).toContain('lesion.jpg');
+  });
+
+  it('normalizes show_if_answer { in: [...] } from live MAN_TU_KHAI templates', () => {
+    const parsed = parseTemplate({
+      id: 'MAN_TU_KHAI',
+      name: 'Mạn tự khai',
+      sections: [
+        {
+          id: 19,
+          title: 'B.3 Đặc điểm sẩn phù',
+          filled_by: 'patient',
+          order: 3,
+          is_required: false,
+          questions: [
+            {
+              question_id: 'MAN_B3_HIEN_TAI',
+              question_text: 'Hiện tại có nổi sẩn không?',
+              type_question: 'radio',
+              order: 1,
+              parent_question_id: 'MAN_B2_BIEU_HIEN',
+              show_if_answer: { in: ['san_phu', 'ca_hai'] },
+            },
+          ],
+        },
+      ],
+    });
+    expect(parsed.sections[0].questions[0].show_if_answer).toEqual([
+      'san_phu',
+      'ca_hai',
+    ]);
   });
 });

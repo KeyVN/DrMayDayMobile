@@ -18,6 +18,7 @@ import type { PatientRecordStackParamList } from '../../../core/navigation/route
 import { useSessionStore } from '../../../core/session/sessionStore';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import { ErrorBanner } from '../../../core/ui';
+import { useSafeAreaInsetsSafe } from '../../../core/ui/useKeyboardAvoidance';
 import {
   launchCamera,
   launchImageLibrary,
@@ -100,9 +101,14 @@ export function PhotoComparisonScreeningScreen({
   navigation,
   route,
 }: PhotoComparisonScreeningScreenProps): React.JSX.Element {
+  const insets = useSafeAreaInsetsSafe();
   const { isOffline } = useNetworkStatus();
   const sessionUser = useSessionStore(state => state.user);
   const userId = sessionUser?.id?.trim() ?? '';
+  const modalSheetSafeStyle = useMemo(
+    () => ({ paddingBottom: Math.max(28, insets.bottom + 20) }),
+    [insets.bottom],
+  );
 
   const initialDraft = useMemo(() => {
     if (!userId) {
@@ -533,7 +539,10 @@ export function PhotoComparisonScreeningScreen({
             style={styles.modalDismissArea}
             onPress={() => setPickerModalVisible(false)}
           />
-          <View testID="photo-comparison-picker-card" style={styles.modalSheet}>
+          <View
+            testID="photo-comparison-picker-card"
+            style={[styles.modalSheet, modalSheetSafeStyle]}
+          >
             <Text style={styles.modalTitle}>Chụp hoặc chọn ảnh hôm nay</Text>
             {activeRecordId ? (
               <MediaPickerStrip
@@ -593,6 +602,7 @@ export function PhotoComparisonScreeningScreen({
               </View>
             )}
             <Pressable
+              testID="photo-comparison-picker-close-btn"
               accessibilityRole="button"
               onPress={() => setPickerModalVisible(false)}
               style={styles.modalCloseBtn}

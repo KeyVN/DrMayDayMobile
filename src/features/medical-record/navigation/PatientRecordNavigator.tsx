@@ -14,6 +14,7 @@ import { AllergyTriggerScreeningScreen } from '../../patient-screening/screens/A
 import { RedAlertScreeningScreen } from '../../triage/screens/RedAlertScreeningScreen';
 import { AcuteGuidanceScreen } from '../../patient-screening/screens/AcuteGuidanceScreen';
 import { ChronicSubgroupGuidanceScreen } from '../../patient-screening/screens/ChronicSubgroupGuidanceScreen';
+import { ChronicUas7Day1Screen } from '../../patient-screening/screens/ChronicUas7Day1Screen';
 import { RiskWarningScreeningScreen } from '../../patient-screening/screens/RiskWarningScreeningScreen';
 import { PhotoComparisonScreeningScreen } from '../../patient-screening/screens/PhotoComparisonScreeningScreen';
 
@@ -81,6 +82,11 @@ export function PatientRecordNavigator(): React.JSX.Element {
         name="ChronicSubgroupGuidance"
         component={ChronicSubgroupGuidanceScreen}
         options={{ title: 'Định hướng mạn tính', headerShown: false }}
+      />
+      <Stack.Screen
+        name="ChronicUas7Day1"
+        component={ChronicUas7Day1Screen}
+        options={{ title: 'UAS7 Ngày 1/7', headerShown: false }}
       />
       <Stack.Screen
         name="RiskWarningScreening"

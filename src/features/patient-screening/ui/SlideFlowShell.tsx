@@ -1,4 +1,4 @@
-import React, { useMemo, type ReactNode } from 'react';
+import React, { useContext, useMemo, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,6 +11,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { AppIcon } from '../../../core/ui/AppIcon';
 import { useSafeAreaInsetsSafe } from '../../../core/ui/useKeyboardAvoidance';
 import {
@@ -104,6 +105,7 @@ export function SlideFlowShell({
   children,
 }: SlideFlowShellProps): React.JSX.Element {
   const insets = useSafeAreaInsetsSafe();
+  const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0;
   const clampedProgress =
     progress !== undefined ? Math.min(1, Math.max(0, progress)) : undefined;
   const progressWidthPercent =
@@ -118,13 +120,14 @@ export function SlideFlowShell({
           paddingTop: insets.top,
         },
         safeBottom: {
-          paddingBottom: Math.max(insets.bottom, 16),
+          paddingBottom:
+            tabBarHeight > 0 ? 12 : Math.max(16, insets.bottom + 12),
         },
         progressFill: {
           width: progressWidthPercent ?? '0%',
         },
       }),
-    [insets.bottom, insets.top, progressWidthPercent],
+    [insets.bottom, insets.top, progressWidthPercent, tabBarHeight],
   );
 
   const showTopBack = Boolean(onBack && !footerSplitBack);

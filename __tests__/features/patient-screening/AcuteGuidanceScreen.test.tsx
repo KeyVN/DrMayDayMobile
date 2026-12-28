@@ -100,7 +100,9 @@ describe('AcuteGuidanceScreen (Slide 7 A.0)', () => {
     );
     expect(continueStyle.backgroundColor).toBe(SLIDE_COLORS.teal);
     expect(continueStyle.minHeight).toBeGreaterThanOrEqual(52);
-    expect(screen.getByText(ACUTE_GUIDANCE_CONTENT.primaryCtaLabel)).toBeTruthy();
+    expect(
+      screen.getByText(ACUTE_GUIDANCE_CONTENT.primaryCtaLabel),
+    ).toBeTruthy();
     expect(
       screen.getByText(ACUTE_GUIDANCE_CONTENT.secondaryCtaLabel),
     ).toBeTruthy();
@@ -127,6 +129,7 @@ describe('AcuteGuidanceScreen (Slide 7 A.0)', () => {
 
     expect(navigation.navigate).toHaveBeenCalledWith('CreateMedicalRecord', {
       templateId: 'tpl-acute-01',
+      showOverviewMap: true,
     });
   });
 
@@ -135,7 +138,9 @@ describe('AcuteGuidanceScreen (Slide 7 A.0)', () => {
 
     await fireEvent.press(screen.getByTestId('acute-guidance-continue-btn'));
 
-    expect(navigation.navigate).toHaveBeenCalledWith('CreateMedicalRecord');
+    expect(navigation.navigate).toHaveBeenCalledWith('CreateMedicalRecord', {
+      showOverviewMap: true,
+    });
   });
 
   it('navigates to MedicalRecordHistory when secondary CTA ("Để sau") is pressed', async () => {

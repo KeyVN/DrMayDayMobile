@@ -10,6 +10,10 @@ import { AuthNavigator } from '../../../src/features/auth/navigation/AuthNavigat
 import { authRepository } from '../../../src/features/auth/api/authRepository';
 import { resetAuthMockState } from '../../../src/features/auth/api/authMock';
 import { loadPatientLocalBiometrics } from '../../../src/features/profile/storage/patientLocalBiometricsStore';
+import {
+  clearHisAccountHints,
+  saveHisAccountHint,
+} from '../../../src/features/auth/storage/hisAccountHintStore';
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -316,6 +320,50 @@ describe('SignupScreen', () => {
 
     expect(signupSpy).toHaveBeenCalledTimes(1);
     expect(signupSpy.mock.calls[0][0]).not.toHaveProperty('his_code');
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('routes returning patient directly to Login prefilled when HIS code matches a previously registered account on this device (Bug 1)', async () => {
+    clearHisAccountHints();
+    saveHisAccountHint({
+      hisCode: 'DL-2026-9999',
+      identifier: '0911223344',
+      fullName: 'Phạm Văn B',
+    });
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'login-signup-button' }).props.onPress();
+    });
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-his-code-input' })
+        .props.onChangeText('dl-2026-9999');
+    });
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-step1-next-button' })
+        .props.onPress();
+    });
+
+    expect(
+      tree!.root.findAllByProps({ testID: 'auth-login-screen' }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      tree!.root
+        .findAllByProps({ testID: 'login-identifier-input' })
+        .some(node => node.props.value === '0911223344'),
+    ).toBe(true);
+    expect(
+      tree!.root.findAllByProps({ testID: 'login-success-banner' }).length,
+    ).toBeGreaterThan(0);
 
     await act(async () => {
       tree!.unmount();

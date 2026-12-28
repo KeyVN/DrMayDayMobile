@@ -422,7 +422,7 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
       await guidanceView.findByTestId('chronic-start-questionnaire-btn'),
     );
     await waitFor(() => {
-      expect(guidanceNav.navigate).toHaveBeenCalledWith('CreateMedicalRecord', {
+      expect(guidanceNav.navigate).toHaveBeenCalledWith('ChronicUas7Day1', {
         templateId: 'tmpl-urticaria-v1',
       });
     });
@@ -447,6 +447,7 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
     const createNav = {
       navigate: jest.fn(),
       replace: jest.fn(),
+      reset: jest.fn(),
       goBack: jest.fn(),
     } as unknown as CreateMedicalRecordScreenProps['navigation'];
     const createRoute: CreateMedicalRecordScreenProps['route'] = {
@@ -519,10 +520,18 @@ describe('Patient End-to-End Integration Flow A1-A4 + Offline + Deep-link (EPIC-
     expect(payload.answers.some(a => a.question_id === 'q-rash-note')).toBe(
       true,
     );
-    expect(createNav.replace).toHaveBeenCalledWith(
-      'MedicalRecordDetail',
-      expect.objectContaining({ medicalRecordId: expect.any(String) }),
-    );
+    expect(createNav.reset).toHaveBeenCalledWith({
+      index: 1,
+      routes: [
+        { name: 'MedicalRecordHistory' },
+        {
+          name: 'MedicalRecordDetail',
+          params: expect.objectContaining({
+            medicalRecordId: expect.any(String),
+          }),
+        },
+      ],
+    });
 
     await createView.unmount();
   });

@@ -688,6 +688,9 @@ describe('patientRecordRepository (EPIC-06)', () => {
         },
       })
       .mockResolvedValueOnce({
+        data: { code: '1000', data: [] },
+      })
+      .mockResolvedValueOnce({
         data: {
           code: '1000',
           data: [
@@ -711,6 +714,60 @@ describe('patientRecordRepository (EPIC-06)', () => {
     });
   });
 
+  it('P1-1: keeps own patient records when person_id differs from user_id and backfills created_at from answers', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    useSessionStore.setState({
+      token: 'jwt-b',
+      role: 'PATIENT',
+      user: { id: '94', role: 'PATIENT', fullName: 'Tran Thi Angio' },
+      isHydrated: true,
+    });
+    const getSpy = jest.spyOn(apiClient, 'get');
+    getSpy.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/medical-records') {
+        return {
+          data: {
+            code: '1000',
+            data: {
+              content: [
+                {
+                  record_id: 86,
+                  patient_id: 113,
+                  record_type: 'MAN',
+                  status: 'pending',
+                  template_id: null,
+                },
+              ],
+            },
+          },
+        };
+      }
+      if (url.includes('/medical-records/history')) {
+        return { data: { code: '1000', data: [] } };
+      }
+      if (url === '/api/v1/medical_records/86/answers') {
+        return {
+          data: {
+            code: '1000',
+            data: [
+              { id: 1, created_at: '2026-12-28T10:15:00.000Z' },
+              { id: 2, created_at: '2026-12-28T10:20:00.000Z' },
+            ],
+          },
+        };
+      }
+      return { data: { code: '1000', data: [] } };
+    });
+
+    const page = await patientRecordRepository.getMyMedicalRecords();
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({
+      id: '86',
+      status: 'pending',
+      created_at: '2026-12-28T10:15:00.000Z',
+    });
+  });
+
   it('hydrates follow-up/exam fields via GET /api/v1/exams and normalizes OpenAPI LabResultResponse & paginated prescriptions', async () => {
     jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
     const getSpy = jest.spyOn(apiClient, 'get');
@@ -726,6 +783,9 @@ describe('patientRecordRepository (EPIC-06)', () => {
             status: 'in_progress',
           },
         },
+      })
+      .mockResolvedValueOnce({
+        data: { code: '1000', data: [] },
       })
       .mockResolvedValueOnce({
         data: {
@@ -985,6 +1045,9 @@ describe('patientRecordRepository (EPIC-06)', () => {
         },
       })
       .mockResolvedValueOnce({
+        data: { code: '1000', data: [] },
+      })
+      .mockResolvedValueOnce({
         data: {
           code: '1000',
           data: [
@@ -1029,6 +1092,9 @@ describe('patientRecordRepository (EPIC-06)', () => {
             status: 'in_progress',
           },
         },
+      })
+      .mockResolvedValueOnce({
+        data: { code: '1000', data: [] },
       })
       .mockResolvedValueOnce({
         data: {
@@ -1155,5 +1221,58 @@ describe('patientRecordRepository (EPIC-06)', () => {
     );
     expect(doctorCreated.id).toBe('16');
     expect(doctorCreated.record_type).toBe('MAN');
+  });
+
+  it('hydrates answers from /api/v1/medical_records/{id}/answers, coerces array values, and backfills created_at (Bug 4)', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const getSpy = jest
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            record_id: 82,
+            patient_id: 86,
+            record_type: 'CAP',
+            status: 'pending',
+            template_id: 'CAP_TU_KHAI',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [
+            {
+              id: 209,
+              medical_record_id: 82,
+              question_id: 'CAP_A1_THOI_GIAN',
+              question_option_id: null,
+              answer_text: '2026-12-26',
+              answer_value: null,
+              created_at: '2026-12-28T14:45:52.610681Z',
+            },
+            {
+              id: 210,
+              medical_record_id: 82,
+              question_id: 'CAP_A2_TRIEU_CHUNG',
+              question_option_id: null,
+              answer_text: null,
+              answer_value: ['san_phu_lan_rong'],
+              created_at: '2026-12-28T14:46:00.000000Z',
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        data: { code: '1000', data: [] },
+      });
+
+    const detail = await patientRecordRepository.getMedicalRecordDetail('82');
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/medical_records/82/answers');
+    expect(detail.answers).toHaveLength(2);
+    expect(detail.answers[0].answer_text).toBe('2026-12-26');
+    expect(detail.answers[1].answer_value).toBe('["san_phu_lan_rong"]');
+    expect(detail.created_at).toBe('2026-12-28T14:45:52.610681Z');
   });
 });

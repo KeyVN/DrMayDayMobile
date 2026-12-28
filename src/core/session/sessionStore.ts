@@ -43,6 +43,7 @@ export type SessionNoticeType = 'success' | 'error';
 
 export interface SessionUser {
   id: string;
+  personId?: string;
   role: UserRole;
   fullName?: string;
   phone?: string;
@@ -79,6 +80,32 @@ export interface SessionState {
 }
 
 const SESSION_META_KEY = 'drmayday-session-meta';
+const SESSION_TOKEN_BACKUP_KEY = 'drmayday-session-token-backup';
+const SESSION_REFRESH_BACKUP_KEY = 'drmayday-session-refresh-backup';
+
+function readSessionTokenBackup(key: string): string | null {
+  try {
+    const raw = getMedicalMmkv().getString(key);
+    return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionTokenBackup(
+  key: string,
+  value: string | null | undefined,
+): void {
+  try {
+    if (typeof value === 'string' && value.trim().length > 0) {
+      getMedicalMmkv().set(key, value.trim());
+    } else if (value === null) {
+      getMedicalMmkv().remove(key);
+    }
+  } catch {
+    // Non-fatal; OS Keychain remains primary token store.
+  }
+}
 
 interface PersistedSessionMeta {
   role: UserRole;
@@ -134,15 +161,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     } catch {
       // Fallback safely when Keychain is unavailable in constrained environments.
     }
-    const token = await getToken();
-    const refreshToken = await getRefreshToken();
+    const token =
+      (await getToken()) ?? readSessionTokenBackup(SESSION_TOKEN_BACKUP_KEY);
+    const refreshToken =
+      (await getRefreshToken()) ??
+      readSessionTokenBackup(SESSION_REFRESH_BACKUP_KEY);
     if (!token) {
-      if (refreshToken) {
-        await clearRefreshToken();
-      }
-      clearMedicalCache();
-      runSensitiveCacheClearers();
-      queryClient.clear();
       set({
         token: null,
         refreshToken: null,
@@ -155,11 +179,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
     const meta = readPersistedSessionMeta();
     if (!meta) {
-      await clearToken();
-      await clearRefreshToken();
-      clearMedicalCache();
-      runSensitiveCacheClearers();
-      queryClient.clear();
       set({
         token: null,
         refreshToken: null,
@@ -209,6 +228,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     }
     await saveToken(token);
     await persistRefreshTokenDelta(refreshToken);
+    writeSessionTokenBackup(SESSION_TOKEN_BACKUP_KEY, token);
+    writeSessionTokenBackup(SESSION_REFRESH_BACKUP_KEY, refreshToken);
     getMedicalMmkv().set(SESSION_META_KEY, JSON.stringify({ role, user }));
     set({
       token,
@@ -224,6 +245,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   updateTokens: async ({ token, refreshToken, role, user }) => {
     await saveToken(token);
     await persistRefreshTokenDelta(refreshToken);
+    writeSessionTokenBackup(SESSION_TOKEN_BACKUP_KEY, token);
+    writeSessionTokenBackup(SESSION_REFRESH_BACKUP_KEY, refreshToken);
     const current = get();
     const nextRole = role ?? current.role;
     const nextUser = user ?? current.user;

@@ -41,7 +41,7 @@ describe('patientLocalBiometricsStore', () => {
 
     expect(loadPatientLocalBiometrics('pat-101')).toEqual(saved);
     expect(
-      getMedicalMmkv().getString(getPatientLocalBiometricsKey('pat-101')),
+      getPreferencesMmkv().getString(getPatientLocalBiometricsKey('pat-101')),
     ).toBeTruthy();
   });
 
@@ -84,7 +84,7 @@ describe('patientLocalBiometricsStore', () => {
     expect(invalid.weightError).toContain('Cân nặng');
   });
 
-  it('clears all biometrics automatically when clearMedicalCache() runs on logout (ADR-0004)', () => {
+  it('preserves per-user biometrics across clearMedicalCache() on logout while isolating users (P2-9)', () => {
     getPreferencesMmkv().set('ui-pref-keep', 'yes');
     savePatientLocalBiometrics('pat-101', {
       visitType: 'returning',
@@ -95,7 +95,13 @@ describe('patientLocalBiometricsStore', () => {
 
     clearMedicalCache();
 
-    expect(loadPatientLocalBiometrics('pat-101')).toBeNull();
+    expect(loadPatientLocalBiometrics('pat-101')).toMatchObject({
+      visitType: 'returning',
+      hisCode: 'DL-2026-0999',
+      heightCm: 165,
+      weightKg: 60,
+    });
+    expect(loadPatientLocalBiometrics('pat-202')).toBeNull();
     expect(getPreferencesMmkv().getString('ui-pref-keep')).toBe('yes');
   });
 
@@ -111,6 +117,23 @@ describe('patientLocalBiometricsStore', () => {
     });
     clearPatientLocalBiometrics('pat-clear');
     expect(loadPatientLocalBiometrics('pat-clear')).toBeNull();
+  });
+
+  it('P2-9: survives clearMedicalCache on logout for the same userId', () => {
+    savePatientLocalBiometrics('pat-persist-91', {
+      visitType: 'returning',
+      hisCode: 'DL-2026-QA01',
+      heightCm: 170,
+      weightKg: 65,
+      career: 'Công nhân',
+    });
+    clearMedicalCache();
+    expect(loadPatientLocalBiometrics('pat-persist-91')).toMatchObject({
+      hisCode: 'DL-2026-QA01',
+      heightCm: 170,
+      weightKg: 65,
+      career: 'Công nhân',
+    });
   });
 
   it('migrates pending signup biometrics to the authenticated userId', () => {

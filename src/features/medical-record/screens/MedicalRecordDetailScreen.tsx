@@ -23,6 +23,7 @@ import { DynamicFormWizard } from '../../dynamic-form/components/DynamicFormWiza
 import { useTemplateCache } from '../../dynamic-form/hooks/useTemplateCache';
 import { ACUTE_A_TEMPLATE_FALLBACK } from '../../dynamic-form/templates/acuteATemplateFallback';
 import { CHRONIC_B_TEMPLATE_FALLBACK } from '../../dynamic-form/templates/chronicBTemplateFallback';
+import { resolveSlideToneForTemplate } from '../../patient-screening/ui';
 import {
   getRecordTypeLabel,
   patientRecordRepository,
@@ -289,9 +290,7 @@ export function MedicalRecordDetailScreen({
               size={theme.icon.md}
               color={theme.colors.primary}
             />
-            <Text style={styles.followUpTitle}>
-              Lịch hẹn tái khám & Dặn dò
-            </Text>
+            <Text style={styles.followUpTitle}>Lịch hẹn tái khám & Dặn dò</Text>
           </View>
 
           <View style={styles.kvGroup}>
@@ -386,8 +385,10 @@ export function MedicalRecordDetailScreen({
     >
       {resolvedTemplate ? (
         <DynamicFormWizard
+          key={`${detail.id}:${resolvedTemplate.id}:${detail.answers.length}`}
           template={resolvedTemplate}
           role="patient"
+          slideTone={resolveSlideToneForTemplate(resolvedTemplate)}
           medicalRecordId={detail.id}
           initialAnswers={detail.answers}
           readOnly={isLocked || isOffline}

@@ -137,7 +137,7 @@ describe('ChronicSubgroupGuidanceScreen', () => {
     expect(screen.queryByTestId('chronic-scale-card-AECT')).toBeNull();
   });
 
-  it('navigates to CreateMedicalRecord with templateId when provided', async () => {
+  it('navigates to ChronicUas7Day1 with templateId when provided', async () => {
     const { navigate } = await renderScreen({ templateId: 'tpl-chronic-01' });
 
     await fireEvent.press(
@@ -145,12 +145,12 @@ describe('ChronicSubgroupGuidanceScreen', () => {
     );
 
     expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith('CreateMedicalRecord', {
+    expect(navigate).toHaveBeenCalledWith('ChronicUas7Day1', {
       templateId: 'tpl-chronic-01',
     });
   });
 
-  it('navigates to CreateMedicalRecord safely without params when templateId is missing', async () => {
+  it('navigates to ChronicUas7Day1 safely without params when templateId is missing', async () => {
     const { navigate } = await renderScreen(undefined);
 
     await fireEvent.press(
@@ -158,6 +158,6 @@ describe('ChronicSubgroupGuidanceScreen', () => {
     );
 
     expect(navigate).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledWith('CreateMedicalRecord');
+    expect(navigate).toHaveBeenCalledWith('ChronicUas7Day1');
   });
 });

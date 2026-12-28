@@ -100,7 +100,7 @@ export function LesionPhotoScreen({
     !explicitRecordId && !episodeRecordId && !isMockEnabled('lesion');
 
   const eligibilityQuery = useQuery({
-    queryKey: ['lesion', 'active-record-eligibility'],
+    queryKey: ['lesion', 'photo-active-record-id'],
     queryFn: () => resolveActiveRecordIdFromServer(),
     enabled: shouldResolveLiveRecordId,
   });

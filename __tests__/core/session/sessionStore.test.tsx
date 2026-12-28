@@ -233,7 +233,7 @@ describe('sessionStore & QueryPersistProvider (ADR-0003 & ADR-0004)', () => {
     expect(await getRefreshToken()).toBeNull();
   });
 
-  it('hydrateSession clears MMKV medical cache when keychain token is missing', async () => {
+  it('hydrateSession preserves MMKV medical cache when keychain token is missing', async () => {
     getMedicalMmkv().set('doctor_clinical_v3:draft:mr-1', '{"stale":true}');
     useSessionStore.setState({
       token: null,
@@ -247,9 +247,35 @@ describe('sessionStore & QueryPersistProvider (ADR-0003 & ADR-0004)', () => {
 
     expect(getSessionState().isHydrated).toBe(true);
     expect(getSessionState().token).toBeNull();
-    expect(
-      getMedicalMmkv().getString('doctor_clinical_v3:draft:mr-1'),
-    ).toBeUndefined();
+    expect(getMedicalMmkv().getString('doctor_clinical_v3:draft:mr-1')).toBe(
+      '{"stale":true}',
+    );
+  });
+
+  it('hydrateSession restores session from encrypted MMKV token backup when Keychain returns null', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'jwt-backup-pat',
+      refreshToken: 'refresh-backup-pat',
+      role: 'PATIENT',
+      user: { id: '94', personId: '113', role: 'PATIENT', fullName: 'BN B' },
+    });
+    const {
+      clearToken,
+    } = require('../../../src/core/storage/keychainTokenStore');
+    await clearToken();
+    useSessionStore.setState({
+      token: null,
+      refreshToken: null,
+      role: null,
+      user: null,
+      isHydrated: false,
+    });
+
+    await useSessionStore.getState().hydrateSession();
+
+    expect(getSessionState().token).toBe('jwt-backup-pat');
+    expect(getSessionState().user?.personId).toBe('113');
+    expect(getSessionState().role).toBe('PATIENT');
   });
 
   it('setSession clears MMKV medical cache when switching to another user', async () => {

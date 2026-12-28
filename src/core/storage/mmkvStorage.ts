@@ -15,7 +15,13 @@ export const QUERY_PERSIST_KEY = 'drmayday-react-query-cache';
  */
 const DEFAULT_MEDICAL_ENCRYPTION_KEY = 'drmayday-aes-128';
 
+const IS_TEST_RUNTIME = Boolean(
+  (globalThis as { process?: { env?: Record<string, string | undefined> } })
+    .process?.env?.JEST_WORKER_ID,
+);
+
 let customEncryptionKey: string | null = null;
+let encryptionKeyInitPromise: Promise<string> | null = null;
 let medicalMmkvInstance: MMKV | null = null;
 let preferencesMmkvInstance: MMKV | null = null;
 
@@ -30,14 +36,24 @@ export function configureMedicalEncryptionKey(key: string): void {
 /**
  * Loads or generates a device-unique Keychain-backed AES key and binds it to
  * the encrypted MMKV medical cache before reading persisted medical data.
+ * Concurrent callers share a single initialization promise to prevent opening
+ * MMKV with the fallback key during cold start.
  */
 export async function initializeMedicalEncryptionKey(): Promise<string> {
   if (customEncryptionKey) {
     return customEncryptionKey;
   }
-  const key = await getOrCreateMedicalEncryptionKey();
-  configureMedicalEncryptionKey(key);
-  return key;
+  if (!encryptionKeyInitPromise) {
+    encryptionKeyInitPromise = getOrCreateMedicalEncryptionKey()
+      .then(key => {
+        configureMedicalEncryptionKey(key);
+        return key;
+      })
+      .finally(() => {
+        encryptionKeyInitPromise = null;
+      });
+  }
+  return encryptionKeyInitPromise;
 }
 
 function getMedicalEncryptionKey(): string {
@@ -84,9 +100,15 @@ export function clearMedicalCache(): void {
  */
 export const medicalCachePersister: Persister = {
   persistClient: async (client: PersistedClient): Promise<void> => {
+    if (!customEncryptionKey && !IS_TEST_RUNTIME) {
+      await initializeMedicalEncryptionKey().catch(() => undefined);
+    }
     getMedicalMmkv().set(QUERY_PERSIST_KEY, JSON.stringify(client));
   },
   restoreClient: async (): Promise<PersistedClient | undefined> => {
+    if (!customEncryptionKey && !IS_TEST_RUNTIME) {
+      await initializeMedicalEncryptionKey().catch(() => undefined);
+    }
     const raw = getMedicalMmkv().getString(QUERY_PERSIST_KEY);
     if (!raw) {
       return undefined;

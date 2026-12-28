@@ -41,10 +41,13 @@ export function AcuteGuidanceScreen({
 
   const handleStartRecord = () => {
     if (templateId) {
-      navigation.navigate('CreateMedicalRecord', { templateId });
+      navigation.navigate('CreateMedicalRecord', {
+        templateId,
+        showOverviewMap: true,
+      });
       return;
     }
-    navigation.navigate('CreateMedicalRecord');
+    navigation.navigate('CreateMedicalRecord', { showOverviewMap: true });
   };
 
   const handleDefer = () => {
@@ -145,7 +148,9 @@ export function AcuteGuidanceScreen({
                     key={milestone.id}
                     testID="acute-guidance-red-alert-shortcut"
                     accessibilityRole="button"
-                    accessibilityLabel={`${milestone.title}. ${milestone.redAlertShortcutLabel ?? ''}`}
+                    accessibilityLabel={`${milestone.title}. ${
+                      milestone.redAlertShortcutLabel ?? ''
+                    }`}
                     onPress={handleOpenRedAlert}
                     style={({ pressed }) => [
                       styles.milestoneCard,

@@ -85,16 +85,27 @@ export function RiskWarningScreeningScreen({
     }
 
     if (effectiveBranchType === 'chronic') {
+      const initialSubgroup =
+        session?.lesionType === 'angioedema' ? 'angioedema_only' : undefined;
       navigation.navigate(
         'ChronicSubgroupGuidance',
-        effectiveTemplateId ? { templateId: effectiveTemplateId } : undefined,
+        effectiveTemplateId || initialSubgroup
+          ? {
+              ...(effectiveTemplateId
+                ? { templateId: effectiveTemplateId }
+                : {}),
+              ...(initialSubgroup ? { initialSubgroup } : {}),
+            }
+          : undefined,
       );
       return;
     }
 
     navigation.navigate(
       'CreateMedicalRecord',
-      effectiveTemplateId ? { templateId: effectiveTemplateId } : undefined,
+      effectiveTemplateId
+        ? { templateId: effectiveTemplateId, showOverviewMap: true }
+        : { showOverviewMap: true },
     );
   };
 

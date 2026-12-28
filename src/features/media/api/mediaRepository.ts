@@ -183,6 +183,7 @@ function getCurrentPatientId(): string | undefined {
   const user = getSessionState().user as
     | ({
         id?: string;
+        personId?: string;
         patient_id?: string | number;
         person_id?: string | number;
       } | null)
@@ -190,7 +191,8 @@ function getCurrentPatientId(): string | undefined {
   if (!user) {
     return undefined;
   }
-  const candidate = user.patient_id ?? user.person_id ?? user.id;
+  const candidate =
+    user.patient_id ?? user.person_id ?? user.personId ?? user.id;
   if (candidate === undefined || candidate === null) {
     return undefined;
   }
@@ -209,6 +211,8 @@ export async function resolveActiveRecordIdFromServer(): Promise<
   if (isMockEnabled('media')) {
     return undefined;
   }
+  const session = getSessionState();
+  const isOwnPatientQuery = session.role === 'PATIENT';
   const patientId = getCurrentPatientId();
   try {
     const response = await apiClient.get<SlideApiEnvelope<unknown>>(
@@ -237,7 +241,12 @@ export async function resolveActiveRecordIdFromServer(): Promise<
         obj.patient_id !== undefined && obj.patient_id !== null
           ? String(obj.patient_id).trim()
           : '';
-      if (patientId && recordPatientId && recordPatientId !== patientId) {
+      if (
+        !isOwnPatientQuery &&
+        patientId &&
+        recordPatientId &&
+        recordPatientId !== patientId
+      ) {
         continue;
       }
       const rawStatus =

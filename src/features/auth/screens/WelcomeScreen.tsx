@@ -24,7 +24,7 @@ export function WelcomeScreen({
       StyleSheet.create({
         safeContainer: {
           paddingTop: insets.top,
-          paddingBottom: Math.max(insets.bottom, 24),
+          paddingBottom: Math.max(24, insets.bottom + 16),
         },
       }),
     [insets.bottom, insets.top],

@@ -666,8 +666,11 @@ function QuestionItemComponent({
               !normalizedRecordId && !isMockEnabled('media')
             }
             uploadParams={{
+              record_id: normalizedRecordId,
               medical_record_id: normalizedRecordId,
               question_id: question.id,
+              purpose_category: 'dynamic_form',
+              file_description: `question:${question.id}`,
               category: activeOptionValue ?? 'dynamic_form',
             }}
             onAttachmentsChange={handleMediaAttachmentsChange}

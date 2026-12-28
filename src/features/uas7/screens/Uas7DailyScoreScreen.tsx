@@ -231,7 +231,11 @@ export function Uas7DailyScoreScreen({
   const activeCycle = useMemo(() => {
     const list = cyclesQuery.data ?? [];
     return (
-      list.find(c => c.cycle_status === 'DANG_HOAT_DONG') ??
+      list.find(
+        c =>
+          c.cycle_status === 'DANG_HOAT_DONG' ||
+          c.cycle_status === 'DANG_THEO_DOI',
+      ) ??
       list[list.length - 1] ??
       null
     );
@@ -452,6 +456,37 @@ export function Uas7DailyScoreScreen({
               variant="sand"
               body="Hướng dẫn: Vào mục Hồ sơ bệnh án để khai báo lượt khám mới, sau đó quay lại đây chấm điểm mỗi ngày."
             />
+          </View>
+          <View style={styles.ineligibleActions}>
+            <Pressable
+              testID="uas7-ineligible-aas7-btn"
+              accessibilityRole="button"
+              onPress={handleOpenAas7Diary}
+              style={({ pressed }) => [
+                styles.secondaryActionButton,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              <Text style={styles.secondaryActionText}>
+                Mở Nhật ký Phù mạch (AAS7)
+              </Text>
+            </Pressable>
+            <Pressable
+              testID="uas7-ineligible-records-btn"
+              accessibilityRole="button"
+              onPress={() => {
+                const parent = navigation?.getParent?.() as
+                  | { navigate?: (screen: string) => void }
+                  | undefined;
+                parent?.navigate?.('HomeRecords');
+              }}
+              style={({ pressed }) => [
+                styles.ineligibleLinkBtn,
+                pressed ? styles.pressed : null,
+              ]}
+            >
+              <Text style={styles.ineligibleLinkText}>Về Hồ sơ bệnh án</Text>
+            </Pressable>
           </View>
         </View>
       </SlideFlowShell>
@@ -771,6 +806,22 @@ const styles = StyleSheet.create({
   },
   guideHintWrap: {
     marginTop: 8,
+  },
+  ineligibleActions: {
+    marginTop: 14,
+    gap: 8,
+  },
+  ineligibleLinkBtn: {
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ineligibleLinkText: {
+    color: SLIDE_COLORS.tealDark,
+    fontFamily: SLIDE_TYPOGRAPHY.fontFamily.semibold,
+    fontWeight: SLIDE_TYPOGRAPHY.fontWeight.semibold,
+    fontSize: 14,
+    lineHeight: 20,
   },
   utilityRow: {
     flexDirection: 'row',

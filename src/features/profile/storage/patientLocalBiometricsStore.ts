@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { getMedicalMmkv } from '../../../core/storage/mmkvStorage';
+import {
+  getMedicalMmkv,
+  getPreferencesMmkv,
+} from '../../../core/storage/mmkvStorage';
 
 export const PATIENT_LOCAL_BIOMETRICS_KEY_PREFIX = 'patient-local-biometrics:';
 export const PENDING_PATIENT_BIOMETRICS_USER_ID = 'pending';
@@ -203,7 +206,7 @@ export function savePatientLocalBiometrics(
     ...record,
   });
 
-  getMedicalMmkv().set(
+  getPreferencesMmkv().set(
     getPatientLocalBiometricsKey(normalizedUserId),
     JSON.stringify(validated),
   );
@@ -212,7 +215,8 @@ export function savePatientLocalBiometrics(
 }
 
 /**
- * Loads and validates patient local biometrics from encrypted MMKV.
+ * Loads and validates patient local biometrics from per-user MMKV storage
+ * (falling back to legacy encrypted medical cache if present).
  * Corrupt payloads or unsupported schema versions are deleted safely.
  */
 export function loadPatientLocalBiometrics(
@@ -223,15 +227,26 @@ export function loadPatientLocalBiometrics(
     return null;
   }
 
-  const mmkv = getMedicalMmkv();
+  const prefs = getPreferencesMmkv();
   const key = getPatientLocalBiometricsKey(normalizedUserId);
-  const raw = mmkv.getString(key);
+  let raw = prefs.getString(key);
+  let sourceStore = prefs;
+  if (!raw) {
+    const legacy = getMedicalMmkv();
+    raw = legacy.getString(key);
+    if (raw) {
+      sourceStore = legacy;
+    }
+  }
   if (!raw) {
     return null;
   }
 
   try {
     const parsed = patientLocalBiometricsStorageSchema.parse(JSON.parse(raw));
+    if (sourceStore !== prefs) {
+      prefs.set(key, raw);
+    }
     return {
       ...(parsed.visitType !== undefined
         ? { visitType: parsed.visitType }
@@ -246,20 +261,22 @@ export function loadPatientLocalBiometrics(
       updatedAt: parsed.updatedAt,
     };
   } catch {
-    mmkv.remove(key);
+    sourceStore.remove(key);
     return null;
   }
 }
 
 /**
- * Removes a single user's local biometrics entry from encrypted MMKV.
+ * Removes a single user's local biometrics entry from MMKV storage.
  */
 export function clearPatientLocalBiometrics(userId: string): void {
   const normalizedUserId = normalizeUserId(userId);
   if (!normalizedUserId) {
     return;
   }
-  getMedicalMmkv().remove(getPatientLocalBiometricsKey(normalizedUserId));
+  const key = getPatientLocalBiometricsKey(normalizedUserId);
+  getPreferencesMmkv().remove(key);
+  getMedicalMmkv().remove(key);
 }
 
 /**

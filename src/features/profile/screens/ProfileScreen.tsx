@@ -38,6 +38,10 @@ import { AvatarBadge, StatusBadge } from '../../../core/ui/V3Badges';
 import { KeyValueRow } from '../../../core/ui/V3DataDisplay';
 import { WarmCard } from '../../../core/ui/WarmCard';
 import { useLogoutMutation } from '../../auth/hooks/useAuthActions';
+import {
+  findHisAccountHintByIdentifier,
+  saveHisAccountHint,
+} from '../../auth/storage/hisAccountHintStore';
 import { requestLibraryAccess } from '../../media/services/mediaPermissions';
 import {
   SLIDE_COLORS,
@@ -261,21 +265,25 @@ export function ProfileScreen({
         resolvedId,
         sessionUser?.phone ?? null,
       );
-    if (!stored) {
+    const hintFallback =
+      !stored?.hisCode && sessionUser?.phone
+        ? findHisAccountHintByIdentifier(sessionUser.phone)
+        : null;
+    if (!stored && !hintFallback) {
       return;
     }
-    setHisCode(stored.hisCode ?? '');
+    setHisCode(stored?.hisCode ?? hintFallback?.hisCode ?? '');
     setHeightText(
-      stored.heightCm !== null && stored.heightCm !== undefined
+      stored?.heightCm !== null && stored?.heightCm !== undefined
         ? String(stored.heightCm)
         : '',
     );
     setWeightText(
-      stored.weightKg !== null && stored.weightKg !== undefined
+      stored?.weightKg !== null && stored?.weightKg !== undefined
         ? String(stored.weightKg)
         : '',
     );
-    if (stored.career && !profileQuery.data?.career?.trim()) {
+    if (stored?.career && !profileQuery.data?.career?.trim()) {
       setValue('career', stored.career, { shouldDirty: false });
     }
   }, [
@@ -464,6 +472,14 @@ export function ProfileScreen({
             weightKg: bioValidation.weightKg,
             career: values.career.trim() || null,
           });
+          const resolvedPhone = sessionUser?.phone?.trim() || '';
+          if (trimmedHis.length > 0 && resolvedPhone.length > 0) {
+            saveHisAccountHint({
+              hisCode: trimmedHis,
+              identifier: resolvedPhone,
+              fullName: values.fullName.trim(),
+            });
+          }
         } catch {
           // Local biometrics save must not leak unknown fields to server payload.
         }
@@ -715,7 +731,7 @@ export function ProfileScreen({
                   testID="profile-input-hisCode"
                   value={hisCode}
                   onChangeText={setHisCode}
-                  placeholder="DL-2026-0••••"
+                  placeholder="Nhập mã bệnh nhân HIS"
                   placeholderTextColor={SLIDE_COLORS.textDisabled}
                   autoCapitalize="characters"
                   style={[
@@ -742,7 +758,7 @@ export function ProfileScreen({
                         }));
                       }
                     }}
-                    placeholder="158"
+                    placeholder="Nhập chiều cao"
                     placeholderTextColor={SLIDE_COLORS.textDisabled}
                     keyboardType="decimal-pad"
                     style={[
@@ -774,7 +790,7 @@ export function ProfileScreen({
                         }));
                       }
                     }}
-                    placeholder="52"
+                    placeholder="Nhập cân nặng"
                     placeholderTextColor={SLIDE_COLORS.textDisabled}
                     keyboardType="decimal-pad"
                     style={[

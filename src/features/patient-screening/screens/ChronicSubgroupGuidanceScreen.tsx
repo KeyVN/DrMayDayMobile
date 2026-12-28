@@ -36,10 +36,10 @@ export function ChronicSubgroupGuidanceScreen({
   const handleStartQuestionnaire = () => {
     const templateId = route.params?.templateId;
     if (templateId) {
-      navigation.navigate('CreateMedicalRecord', { templateId });
+      navigation.navigate('ChronicUas7Day1', { templateId });
       return;
     }
-    navigation.navigate('CreateMedicalRecord');
+    navigation.navigate('ChronicUas7Day1');
   };
 
   return (
