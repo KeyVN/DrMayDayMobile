@@ -8,7 +8,7 @@ import type {
   TemplateSection,
 } from '../../../contracts/template.contract';
 import { DatePickerField } from '../../../core/ui/DatePickerField';
-import { formatLocalYmd } from '../../../core/ui/dateUtils';
+import { formatDisplayDate, formatLocalYmd } from '../../../core/ui/dateUtils';
 import {
   SLIDE_COLORS,
   SLIDE_METRICS,
@@ -45,17 +45,41 @@ const ONSET_PRESET_DAYS: Record<string, number> = {
   '4_to_6_weeks_ago': 35,
 };
 
-const LIVE_A1_PRESETS: ReadonlyArray<{
+export interface LiveA1Preset {
   value: string;
   label: string;
   offsetDays: number;
-}> = [
+  isRange?: boolean;
+}
+
+export const LIVE_A1_PRESETS: ReadonlyArray<LiveA1Preset> = [
   { value: 'today', label: 'Hôm nay', offsetDays: 0 },
   { value: '2_days_ago', label: '2 ngày trước', offsetDays: 2 },
   { value: '1_week_ago', label: '1 tuần', offsetDays: 7 },
-  { value: '2_to_3_weeks_ago', label: '2–3 tuần', offsetDays: 17 },
-  { value: '4_to_6_weeks_ago', label: '4–6 tuần', offsetDays: 35 },
+  {
+    value: '2_to_3_weeks_ago',
+    label: '2–3 tuần',
+    offsetDays: 17,
+    isRange: true,
+  },
+  {
+    value: '4_to_6_weeks_ago',
+    label: '4–6 tuần',
+    offsetDays: 35,
+    isRange: true,
+  },
 ];
+
+export function formatLiveA1PresetAnswer(
+  preset: LiveA1Preset,
+  now: Date = new Date(),
+): string {
+  const ddMMyyyy = formatDisplayDate(subtractDaysYmd(preset.offsetDays, now));
+  if (preset.isRange) {
+    return `${preset.label} (ước tính từ ${ddMMyyyy})`;
+  }
+  return `${preset.label} (${ddMMyyyy})`;
+}
 
 const LIVE_A6_TIMING_OPTIONS: ReadonlyArray<{
   value: string;
@@ -156,8 +180,8 @@ function serializeLiveTimingAnswer(timing: string, note: string): string {
 
 const INFECTION_TIMING_VALUES = ['before', 'concurrent', 'after', 'none'];
 
-function subtractDaysYmd(days: number): string {
-  const target = new Date();
+function subtractDaysYmd(days: number, now: Date = new Date()): string {
+  const target = new Date(now.getTime());
   target.setDate(target.getDate() - days);
   return formatLocalYmd(target);
 }
@@ -412,9 +436,16 @@ export function AcuteSlideSectionRenderer({
       answers[primaryQ.id]?.answer_text ??
       answers[primaryQ.id]?.answer_value ??
       '';
+    const trimmedValue = rawValue.trim();
+    const lowerValue = trimmedValue.toLowerCase();
     const matchedPreset = LIVE_A1_PRESETS.find(
-      p => subtractDaysYmd(p.offsetDays) === rawValue.trim(),
+      p =>
+        lowerValue.startsWith(p.label.toLowerCase()) ||
+        trimmedValue === subtractDaysYmd(p.offsetDays),
     );
+    const datePickerValue = /^\d{4}-\d{2}-\d{2}$/.test(trimmedValue)
+      ? trimmedValue
+      : '';
 
     return (
       <View testID="acute-slide-a1-section" style={styles.sectionStack}>
@@ -440,7 +471,7 @@ export function AcuteSlideSectionRenderer({
                 accessibilityLabel={preset.label}
                 disabled={readOnly}
                 onPress={() =>
-                  onTextChange(primaryQ.id, subtractDaysYmd(preset.offsetDays))
+                  onTextChange(primaryQ.id, formatLiveA1PresetAnswer(preset))
                 }
                 style={({ pressed }) => [
                   styles.quickChip,
@@ -475,7 +506,7 @@ export function AcuteSlideSectionRenderer({
             accessibilityLabel={primaryQ.question_text}
             editable={!readOnly}
             clearable={!primaryQ.is_required}
-            value={rawValue}
+            value={datePickerValue}
             placeholder="Chọn ngày cụ thể"
             errorMessage={errors[primaryQ.id]}
             onChange={val => onTextChange(primaryQ.id, val)}

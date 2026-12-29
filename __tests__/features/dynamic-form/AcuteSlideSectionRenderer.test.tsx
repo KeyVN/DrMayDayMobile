@@ -5,7 +5,11 @@ import { fireEvent, render } from '@testing-library/react-native';
 import type { DynamicFormAnswerValue } from '../../../src/contracts/template.contract';
 import { ThemeProvider } from '../../../src/core/theme/ThemeProvider';
 import { formatLocalYmd } from '../../../src/core/ui/dateUtils';
-import { AcuteSlideSectionRenderer } from '../../../src/features/dynamic-form/components/AcuteSlideSectionRenderer';
+import {
+  AcuteSlideSectionRenderer,
+  formatLiveA1PresetAnswer,
+  LIVE_A1_PRESETS,
+} from '../../../src/features/dynamic-form/components/AcuteSlideSectionRenderer';
 import {
   ACUTE_A_QUESTION_IDS,
   ACUTE_A_TEMPLATE_FALLBACK,
@@ -319,7 +323,7 @@ describe('AcuteSlideSectionRenderer (Slides 7–8)', () => {
     );
     expect(onA1Change).toHaveBeenCalledWith(
       'CAP_A1_THOI_GIAN',
-      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      expect.stringMatching(/^2 ngày trước \(\d{2}\/\d{2}\/\d{4}\)$/),
     );
     await a1View.unmount();
 
@@ -382,5 +386,161 @@ describe('AcuteSlideSectionRenderer (Slides 7–8)', () => {
     );
     expect(onA6Change).toHaveBeenCalledWith('CAP_A6_TIET_NIEU', 'Không');
     await a6View.unmount();
+  });
+
+  it('formats live A.1 preset labels with dd/MM/yyyy and keeps backward compatibility for ISO drafts', async () => {
+    const fixedNow = new Date(2026, 11, 29);
+    const byValue = new Map(LIVE_A1_PRESETS.map(p => [p.value, p]));
+
+    expect(formatLiveA1PresetAnswer(byValue.get('today')!, fixedNow)).toBe(
+      'Hôm nay (29/12/2026)',
+    );
+    expect(formatLiveA1PresetAnswer(byValue.get('2_days_ago')!, fixedNow)).toBe(
+      '2 ngày trước (27/12/2026)',
+    );
+    expect(formatLiveA1PresetAnswer(byValue.get('1_week_ago')!, fixedNow)).toBe(
+      '1 tuần (22/12/2026)',
+    );
+    expect(
+      formatLiveA1PresetAnswer(byValue.get('2_to_3_weeks_ago')!, fixedNow),
+    ).toBe('2–3 tuần (ước tính từ 12/12/2026)');
+    expect(
+      formatLiveA1PresetAnswer(byValue.get('4_to_6_weeks_ago')!, fixedNow),
+    ).toBe('4–6 tuần (ước tính từ 24/11/2026)');
+
+    const liveA1Section = {
+      id: '7',
+      title: 'A.1 Thời gian diễn biến',
+      filled_by: 'patient' as const,
+      order: 2,
+      is_required: false,
+      questions: [
+        {
+          id: 'CAP_A1_THOI_GIAN',
+          section_id: '7',
+          question_text: 'Triệu chứng mày đay xuất hiện từ khi nào?',
+          question_type: 'text' as const,
+          allow_image: false,
+          is_required: false,
+          order: 1,
+        },
+      ],
+    };
+
+    // 1. Selecting 4–6 tuần sends range label + estimated date
+    const onTextChange = jest.fn();
+    const view1 = await render(
+      <AcuteSlideSectionRenderer
+        section={liveA1Section}
+        questions={liveA1Section.questions}
+        answers={{}}
+        readOnly={false}
+        isOffline={false}
+        errors={{}}
+        onTextChange={onTextChange}
+        onRadioSelect={jest.fn()}
+        onCheckboxToggle={jest.fn()}
+        onAttachmentsChange={jest.fn()}
+        fallbackRender={() => null}
+      />,
+    );
+    await fireEvent.press(
+      view1.getByTestId('question-CAP_A1_THOI_GIAN-option-4_to_6_weeks_ago'),
+    );
+    expect(onTextChange).toHaveBeenCalledWith(
+      'CAP_A1_THOI_GIAN',
+      expect.stringMatching(/^4–6 tuần \(ước tính từ \d{2}\/\d{2}\/\d{4}\)$/),
+    );
+    await view1.unmount();
+
+    // 2. Range answer marks chip selected and passes empty string to DatePickerField
+    const onDatePick = jest.fn();
+    const view2 = await render(
+      <AcuteSlideSectionRenderer
+        section={liveA1Section}
+        questions={liveA1Section.questions}
+        answers={{
+          CAP_A1_THOI_GIAN: {
+            question_id: 'CAP_A1_THOI_GIAN',
+            answer_text: '4–6 tuần (ước tính từ 24/11/2026)',
+            answer_value: '4–6 tuần (ước tính từ 24/11/2026)',
+          },
+        }}
+        readOnly={false}
+        isOffline={false}
+        errors={{}}
+        onTextChange={onDatePick}
+        onRadioSelect={jest.fn()}
+        onCheckboxToggle={jest.fn()}
+        onAttachmentsChange={jest.fn()}
+        fallbackRender={() => null}
+      />,
+    );
+    expect(
+      view2.getByTestId('question-CAP_A1_THOI_GIAN-option-4_to_6_weeks_ago')
+        .props.accessibilityState.selected,
+    ).toBe(true);
+    expect(
+      view2.getByTestId('question-CAP_A1_THOI_GIAN-option-1_week_ago').props
+        .accessibilityState.selected,
+    ).toBe(false);
+    expect(
+      view2.getByTestId('question-input-CAP_A1_THOI_GIAN-display').props
+        .children,
+    ).toBe('Chọn ngày cụ thể');
+
+    // Selecting a specific date overwrites cleanly to YYYY-MM-DD
+    const today = new Date();
+    const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
+    const todayYmd = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(
+      today.getDate(),
+    )}`;
+    await fireEvent.press(view2.getByTestId('question-input-CAP_A1_THOI_GIAN'));
+    await fireEvent.press(
+      view2.getByTestId('question-input-CAP_A1_THOI_GIAN-today-btn'),
+    );
+    expect(onDatePick).toHaveBeenCalledWith('CAP_A1_THOI_GIAN', todayYmd);
+    await view2.unmount();
+
+    // 3. Backward compatibility with legacy ISO YYYY-MM-DD draft
+    const twoDaysAgo = new Date();
+    twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
+    const legacyYmd = `${twoDaysAgo.getFullYear()}-${pad(
+      twoDaysAgo.getMonth() + 1,
+    )}-${pad(twoDaysAgo.getDate())}`;
+    const legacyDisplay = `${pad(twoDaysAgo.getDate())}/${pad(
+      twoDaysAgo.getMonth() + 1,
+    )}/${twoDaysAgo.getFullYear()}`;
+
+    const view3 = await render(
+      <AcuteSlideSectionRenderer
+        section={liveA1Section}
+        questions={liveA1Section.questions}
+        answers={{
+          CAP_A1_THOI_GIAN: {
+            question_id: 'CAP_A1_THOI_GIAN',
+            answer_text: legacyYmd,
+            answer_value: legacyYmd,
+          },
+        }}
+        readOnly={false}
+        isOffline={false}
+        errors={{}}
+        onTextChange={jest.fn()}
+        onRadioSelect={jest.fn()}
+        onCheckboxToggle={jest.fn()}
+        onAttachmentsChange={jest.fn()}
+        fallbackRender={() => null}
+      />,
+    );
+    expect(
+      view3.getByTestId('question-CAP_A1_THOI_GIAN-option-2_days_ago').props
+        .accessibilityState.selected,
+    ).toBe(true);
+    expect(
+      view3.getByTestId('question-input-CAP_A1_THOI_GIAN-display').props
+        .children,
+    ).toBe(legacyDisplay);
+    await view3.unmount();
   });
 });
