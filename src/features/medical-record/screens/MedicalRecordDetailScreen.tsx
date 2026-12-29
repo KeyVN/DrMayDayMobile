@@ -3,7 +3,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { RecordAnswerInput } from '../../../contracts/medicalRecord.contract';
-import type { DynamicFormAnswerValue } from '../../../contracts/template.contract';
+import type {
+  DynamicFormAnswerValue,
+  Template,
+} from '../../../contracts/template.contract';
 import { ApiError } from '../../../core/api/apiClient';
 import type { PatientRecordStackParamList } from '../../../core/navigation/routeTypes';
 import { useTheme, type ThemeTokens } from '../../../core/theme/ThemeProvider';
@@ -47,13 +50,24 @@ export type MedicalRecordDetailScreenProps = NativeStackScreenProps<
 
 function mapAnswersToUpsert(
   answers: DynamicFormAnswerValue[],
+  template?: Template | null,
 ): RecordAnswerInput[] {
-  return answers.map(item => ({
-    question_id: item.question_id,
-    question_option_id: item.question_option_id ?? null,
-    answer_text: item.answer_text ?? null,
-    answer_value: item.answer_value ?? null,
-  }));
+  const skippedIds = new Set<string>();
+  for (const section of template?.sections ?? []) {
+    for (const q of section.questions ?? []) {
+      if (q.question_type === 'label' || q.question_type === 'image_upload') {
+        skippedIds.add(q.id);
+      }
+    }
+  }
+  return answers
+    .filter(item => !skippedIds.has(item.question_id))
+    .map(item => ({
+      question_id: item.question_id,
+      question_option_id: item.question_option_id ?? null,
+      answer_text: item.answer_text ?? null,
+      answer_value: item.answer_value ?? null,
+    }));
 }
 
 export function MedicalRecordDetailScreen({
@@ -96,9 +110,13 @@ export function MedicalRecordDetailScreen({
 
   const upsertMutation = useMutation({
     mutationFn: (answers: DynamicFormAnswerValue[]) =>
-      patientRecordRepository.upsertMedicalRecordAnswers(medicalRecordId, {
-        answers: mapAnswersToUpsert(answers),
-      }),
+      patientRecordRepository.upsertMedicalRecordAnswers(
+        medicalRecordId,
+        {
+          answers: mapAnswersToUpsert(answers, resolvedTemplate),
+        },
+        { template: resolvedTemplate },
+      ),
     onSuccess: updated => {
       saveRecordDetailToMmkvCache(updated);
       setActionError(null);

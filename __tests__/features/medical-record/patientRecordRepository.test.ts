@@ -1275,4 +1275,236 @@ describe('patientRecordRepository (EPIC-06)', () => {
     expect(detail.answers[1].answer_value).toBe('["san_phu_lan_rong"]');
     expect(detail.created_at).toBe('2026-12-28T14:45:52.610681Z');
   });
+
+  it('serializes MAN_TU_KHAI number questions as JSON numeric answer_value only across create and upsert', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const manTemplate = {
+      id: 'MAN_TU_KHAI',
+      name: 'Bệnh án mày đay mạn tính - bệnh nhân tự khai',
+      sections: [
+        {
+          id: 'sec-man',
+          title: 'MAN',
+          filled_by: 'patient' as const,
+          order: 1,
+          is_required: false,
+          questions: [
+            {
+              id: 'MAN_B1_TUYEN_TRUOC',
+              question_text: 'Chẩn đoán tuyến trước',
+              question_type: 'text' as const,
+              allow_image: false,
+              is_required: false,
+              order: 1,
+            },
+            {
+              id: 'MAN_B2_SO_TUAN',
+              question_text: 'Số tuần',
+              question_type: 'number' as const,
+              allow_image: false,
+              is_required: false,
+              order: 2,
+            },
+            {
+              id: 'MAN_B4_SO_LAN',
+              question_text: 'Số lần phù mạch',
+              question_type: 'number' as const,
+              allow_image: false,
+              is_required: false,
+              order: 3,
+            },
+            {
+              id: 'MAN_B2_BIEU_HIEN',
+              question_text: 'Biểu hiện',
+              question_type: 'radio' as const,
+              allow_image: false,
+              is_required: true,
+              order: 4,
+              options: [
+                {
+                  id: '64',
+                  option_value: 'ca_hai',
+                  option_label: 'Cả hai',
+                  trigger_image_upload: false,
+                },
+              ],
+            },
+            {
+              id: 'MAN_B4_VI_TRI',
+              question_text: 'Vị trí',
+              question_type: 'checkbox' as const,
+              allow_image: false,
+              is_required: false,
+              order: 5,
+            },
+            {
+              id: 'MAN_B10_ANH',
+              question_text: 'Ảnh',
+              question_type: 'image_upload' as const,
+              allow_image: true,
+              is_required: false,
+              order: 6,
+            },
+            {
+              id: 'MAN_LABEL',
+              question_text: 'Label',
+              question_type: 'label' as const,
+              allow_image: false,
+              is_required: false,
+              order: 7,
+            },
+          ],
+        },
+      ],
+    };
+
+    const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          medical_record_id: 99,
+          patient_id: 50,
+          record_type: 'MAN',
+          template_id: 'MAN_TU_KHAI',
+          status: 'pending',
+          created_at: '2026-12-29T06:00:00Z',
+        },
+      },
+    });
+
+    await patientRecordRepository.createMedicalRecord(
+      {
+        patient_id: '50',
+        template_id: 'MAN_TU_KHAI',
+        status: 'pending',
+        answers: [
+          {
+            question_id: 'MAN_B1_TUYEN_TRUOC',
+            answer_text: 'Phòng khám tư',
+            answer_value: 'Phòng khám tư',
+          },
+          {
+            question_id: 'MAN_B2_SO_TUAN',
+            answer_text: '14',
+            answer_value: '14',
+          },
+          {
+            question_id: 'MAN_B4_SO_LAN',
+            answer_text: '3',
+            answer_value: null,
+          },
+          {
+            question_id: 'MAN_B2_BIEU_HIEN',
+            answer_text: null,
+            answer_value: 'ca_hai',
+          },
+          {
+            question_id: 'MAN_B4_VI_TRI',
+            answer_text: null,
+            answer_value: '["moi","mi_mat"]',
+          },
+          {
+            question_id: 'MAN_B10_ANH',
+            answer_text: 'ignored',
+            answer_value: 'ignored',
+          },
+          {
+            question_id: 'MAN_LABEL',
+            answer_text: 'ignored',
+            answer_value: 'ignored',
+          },
+        ],
+      },
+      {
+        useFormBuilderEndpoint: true,
+        templateName: manTemplate.name,
+        template: manTemplate,
+      },
+    );
+
+    const expectedWire = [
+      { question_id: 'MAN_B1_TUYEN_TRUOC', answer_text: 'Phòng khám tư' },
+      { question_id: 'MAN_B2_SO_TUAN', answer_value: 14 },
+      { question_id: 'MAN_B4_SO_LAN', answer_value: 3 },
+      { question_id: 'MAN_B2_BIEU_HIEN', question_option_id: 64 },
+      { question_id: 'MAN_B4_VI_TRI', answer_value: ['moi', 'mi_mat'] },
+    ];
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/medical_records', {
+      template_id: 'MAN_TU_KHAI',
+      loai_benh_an: 'MAN',
+      patient_id: 50,
+      answers: expectedWire,
+    });
+
+    const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+      data: { code: '1000', data: { count: 5 } },
+    });
+    jest
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            record_id: 99,
+            patient_id: 50,
+            record_type: 'MAN',
+            template_id: 'MAN_TU_KHAI',
+            status: 'pending',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: [
+            {
+              id: 1,
+              question_id: 'MAN_B4_SO_LAN',
+              answer_value: 3,
+              answer_text: null,
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({ data: { code: '1000', data: [] } });
+
+    const refreshed = await patientRecordRepository.upsertMedicalRecordAnswers(
+      '99',
+      {
+        answers: [
+          {
+            question_id: 'MAN_B1_TUYEN_TRUOC',
+            answer_text: 'Phòng khám tư',
+            answer_value: 'Phòng khám tư',
+          },
+          {
+            question_id: 'MAN_B2_SO_TUAN',
+            answer_text: '14',
+            answer_value: '14',
+          },
+          {
+            question_id: 'MAN_B4_SO_LAN',
+            answer_text: '3',
+            answer_value: '3',
+          },
+          {
+            question_id: 'MAN_B2_BIEU_HIEN',
+            answer_text: null,
+            answer_value: 'ca_hai',
+          },
+          {
+            question_id: 'MAN_B4_VI_TRI',
+            answer_text: null,
+            answer_value: '["moi","mi_mat"]',
+          },
+        ],
+      },
+      { template: manTemplate },
+    );
+
+    expect(putSpy).toHaveBeenCalledWith('/api/v1/medical_records/99/answers', {
+      answers: expectedWire,
+    });
+    expect(refreshed.answers[0]?.answer_value).toBe('3');
+  });
 });

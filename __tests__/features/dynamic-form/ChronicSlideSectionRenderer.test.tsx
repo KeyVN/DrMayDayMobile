@@ -620,4 +620,208 @@ describe('ChronicSlideSectionRenderer (Slide 10–14 parity)', () => {
     );
     expect(onRadioSelect).toHaveBeenCalledWith('MAN_B7_PHAN_VE', 'o1', 'co');
   });
+
+  it('B.6: renders Slide 13 card UI for live MAN_TU_KHAI section (MAN_B6_*) and updates MAN_B6_CHI_TIET', async () => {
+    const liveSection: TemplateSection = {
+      id: '22',
+      title: 'B.6 Thuốc đã dùng trước khám',
+      filled_by: 'patient',
+      order: 6,
+      is_required: false,
+      questions: [
+        {
+          id: 'MAN_B6_DA_DIEU_TRI',
+          question_text: 'Trước khi đến khám lần này...',
+          question_type: 'radio',
+          allow_image: false,
+          is_required: false,
+          options: [
+            {
+              id: '199',
+              option_value: 'co',
+              option_label: 'Có',
+              trigger_image_upload: false,
+            },
+            {
+              id: '200',
+              option_value: 'khong',
+              option_label: 'Không',
+              trigger_image_upload: false,
+            },
+            {
+              id: '201',
+              option_value: 'khong_ro',
+              option_label: 'Không rõ',
+              trigger_image_upload: false,
+            },
+          ],
+        },
+        {
+          id: 'MAN_B6_CHI_TIET',
+          question_text: 'Hãy ghi rõ từng thuốc...',
+          question_type: 'text',
+          allow_image: false,
+          is_required: false,
+        },
+        {
+          id: 'MAN_B6_ANH_THUOC',
+          question_text: 'Chụp ảnh vỏ thuốc / đơn thuốc cũ',
+          question_type: 'image_upload',
+          allow_image: true,
+          is_required: false,
+        },
+      ],
+    };
+    const onRadioSelect = jest.fn();
+    const onTextChange = jest.fn();
+    await render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <ThemeProvider>
+          <ChronicSlideSectionRenderer
+            section={liveSection}
+            questions={liveSection.questions}
+            answers={{
+              MAN_B6_DA_DIEU_TRI: {
+                question_id: 'MAN_B6_DA_DIEU_TRI',
+                answer_value: 'co',
+              },
+            }}
+            readOnly={false}
+            isOffline={false}
+            errors={{}}
+            onTextChange={onTextChange}
+            onRadioSelect={onRadioSelect}
+            onCheckboxToggle={jest.fn()}
+            onAttachmentsChange={jest.fn()}
+            fallbackRender={() => null}
+          />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId('chronic-section-b6')).toBeTruthy();
+    expect(screen.getByTestId('medication-list-MAN_B6_CHI_TIET')).toBeTruthy();
+    expect(screen.getByText('Thuốc 1')).toBeTruthy();
+    expect(screen.getByTestId('medication-add-MAN_B6_CHI_TIET')).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByTestId('question-MAN_B6_DA_DIEU_TRI-option-co'),
+    );
+    expect(onRadioSelect).toHaveBeenCalledWith(
+      'MAN_B6_DA_DIEU_TRI',
+      '199',
+      'co',
+    );
+
+    await fireEvent.changeText(
+      screen.getByTestId('medication-name-MAN_B6_CHI_TIET-0'),
+      'Loratadin 10mg',
+    );
+    expect(onTextChange).toHaveBeenCalledWith(
+      'MAN_B6_CHI_TIET',
+      expect.stringContaining('Loratadin 10mg'),
+    );
+  });
+
+  it('B.8: renders Slide 14 repeatable family member UI for live MAN_TU_KHAI section (MAN_B8_*) with concise Có label', async () => {
+    const liveSection: TemplateSection = {
+      id: '24',
+      title: 'B.8 Tiền sử gia đình',
+      filled_by: 'patient',
+      order: 8,
+      is_required: false,
+      questions: [
+        {
+          id: 'MAN_B8_CO',
+          question_text: 'Trong gia đình bạn...',
+          question_type: 'radio',
+          allow_image: false,
+          is_required: false,
+          options: [
+            {
+              id: '223',
+              option_value: 'co',
+              option_label: 'Có (ghi rõ)',
+              trigger_image_upload: false,
+            },
+            {
+              id: '224',
+              option_value: 'khong',
+              option_label: 'Không',
+              trigger_image_upload: false,
+            },
+            {
+              id: '225',
+              option_value: 'khong_ro',
+              option_label: 'Không rõ',
+              trigger_image_upload: false,
+            },
+          ],
+        },
+        {
+          id: 'MAN_B8_GHI_RO',
+          question_text: 'Ghi rõ...',
+          question_type: 'text',
+          allow_image: false,
+          is_required: false,
+        },
+      ],
+    };
+    const onRadioSelect = jest.fn();
+    const onTextChange = jest.fn();
+    await render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <ThemeProvider>
+          <ChronicSlideSectionRenderer
+            section={liveSection}
+            questions={liveSection.questions}
+            answers={{
+              MAN_B8_CO: {
+                question_id: 'MAN_B8_CO',
+                answer_value: 'co',
+              },
+            }}
+            readOnly={false}
+            isOffline={false}
+            errors={{}}
+            onTextChange={onTextChange}
+            onRadioSelect={onRadioSelect}
+            onCheckboxToggle={jest.fn()}
+            onAttachmentsChange={jest.fn()}
+            fallbackRender={() => null}
+          />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId('chronic-section-b8')).toBeTruthy();
+    expect(screen.getByText('Có')).toBeTruthy();
+    expect(screen.queryByText('Có (ghi rõ)')).toBeNull();
+    expect(screen.getByText('Người 1')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Bản mới gộp 3 câu cũ (mày đay mạn / tự miễn / cơ địa) thành một câu chung, phần chi tiết ghi ở trường phụ.',
+      ),
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('question-MAN_B8_CO-option-co'));
+    expect(onRadioSelect).toHaveBeenCalledWith('MAN_B8_CO', '223', 'co');
+
+    await fireEvent.changeText(
+      screen.getByTestId('chronic-b8-relation-0'),
+      'Mẹ',
+    );
+    expect(onTextChange).toHaveBeenCalledWith(
+      'MAN_B8_GHI_RO',
+      expect.stringContaining('"relation":"Mẹ"'),
+    );
+  });
 });

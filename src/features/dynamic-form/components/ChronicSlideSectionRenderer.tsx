@@ -234,6 +234,18 @@ function getB7PillLabel(val: string): string {
   return 'Chưa chọn ▾';
 }
 
+function normalizeTriStateOptions(
+  options?: TemplateOption[],
+): TemplateOption[] {
+  if (!options || options.length === 0) {
+    return [];
+  }
+  return options.map(opt => {
+    const norm = normalizeB7TriState(opt.option_value);
+    return norm ? { ...opt, option_label: getB7PillLabel(norm) } : opt;
+  });
+}
+
 function getNextB7Value(current: string): (typeof B7_CYCLE_ORDER)[number] {
   const norm = normalizeB7TriState(current);
   const idx = B7_CYCLE_ORDER.indexOf(norm as (typeof B7_CYCLE_ORDER)[number]);
@@ -1901,19 +1913,35 @@ export function ChronicSlideSectionRenderer({
   };
 
   const renderB6 = () => {
-    const hasPriorQ = questionsById.get(
-      CHRONIC_B_QUESTION_IDS.b6HasPriorTreatment,
-    );
-    const medListQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b6MedicationList);
+    const hasPriorQ =
+      questionsById.get(CHRONIC_B_QUESTION_IDS.b6HasPriorTreatment) ??
+      questionsById.get('MAN_B6_DA_DIEU_TRI') ??
+      questions.find(q => q.question_type === 'radio');
+    const medListQ =
+      questionsById.get(CHRONIC_B_QUESTION_IDS.b6MedicationList) ??
+      questionsById.get('MAN_B6_CHI_TIET') ??
+      questions.find(
+        q =>
+          q.question_type === 'medication_list' || q.question_type === 'text',
+      );
+    const photoQ =
+      questionsById.get('MAN_B6_ANH_THUOC') ??
+      questions.find(q => q.question_type === 'image_upload');
+
+    if (!hasPriorQ && !medListQ) {
+      return <>{fallbackRender()}</>;
+    }
 
     return (
       <View testID="chronic-section-b6" style={styles.sectionStack}>
         {hasPriorQ ? (
           <View style={styles.block}>
-            <Text style={styles.questionTitle}>{hasPriorQ.question_text}</Text>
+            <Text style={styles.questionTitle}>
+              Bạn đã tự điều trị hoặc được điều trị chưa?
+            </Text>
             <SegmentedRadioRow
               questionId={hasPriorQ.id}
-              options={hasPriorQ.options ?? []}
+              options={normalizeTriStateOptions(hasPriorQ.options)}
               selectedValue={getRadioValue(answers, hasPriorQ.id)}
               readOnly={readOnly}
               onSelect={(optId, optVal) =>
@@ -1930,14 +1958,17 @@ export function ChronicSlideSectionRenderer({
         {medListQ ? (
           <MedicationListField
             questionId={medListQ.id}
+            photoQuestionId={photoQ?.id}
             value={getTextValue(answers, medListQ.id)}
             readOnly={readOnly}
             isOffline={isOffline}
             medicalRecordId={medicalRecordId}
-            maxImages={medListQ.max_images}
+            maxImages={photoQ?.max_images ?? medListQ.max_images}
             errorMessage={errors[medListQ.id]}
             onChange={val => onTextChange(medListQ.id, val)}
-            onAttachmentsChange={next => onAttachmentsChange(medListQ.id, next)}
+            onAttachmentsChange={next =>
+              onAttachmentsChange(photoQ?.id ?? medListQ.id, next)
+            }
           />
         ) : null}
       </View>
@@ -2153,10 +2184,18 @@ export function ChronicSlideSectionRenderer({
   };
 
   const renderB8 = () => {
-    const famQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b8FamilyHistory);
-    const detailQ = questionsById.get(
-      CHRONIC_B_QUESTION_IDS.b8FamilyHistoryDetail,
-    );
+    const famQ =
+      questionsById.get(CHRONIC_B_QUESTION_IDS.b8FamilyHistory) ??
+      questionsById.get('MAN_B8_CO') ??
+      questions.find(q => q.question_type === 'radio');
+    const detailQ =
+      questionsById.get(CHRONIC_B_QUESTION_IDS.b8FamilyHistoryDetail) ??
+      questionsById.get('MAN_B8_GHI_RO') ??
+      questions.find(q => q.question_type === 'text');
+
+    if (!famQ && !detailQ) {
+      return <>{fallbackRender()}</>;
+    }
 
     const rawDetail = detailQ ? getTextValue(answers, detailQ.id) : '';
     const parsedEntries = parseFamilyMemberEntries(rawDetail);
@@ -2202,10 +2241,13 @@ export function ChronicSlideSectionRenderer({
       <View testID="chronic-section-b8" style={styles.sectionStack}>
         {famQ ? (
           <View style={styles.block}>
-            <Text style={styles.questionTitle}>{famQ.question_text}</Text>
+            <Text style={styles.questionTitle}>
+              Trong gia đình có ai từng mắc mày đay mạn, bệnh tự miễn, hoặc bệnh
+              cơ địa?
+            </Text>
             <SegmentedRadioRow
               questionId={famQ.id}
-              options={famQ.options ?? []}
+              options={normalizeTriStateOptions(famQ.options)}
               selectedValue={getRadioValue(answers, famQ.id)}
               readOnly={readOnly}
               onSelect={(optId, optVal) =>
@@ -2337,11 +2379,19 @@ export function ChronicSlideSectionRenderer({
       return renderB7();
     case 'cb-sec-b8':
       return renderB8();
-    default:
-      if (/^B\.7(?:\.|\s|$)/i.test(section.title.trim())) {
+    default: {
+      const trimmedTitle = section.title.trim();
+      if (/^B\.6(?:\.|\s|$)/i.test(trimmedTitle)) {
+        return renderB6();
+      }
+      if (/^B\.7(?:\.|\s|$)/i.test(trimmedTitle)) {
         return renderB7();
       }
+      if (/^B\.8(?:\.|\s|$)/i.test(trimmedTitle)) {
+        return renderB8();
+      }
       return <>{fallbackRender()}</>;
+    }
   }
 }
 

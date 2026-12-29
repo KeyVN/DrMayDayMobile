@@ -285,6 +285,7 @@ export function CreateMedicalRecordScreen({
         {
           useFormBuilderEndpoint: true,
           templateName: template.name,
+          template,
         },
       );
     },

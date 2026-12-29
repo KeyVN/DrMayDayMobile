@@ -70,7 +70,9 @@ describe('MedicationListField & QuestionItem integration', () => {
 
     await screen.rerender(
       <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
       >
         <ThemeProvider>
           <MedicationListField
@@ -111,7 +113,9 @@ describe('MedicationListField & QuestionItem integration', () => {
 
     await screen.rerender(
       <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
       >
         <ThemeProvider>
           <MedicationListField
@@ -138,7 +142,9 @@ describe('MedicationListField & QuestionItem integration', () => {
     // Empty serialized array renders empty state without auto-recreating a row
     await screen.rerender(
       <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
       >
         <ThemeProvider>
           <MedicationListField
@@ -292,5 +298,45 @@ describe('MedicationListField & QuestionItem integration', () => {
     expect(
       itemScreen.queryByTestId('question-image-upload-q-rep-item'),
     ).toBeNull();
+  });
+
+  it('displays legacy plain-text medication value in Thuốc 1 while keeping [] empty', async () => {
+    const screen = await renderWithProviders(
+      <MedicationListField
+        questionId="MAN_B6_CHI_TIET"
+        photoQuestionId="MAN_B6_ANH_THUOC"
+        value="Loratadin 10mg"
+        readOnly={false}
+        isOffline={false}
+        onChange={jest.fn()}
+        onAttachmentsChange={jest.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByTestId('medication-name-MAN_B6_CHI_TIET-0').props.value,
+    ).toBe('Loratadin 10mg');
+
+    await screen.rerender(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <ThemeProvider>
+          <MedicationListField
+            questionId="MAN_B6_CHI_TIET"
+            photoQuestionId="MAN_B6_ANH_THUOC"
+            value="[]"
+            readOnly={false}
+            isOffline={false}
+            onChange={jest.fn()}
+            onAttachmentsChange={jest.fn()}
+          />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId('medication-empty-MAN_B6_CHI_TIET')).toBeTruthy();
   });
 });

@@ -36,6 +36,7 @@ export interface SavedMedicationAttachment {
 
 export interface MedicationListFieldProps {
   questionId: string;
+  photoQuestionId?: string;
   value?: string | null;
   readOnly: boolean;
   isOffline: boolean;
@@ -96,6 +97,7 @@ function getNextId(
 
 export function MedicationListField({
   questionId,
+  photoQuestionId,
   value,
   readOnly,
   isOffline,
@@ -133,10 +135,26 @@ export function MedicationListField({
   const isUntouched =
     value === undefined || value === null || value.trim() === '';
 
-  const parsedEntries = useMemo(
-    () => parseMedicationListEntries(value),
-    [value],
-  );
+  const parsedEntries = useMemo(() => {
+    const parsed = parseMedicationListEntries(value);
+    if (parsed.length > 0) {
+      return parsed;
+    }
+    const trimmed = value?.trim() ?? '';
+    if (trimmed && !trimmed.startsWith('[') && !trimmed.startsWith('{')) {
+      return [
+        {
+          id: 'med-1',
+          drugName: trimmed,
+          dosage: '',
+          duration: '',
+          adherence: 'unknown' as const,
+          response: 'none' as const,
+        },
+      ];
+    }
+    return [];
+  }, [value]);
 
   const displayedEntries = useMemo<MedicationListEntry[]>(() => {
     if (parsedEntries.length > 0) {
@@ -182,6 +200,7 @@ export function MedicationListField({
     [commitEntries, displayedEntries],
   );
 
+  const effectivePhotoQuestionId = photoQuestionId ?? questionId;
   const effectiveSavedCount = savedCount || savedLinks.length;
 
   return (
@@ -420,7 +439,7 @@ export function MedicationListField({
           }
           uploadParams={{
             medical_record_id: medicalRecordId?.trim() || undefined,
-            question_id: questionId,
+            question_id: effectivePhotoQuestionId,
             category: 'medication_package',
           }}
           onAttachmentsChange={onAttachmentsChange}

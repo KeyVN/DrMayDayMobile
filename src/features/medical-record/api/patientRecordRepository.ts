@@ -19,6 +19,10 @@ import {
   type MedicalRecordSummary,
   type MedicalRecordUpsertAnswersPayload,
 } from '../../../contracts/medicalRecord.contract';
+import type {
+  Template,
+  TemplateQuestion,
+} from '../../../contracts/template.contract';
 import { ApiError, apiClient } from '../../../core/api/apiClient';
 import { isNotFoundApiError } from '../../../core/api/errorCodes';
 import {
@@ -178,6 +182,8 @@ export interface CreateMedicalRecordOptions {
   loaiBenhAn?: 'CAP' | 'MAN';
   /** Optional template name used to infer `CAP` / `MAN` when `loaiBenhAn` is omitted. */
   templateName?: string;
+  /** Optional template metadata used to serialize question types (e.g. `number` -> numeric `answer_value`). */
+  template?: Template | null;
 }
 
 export interface PatientPrescriptionStopInstruction {
@@ -945,7 +951,7 @@ type FormBuilderWireAnswer = {
   question_id: string;
   question_option_id?: string | number | null;
   answer_text?: string | null;
-  answer_value?: string | string[] | null;
+  answer_value?: string | number | string[] | null;
 };
 
 function extractMedicalRecordList(rawData: unknown): unknown[] {
@@ -1058,15 +1064,37 @@ function isBlankAnswerText(value: string | null | undefined): boolean {
   return typeof value !== 'string' || value.trim().length === 0;
 }
 
+function buildTemplateQuestionMap(
+  template?: Template | null,
+): Map<string, TemplateQuestion> {
+  const map = new Map<string, TemplateQuestion>();
+  if (!template?.sections) {
+    return map;
+  }
+  for (const section of template.sections) {
+    for (const question of section.questions ?? []) {
+      map.set(question.id, question);
+    }
+  }
+  return map;
+}
+
 function serializeFormBuilderAnswers(
   answers: MedicalRecordCreatePayload['answers'],
+  template?: Template | null,
 ): FormBuilderWireAnswer[] {
+  const questionById = buildTemplateQuestionMap(template);
   const serialized: FormBuilderWireAnswer[] = [];
 
   for (const item of answers) {
     if (!item.question_id || item.question_id.trim() === '') {
       continue;
     }
+    const q = questionById.get(item.question_id);
+    if (q?.question_type === 'label' || q?.question_type === 'image_upload') {
+      continue;
+    }
+
     const serializedValue = serializeFormBuilderAnswerValue(item.answer_value);
     const rawOptionId =
       typeof item.question_option_id === 'string'
@@ -1075,39 +1103,103 @@ function serializeFormBuilderAnswers(
     const hasOptionId =
       rawOptionId !== null && rawOptionId !== undefined && rawOptionId !== '';
 
-    // Radio (single-choice): send integer question_option_id only, omit answer_value.
-    if (hasOptionId) {
-      const parsedOptionId =
-        typeof rawOptionId === 'number'
-          ? rawOptionId
-          : toNumericIdIfPossible(rawOptionId);
-      const hasDistinctText =
-        typeof item.answer_text === 'string' &&
-        item.answer_text.trim().length > 0 &&
-        item.answer_text !== item.answer_value;
+    // Numeric questions: backend strictly requires JSON number in answer_value ONLY (no answer_text).
+    if (q?.question_type === 'number') {
+      const rawNumeric =
+        typeof serializedValue === 'string' && serializedValue.trim().length > 0
+          ? serializedValue
+          : item.answer_text;
+      if (typeof rawNumeric !== 'string' || rawNumeric.trim().length === 0) {
+        continue;
+      }
+      const parsedNum = Number(rawNumeric.trim().replace(',', '.'));
+      if (!Number.isFinite(parsedNum)) {
+        continue;
+      }
       serialized.push({
         question_id: item.question_id,
-        question_option_id: parsedOptionId,
-        ...(hasDistinctText ? { answer_text: item.answer_text } : {}),
+        answer_value: parsedNum,
       });
       continue;
     }
 
-    // Checkbox (multi-choice): preserve existing array answer_value behavior (201 verified).
-    if (Array.isArray(serializedValue)) {
-      if (serializedValue.length === 0 && isBlankAnswerText(item.answer_text)) {
+    // Radio (single-choice): send integer question_option_id only (+ optional distinct answer_text).
+    if (q?.question_type === 'radio' || hasOptionId) {
+      let resolvedOptId: string | number | null | undefined = hasOptionId
+        ? rawOptionId
+        : undefined;
+      if (resolvedOptId === undefined && q?.options) {
+        const scalar =
+          typeof serializedValue === 'string' &&
+          serializedValue.trim().length > 0
+            ? serializedValue.trim()
+            : typeof item.answer_text === 'string'
+            ? item.answer_text.trim()
+            : '';
+        if (scalar) {
+          resolvedOptId = q.options.find(
+            opt => opt.option_value === scalar,
+          )?.id;
+        }
+      }
+      if (
+        resolvedOptId !== undefined &&
+        resolvedOptId !== null &&
+        resolvedOptId !== ''
+      ) {
+        const parsedOptionId =
+          typeof resolvedOptId === 'number'
+            ? resolvedOptId
+            : toNumericIdIfPossible(resolvedOptId);
+        const matchedOpt = q?.options?.find(
+          opt => String(opt.id) === String(resolvedOptId),
+        );
+        const trimmedText =
+          typeof item.answer_text === 'string' ? item.answer_text.trim() : '';
+        const hasDistinctText =
+          trimmedText.length > 0 &&
+          trimmedText !== item.answer_value &&
+          trimmedText !== matchedOpt?.option_value;
+        serialized.push({
+          question_id: item.question_id,
+          question_option_id: parsedOptionId,
+          ...(hasDistinctText ? { answer_text: item.answer_text } : {}),
+        });
+      }
+      continue;
+    }
+
+    // Checkbox (multi-choice): send array answer_value (omit answer_text when null/mirrored).
+    if (q?.question_type === 'checkbox' || Array.isArray(serializedValue)) {
+      const valuesArr = Array.isArray(serializedValue)
+        ? serializedValue
+        : typeof serializedValue === 'string' &&
+          serializedValue.trim().length > 0
+        ? [serializedValue.trim()]
+        : [];
+      if (valuesArr.length === 0 && isBlankAnswerText(item.answer_text)) {
+        continue;
+      }
+      if (q?.question_type === 'checkbox') {
+        if (valuesArr.length === 0) {
+          continue;
+        }
+        serialized.push({
+          question_id: item.question_id,
+          answer_value: valuesArr,
+        });
         continue;
       }
       const isMirroredSelectionText = item.answer_text === item.answer_value;
       serialized.push({
         question_id: item.question_id,
         answer_text: isMirroredSelectionText ? null : item.answer_text ?? null,
-        answer_value: serializedValue,
+        answer_value: valuesArr,
       });
       continue;
     }
 
-    // Skip empty / unanswered / label-only entries so POST /api/v1/medical_records stays valid.
+    // Skip empty / unanswered entries so POST /api/v1/medical_records stays valid.
     const hasText = !isBlankAnswerText(item.answer_text);
     const hasScalarValue =
       typeof serializedValue === 'string' && serializedValue.trim().length > 0;
@@ -1115,7 +1207,18 @@ function serializeFormBuilderAnswers(
       continue;
     }
 
-    // Text / free-text: send answer_text only, omit answer_value.
+    // Text / date / free-text: send answer_text only, omit answer_value.
+    if (q?.question_type === 'text' || q?.question_type === 'date') {
+      const textValue = hasText
+        ? item.answer_text
+        : (serializedValue as string);
+      serialized.push({
+        question_id: item.question_id,
+        answer_text: textValue,
+      });
+      continue;
+    }
+
     if (
       hasText &&
       (serializedValue === null ||
@@ -1241,7 +1344,10 @@ export const patientRecordRepository = {
             ...(wirePatientId !== undefined
               ? { patient_id: wirePatientId }
               : {}),
-            answers: serializeFormBuilderAnswers(payload.answers),
+            answers: serializeFormBuilderAnswers(
+              payload.answers,
+              options.template,
+            ),
           };
       const response = await apiClient.post<SlideApiEnvelope<unknown>>(
         '/api/v1/medical_records',
@@ -1728,6 +1834,7 @@ export const patientRecordRepository = {
   async upsertMedicalRecordAnswers(
     medicalRecordId: string,
     payload: MedicalRecordUpsertAnswersPayload,
+    options?: { template?: Template | null },
   ): Promise<MedicalRecordDetail> {
     assertOnlineForPatientRecordWrite();
 
@@ -1743,7 +1850,10 @@ export const patientRecordRepository = {
       `/api/v1/medical_records/${encodeURIComponent(medicalRecordId)}/answers`,
       {
         ...payload,
-        answers: serializeFormBuilderAnswers(payload.answers),
+        answers: serializeFormBuilderAnswers(
+          payload.answers,
+          options?.template,
+        ),
       },
     );
     const data = response.data.data;
