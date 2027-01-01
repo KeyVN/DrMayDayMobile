@@ -1310,13 +1310,13 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledTimes(1);
     });
-    // Bug 3.2: answers belonging to the hidden redundant S. section must NOT be submitted
+    // Bug 5: redundant S. section is hidden from UI/B.map, but prefilled MAN_S2_*/MAN_S3_* answers MUST still be submitted
     const submitted = onSubmit.mock.calls[0][0] as Array<{
       question_id: string;
     }>;
     expect(
       submitted.some(item => item.question_id === 'MAN_S2_LOAI_TON_THUONG'),
-    ).toBe(false);
+    ).toBe(true);
     await view.unmount();
   });
 });

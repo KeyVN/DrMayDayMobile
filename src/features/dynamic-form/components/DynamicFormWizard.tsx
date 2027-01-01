@@ -698,12 +698,7 @@ export function DynamicFormWizard({
         return;
       }
     }
-    const stripped = stripHiddenAnswers(
-      template,
-      role,
-      state.answers,
-      filterOptions,
-    );
+    const stripped = stripHiddenAnswers(template, role, state.answers);
     await onSubmit(stripped);
   }, [
     allowEditPatientSections,

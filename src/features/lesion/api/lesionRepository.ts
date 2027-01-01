@@ -14,7 +14,6 @@ import { zodOptionalStringNumber } from '../../../core/api/zodCoercion';
 import { isMockEnabled } from '../../../core/config/mockConfig';
 import { isOfflineReadOnlyMode } from '../../../core/storage/QueryPersistProvider';
 import {
-  lesionMedicationUnitSchema,
   lesionMilestoneSchema,
   lesionSymptomScoreSchema,
   parseContextTags,

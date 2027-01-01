@@ -209,6 +209,7 @@ export function SignupScreen({
         heightCm: bioValidation.heightCm,
         weightKg: bioValidation.weightKg,
         career: career || null,
+        dateOfBirth: values.date_of_birth?.trim() || null,
         pendingPhone: values.phone.trim(),
       });
     } catch {

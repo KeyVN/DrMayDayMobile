@@ -91,6 +91,7 @@ const KNOWN_ENGLISH_MESSAGE_FALLBACKS: Record<string, string> = {
   'invalid credentials': DEFAULT_ERROR_MESSAGES['1007'],
   'wrong password': DEFAULT_ERROR_MESSAGES['1007'],
   'verification failed or expired': DEFAULT_ERROR_MESSAGES['1008'],
+  'access is denied': DEFAULT_ERROR_MESSAGES['1003'],
   'an unexpected error occurred': DEFAULT_ERROR_MESSAGES.UNKNOWN,
 };
 

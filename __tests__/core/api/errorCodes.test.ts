@@ -662,6 +662,22 @@ describe('errorCodes', () => {
       expect(normalized.isAuthExpired).toBe(false);
     });
 
+    it('localizes "Access is denied" message to Vietnamese 1003 copy', () => {
+      const normalized = normalizeApiError({
+        response: {
+          status: 403,
+          data: {
+            code: '1003',
+            message: 'Access is denied',
+          },
+        },
+      });
+      expect(normalized.code).toBe('1003');
+      expect(normalized.message).toBe(
+        'Bạn không có quyền thực hiện thao tác này.',
+      );
+    });
+
     it('Bug 2: localizes raw password: too_long / too_short validation codes into Vietnamese', () => {
       const normalized = normalizeApiError({
         response: {

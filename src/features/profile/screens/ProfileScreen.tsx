@@ -180,14 +180,28 @@ function formValuesToPayload(
   };
 }
 
+const CAREER_KEY_ALIASES: Record<string, string> = {
+  'hoc sinh - sinh vien': 'hs-sv',
+  'hoc sinh-sinh vien': 'hs-sv',
+  'hoc sinh sinh vien': 'hs-sv',
+  'hs - sv': 'hs-sv',
+  'hs sv': 'hs-sv',
+  'hs-sv': 'hs-sv',
+  'cong nhan': 'cong nhan',
+  'nong dan': 'nong dan',
+  'can bo cong chuc': 'can bo cong chuc',
+  khac: 'khac',
+};
+
 function normalizeCareerKey(value?: string | null): string {
-  return (value ?? '')
+  const base = (value ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[đĐ]/g, 'd')
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();
+  return CAREER_KEY_ALIASES[base] ?? base;
 }
 
 function deduplicateAddressText(raw?: string | null): string {
@@ -225,6 +239,7 @@ export function ProfileScreen({
   const [hisCode, setHisCode] = useState('');
   const [heightText, setHeightText] = useState('');
   const [weightText, setWeightText] = useState('');
+  const [localDateOfBirth, setLocalDateOfBirth] = useState<string | null>(null);
   const [biometricsErrors, setBiometricsErrors] = useState<{
     heightCm?: string;
     weightKg?: string;
@@ -310,14 +325,41 @@ export function ProfileScreen({
     if (stored?.career && !profileQuery.data?.career?.trim()) {
       setValue('career', stored.career, { shouldDirty: false });
     }
+    const storedDob = stored?.dateOfBirth?.trim() || null;
+    setLocalDateOfBirth(storedDob);
+    const serverDob = profileQuery.data?.dateOfBirth ?? null;
+    const serverYear = profileQuery.data?.yearOfBirth ?? null;
+    if (
+      !serverDob &&
+      storedDob &&
+      serverYear !== null &&
+      storedDob.startsWith(`${serverYear}-`)
+    ) {
+      const displayStoredDob = formatYmdToDisplayDob(storedDob);
+      if (displayStoredDob) {
+        setValue('yearOfBirth', displayStoredDob, { shouldDirty: false });
+      }
+    }
   }, [
     isDoctor,
     patientUserId,
     profileQuery.data?.career,
+    profileQuery.data?.dateOfBirth,
     profileQuery.data?.id,
+    profileQuery.data?.yearOfBirth,
     sessionUser?.phone,
     setValue,
   ]);
+
+  const serverDobYmd = profileQuery.data?.dateOfBirth ?? null;
+  const serverBirthYear = profileQuery.data?.yearOfBirth ?? null;
+  const effectiveDobYmd =
+    serverDobYmd ||
+    (localDateOfBirth &&
+    serverBirthYear !== null &&
+    localDateOfBirth.startsWith(`${serverBirthYear}-`)
+      ? localDateOfBirth
+      : null);
 
   const branches: BranchSummary[] = branchesQuery.data ?? [];
   const selectedBranchName =
@@ -487,6 +529,10 @@ export function ProfileScreen({
       }
       setBiometricsErrors({});
       const resolvedId = patientUserId || profileQuery.data?.id?.trim() || '';
+      const parsedDobYmd = parseBirthDateInputToYmd(values.yearOfBirth.trim());
+      const validLocalDob = isValidCalendarYmd(parsedDobYmd)
+        ? parsedDobYmd
+        : null;
       if (resolvedId) {
         const trimmedHis = hisCode.trim();
         try {
@@ -495,7 +541,11 @@ export function ProfileScreen({
             heightCm: bioValidation.heightCm,
             weightKg: bioValidation.weightKg,
             career: values.career.trim() || null,
+            ...(validLocalDob ? { dateOfBirth: validLocalDob } : {}),
           });
+          if (validLocalDob) {
+            setLocalDateOfBirth(validLocalDob);
+          }
           const resolvedPhone = sessionUser?.phone?.trim() || '';
           if (trimmedHis.length > 0 && resolvedPhone.length > 0) {
             saveHisAccountHint({
@@ -708,7 +758,7 @@ export function ProfileScreen({
                   testID="profile-summary-branch-row"
                   label="Ngày sinh"
                   value={
-                    formatYmdToDisplayDob(profileQuery.data?.dateOfBirth) ||
+                    formatYmdToDisplayDob(effectiveDobYmd) ||
                     (profileQuery.data?.yearOfBirth
                       ? String(profileQuery.data.yearOfBirth)
                       : 'Chưa cập nhật')
@@ -875,7 +925,7 @@ export function ProfileScreen({
               <SlideNoteCallout
                 testID="profile-his-note"
                 variant="teal"
-                body="Dân tộc, địa chỉ, BHYT, người nhà... lấy tự động từ hệ thống His — không hỏi lại."
+                body="Dân tộc, địa chỉ, BHYT, người nhà... lấy tự động từ hệ thống HIS — không hỏi lại."
               />
             </View>
           ) : null}

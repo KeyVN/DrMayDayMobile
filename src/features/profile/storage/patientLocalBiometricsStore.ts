@@ -26,6 +26,7 @@ export interface PatientLocalBiometrics {
   heightCm?: number | null;
   weightKg?: number | null;
   career?: string | null;
+  dateOfBirth?: string | null;
   pendingPhone?: string | null;
   updatedAt: string;
 }
@@ -57,6 +58,7 @@ const patientLocalBiometricsStorageSchema = z.object({
   heightCm: finitePositiveNumberSchema.nullable().optional(),
   weightKg: finitePositiveNumberSchema.nullable().optional(),
   career: z.string().nullable().optional(),
+  dateOfBirth: z.string().nullable().optional(),
   pendingPhone: z.string().nullable().optional(),
   updatedAt: z.string().min(1),
 });
@@ -182,6 +184,12 @@ export function savePatientLocalBiometrics(
       : input.career === null
       ? null
       : undefined;
+  const normalizedDateOfBirth =
+    typeof input.dateOfBirth === 'string' && input.dateOfBirth.trim().length > 0
+      ? input.dateOfBirth.trim()
+      : input.dateOfBirth === null
+      ? null
+      : undefined;
   const normalizedPendingPhone =
     typeof input.pendingPhone === 'string' &&
     input.pendingPhone.trim().length > 0
@@ -195,6 +203,9 @@ export function savePatientLocalBiometrics(
     ...(input.heightCm !== undefined ? { heightCm: input.heightCm } : {}),
     ...(input.weightKg !== undefined ? { weightKg: input.weightKg } : {}),
     ...(normalizedCareer !== undefined ? { career: normalizedCareer } : {}),
+    ...(normalizedDateOfBirth !== undefined
+      ? { dateOfBirth: normalizedDateOfBirth }
+      : {}),
     ...(normalizedPendingPhone !== undefined
       ? { pendingPhone: normalizedPendingPhone }
       : {}),
@@ -255,6 +266,9 @@ export function loadPatientLocalBiometrics(
       ...(parsed.heightCm !== undefined ? { heightCm: parsed.heightCm } : {}),
       ...(parsed.weightKg !== undefined ? { weightKg: parsed.weightKg } : {}),
       ...(parsed.career !== undefined ? { career: parsed.career } : {}),
+      ...(parsed.dateOfBirth !== undefined
+        ? { dateOfBirth: parsed.dateOfBirth }
+        : {}),
       ...(parsed.pendingPhone !== undefined
         ? { pendingPhone: parsed.pendingPhone }
         : {}),
@@ -313,6 +327,9 @@ export function migratePendingPatientLocalBiometrics(
     ...(pending.heightCm !== undefined ? { heightCm: pending.heightCm } : {}),
     ...(pending.weightKg !== undefined ? { weightKg: pending.weightKg } : {}),
     ...(pending.career !== undefined ? { career: pending.career } : {}),
+    ...(pending.dateOfBirth !== undefined
+      ? { dateOfBirth: pending.dateOfBirth }
+      : {}),
     updatedAt: pending.updatedAt,
   });
   clearPatientLocalBiometrics(PENDING_PATIENT_BIOMETRICS_USER_ID);

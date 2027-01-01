@@ -220,22 +220,28 @@ export function MediaPickerStrip({
             .then(compressedUri => {
               if (
                 typeof compressedUri === 'string' &&
-                compressedUri.trim().length > 0 &&
-                compressedUri !== normalizedUri
+                compressedUri.trim().length > 0
               ) {
-                const updatedEntry: LocalDeferredItem = {
-                  ...initialEntry,
-                  uri: compressedUri,
-                };
-                registerPendingLocalUpload({
-                  ...updatedEntry,
-                  params: uploadParams ? { ...uploadParams } : undefined,
-                });
-                setLocalItems(prev =>
-                  prev.map(item =>
-                    item.localId === localId ? updatedEntry : item,
-                  ),
-                );
+                const normalizedCompressedUri =
+                  normalizeLocalMediaUri(compressedUri);
+                if (
+                  normalizedCompressedUri.length > 0 &&
+                  normalizedCompressedUri !== normalizedUri
+                ) {
+                  const updatedEntry: LocalDeferredItem = {
+                    ...initialEntry,
+                    uri: normalizedCompressedUri,
+                  };
+                  registerPendingLocalUpload({
+                    ...updatedEntry,
+                    params: uploadParams ? { ...uploadParams } : undefined,
+                  });
+                  setLocalItems(prev =>
+                    prev.map(item =>
+                      item.localId === localId ? updatedEntry : item,
+                    ),
+                  );
+                }
               }
             })
             .catch(() => {
@@ -735,7 +741,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   stripContent: {
-    paddingBottom: 4,
+    paddingBottom: 10,
   },
   card: {
     width: 156,
@@ -745,6 +751,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 96,
     marginBottom: 8,
+    backgroundColor: '#F3F4F6',
   },
   progressTrack: {
     height: 6,
@@ -757,6 +764,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontWeight: '700',
+    lineHeight: 16,
     marginBottom: 4,
   },
   itemErrorText: {

@@ -174,6 +174,12 @@ describe('ProfileScreen', () => {
     });
     expect(fullNameInput.props.value).toBe('Nguyễn Văn Bệnh Nhân');
 
+    // Bug 7: server returns career "Hoc sinh - Sinh vien" -> chip HS-SV (index 2) is visually selected
+    const hsSvChip = tree.root.findByProps({
+      testID: 'profile-career-chip-2',
+    });
+    expect(hsSvChip.props.accessibilityState?.selected).toBe(true);
+
     await act(async () => {
       fullNameInput.props.onChangeText('Nguyễn Văn Cập Nhật');
     });
