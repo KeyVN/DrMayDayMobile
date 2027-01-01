@@ -188,15 +188,62 @@ export const mediaAttachmentSchema: z.ZodType<MediaAttachment> = z.object({
   created_at: optionalNullableToUndefinedString,
 });
 
-const answerImageLinkSchema: z.ZodType<AnswerImageLink> = z.object({
-  id: idSchema,
-  medical_record_id: idSchema.optional(),
-  question_id: idSchema,
-  option_value: z.string().nullable().optional(),
-  attachment_id: idSchema,
-  attachment: mediaAttachmentSchema,
-  created_at: z.string(),
-});
+const answerImageLinkSchema: z.ZodType<AnswerImageLink> = z
+  .object({
+    id: idSchema.optional(),
+    answer_image_id: idSchema.optional(),
+    medical_record_id: idSchema.optional(),
+    question_id: idSchema.optional(),
+    option_value: z.string().nullable().optional(),
+    attachment_id: idSchema.optional(),
+    file_url: z.string().optional(),
+    attachment: z
+      .object({
+        id: idSchema.optional(),
+        attachment_id: idSchema.optional(),
+        file_url: z.string(),
+        file_name: z.string().optional(),
+        media_type: optionalNullableToUndefinedString,
+        category: optionalNullableToUndefinedString,
+        description: z.string().nullable().optional(),
+        size_bytes: zodOptionalStringNumber
+          .nullable()
+          .optional()
+          .transform(v => v ?? undefined),
+        mime_type: optionalNullableToUndefinedString,
+        created_at: optionalNullableToUndefinedString,
+      })
+      .optional(),
+    created_at: z.string().optional(),
+  })
+  .transform((raw): AnswerImageLink => {
+    const attachmentId =
+      raw.attachment_id ??
+      raw.attachment?.attachment_id ??
+      raw.attachment?.id ??
+      raw.answer_image_id ??
+      raw.id ??
+      '';
+    const fileUrl = raw.attachment?.file_url ?? raw.file_url ?? '';
+    return {
+      id: raw.answer_image_id ?? raw.id ?? attachmentId,
+      medical_record_id: raw.medical_record_id,
+      question_id: raw.question_id ?? '',
+      option_value: raw.option_value ?? null,
+      attachment_id: attachmentId,
+      attachment: {
+        id: raw.attachment?.id ?? raw.attachment?.attachment_id ?? attachmentId,
+        file_url: fileUrl,
+        media_type: raw.attachment?.media_type,
+        category: raw.attachment?.category,
+        description: raw.attachment?.description ?? raw.attachment?.file_name,
+        size_bytes: raw.attachment?.size_bytes,
+        mime_type: raw.attachment?.mime_type,
+        created_at: raw.attachment?.created_at,
+      },
+      created_at: raw.created_at ?? '',
+    };
+  });
 
 const coercedAnswerValueSchema = z
   .unknown()

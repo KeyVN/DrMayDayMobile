@@ -210,6 +210,81 @@ describe('Recovery & Password Screens (ForgotPassword, OtpResetPassword, ChangeP
     });
   });
 
+  it('blocks email identifier on ForgotPasswordScreen and OtpResetPasswordScreen', async () => {
+    const forgotSpy = jest.spyOn(authRepository, 'forgotPassword');
+    const resetSpy = jest.spyOn(authRepository, 'resetPassword');
+
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderWithProviders(<AuthNavigator initialRouteName="Login" />);
+    });
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'login-forgot-password-button' })
+        .props.onPress();
+    });
+
+    const forgotInput = tree!.root.findByProps({
+      testID: 'forgot-identifier-input',
+    });
+    expect(forgotInput.props.keyboardType).toBe('phone-pad');
+    expect(forgotInput.props.placeholder).toBe('Nhập số điện thoại (10 số)');
+
+    await act(async () => {
+      forgotInput.props.onChangeText('patient@drmayday.vn');
+    });
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'forgot-submit-button' })
+        .props.onPress();
+    });
+
+    expect(forgotSpy).not.toHaveBeenCalled();
+    expect(
+      tree!.root.findByProps({ testID: 'forgot-identifier-input-error' }).props
+        .children,
+    ).toBe('Số điện thoại không hợp lệ (10 chữ số, bắt đầu bằng 0 hoặc +84).');
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'forgot-go-otp-button' })
+        .props.onPress();
+    });
+
+    const resetInput = tree!.root.findByProps({
+      testID: 'reset-identifier-input',
+    });
+    expect(resetInput.props.keyboardType).toBe('phone-pad');
+    expect(resetInput.props.placeholder).toBe('Nhập số điện thoại (10 số)');
+
+    await act(async () => {
+      resetInput.props.onChangeText('patient@drmayday.vn');
+      tree!.root
+        .findByProps({ testID: 'reset-otp-input' })
+        .props.onChangeText('123456');
+      tree!.root
+        .findByProps({ testID: 'reset-new-password-input' })
+        .props.onChangeText('NewPass@123');
+      tree!.root
+        .findByProps({ testID: 'reset-confirm-password-input' })
+        .props.onChangeText('NewPass@123');
+    });
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'reset-submit-button' }).props.onPress();
+    });
+
+    expect(resetSpy).not.toHaveBeenCalled();
+    expect(
+      tree!.root.findByProps({ testID: 'reset-identifier-input-error' }).props
+        .children,
+    ).toBe('Số điện thoại không hợp lệ (10 chữ số, bắt đầu bằng 0 hoặc +84).');
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
   it('shows friendly Vietnamese error when ForgotPasswordScreen or OtpResetPasswordScreen receives HTTP 500', async () => {
     jest.spyOn(authRepository, 'forgotPassword').mockRejectedValueOnce(
       new ApiError('Internal Server Error', {

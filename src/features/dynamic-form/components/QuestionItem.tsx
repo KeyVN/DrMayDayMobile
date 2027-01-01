@@ -45,6 +45,29 @@ export function sanitizeExampleHint(text?: string | null): string | undefined {
   return trimmed;
 }
 
+export function resolveQuestionPhotoPurpose(
+  question: TemplateQuestion,
+): string {
+  const id = question.id ?? '';
+  const text = question.question_text ?? '';
+  if (/(?:phu_mach|angio|man_b4)/i.test(id) || /phù\s*mạch/i.test(text)) {
+    return 'phu_mach';
+  }
+  if (
+    /(?:thuoc|med|man_b6|cap_a7)/i.test(id) ||
+    /vỏ\s*thuốc|đơn\s*thuốc/i.test(text)
+  ) {
+    return 'medication_package';
+  }
+  if (
+    /(?:san_phu|wheal|man_b3|cap_a1|cap_a2)/i.test(id) ||
+    /sẩn\s*phù|tổn\s*thương/i.test(text)
+  ) {
+    return 'san_phu';
+  }
+  return 'dynamic_form';
+}
+
 export interface QuestionItemProps {
   question: TemplateQuestion;
   answer?: DynamicFormAnswerValue;
@@ -669,9 +692,10 @@ function QuestionItemComponent({
               record_id: normalizedRecordId,
               medical_record_id: normalizedRecordId,
               question_id: question.id,
-              purpose_category: 'dynamic_form',
+              purpose_category: resolveQuestionPhotoPurpose(question),
               file_description: `question:${question.id}`,
-              category: activeOptionValue ?? 'dynamic_form',
+              category:
+                activeOptionValue ?? resolveQuestionPhotoPurpose(question),
             }}
             onAttachmentsChange={handleMediaAttachmentsChange}
           />

@@ -18,6 +18,7 @@ import {
   getAuthRecoveryErrorMessage,
   otpResetPasswordFormSchema,
   parseAuthIdentifier,
+  PASSWORD_RULE_HINT,
   type OtpResetPasswordFormValues,
 } from '../utils/authValidation';
 
@@ -41,7 +42,7 @@ export function OtpResetPasswordScreen({
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const initialIdentifier = route.params?.phone ?? route.params?.email ?? '';
+  const initialIdentifier = route.params?.phone ?? '';
 
   const {
     control,
@@ -112,11 +113,11 @@ export function OtpResetPasswordScreen({
           render={({ field: { onChange, onBlur, value } }) => (
             <FormField
               testID="reset-identifier-input"
-              label="Số điện thoại hoặc Email"
+              label="Số điện thoại"
               required
-              placeholder="Nhập số điện thoại hoặc email"
+              placeholder="Nhập số điện thoại (10 số)"
               autoCapitalize="none"
-              keyboardType="email-address"
+              keyboardType="phone-pad"
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}
@@ -153,7 +154,8 @@ export function OtpResetPasswordScreen({
               testID="reset-new-password-input"
               label="Mật khẩu mới"
               required
-              placeholder="Tối thiểu 6 ký tự"
+              placeholder="Từ 8 đến 72 ký tự"
+              helperText={PASSWORD_RULE_HINT}
               secureTextEntry={!showNewPassword}
               autoCapitalize="none"
               value={value}

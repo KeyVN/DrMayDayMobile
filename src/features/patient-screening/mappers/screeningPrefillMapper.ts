@@ -1,7 +1,5 @@
 import type { MediaAttachment } from '../../../contracts/media.contract';
 import {
-  SCREENING_COMORBIDITIES,
-  type AllergyTriggerGroupDraft,
   type AllergyTriggerGroupKey,
   type PatientScreeningSession,
   type ScreeningBranchType,
@@ -26,29 +24,63 @@ export interface ClassifyTemplateBranchInput {
   reason?: string | null;
 }
 
-const ALLERGY_GROUP_ORDER: ReadonlyArray<AllergyTriggerGroupKey> = [
-  'food',
-  'medication',
-  'insect',
-  'other',
-];
-
-const ALLERGY_GROUP_LABELS: Record<AllergyTriggerGroupKey, string> = {
-  food: 'Thức ăn',
-  medication: 'Thuốc',
-  insect: 'Côn trùng',
-  other: 'Yếu tố khác',
+const LIVE_LESION_TYPE_VALUES: Record<string, string> = {
+  wheal: 'san_phu',
+  angioedema: 'phu_mach',
+  both: 'ca_hai',
 };
 
-const DEFAULT_ATOPIC_DISEASE_KEYS = new Set<string>([
-  'asthma',
-  'allergic_rhinitis',
-  'atopic_dermatitis',
-]);
+const LIVE_WHEAL_DURATION_VALUES: Record<string, string> = {
+  lt_1h: 'duoi_1h',
+  '1_24h': '1_24h',
+  gt_24h: 'tren_24h',
+};
 
-const COMORBIDITY_LABELS = new Map<string, string>(
-  SCREENING_COMORBIDITIES.map(item => [item.key, item.label]),
-);
+const LIVE_PHOTO_COMPARISON_VALUES: Record<string, string> = {
+  better: 'do_hon',
+  unchanged: 'khong_doi',
+  worsening_rapidly: 'lan_rong',
+};
+
+const LIVE_COMORBIDITY_VALUES: Record<string, string> = {
+  asthma: 'hen',
+  copd: 'copd',
+  allergic_rhinitis: 'viemmui',
+  cardiovascular: 'timmach',
+  recurrent_syncope: 'ngat',
+};
+
+const LIVE_ALLERGY_GROUP_QUESTION_IDS: ReadonlyArray<{
+  key: AllergyTriggerGroupKey;
+  textId: string;
+  reactionId: string;
+  label: string;
+}> = [
+  {
+    key: 'food',
+    textId: 'MAN_S3_THUC_AN',
+    reactionId: 'MAN_S3_THUC_AN_PU',
+    label: 'Thức ăn nghi ngờ (S.3)',
+  },
+  {
+    key: 'medication',
+    textId: 'MAN_S3_THUOC',
+    reactionId: 'MAN_S3_THUOC_PU',
+    label: 'Thuốc nghi ngờ (S.3)',
+  },
+  {
+    key: 'insect',
+    textId: 'MAN_S3_CON_TRUNG',
+    reactionId: 'MAN_S3_CON_TRUNG_PU',
+    label: 'Côn trùng nghi ngờ (S.3)',
+  },
+  {
+    key: 'other',
+    textId: 'MAN_S3_KHAC',
+    reactionId: 'MAN_S3_KHAC_PU',
+    label: 'Yếu tố khác nghi ngờ (S.3)',
+  },
+];
 
 function normalizeForMatch(raw?: string | null): string {
   if (!raw) {
@@ -99,6 +131,8 @@ function findOptionByValue(
       ? ['yes', 'co', 'có', 'true', '1']
       : normalizedTarget === 'no'
       ? ['no', 'khong', 'không', 'false', '0']
+      : normalizedTarget === 'unknown'
+      ? ['unknown', 'khong_ro', 'không rõ']
       : [normalizedTarget];
   return question.options?.find(option =>
     aliases.includes(option.option_value.trim().toLowerCase()),
@@ -126,32 +160,6 @@ function buildScreeningPhotoAttachment(
     file_description: note || 'Ảnh tổn thương chụp từ bước sàng lọc',
     created_at: photo?.comparedAt,
   };
-}
-
-function formatTriggerGroupLine(
-  groupKey: AllergyTriggerGroupKey,
-  group: AllergyTriggerGroupDraft,
-): string | null {
-  const agent = group.suspectedAgent.trim();
-  const duration = group.exposureDuration.trim();
-  const hasPrevious = group.previousSimilarReaction === 'yes';
-
-  if (!agent && !duration && !hasPrevious) {
-    return null;
-  }
-
-  const details: string[] = [];
-  if (agent) {
-    details.push(agent);
-  }
-  if (duration) {
-    details.push(`sau ${duration}`);
-  }
-  if (hasPrevious) {
-    details.push('từng phản ứng tương tự');
-  }
-
-  return `${ALLERGY_GROUP_LABELS[groupKey]}: ${details.join(', ')}`;
 }
 
 /**
@@ -213,178 +221,141 @@ export function buildScreeningPrefillAnswers(
     }
   }
 
+  // Live MAN_TU_KHAI Section S (Step 2 & Step 3.1 screening fields)
+  const recordRadioPrefill = (
+    questionId: string,
+    targetValue: string,
+    summaryLabel: string,
+  ) => {
+    const question = questionsById.get(questionId);
+    if (!question) {
+      return;
+    }
+    const matchedOption = findOptionByValue(question, targetValue);
+    const resolvedVal = matchedOption?.option_value ?? targetValue;
+    recordPrefill(
+      questionId,
+      {
+        question_id: questionId,
+        question_option_id: matchedOption?.id ?? null,
+        answer_value: resolvedVal,
+        answer_text: resolvedVal,
+      },
+      summaryLabel,
+    );
+  };
+
+  if (session.lesionType) {
+    const liveLesionVal = LIVE_LESION_TYPE_VALUES[session.lesionType];
+    if (liveLesionVal) {
+      recordRadioPrefill(
+        'MAN_S2_LOAI_TON_THUONG',
+        liveLesionVal,
+        'Loại tổn thương (S.2)',
+      );
+    }
+  }
+  if (session.whealDuration) {
+    const liveDurationVal = LIVE_WHEAL_DURATION_VALUES[session.whealDuration];
+    if (liveDurationVal) {
+      recordRadioPrefill(
+        'MAN_S2_THOI_GIAN_TON_TAI',
+        liveDurationVal,
+        'Thời gian nốt sẩn phù (S.2)',
+      );
+    }
+  }
+  if (session.photoComparison?.outcome) {
+    const liveCompareVal =
+      LIVE_PHOTO_COMPARISON_VALUES[session.photoComparison.outcome];
+    if (liveCompareVal) {
+      recordRadioPrefill(
+        'MAN_S3_SO_SANH_ANH',
+        liveCompareVal,
+        'Đối chiếu ảnh tổn thương (S.3)',
+      );
+    }
+  }
+
   const allergy = session.allergyTriggers;
   if (!allergy) {
     return { answers, prefilledQuestionIds, summaryLabels };
   }
 
-  // B.7 drug / food allergy + detail (preserving all 4 Step 3 trigger groups when positive)
-  const food = allergy.food;
-  const medication = allergy.medication;
-  const foodOrMedPositive = Boolean(
-    food.suspectedAgent.trim() ||
-      food.previousSimilarReaction === 'yes' ||
-      medication.suspectedAgent.trim() ||
-      medication.previousSimilarReaction === 'yes',
-  );
-  const foodAndMedExplicitNo =
-    !foodOrMedPositive &&
-    food.previousSimilarReaction === 'no' &&
-    medication.previousSimilarReaction === 'no';
-
-  const b7AllergyId = CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy;
-  const b7AllergyQuestion = questionsById.get(b7AllergyId);
-  if (b7AllergyQuestion && (foodOrMedPositive || foodAndMedExplicitNo)) {
-    const allergyValue = foodOrMedPositive ? 'yes' : 'no';
-    const matchedOption = findOptionByValue(b7AllergyQuestion, allergyValue);
-    recordPrefill(
-      b7AllergyId,
-      {
-        question_id: b7AllergyId,
-        question_option_id: matchedOption?.id ?? null,
-        answer_value: allergyValue,
-        answer_text: allergyValue,
-      },
-      'Tiền sử dị ứng (B.7)',
-    );
-  }
-
-  const b7DetailId = CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergyDetail;
-  if (foodOrMedPositive && questionsById.has(b7DetailId)) {
-    const detailLines = ALLERGY_GROUP_ORDER.map(key =>
-      formatTriggerGroupLine(key, allergy[key]),
-    ).filter((line): line is string => line !== null);
-
-    if (detailLines.length > 0) {
-      const joined = detailLines.join('; ');
+  // Live MAN_TU_KHAI Section S (Step 3.2 allergy triggers, anaphylaxis, comorbidities)
+  for (const groupMeta of LIVE_ALLERGY_GROUP_QUESTION_IDS) {
+    const group = allergy[groupMeta.key];
+    const trimmedAgent = group.suspectedAgent.trim();
+    if (trimmedAgent && questionsById.has(groupMeta.textId)) {
       recordPrefill(
-        b7DetailId,
+        groupMeta.textId,
         {
-          question_id: b7DetailId,
-          answer_text: joined,
-          answer_value: joined,
+          question_id: groupMeta.textId,
+          answer_text: trimmedAgent,
+          answer_value: trimmedAgent,
         },
-        'Chi tiết dị nguyên (B.7)',
+        groupMeta.label,
+      );
+    }
+    if (
+      group.previousSimilarReaction === 'yes' ||
+      group.previousSimilarReaction === 'no' ||
+      (group.previousSimilarReaction === 'unknown' && trimmedAgent.length > 0)
+    ) {
+      recordRadioPrefill(
+        groupMeta.reactionId,
+        group.previousSimilarReaction,
+        groupMeta.label,
       );
     }
   }
 
-  // B.7 anaphylaxis history + detail
-  const b7AnaphylaxisId = CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory;
-  const b7AnaphylaxisQuestion = questionsById.get(b7AnaphylaxisId);
   if (
-    b7AnaphylaxisQuestion &&
-    (allergy.hasAnaphylaxisHistory === 'yes' ||
-      allergy.hasAnaphylaxisHistory === 'no')
+    allergy.hasAnaphylaxisHistory === 'yes' ||
+    allergy.hasAnaphylaxisHistory === 'no'
   ) {
-    const matchedOption = findOptionByValue(
-      b7AnaphylaxisQuestion,
+    recordRadioPrefill(
+      'MAN_S3_PHAN_VE',
       allergy.hasAnaphylaxisHistory,
-    );
-    recordPrefill(
-      b7AnaphylaxisId,
-      {
-        question_id: b7AnaphylaxisId,
-        question_option_id: matchedOption?.id ?? null,
-        answer_value: allergy.hasAnaphylaxisHistory,
-        answer_text: allergy.hasAnaphylaxisHistory,
-      },
-      'Tiền sử phản vệ (B.7)',
+      'Tiền sử phản vệ (S.3)',
     );
   }
 
-  const b7AnaphylaxisDetailId =
-    CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail;
-  const anaphylaxisDetail = allergy.anaphylaxisTriggerDetail.trim();
-  if (
-    allergy.hasAnaphylaxisHistory === 'yes' &&
-    anaphylaxisDetail &&
-    questionsById.has(b7AnaphylaxisDetailId)
-  ) {
-    recordPrefill(
-      b7AnaphylaxisDetailId,
-      {
-        question_id: b7AnaphylaxisDetailId,
-        answer_text: anaphylaxisDetail,
-        answer_value: anaphylaxisDetail,
-      },
-      'Chi tiết phản vệ (B.7)',
-    );
-  }
-
-  // B.7 atopic diseases (radio Có/Không/Không rõ + detail for Slide 10–14;
-  // keeps checkbox JSON array compatibility for legacy/server checkbox templates)
-  const b7AtopicId = CHRONIC_B_QUESTION_IDS.b7AtopicDiseases;
-  const b7AtopicQuestion = questionsById.get(b7AtopicId);
-  if (b7AtopicQuestion && allergy.comorbidities.length > 0) {
-    if (b7AtopicQuestion.question_type === 'checkbox') {
-      const allowedValues =
-        b7AtopicQuestion.options && b7AtopicQuestion.options.length > 0
-          ? new Set(b7AtopicQuestion.options.map(option => option.option_value))
-          : DEFAULT_ATOPIC_DISEASE_KEYS;
-
-      const matchedAtopic: string[] = [];
-      for (const key of allergy.comorbidities) {
-        if (allowedValues.has(key) && !matchedAtopic.includes(key)) {
-          matchedAtopic.push(key);
-        }
+  const liveComorbidityQ = questionsById.get('MAN_S3_BENH_NEN');
+  if (liveComorbidityQ && allergy.comorbidities.length > 0) {
+    const allowedOptions =
+      liveComorbidityQ.options && liveComorbidityQ.options.length > 0
+        ? new Set(liveComorbidityQ.options.map(opt => opt.option_value))
+        : null;
+    const mappedComorbidities: string[] = [];
+    for (const key of allergy.comorbidities) {
+      const mapped = LIVE_COMORBIDITY_VALUES[key];
+      if (!mapped) {
+        continue;
       }
-
-      if (matchedAtopic.length > 0) {
-        const serialized = JSON.stringify(matchedAtopic);
-        recordPrefill(
-          b7AtopicId,
-          {
-            question_id: b7AtopicId,
-            answer_value: serialized,
-            answer_text: serialized,
-          },
-          'Bệnh lý cơ địa (B.7)',
-        );
+      if (allowedOptions && !allowedOptions.has(mapped)) {
+        continue;
       }
-    } else {
-      const matchedAtopic: string[] = [];
-      for (const key of allergy.comorbidities) {
-        if (
-          DEFAULT_ATOPIC_DISEASE_KEYS.has(key) &&
-          !matchedAtopic.includes(key)
-        ) {
-          matchedAtopic.push(key);
-        }
+      if (!mappedComorbidities.includes(mapped)) {
+        mappedComorbidities.push(mapped);
       }
-
-      if (matchedAtopic.length > 0) {
-        const matchedOption = findOptionByValue(b7AtopicQuestion, 'yes');
-        recordPrefill(
-          b7AtopicId,
-          {
-            question_id: b7AtopicId,
-            question_option_id: matchedOption?.id ?? null,
-            answer_value: 'yes',
-            answer_text: 'yes',
-          },
-          'Bệnh lý cơ địa (B.7)',
-        );
-
-        const b7AtopicDetailId = CHRONIC_B_QUESTION_IDS.b7AtopicDiseasesDetail;
-        if (questionsById.has(b7AtopicDetailId)) {
-          const detailText = matchedAtopic
-            .map(key => COMORBIDITY_LABELS.get(key) ?? key)
-            .join(', ');
-          recordPrefill(
-            b7AtopicDetailId,
-            {
-              question_id: b7AtopicDetailId,
-              answer_text: detailText,
-              answer_value: detailText,
-            },
-            'Chi tiết bệnh lý cơ địa (B.7)',
-          );
-        }
-      }
+    }
+    if (mappedComorbidities.length > 0) {
+      const serialized = JSON.stringify(mappedComorbidities);
+      recordPrefill(
+        'MAN_S3_BENH_NEN',
+        {
+          question_id: 'MAN_S3_BENH_NEN',
+          answer_value: serialized,
+          answer_text: serialized,
+        },
+        'Bệnh nền (S.3)',
+      );
     }
   }
 
+  // Do not prefill B.7 personal medical history from initial app allergy screening
+  // (Bug 3.2: keeps personal history strictly separated from initial screening answers).
   return {
     answers,
     prefilledQuestionIds,

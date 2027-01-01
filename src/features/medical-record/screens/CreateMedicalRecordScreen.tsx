@@ -115,6 +115,7 @@ async function uploadPendingLocalPhotosBestEffort(
   recordId: string,
   screeningPhotoUri?: string | null,
   screeningAttachmentId?: string | null,
+  lesionType?: string | null,
 ): Promise<void> {
   const pending = listPendingLocalUploads();
   clearPendingLocalUploads();
@@ -147,8 +148,9 @@ async function uploadPendingLocalPhotosBestEffort(
         sizeBytes: 0,
         params: {
           record_id: recordId,
-          category: 'lesion',
-          purpose_category: 'lesion_photo',
+          category: lesionType === 'angioedema' ? 'phu_mach' : 'lesion',
+          purpose_category:
+            lesionType === 'angioedema' ? 'phu_mach' : 'lesion_photo',
         },
       }),
     );
@@ -294,6 +296,7 @@ export function CreateMedicalRecordScreen({
         created.id,
         screeningSession?.photoComparison?.newPhotoUri,
         screeningSession?.photoComparison?.newAttachmentId,
+        screeningSession?.lesionType,
       );
       const day1 = screeningSession?.uas7Day1;
       const isChronicRecord =
@@ -302,8 +305,8 @@ export function CreateMedicalRecordScreen({
         await submitUas7DailyScore({
           medical_record_id: created.id,
           score_date: formatLocalScoreDate(new Date()),
-          hss7: day1.itchScore as Uas7ScoreLevel,
-          iss7: day1.whealScore as Uas7ScoreLevel,
+          hss7: day1.whealScore as Uas7ScoreLevel,
+          iss7: day1.itchScore as Uas7ScoreLevel,
         }).catch(() => undefined);
       }
       if (userId) {

@@ -159,6 +159,8 @@ export interface RiskAssessmentResult {
 
 export type ScreeningLesionType = 'wheal' | 'angioedema' | 'both';
 
+export type ScreeningWhealDuration = 'lt_1h' | '1_24h' | 'gt_24h';
+
 export interface ScreeningUas7Day1Draft {
   whealScore: number;
   itchScore: number;
@@ -169,6 +171,7 @@ export interface PatientScreeningSession {
   userId: string;
   branchType?: ScreeningBranchType;
   lesionType?: ScreeningLesionType;
+  whealDuration?: ScreeningWhealDuration;
   templateId?: string;
   photoComparison?: PhotoComparisonDraft;
   allergyTriggers?: AllergyTriggersDraft;
@@ -280,6 +283,12 @@ export const screeningLesionTypeSchema = z.enum([
   'both',
 ]);
 
+export const screeningWhealDurationSchema = z.enum([
+  'lt_1h',
+  '1_24h',
+  'gt_24h',
+]);
+
 export const screeningUas7Day1DraftSchema: z.ZodType<ScreeningUas7Day1Draft> =
   z.object({
     whealScore: z.number().int().min(0).max(3),
@@ -292,6 +301,7 @@ export const patientScreeningSessionSchema: z.ZodType<PatientScreeningSession> =
     userId: z.string().min(1),
     branchType: screeningBranchTypeSchema.optional(),
     lesionType: screeningLesionTypeSchema.optional(),
+    whealDuration: screeningWhealDurationSchema.optional(),
     templateId: z.string().min(1).optional(),
     photoComparison: photoComparisonDraftSchema.optional(),
     allergyTriggers: allergyTriggersDraftSchema.optional(),

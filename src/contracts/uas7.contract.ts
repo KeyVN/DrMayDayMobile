@@ -41,6 +41,7 @@ export interface CreateUas7ScoreRequest {
   hss_score: Uas7ScoreLevel;
   iss_score: Uas7ScoreLevel;
   date: string;
+  note?: string | null;
   medication_adherence_status?: string | null;
 }
 
@@ -67,6 +68,7 @@ export interface Uas7ScoreResponse {
 export interface UpdateUas7DailyScoreRequest {
   hss_score: Uas7ScoreLevel;
   iss_score: Uas7ScoreLevel;
+  note?: string | null;
   medication_adherence_status?: string | null;
 }
 
@@ -127,6 +129,7 @@ export interface Uas7SubmitPayload {
 export interface Uas7UpdateDailyScorePayload {
   hss7: Uas7ScoreLevel;
   iss7: Uas7ScoreLevel;
+  note?: string | null;
   medication_adherence_status?: string | null;
 }
 

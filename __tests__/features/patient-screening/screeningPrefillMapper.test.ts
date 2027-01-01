@@ -179,12 +179,6 @@ describe('screeningPrefillMapper', () => {
       expect(result.prefilledQuestionIds).toEqual([
         CHRONIC_B_QUESTION_IDS.b3WhealPhoto,
         CHRONIC_B_QUESTION_IDS.b4AngioedemaPhoto,
-        CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
-        CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergyDetail,
-        CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
-        CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail,
-        CHRONIC_B_QUESTION_IDS.b7AtopicDiseases,
-        CHRONIC_B_QUESTION_IDS.b7AtopicDiseasesDetail,
       ]);
 
       expect(
@@ -213,57 +207,28 @@ describe('screeningPrefillMapper', () => {
           ?.attachments?.[0],
       );
 
-      expect(result.answers[CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy]).toEqual({
-        question_id: CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
-        question_option_id: 'cb-opt-b7-all-yes',
-        answer_value: 'yes',
-        answer_text: 'yes',
-      });
-
-      const detail =
-        result.answers[CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergyDetail]
-          ?.answer_text ?? '';
-      expect(detail).toContain(
-        'Thức ăn: Tôm hùm, sau 30 phút, từng phản ứng tương tự',
-      );
-      expect(detail).toContain('Thuốc: Amoxicillin, sau 1 giờ');
-      expect(detail).toContain('Côn trùng: Kiến lửa, sau 15 phút');
-      expect(detail).toContain('Yếu tố khác: Gió lạnh');
-
+      // Bug 3.2: initial app allergy screening must NOT prefill B.7 personal history
+      expect(
+        result.answers[CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy],
+      ).toBeUndefined();
+      expect(
+        result.answers[CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergyDetail],
+      ).toBeUndefined();
       expect(
         result.answers[CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory],
-      ).toEqual({
-        question_id: CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
-        question_option_id: 'cb-opt-b7-ana-yes',
-        answer_value: 'yes',
-        answer_text: 'yes',
-      });
-
+      ).toBeUndefined();
       expect(
         result.answers[CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail],
-      ).toEqual({
-        question_id: CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistoryDetail,
-        answer_value: 'Sốc phản vệ thuốc kháng sinh',
-        answer_text: 'Sốc phản vệ thuốc kháng sinh',
-      });
-
-      expect(result.answers[CHRONIC_B_QUESTION_IDS.b7AtopicDiseases]).toEqual({
-        question_id: CHRONIC_B_QUESTION_IDS.b7AtopicDiseases,
-        question_option_id: 'cb-opt-b7-ato-yes',
-        answer_value: 'yes',
-        answer_text: 'yes',
-      });
-
+      ).toBeUndefined();
+      expect(
+        result.answers[CHRONIC_B_QUESTION_IDS.b7AtopicDiseases],
+      ).toBeUndefined();
       expect(
         result.answers[CHRONIC_B_QUESTION_IDS.b7AtopicDiseasesDetail],
-      ).toEqual({
-        question_id: CHRONIC_B_QUESTION_IDS.b7AtopicDiseasesDetail,
-        answer_value: 'Hen phế quản, Viêm mũi dị ứng, Viêm da cơ địa',
-        answer_text: 'Hen phế quản, Viêm mũi dị ứng, Viêm da cơ địa',
-      });
+      ).toBeUndefined();
     });
 
-    it('maps explicit no when food and medication both deny prior reaction and skips unknown defaults', () => {
+    it('maps explicit no when food and medication both deny prior reaction without leaking into B.7', () => {
       const allergyTriggers = createEmptyAllergyTriggersDraft();
       allergyTriggers.food.previousSimilarReaction = 'no';
       allergyTriggers.medication.previousSimilarReaction = 'no';
@@ -274,15 +239,10 @@ describe('screeningPrefillMapper', () => {
         CHRONIC_B_TEMPLATE_FALLBACK,
       );
 
-      expect(result.prefilledQuestionIds).toEqual([
-        CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
-      ]);
-      expect(result.answers[CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy]).toEqual({
-        question_id: CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy,
-        question_option_id: 'cb-opt-b7-all-no',
-        answer_value: 'no',
-        answer_text: 'no',
-      });
+      expect(result.prefilledQuestionIds).toEqual([]);
+      expect(
+        result.answers[CHRONIC_B_QUESTION_IDS.b7DrugFoodAllergy],
+      ).toBeUndefined();
     });
 
     it('does not falsely set drug/food allergy or atopic disease to yes for unrelated inputs', () => {
@@ -299,7 +259,7 @@ describe('screeningPrefillMapper', () => {
       expect(result.answers).toEqual({});
     });
 
-    it('keeps legacy checkbox atopic disease prefill format for server templates', () => {
+    it('keeps B.7 atopic diseases unprefilled even for legacy checkbox server templates (Bug 3.2)', () => {
       const legacyTemplate: Template = {
         id: 'tmpl-legacy-checkbox',
         name: 'Legacy Chronic',
@@ -339,11 +299,9 @@ describe('screeningPrefillMapper', () => {
         legacyTemplate,
       );
 
-      expect(result.answers[CHRONIC_B_QUESTION_IDS.b7AtopicDiseases]).toEqual({
-        question_id: CHRONIC_B_QUESTION_IDS.b7AtopicDiseases,
-        answer_value: JSON.stringify(['asthma']),
-        answer_text: JSON.stringify(['asthma']),
-      });
+      expect(
+        result.answers[CHRONIC_B_QUESTION_IDS.b7AtopicDiseases],
+      ).toBeUndefined();
     });
   });
 
@@ -483,13 +441,207 @@ describe('screeningPrefillMapper', () => {
         updatedAt: '2026-12-28T00:00:00.000Z',
       };
       const res = buildScreeningPrefillAnswers(session, template);
-      expect(res.prefilledQuestionIds).toContain(
+      expect(res.prefilledQuestionIds).not.toContain(
         CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory,
       );
       expect(
-        res.answers[CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory]
-          ?.question_option_id,
-      ).toBe('opt-co');
+        res.answers[CHRONIC_B_QUESTION_IDS.b7AnaphylaxisHistory],
+      ).toBeUndefined();
+    });
+
+    it('Bug 5: prefills live MAN_TU_KHAI Section S (MAN_S2_*/MAN_S3_*) without leaking into B.7', () => {
+      const liveSectionSTemplate: Template = {
+        id: 'MAN_TU_KHAI',
+        name: 'Bệnh án mày đay mạn tính',
+        sections: [
+          {
+            id: '23',
+            title: 'B.7 Tiền sử bản thân',
+            filled_by: 'patient',
+            order: 7,
+            is_required: false,
+            questions: [
+              {
+                id: 'MAN_B7_DI_UNG',
+                question_text: 'Dị ứng?',
+                question_type: 'radio',
+                allow_image: false,
+                is_required: false,
+                options: [
+                  {
+                    id: '211',
+                    option_label: 'Có',
+                    option_value: 'co',
+                    trigger_image_upload: false,
+                  },
+                ],
+              },
+              {
+                id: 'MAN_B7_PHAN_VE',
+                question_text: 'Phản vệ?',
+                question_type: 'radio',
+                allow_image: false,
+                is_required: false,
+                options: [
+                  {
+                    id: '215',
+                    option_label: 'Có',
+                    option_value: 'co',
+                    trigger_image_upload: false,
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            id: '27',
+            title: 'S. Sàng lọc ban đầu (từ app)',
+            filled_by: 'patient',
+            order: 11,
+            is_required: false,
+            questions: [
+              {
+                id: 'MAN_S2_LOAI_TON_THUONG',
+                question_text: 'Loại tổn thương',
+                question_type: 'radio',
+                allow_image: false,
+                is_required: false,
+                options: [
+                  {
+                    id: '248',
+                    option_label: 'Cả hai',
+                    option_value: 'ca_hai',
+                    trigger_image_upload: false,
+                  },
+                ],
+              },
+              {
+                id: 'MAN_S2_THOI_GIAN_TON_TAI',
+                question_text: 'Thời gian nốt sẩn',
+                question_type: 'radio',
+                allow_image: false,
+                is_required: false,
+                options: [
+                  {
+                    id: '250',
+                    option_label: '1 – 24 giờ',
+                    option_value: '1_24h',
+                    trigger_image_upload: false,
+                  },
+                ],
+              },
+              {
+                id: 'MAN_S3_SO_SANH_ANH',
+                question_text: 'So sánh ảnh',
+                question_type: 'radio',
+                allow_image: false,
+                is_required: false,
+                options: [
+                  {
+                    id: '254',
+                    option_label: 'Lan rộng',
+                    option_value: 'lan_rong',
+                    trigger_image_upload: false,
+                  },
+                ],
+              },
+              {
+                id: 'MAN_S3_THUC_AN',
+                question_text: 'Thức ăn',
+                question_type: 'text',
+                allow_image: false,
+                is_required: false,
+              },
+              {
+                id: 'MAN_S3_THUC_AN_PU',
+                question_text: 'Phản ứng thức ăn',
+                question_type: 'radio',
+                allow_image: false,
+                is_required: false,
+                options: [
+                  {
+                    id: '255',
+                    option_label: 'Có',
+                    option_value: 'co',
+                    trigger_image_upload: false,
+                  },
+                ],
+              },
+              {
+                id: 'MAN_S3_PHAN_VE',
+                question_text: 'Phản vệ',
+                question_type: 'radio',
+                allow_image: false,
+                is_required: false,
+                options: [
+                  {
+                    id: '267',
+                    option_label: 'Có',
+                    option_value: 'co',
+                    trigger_image_upload: false,
+                  },
+                ],
+              },
+              {
+                id: 'MAN_S3_BENH_NEN',
+                question_text: 'Bệnh nền',
+                question_type: 'checkbox',
+                allow_image: false,
+                is_required: false,
+                options: [
+                  {
+                    id: '269',
+                    option_label: 'Hen',
+                    option_value: 'hen',
+                    trigger_image_upload: false,
+                  },
+                  {
+                    id: '271',
+                    option_label: 'Viêm mũi',
+                    option_value: 'viemmui',
+                    trigger_image_upload: false,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      const allergyTriggers = createEmptyAllergyTriggersDraft();
+      allergyTriggers.food.suspectedAgent = 'Tôm biển';
+      allergyTriggers.food.previousSimilarReaction = 'yes';
+      allergyTriggers.hasAnaphylaxisHistory = 'yes';
+      allergyTriggers.comorbidities = ['asthma', 'allergic_rhinitis'];
+
+      const res = buildScreeningPrefillAnswers(
+        createBaseSession({
+          lesionType: 'both',
+          whealDuration: '1_24h',
+          photoComparison: {
+            outcome: 'worsening_rapidly',
+            comparedAt: '2027-01-01T00:00:00.000Z',
+          },
+          allergyTriggers,
+        }),
+        liveSectionSTemplate,
+      );
+
+      expect(res.answers.MAN_S2_LOAI_TON_THUONG?.question_option_id).toBe(
+        '248',
+      );
+      expect(res.answers.MAN_S2_THOI_GIAN_TON_TAI?.question_option_id).toBe(
+        '250',
+      );
+      expect(res.answers.MAN_S3_SO_SANH_ANH?.question_option_id).toBe('254');
+      expect(res.answers.MAN_S3_THUC_AN?.answer_text).toBe('Tôm biển');
+      expect(res.answers.MAN_S3_THUC_AN_PU?.question_option_id).toBe('255');
+      expect(res.answers.MAN_S3_PHAN_VE?.question_option_id).toBe('267');
+      expect(res.answers.MAN_S3_BENH_NEN?.answer_value).toBe(
+        JSON.stringify(['hen', 'viemmui']),
+      );
+      expect(res.answers.MAN_B7_DI_UNG).toBeUndefined();
+      expect(res.answers.MAN_B7_PHAN_VE).toBeUndefined();
     });
   });
 });

@@ -32,6 +32,7 @@ const sampleProfile: PatientProfile = {
   fullName: 'Nguyễn Văn Bệnh Nhân',
   gender: 'male',
   yearOfBirth: 1996,
+  dateOfBirth: '1996-05-15',
   career: 'Hoc sinh - Sinh vien',
   ethnic: 'Kinh',
   hamletAddress: 'Số 1 Đại Cồ Việt',
@@ -51,6 +52,7 @@ const sampleDoctorProfile: PatientProfile = {
   fullName: 'BS. Trần Minh Khoa',
   gender: 'male',
   yearOfBirth: 1985,
+  dateOfBirth: '1985-08-20',
   career: null,
   ethnic: null,
   hamletAddress: 'Số 10 Phố Huế',
@@ -198,6 +200,7 @@ describe('ProfileScreen', () => {
         career: 'Công nhân',
         gender: 'male',
         yearOfBirth: 1996,
+        dateOfBirth: '1996-05-15',
       }),
       expect.objectContaining({ previousProfile: sampleProfile }),
     );
@@ -228,6 +231,92 @@ describe('ProfileScreen', () => {
     });
     await act(async () => {
       yobInput.props.onChangeText('1850');
+    });
+
+    const saveButton = tree.root.findByProps({
+      testID: 'profile-save-button',
+      accessibilityRole: 'button',
+    });
+    await act(async () => {
+      saveButton.props.onPress();
+    });
+    await flushMicrotasks();
+
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(
+      tree.root.findAllByProps({ testID: 'profile-input-yearOfBirth-error' })
+        .length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree.unmount();
+    });
+    queryClient.clear();
+  });
+
+  it('allows saving address/career updates when backend returns legacy integer yearOfBirth only (without dateOfBirth)', async () => {
+    const legacyProfile: PatientProfile = {
+      ...sampleProfile,
+      yearOfBirth: 1996,
+      dateOfBirth: null,
+    };
+    jest
+      .spyOn(profileRepository, 'getProfile')
+      .mockResolvedValue(legacyProfile);
+    const updateSpy = jest
+      .spyOn(profileRepository, 'updateProfile')
+      .mockResolvedValue({ ...legacyProfile, career: 'Công nhân' });
+
+    const navigation = { navigate: jest.fn() };
+    const { tree, queryClient } = await renderProfileScreen(navigation);
+
+    const workerChip = tree.root.findByProps({
+      testID: 'profile-career-chip-0',
+    });
+    await act(async () => {
+      workerChip.props.onPress();
+    });
+
+    const saveButton = tree.root.findByProps({
+      testID: 'profile-save-button',
+      accessibilityRole: 'button',
+    });
+    await act(async () => {
+      saveButton.props.onPress();
+    });
+    await flushMicrotasks();
+
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    const submittedPayload = updateSpy.mock.calls[0]?.[0];
+    expect(submittedPayload?.career).toBe('Công nhân');
+    expect(submittedPayload?.yearOfBirth).toBe(1996);
+    expect(submittedPayload?.dateOfBirth).toBeUndefined();
+
+    await act(async () => {
+      tree.unmount();
+    });
+    queryClient.clear();
+  });
+
+  it('blocks submit when user replaces legacy birth year with a different 4-digit year instead of DD/MM/YYYY', async () => {
+    const legacyProfile: PatientProfile = {
+      ...sampleProfile,
+      yearOfBirth: 1996,
+      dateOfBirth: null,
+    };
+    jest
+      .spyOn(profileRepository, 'getProfile')
+      .mockResolvedValue(legacyProfile);
+    const updateSpy = jest.spyOn(profileRepository, 'updateProfile');
+
+    const navigation = { navigate: jest.fn() };
+    const { tree, queryClient } = await renderProfileScreen(navigation);
+
+    const yobInput = tree.root.findByProps({
+      testID: 'profile-input-yearOfBirth',
+    });
+    await act(async () => {
+      yobInput.props.onChangeText('1990');
     });
 
     const saveButton = tree.root.findByProps({
@@ -757,6 +846,42 @@ describe('ProfileScreen', () => {
           weightKg: 56,
         }),
       );
+    } finally {
+      await act(async () => {
+        tree.unmount();
+      });
+      queryClient.clear();
+    }
+  });
+
+  it('does not render email input field and omits email from update payload', async () => {
+    jest
+      .spyOn(profileRepository, 'getProfile')
+      .mockResolvedValue(sampleProfile);
+    const updateSpy = jest
+      .spyOn(profileRepository, 'updateProfile')
+      .mockResolvedValue(sampleProfile);
+
+    const navigation = { navigate: jest.fn() };
+    const { tree, queryClient } = await renderProfileScreen(navigation);
+
+    try {
+      expect(
+        tree.root.findAllByProps({ testID: 'profile-input-email' }).length,
+      ).toBe(0);
+
+      await act(async () => {
+        tree.root
+          .findByProps({
+            testID: 'profile-save-button',
+            accessibilityRole: 'button',
+          })
+          .props.onPress();
+      });
+      await flushMicrotasks();
+
+      expect(updateSpy).toHaveBeenCalledTimes(1);
+      expect(updateSpy.mock.calls[0][0]).not.toHaveProperty('email');
     } finally {
       await act(async () => {
         tree.unmount();

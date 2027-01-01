@@ -37,6 +37,12 @@ import { StateView } from '../../../core/ui/StateView';
 import { AvatarBadge, StatusBadge } from '../../../core/ui/V3Badges';
 import { KeyValueRow } from '../../../core/ui/V3DataDisplay';
 import { WarmCard } from '../../../core/ui/WarmCard';
+import {
+  formatBirthDateInput,
+  formatYmdToDisplayDob,
+  isValidCalendarYmd,
+  parseBirthDateInputToYmd,
+} from '../../auth/utils/authValidation';
 import { useLogoutMutation } from '../../auth/hooks/useAuthActions';
 import {
   findHisAccountHintByIdentifier,
@@ -105,13 +111,15 @@ const EMPTY_FORM_VALUES: ProfileFormValues = {
 };
 
 function profileToFormValues(profile: PatientProfile): ProfileFormValues {
+  const displayDob = formatYmdToDisplayDob(profile.dateOfBirth);
   return {
     fullName: profile.fullName ?? '',
     gender: profile.gender ?? 'other',
     yearOfBirth:
-      profile.yearOfBirth !== null && profile.yearOfBirth !== undefined
+      displayDob ||
+      (profile.yearOfBirth !== null && profile.yearOfBirth !== undefined
         ? String(profile.yearOfBirth)
-        : '',
+        : ''),
     career: profile.career ?? '',
     ethnic: profile.ethnic ?? '',
     hamletAddress: profile.hamletAddress ?? '',
@@ -133,12 +141,20 @@ function formValuesToPayload(
     branchName?: string | null;
   },
 ): UpdateProfilePayload {
-  const trimmedYob = values.yearOfBirth.trim();
+  const trimmedDobInput = values.yearOfBirth.trim();
+  const parsedYmd = parseBirthDateInputToYmd(trimmedDobInput);
+  const validDob = isValidCalendarYmd(parsedYmd) ? parsedYmd : null;
+  const parsedYear = validDob
+    ? Number(validDob.slice(0, 4))
+    : /^\d{4}$/.test(trimmedDobInput)
+    ? Number(trimmedDobInput)
+    : null;
   if (options?.isDoctor) {
     return {
       fullName: values.fullName.trim(),
       gender: values.gender,
-      yearOfBirth: trimmedYob.length > 0 ? Number(trimmedYob) : null,
+      yearOfBirth: parsedYear,
+      ...(validDob ? { dateOfBirth: validDob } : {}),
       hamletAddress: values.hamletAddress.trim() || null,
       communeAddress: values.communeAddress.trim() || null,
       cityAddress: values.cityAddress.trim() || null,
@@ -149,7 +165,8 @@ function formValuesToPayload(
   return {
     fullName: values.fullName.trim(),
     gender: values.gender,
-    yearOfBirth: trimmedYob.length > 0 ? Number(trimmedYob) : null,
+    yearOfBirth: parsedYear,
+    ...(validDob ? { dateOfBirth: validDob } : {}),
     career: values.career.trim() || null,
     ethnic: values.ethnic.trim() || null,
     hamletAddress: values.hamletAddress.trim() || null,
@@ -217,7 +234,19 @@ export function ProfileScreen({
 
   const patientUserId = !isDoctor ? sessionUser?.id?.trim() ?? '' : '';
 
-  const schema = useMemo(() => createProfileFormSchema(), []);
+  const profileQuery = useQuery({
+    queryKey: PROFILE_QUERY_KEY,
+    queryFn: () => getProfile(),
+  });
+
+  const allowLegacyBirthYear = profileQuery.data?.dateOfBirth
+    ? null
+    : profileQuery.data?.yearOfBirth ?? null;
+
+  const schema = useMemo(
+    () => createProfileFormSchema(undefined, { allowLegacyBirthYear }),
+    [allowLegacyBirthYear],
+  );
 
   const {
     control,
@@ -232,11 +261,6 @@ export function ProfileScreen({
   });
 
   const watchedCareer = watch('career');
-
-  const profileQuery = useQuery({
-    queryKey: PROFILE_QUERY_KEY,
-    queryFn: () => getProfile(),
-  });
 
   const branchesQuery = useQuery({
     queryKey: BRANCHES_QUERY_KEY,
@@ -682,11 +706,12 @@ export function ProfileScreen({
               <>
                 <KeyValueRow
                   testID="profile-summary-branch-row"
-                  label="Năm sinh"
+                  label="Ngày sinh"
                   value={
-                    profileQuery.data?.yearOfBirth
+                    formatYmdToDisplayDob(profileQuery.data?.dateOfBirth) ||
+                    (profileQuery.data?.yearOfBirth
                       ? String(profileQuery.data.yearOfBirth)
-                      : 'Chưa cập nhật'
+                      : 'Chưa cập nhật')
                   }
                 />
                 <KeyValueRow
@@ -902,11 +927,12 @@ export function ProfileScreen({
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormField
                   testID="profile-input-yearOfBirth"
-                  label="Năm sinh"
-                  keyboardType="number-pad"
-                  maxLength={4}
+                  label="Ngày sinh"
+                  placeholder="DD/MM/YYYY"
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={10}
                   value={value}
-                  onChangeText={onChange}
+                  onChangeText={text => onChange(formatBirthDateInput(text))}
                   onBlur={onBlur}
                   errorMessage={errors.yearOfBirth?.message}
                 />

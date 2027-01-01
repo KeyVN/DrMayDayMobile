@@ -13,6 +13,8 @@ import type {
   Uas7ScoreLevel,
 } from '../../../contracts/uas7.contract';
 import type { Uas7StackParamList } from '../../../core/navigation/routeTypes';
+import { useSessionStore } from '../../../core/session/sessionStore';
+import { getMedicalMmkv } from '../../../core/storage/mmkvStorage';
 import { useNetworkStatus } from '../../../core/storage/QueryPersistProvider';
 import {
   DatePickerField,
@@ -58,8 +60,7 @@ interface ScoreRowOption {
 }
 
 /**
- * Slide 16 (PL-A) wheal rows mapped to `iss7` (preserving existing repository
- * and `Uas7HistoryScreen` field semantics where `hss7` = ngứa, `iss7` = sẩn phù).
+ * Slide 16 (PL-A) wheal rows mapped to `hss7` (`hss_score` = Hive Severity Score / sẩn phù).
  */
 const WHEAL_ROW_OPTIONS: readonly ScoreRowOption[] = [
   { value: 0, label: 'Không có', scoreLabel: '0đ' },
@@ -69,7 +70,7 @@ const WHEAL_ROW_OPTIONS: readonly ScoreRowOption[] = [
 ];
 
 /**
- * Slide 9 (B.2) itch rows mapped to `hss7`.
+ * Slide 9 (B.2) itch rows mapped to `iss7` (`iss_score` = Itch Severity Score / ngứa).
  */
 const ITCH_ROW_OPTIONS: readonly ScoreRowOption[] = [
   { value: 0, label: 'Không ngứa', scoreLabel: '0đ' },
@@ -159,6 +160,54 @@ function ScoreRowSelector({
   );
 }
 
+const UAS7_LOCAL_NOTES_KEY_PREFIX = 'uas7-local-notes:';
+
+function loadLocalUas7Notes(userId: string): Record<string, string | null> {
+  if (!userId) {
+    return {};
+  }
+  try {
+    const raw = getMedicalMmkv().getString(
+      `${UAS7_LOCAL_NOTES_KEY_PREFIX}${userId}`,
+    );
+    if (!raw) {
+      return {};
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const result: Record<string, string | null> = {};
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof v === 'string' || v === null) {
+          result[k] = v;
+        }
+      }
+      return result;
+    }
+  } catch {
+    // Ignore corrupted local note cache
+  }
+  return {};
+}
+
+function persistLocalUas7Note(
+  userId: string,
+  scoreDate: string,
+  noteValue: string | null,
+): Record<string, string | null> {
+  const next = { ...loadLocalUas7Notes(userId), [scoreDate]: noteValue };
+  if (userId) {
+    try {
+      getMedicalMmkv().set(
+        `${UAS7_LOCAL_NOTES_KEY_PREFIX}${userId}`,
+        JSON.stringify(next),
+      );
+    } catch {
+      // Best-effort encrypted local cache fallback
+    }
+  }
+  return next;
+}
+
 /**
  * Slide 16 (PL-A) & Slide 9 (B.2): Teal-toned 7-day UAS7 daily diary screen
  * preserving full `uas7Repository` API, duplicate 1005/409 handling, edit mode,
@@ -172,12 +221,18 @@ export function Uas7DailyScoreScreen({
 }: Uas7DailyScoreNavProps): React.JSX.Element {
   const queryClient = useQueryClient();
   const { isOffline } = useNetworkStatus();
+  const sessionUserId = useSessionStore(
+    state => state.user?.personId?.trim() || state.user?.id?.trim() || '',
+  );
   const todayLocal = useMemo(() => formatLocalScoreDate(new Date()), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayLocal);
 
   const [hss7, setHss7] = useState<Uas7ScoreLevel>(0);
   const [iss7, setIss7] = useState<Uas7ScoreLevel>(0);
   const [note, setNote] = useState('');
+  const [localNotesByDate, setLocalNotesByDate] = useState<
+    Record<string, string | null>
+  >(() => loadLocalUas7Notes(sessionUserId));
   const [duplicateLocked, setDuplicateLocked] = useState(false);
   const [lastSubmittedTodayEntry, setLastSubmittedTodayEntry] =
     useState<Uas7HistoryEntry | null>(null);
@@ -248,6 +303,8 @@ export function Uas7DailyScoreScreen({
     enabled: Boolean(activeCycleId),
   });
 
+  const isTodaySelected = selectedDate === todayLocal;
+
   const todayEntry = useMemo(
     () =>
       historyQuery.data?.find(entry => entry.score_date === selectedDate) ??
@@ -257,20 +314,43 @@ export function Uas7DailyScoreScreen({
     [historyQuery.data, lastSubmittedTodayEntry, selectedDate],
   );
 
+  const editableScoreId =
+    todayEntry?.id?.trim() ||
+    (isTodaySelected
+      ? eligibilityQuery.data?.today_score_id?.trim() ?? ''
+      : '');
+
+  const resolvedStoredNote =
+    todayEntry?.note !== undefined && todayEntry?.note !== null
+      ? todayEntry.note
+      : Object.prototype.hasOwnProperty.call(localNotesByDate, selectedDate)
+      ? localNotesByDate[selectedDate] ?? ''
+      : '';
+
   useEffect(() => {
-    if (todayEntry && !isEditingToday) {
-      setHss7(todayEntry.hss7);
-      setIss7(todayEntry.iss7);
-      setNote(todayEntry.note ?? '');
+    if ((todayEntry || editableScoreId) && !isEditingToday) {
+      if (todayEntry) {
+        setHss7(todayEntry.hss7);
+        setIss7(todayEntry.iss7);
+      }
+      setNote(resolvedStoredNote);
     }
-  }, [todayEntry, isEditingToday]);
+  }, [todayEntry, editableScoreId, isEditingToday, resolvedStoredNote]);
 
   const alreadySubmittedToday = useMemo(
     () =>
       duplicateLocked ||
       Boolean(todayEntry) ||
+      Boolean(isTodaySelected && eligibilityQuery.data?.scored_today) ||
       hasSubmittedForDate(historyQuery.data ?? [], selectedDate),
-    [duplicateLocked, historyQuery.data, selectedDate, todayEntry],
+    [
+      duplicateLocked,
+      eligibilityQuery.data?.scored_today,
+      historyQuery.data,
+      isTodaySelected,
+      selectedDate,
+      todayEntry,
+    ],
   );
 
   const handleSelectedDateChange = (nextDate: string) => {
@@ -286,7 +366,11 @@ export function Uas7DailyScoreScreen({
     if (existingForDate) {
       setHss7(existingForDate.hss7);
       setIss7(existingForDate.iss7);
-      setNote(existingForDate.note ?? '');
+      const nextNote =
+        existingForDate.note !== undefined && existingForDate.note !== null
+          ? existingForDate.note
+          : localNotesByDate[nextDate] ?? '';
+      setNote(nextNote);
     } else {
       setHss7(0);
       setIss7(0);
@@ -310,10 +394,20 @@ export function Uas7DailyScoreScreen({
         },
       ),
     onSuccess: async created => {
+      const trimmedNote = note.trim().length > 0 ? note.trim() : null;
       setErrorMessage(null);
       setSuccessMode('create');
       setDuplicateLocked(true);
-      setLastSubmittedTodayEntry(created);
+      const nextNotes = persistLocalUas7Note(
+        sessionUserId,
+        selectedDate,
+        trimmedNote,
+      );
+      setLocalNotesByDate(nextNotes);
+      setLastSubmittedTodayEntry({
+        ...created,
+        note: created.note ?? trimmedNote,
+      });
       await queryClient.invalidateQueries({
         queryKey: UAS7_QUERY_KEYS.all,
         refetchType: 'all',
@@ -342,16 +436,29 @@ export function Uas7DailyScoreScreen({
   });
 
   const updateMutation = useMutation({
-    mutationFn: () =>
-      updateUas7DailyScore(todayEntry?.id ?? '', { hss7, iss7 }, { useMock }),
+    mutationFn: () => {
+      const trimmedNote = note.trim().length > 0 ? note.trim() : null;
+      return updateUas7DailyScore(
+        editableScoreId,
+        { hss7, iss7, note: trimmedNote },
+        { useMock },
+      );
+    },
     onSuccess: async updated => {
+      const trimmedNote = note.trim().length > 0 ? note.trim() : null;
       setIsEditingToday(false);
       setErrorMessage(null);
       setSuccessMode('update');
-      setLastSubmittedTodayEntry(prev => ({
+      const nextNotes = persistLocalUas7Note(
+        sessionUserId,
+        selectedDate,
+        trimmedNote,
+      );
+      setLocalNotesByDate(nextNotes);
+      setLastSubmittedTodayEntry({
         ...updated,
-        note: todayEntry?.note ?? prev?.note ?? null,
-      }));
+        note: updated.note ?? trimmedNote,
+      });
       await queryClient.invalidateQueries({
         queryKey: UAS7_QUERY_KEYS.all,
         refetchType: 'all',
@@ -499,11 +606,9 @@ export function Uas7DailyScoreScreen({
     : isOffline || alreadySubmittedToday || submitMutation.isPending;
   const isNoteEditable =
     !isOffline &&
-    !alreadySubmittedToday &&
-    !isEditingToday &&
-    !submitMutation.isPending;
+    ((!alreadySubmittedToday && !submitMutation.isPending) ||
+      (isEditingToday && !updateMutation.isPending));
 
-  const isTodaySelected = selectedDate === todayLocal;
   const formattedSelectedDate = formatDisplayDate(selectedDate);
   const weekdayShort = getVietnameseWeekdayShort(selectedDate);
 
@@ -516,7 +621,7 @@ export function Uas7DailyScoreScreen({
     : `Lưu ngày ${formattedSelectedDate}`;
 
   const isPrimaryDisabled = isEditingToday
-    ? isOffline || updateMutation.isPending || !todayEntry?.id
+    ? isOffline || updateMutation.isPending || !editableScoreId
     : isOffline || alreadySubmittedToday || submitMutation.isPending;
 
   const handlePrimaryPress = () => {
@@ -694,10 +799,10 @@ export function Uas7DailyScoreScreen({
         <ScoreRowSelector
           title="Hôm nay bạn có bao nhiêu sẩn phù?"
           options={WHEAL_ROW_OPTIONS}
-          selected={iss7}
-          onSelect={setIss7}
+          selected={hss7}
+          onSelect={setHss7}
           disabled={isScoreSelectorDisabled}
-          testIdPrefix="uas7-iss7-option"
+          testIdPrefix="uas7-hss7-option"
         />
 
         <SlideNoteCallout
@@ -709,10 +814,10 @@ export function Uas7DailyScoreScreen({
         <ScoreRowSelector
           title="Mức độ ngứa hôm nay"
           options={ITCH_ROW_OPTIONS}
-          selected={hss7}
-          onSelect={setHss7}
+          selected={iss7}
+          onSelect={setIss7}
           disabled={isScoreSelectorDisabled}
-          testIdPrefix="uas7-hss7-option"
+          testIdPrefix="uas7-iss7-option"
         />
 
         <FormField
@@ -721,11 +826,6 @@ export function Uas7DailyScoreScreen({
           value={note}
           onChangeText={setNote}
           editable={isNoteEditable}
-          helperText={
-            isEditingToday
-              ? 'Ghi chú giữ nguyên khi chỉnh sửa điểm trong ngày.'
-              : undefined
-          }
           multiline
         />
 
@@ -736,13 +836,13 @@ export function Uas7DailyScoreScreen({
             accessibilityState={{
               disabled:
                 isOffline ||
-                !todayEntry?.id ||
+                !editableScoreId ||
                 submitMutation.isPending ||
                 updateMutation.isPending,
             }}
             disabled={
               isOffline ||
-              !todayEntry?.id ||
+              !editableScoreId ||
               submitMutation.isPending ||
               updateMutation.isPending
             }
@@ -750,16 +850,16 @@ export function Uas7DailyScoreScreen({
               if (todayEntry) {
                 setHss7(todayEntry.hss7);
                 setIss7(todayEntry.iss7);
-                setNote(todayEntry.note ?? '');
               }
+              setNote(resolvedStoredNote);
               setErrorMessage(null);
               setSuccessMode(null);
               setIsEditingToday(true);
             }}
             style={({ pressed }) => [
               styles.secondaryActionButton,
-              isOffline || !todayEntry?.id ? styles.disabled : null,
-              pressed && !isOffline && todayEntry?.id ? styles.pressed : null,
+              isOffline || !editableScoreId ? styles.disabled : null,
+              pressed && !isOffline && editableScoreId ? styles.pressed : null,
             ]}
           >
             <Text style={styles.secondaryActionText}>
@@ -780,8 +880,8 @@ export function Uas7DailyScoreScreen({
               if (todayEntry) {
                 setHss7(todayEntry.hss7);
                 setIss7(todayEntry.iss7);
-                setNote(todayEntry.note ?? '');
               }
+              setNote(resolvedStoredNote);
               setIsEditingToday(false);
               setErrorMessage(null);
             }}

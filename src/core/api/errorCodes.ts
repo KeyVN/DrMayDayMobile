@@ -140,6 +140,37 @@ function resolveLocalizedMessage(
   };
 }
 
+const PASSWORD_FIELD_NAMES = new Set([
+  'password',
+  'new_password',
+  'confirm_password',
+  'current_password',
+]);
+
+const PASSWORD_LENGTH_REASONS = new Set([
+  'too_long',
+  'too_short',
+  'size',
+  'invalid_length',
+  'length',
+]);
+
+const PASSWORD_REQUIRED_REASONS = new Set(['required', 'not_blank', 'blank']);
+
+function localizeFieldError(field: string, reason: string): string | undefined {
+  const normField = field.trim().toLowerCase();
+  const normReason = reason.trim().toLowerCase();
+  if (PASSWORD_FIELD_NAMES.has(normField)) {
+    if (PASSWORD_LENGTH_REASONS.has(normReason)) {
+      return 'Mật khẩu phải có từ 8 đến 72 ký tự';
+    }
+    if (PASSWORD_REQUIRED_REASONS.has(normReason)) {
+      return 'Vui lòng nhập mật khẩu';
+    }
+  }
+  return undefined;
+}
+
 function extractErrorItemText(item: unknown): string | undefined {
   if (typeof item === 'string') {
     const trimmed = item.trim();
@@ -156,7 +187,9 @@ function extractErrorItemText(item: unknown): string | undefined {
   );
   const trimmedReason = reason?.trim();
   if (field && trimmedReason) {
-    return `${field}: ${trimmedReason}`;
+    return (
+      localizeFieldError(field, trimmedReason) ?? `${field}: ${trimmedReason}`
+    );
   }
   return trimmedReason || field || undefined;
 }
@@ -192,7 +225,11 @@ function formatValidationDetails(details: unknown): string | undefined {
       if (typeof rawValue === 'string') {
         const trimmed = rawValue.trim();
         if (trimmed) {
-          pushUnique(field ? `${field}: ${trimmed}` : trimmed);
+          pushUnique(
+            field
+              ? localizeFieldError(field, trimmed) ?? `${field}: ${trimmed}`
+              : trimmed,
+          );
         }
       } else if (Array.isArray(rawValue)) {
         const reasons = rawValue
@@ -201,8 +238,17 @@ function formatValidationDetails(details: unknown): string | undefined {
           )
           .map(v => v.trim());
         if (reasons.length > 0) {
-          const joined = reasons.join(', ');
-          pushUnique(field ? `${field}: ${joined}` : joined);
+          const joined = reasons
+            .map(reason =>
+              field ? localizeFieldError(field, reason) ?? reason : reason,
+            )
+            .join(', ');
+          const hasOnlyLocalized =
+            field &&
+            reasons.every(reason => Boolean(localizeFieldError(field, reason)));
+          pushUnique(
+            field && !hasOnlyLocalized ? `${field}: ${joined}` : joined,
+          );
         }
       }
     }

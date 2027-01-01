@@ -1230,4 +1230,93 @@ describe('DynamicFormWizard (AC1 - AC5)', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
     await view.unmount();
   });
+
+  it('Bug 5: omits redundant S. Sàng lọc ban đầu (từ app) step for patients while preserving its prefilled answers on submit', async () => {
+    const onSubmit = jest.fn();
+    const templateWithSectionS: Template = {
+      id: 'MAN_TU_KHAI',
+      name: 'Mày đay mạn tính',
+      sections: [
+        {
+          id: '17',
+          title: 'B.1 Chẩn đoán trước khi đến khám',
+          order: 1,
+          filled_by: 'patient',
+          is_required: false,
+          questions: [
+            {
+              id: 'MAN_B1_TUYEN_TRUOC',
+              section_id: '17',
+              question_text: 'Chẩn đoán tuyến trước',
+              question_type: 'text',
+              is_required: false,
+              allow_image: false,
+              order: 1,
+              options: [],
+            },
+          ],
+        },
+        {
+          id: '27',
+          title: 'S. Sàng lọc ban đầu (từ app)',
+          order: 2,
+          filled_by: 'patient',
+          is_required: false,
+          questions: [
+            {
+              id: 'MAN_S2_LOAI_TON_THUONG',
+              section_id: '27',
+              question_text: 'Loại tổn thương',
+              question_type: 'radio',
+              is_required: false,
+              allow_image: false,
+              order: 1,
+              options: [
+                {
+                  id: '248',
+                  option_label: 'Cả hai',
+                  option_value: 'ca_hai',
+                  trigger_image_upload: false,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const view = await renderWizard({
+      template: templateWithSectionS,
+      role: 'patient',
+      initialDraft: {
+        currentStep: 0,
+        answers: {
+          MAN_S2_LOAI_TON_THUONG: {
+            question_id: 'MAN_S2_LOAI_TON_THUONG',
+            question_option_id: '248',
+            answer_value: 'ca_hai',
+            answer_text: 'ca_hai',
+          },
+        },
+      },
+      onSubmit,
+    });
+
+    // B.1 is immediately the final step (no S. step 2/2)
+    expect(view.queryByTestId('dynamic-form-next-btn')).toBeNull();
+    expect(view.getByTestId('dynamic-form-submit-btn')).toBeTruthy();
+
+    await fireEvent.press(view.getByTestId('dynamic-form-submit-btn'));
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+    // Bug 3.2: answers belonging to the hidden redundant S. section must NOT be submitted
+    const submitted = onSubmit.mock.calls[0][0] as Array<{
+      question_id: string;
+    }>;
+    expect(
+      submitted.some(item => item.question_id === 'MAN_S2_LOAI_TON_THUONG'),
+    ).toBe(false);
+    await view.unmount();
+  });
 });

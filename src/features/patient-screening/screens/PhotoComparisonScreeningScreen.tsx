@@ -179,12 +179,29 @@ export function PhotoComparisonScreeningScreen({
     };
   }, [isOffline]);
 
-  const uploadParams = useMemo(
+  const draftLesionType = useMemo(() => {
+    if (!userId) {
+      return null;
+    }
+    return loadScreeningDraft(userId)?.lesionType ?? null;
+  }, [userId]);
+
+  const effectiveUploadParams = useMemo(
     () => ({
       ...UPLOAD_PARAMS,
+      category: draftLesionType === 'angioedema' ? 'phu_mach' : 'lesion',
+      purpose_category:
+        draftLesionType === 'angioedema' ? 'phu_mach' : 'lesion_photo',
+    }),
+    [draftLesionType],
+  );
+
+  const uploadParams = useMemo(
+    () => ({
+      ...effectiveUploadParams,
       ...(activeRecordId ? { record_id: activeRecordId } : {}),
     }),
-    [activeRecordId],
+    [activeRecordId, effectiveUploadParams],
   );
 
   useEffect(() => {
@@ -311,10 +328,10 @@ export function PhotoComparisonScreeningScreen({
         fileName: asset.fileName ?? `lesion-${Date.now()}.jpg`,
         mimeType: asset.type ?? 'image/jpeg',
         sizeBytes: asset.fileSize ?? 0,
-        params: { ...UPLOAD_PARAMS },
+        params: { ...effectiveUploadParams },
       });
     },
-    [],
+    [effectiveUploadParams],
   );
 
   const handleLocalCameraPick = useCallback(async () => {

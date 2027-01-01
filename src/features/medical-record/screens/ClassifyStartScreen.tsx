@@ -436,10 +436,23 @@ export function ClassifyStartScreen({
             templateId: result.template_id,
             branchType,
             lesionType: selectedLesion,
+            whealDuration,
           });
         } catch {
           // Best-effort draft persistence; route params still carry templateId & branchType.
         }
+      }
+      if (selectedLesion === 'angioedema' && photos.length > 0) {
+        photos.forEach(entry => {
+          registerPendingLocalUpload({
+            ...entry,
+            params: {
+              ...STEP2_UPLOAD_PARAMS,
+              category: 'phu_mach',
+              purpose_category: 'phu_mach',
+            },
+          });
+        });
       }
       navigation.navigate('PhotoComparisonScreening', {
         templateId: result.template_id,
@@ -503,9 +516,17 @@ export function ClassifyStartScreen({
           mimeType,
           sizeBytes: file.sizeBytes ?? 0,
         };
+        const uploadParams =
+          selectedLesion === 'angioedema'
+            ? {
+                ...STEP2_UPLOAD_PARAMS,
+                category: 'phu_mach',
+                purpose_category: 'phu_mach',
+              }
+            : { ...STEP2_UPLOAD_PARAMS };
         registerPendingLocalUpload({
           ...initialEntry,
-          params: { ...STEP2_UPLOAD_PARAMS },
+          params: uploadParams,
         });
         setPhotos(prev => [...prev, initialEntry]);
 
@@ -522,7 +543,7 @@ export function ClassifyStartScreen({
               };
               registerPendingLocalUpload({
                 ...updatedEntry,
-                params: { ...STEP2_UPLOAD_PARAMS },
+                params: uploadParams,
               });
               setPhotos(prev =>
                 prev.map(item =>
@@ -536,7 +557,7 @@ export function ClassifyStartScreen({
           });
       });
     },
-    [photos.length],
+    [photos.length, selectedLesion],
   );
 
   const handleCaptureCamera = useCallback(async () => {

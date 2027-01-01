@@ -224,7 +224,11 @@ describe('Uas7DailyScoreScreen', () => {
     const noteInputInEdit = tree.root.findByProps({
       testID: 'uas7-note-input',
     });
-    expect(noteInputInEdit.props.editable).toBe(false);
+    expect(noteInputInEdit.props.editable).toBe(true);
+
+    await act(async () => {
+      noteInputInEdit.props.onChangeText('Đã cập nhật ghi chú mới');
+    });
 
     const hss3 = tree.root.findByProps({
       testID: 'uas7-hss7-option-3',
@@ -265,6 +269,9 @@ describe('Uas7DailyScoreScreen', () => {
       'Đã cập nhật điểm UAS7 hôm nay thành công.',
     );
     expect(collectText(tree)).toContain('5/6');
+    expect(
+      tree.root.findByProps({ testID: 'uas7-note-input' }).props.value,
+    ).toBe('Đã cập nhật ghi chú mới');
 
     await act(async () => {
       tree.unmount();

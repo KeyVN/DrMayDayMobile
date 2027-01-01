@@ -661,5 +661,25 @@ describe('errorCodes', () => {
       );
       expect(normalized.isAuthExpired).toBe(false);
     });
+
+    it('Bug 2: localizes raw password: too_long / too_short validation codes into Vietnamese', () => {
+      const normalized = normalizeApiError({
+        response: {
+          status: 400,
+          data: {
+            code: '1001',
+            message: 'Request contains invalid fields',
+            data: {
+              field_errors: [{ field: 'password', reason: 'too_long' }],
+            },
+          },
+        },
+      });
+      expect(normalized.code).toBe('1001');
+      expect(normalized.message).toContain(
+        'Mật khẩu phải có từ 8 đến 72 ký tự',
+      );
+      expect(normalized.message).not.toContain('too_long');
+    });
   });
 });

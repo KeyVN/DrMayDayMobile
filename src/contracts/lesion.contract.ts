@@ -140,6 +140,7 @@ export interface LesionPhoto {
 }
 
 export interface LesionPhotoCreatePayload {
+  episode_id?: string;
   location_id: string;
   attachment_id: string;
   milestone: LesionMilestone;
@@ -149,6 +150,7 @@ export interface LesionPhotoCreatePayload {
   burn_score: number;
   hives_count?: number | null;
   local_auas?: number | null;
+  photo_url?: string | null;
   annotated_url?: string | null;
 }
 

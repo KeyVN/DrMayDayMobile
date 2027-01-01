@@ -438,9 +438,12 @@ export function MedicationListField({
             !medicalRecordId?.trim() && !isMockEnabled('media')
           }
           uploadParams={{
+            record_id: medicalRecordId?.trim() || undefined,
             medical_record_id: medicalRecordId?.trim() || undefined,
             question_id: effectivePhotoQuestionId,
             category: 'medication_package',
+            purpose_category: 'medication_package',
+            file_description: `question:${effectivePhotoQuestionId}`,
           }}
           onAttachmentsChange={onAttachmentsChange}
         />

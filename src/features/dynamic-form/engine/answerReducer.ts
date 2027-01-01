@@ -13,6 +13,7 @@ import {
   filterVisibleSections,
   getVisibleQuestionIds,
   type DynamicFormRole,
+  type FilterVisibleSectionsOptions,
 } from './visibilityEngine';
 
 export interface DynamicFormState {
@@ -313,11 +314,13 @@ export function stripHiddenAnswers(
   template: Template,
   role: DynamicFormRole,
   answersMap: Record<string, DynamicFormAnswerValue>,
+  options?: FilterVisibleSectionsOptions,
 ): DynamicFormAnswerValue[] {
   const visibleSections = filterVisibleSections(
     template.sections,
     role,
     answersMap,
+    options,
   );
   const visibleIds = getVisibleQuestionIds(visibleSections, answersMap);
 

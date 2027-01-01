@@ -82,6 +82,7 @@ export interface RawUas7DailyScoreResponse {
   daily_uas_score?: string | number | null;
   medication_adherence_status?: string | number | null;
   daily_status?: string | number | null;
+  note?: string | null;
   created_at?: string | null;
   updated_at?: string | number | null;
 }
@@ -337,6 +338,7 @@ export async function mockUpdateUas7DailyScore(
     hss_score: String(payload.hss7),
     iss_score: String(payload.iss7),
     total_score: String(dailyTotal),
+    ...(payload.note !== undefined ? { note: payload.note } : {}),
     ...(payload.medication_adherence_status !== undefined
       ? {
           medication_adherence_status: payload.medication_adherence_status,
@@ -366,6 +368,7 @@ export async function mockUpdateUas7DailyScore(
       total_score: String(dailyTotal),
       daily_uas_score: String(dailyTotal),
       daily_status: updatedEntry.daily_status ?? 'HOP_LE',
+      note: updatedEntry.note ?? null,
       medication_adherence_status:
         updatedEntry.medication_adherence_status ?? null,
       updated_at: updatedAt,
@@ -496,7 +499,9 @@ export async function mockGetUas7CycleDetail(
   }
 
   const logs = mockHistoryState
-    .filter(entry => String(entry.cycle_id ?? DEFAULT_MOCK_CYCLE_ID) === cycleId)
+    .filter(
+      entry => String(entry.cycle_id ?? DEFAULT_MOCK_CYCLE_ID) === cycleId,
+    )
     .map(toRawScoreResponse);
 
   return {

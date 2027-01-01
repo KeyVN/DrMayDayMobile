@@ -48,7 +48,12 @@ import {
   findHisAccountHint,
   saveHisAccountHint,
 } from '../storage/hisAccountHintStore';
+import { updateProfile } from '../../profile/api/profileRepository';
+import type { PatientProfile } from '../../../contracts/profile.contract';
 import {
+  formatBirthDateInput,
+  parseBirthDateInputToYmd,
+  PASSWORD_RULE_HINT,
   signupFormSchema,
   type SignupFormValues,
 } from '../utils/authValidation';
@@ -68,11 +73,7 @@ const GENDER_OPTIONS: ReadonlyArray<{
 ];
 
 function normalizeBirthInputToDob(raw: string): string {
-  const trimmed = raw.trim();
-  if (/^\d{4}$/.test(trimmed)) {
-    return `${trimmed}-01-01`;
-  }
-  return trimmed;
+  return parseBirthDateInputToYmd(raw);
 }
 
 export function SignupScreen({
@@ -158,7 +159,6 @@ export function SignupScreen({
     defaultValues: {
       full_name: '',
       phone: '',
-      email: '',
       date_of_birth: '',
       gender: 'Nữ',
       password: '',
@@ -219,7 +219,6 @@ export function SignupScreen({
       const session = await signupMutation.mutateAsync({
         full_name: values.full_name.trim(),
         phone: values.phone.trim(),
-        email: values.email?.trim() || undefined,
         date_of_birth: values.date_of_birth?.trim() || undefined,
         gender: values.gender,
         ...(normalizedHisCode.length > 0
@@ -246,6 +245,23 @@ export function SignupScreen({
           resolvedUserId,
           values.phone.trim(),
         );
+      }
+      if (career) {
+        try {
+          const personId =
+            session?.user?.personId ??
+            useSessionStore.getState().user?.personId;
+          await updateProfile(
+            { career },
+            {
+              previousProfile: personId
+                ? ({ id: personId } as PatientProfile)
+                : undefined,
+            },
+          );
+        } catch {
+          // Best-effort sync; career is still cached locally.
+        }
       }
     } catch (error) {
       clearPatientLocalBiometrics(PENDING_PATIENT_BIOMETRICS_USER_ID);
@@ -410,16 +426,17 @@ export function SignupScreen({
                     name="date_of_birth"
                     render={({ field: { onChange, onBlur } }) => (
                       <View style={styles.halfCol}>
-                        <Text style={styles.uppercaseLabel}>NĂM SINH</Text>
+                        <Text style={styles.uppercaseLabel}>NGÀY SINH</Text>
                         <TextInput
                           testID="signup-dob-input"
                           value={birthInputText}
                           onChangeText={text => {
-                            setBirthInputText(text);
-                            onChange(normalizeBirthInputToDob(text));
+                            const formatted = formatBirthDateInput(text);
+                            setBirthInputText(formatted);
+                            onChange(normalizeBirthInputToDob(formatted));
                           }}
                           onBlur={onBlur}
-                          placeholder="1991"
+                          placeholder="DD/MM/YYYY"
                           placeholderTextColor={SLIDE_COLORS.textDisabled}
                           keyboardType="numbers-and-punctuation"
                           maxLength={10}
@@ -662,37 +679,6 @@ export function SignupScreen({
 
                 <Controller
                   control={control}
-                  name="email"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <View style={styles.fieldBlock}>
-                      <Text style={styles.uppercaseLabel}>
-                        EMAIL (TÙY CHỌN)
-                      </Text>
-                      <TextInput
-                        testID="signup-email-input"
-                        value={value ?? ''}
-                        onChangeText={onChange}
-                        onBlur={onBlur}
-                        placeholder="Nhập email"
-                        placeholderTextColor={SLIDE_COLORS.textDisabled}
-                        autoCapitalize="none"
-                        keyboardType="email-address"
-                        style={[
-                          styles.input,
-                          errors.email ? styles.inputError : null,
-                        ]}
-                      />
-                      {errors.email?.message ? (
-                        <Text style={styles.errorText}>
-                          {errors.email.message}
-                        </Text>
-                      ) : null}
-                    </View>
-                  )}
-                />
-
-                <Controller
-                  control={control}
                   name="password"
                   render={({ field: { onChange, onBlur, value } }) => (
                     <View style={styles.fieldBlock}>
@@ -715,7 +701,7 @@ export function SignupScreen({
                             }, 120);
                           }}
                           onBlur={onBlur}
-                          placeholder="Tối thiểu 6 ký tự"
+                          placeholder="Từ 8 đến 72 ký tự"
                           placeholderTextColor={SLIDE_COLORS.textDisabled}
                           secureTextEntry={!showPassword}
                           autoCapitalize="none"
@@ -738,6 +724,12 @@ export function SignupScreen({
                           />
                         </Pressable>
                       </View>
+                      <Text
+                        testID="signup-password-rule-hint"
+                        style={styles.helperText}
+                      >
+                        {PASSWORD_RULE_HINT}
+                      </Text>
                       {errors.password?.message ? (
                         <Text style={styles.errorText}>
                           {errors.password.message}

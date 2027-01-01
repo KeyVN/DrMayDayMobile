@@ -170,14 +170,28 @@ export function normalizeAuthRole(
   return normalizeUserRole(rawRole);
 }
 
+export function normalizeBackendPhoneNumber(raw?: string | null): string {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) {
+    return '';
+  }
+  const compact = trimmed.replace(/\s+/g, '');
+  const intlMatch = /^\+84(\d{9})$/.exec(compact);
+  if (intlMatch) {
+    return `0${intlMatch[1]}`;
+  }
+  return compact;
+}
+
 export function mapLoginRequestToBackendPayload(
   dto: LoginRequestDto | LoginRequest,
 ): BackendLoginPayload {
-  const loginIdentifier =
+  const rawIdentifier =
     ('login_identifier' in dto ? dto.login_identifier?.trim() : undefined) ||
     ('phone' in dto ? dto.phone?.trim() : undefined) ||
     ('email' in dto ? dto.email?.trim() : undefined) ||
     '';
+  const loginIdentifier = normalizeBackendPhoneNumber(rawIdentifier);
 
   return {
     login_identifier: loginIdentifier,
@@ -188,14 +202,16 @@ export function mapLoginRequestToBackendPayload(
 export function mapRegisterRequestToBackendPayload(
   dto: RegisterPatientRequest | SignupRequestDto,
 ): RegisterPatientRequest {
-  const phoneNumber = (
-    dto.phone_number ?? ('phone' in dto ? dto.phone : '')
-  ).trim();
+  const rawPhone = dto.phone_number ?? ('phone' in dto ? dto.phone : '');
+  const phoneNumber = normalizeBackendPhoneNumber(rawPhone);
   const cleanEmail =
     'email' in dto && typeof dto.email === 'string'
       ? dto.email.trim()
       : undefined;
-  const username = dto.username?.trim() || cleanEmail || phoneNumber;
+  const rawUsername = dto.username?.trim();
+  const username = rawUsername
+    ? normalizeBackendPhoneNumber(rawUsername)
+    : cleanEmail || phoneNumber;
 
   const payload: RegisterPatientRequest = {
     full_name: dto.full_name.trim(),
@@ -227,8 +243,6 @@ export function mapRegisterRequestToBackendPayload(
           payload[key] = 'Nu';
         } else if (normalizedGender === 'nam' || normalizedGender === 'male') {
           payload[key] = 'Nam';
-        } else {
-          payload[key] = trimmed;
         }
       } else {
         payload[key] = trimmed;
@@ -269,16 +283,16 @@ export function mapRefreshTokenToBackendPayload(
 
 export function mapLogoutToBackendPayload(
   refreshToken?: string | null,
-): BackendLogoutPayload | undefined {
+): BackendLogoutPayload {
   const trimmed = refreshToken?.trim();
-  return trimmed ? { refresh_token: trimmed } : undefined;
+  return trimmed ? { refresh_token: trimmed } : {};
 }
 
 export function mapForgotPasswordToBackendPayload(
   dto: ForgotPasswordRequestDto,
 ): BackendForgotPasswordPayload {
   const payload: BackendForgotPasswordPayload = {};
-  const phone = dto.phone?.trim();
+  const phone = normalizeBackendPhoneNumber(dto.phone);
   const email = dto.email?.trim();
 
   if (phone) {
@@ -300,7 +314,7 @@ export function mapResetPasswordToBackendPayload(
     confirm_password: dto.confirm_password ?? dto.new_password,
   };
 
-  const phone = dto.phone?.trim();
+  const phone = normalizeBackendPhoneNumber(dto.phone);
   const email = dto.email?.trim();
 
   if (phone) {

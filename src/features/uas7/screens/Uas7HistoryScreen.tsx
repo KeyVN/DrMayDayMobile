@@ -192,7 +192,7 @@ export function Uas7HistoryScreen({
                     },
                   ]}
                 >
-                  {`HSS7 (Ngứa): ${entry.hss7} · ISS7 (Sẩn phù): ${entry.iss7}`}
+                  {`HSS7 (Sẩn phù): ${entry.hss7} · ISS7 (Ngứa): ${entry.iss7}`}
                 </Text>
                 {entry.note ? (
                   <Text

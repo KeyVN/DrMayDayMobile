@@ -171,7 +171,8 @@ function resolvePatientId(explicitPatientId?: string): string {
   if (trimmed) {
     return trimmed;
   }
-  return getSessionState().user?.id?.trim() ?? '';
+  const user = getSessionState().user;
+  return user?.personId?.trim() || user?.id?.trim() || '';
 }
 
 function unwrapEnvelopeData(raw: unknown): unknown {

@@ -1507,4 +1507,181 @@ describe('patientRecordRepository (EPIC-06)', () => {
     });
     expect(refreshed.answers[0]?.answer_value).toBe('3');
   });
+
+  it('Bug 6: serializes JSON array strings in MAN_B6_CHI_TIET and MAN_B8_GHI_RO as answer_text ONLY (with and without template)', async () => {
+    jest.spyOn(mockConfig, 'isMockEnabled').mockReturnValue(false);
+    const medJson = JSON.stringify([
+      {
+        id: 'med-1',
+        drugName: 'Loratadin 10mg',
+        dosage: '1 viên/ngày',
+        duration: '3 tuần',
+        adherence: 'irregular',
+        response: 'partial',
+      },
+    ]);
+    const famJson = JSON.stringify([
+      {
+        id: 'fam-1',
+        relation: 'Mẹ',
+        condition: 'Hen phế quản',
+        note: 'Từ nhỏ',
+      },
+    ]);
+    const checkboxJson = JSON.stringify(['hen', 'copd']);
+
+    const manTemplate = {
+      id: 'MAN_TU_KHAI',
+      name: 'Bệnh án mạn tính',
+      sections: [
+        {
+          id: '22',
+          title: 'B.6 Thuốc đã dùng',
+          filled_by: 'patient' as const,
+          order: 6,
+          is_required: false,
+          questions: [
+            {
+              id: 'MAN_B6_CHI_TIET',
+              question_text: 'Chi tiết thuốc',
+              question_type: 'text' as const,
+              allow_image: false,
+              is_required: false,
+            },
+          ],
+        },
+        {
+          id: '24',
+          title: 'B.8 Tiền sử gia đình',
+          filled_by: 'patient' as const,
+          order: 8,
+          is_required: false,
+          questions: [
+            {
+              id: 'MAN_B8_GHI_RO',
+              question_text: 'Ghi rõ',
+              question_type: 'text' as const,
+              allow_image: false,
+              is_required: false,
+            },
+          ],
+        },
+        {
+          id: '27',
+          title: 'S. Sàng lọc ban đầu (từ app)',
+          filled_by: 'patient' as const,
+          order: 11,
+          is_required: false,
+          questions: [
+            {
+              id: 'MAN_S3_BENH_NEN',
+              question_text: 'Bệnh nền',
+              question_type: 'checkbox' as const,
+              allow_image: false,
+              is_required: false,
+              options: [
+                {
+                  id: '269',
+                  option_value: 'hen',
+                  option_label: 'Hen phế quản',
+                  trigger_image_upload: false,
+                },
+                {
+                  id: '270',
+                  option_value: 'copd',
+                  option_label: 'COPD',
+                  trigger_image_upload: false,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const answersPayload = [
+      {
+        question_id: 'MAN_B6_CHI_TIET',
+        answer_text: medJson,
+        answer_value: medJson,
+      },
+      {
+        question_id: 'MAN_B8_GHI_RO',
+        answer_text: famJson,
+        answer_value: famJson,
+      },
+      {
+        question_id: 'MAN_S3_BENH_NEN',
+        answer_text: checkboxJson,
+        answer_value: checkboxJson,
+      },
+    ];
+
+    const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        code: '1000',
+        data: {
+          record_id: 105,
+          patient_id: '334',
+          template_id: 'MAN_TU_KHAI',
+          status: 'pending',
+        },
+      },
+    });
+
+    await patientRecordRepository.createMedicalRecord(
+      {
+        template_id: 'MAN_TU_KHAI',
+        status: 'pending',
+        answers: answersPayload,
+      },
+      { useFormBuilderEndpoint: true, template: manTemplate },
+    );
+
+    expect(postSpy).toHaveBeenCalledWith(
+      '/api/v1/medical_records',
+      expect.objectContaining({
+        answers: [
+          { question_id: 'MAN_B6_CHI_TIET', answer_text: medJson },
+          { question_id: 'MAN_B8_GHI_RO', answer_text: famJson },
+          { question_id: 'MAN_S3_BENH_NEN', answer_value: ['hen', 'copd'] },
+        ],
+      }),
+    );
+
+    const putSpy = jest.spyOn(apiClient, 'put').mockResolvedValueOnce({
+      data: { code: '1000', data: { count: 3 } },
+    });
+    jest
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          code: '1000',
+          data: {
+            record_id: 105,
+            patient_id: '334',
+            template_id: 'MAN_TU_KHAI',
+            status: 'pending',
+          },
+        },
+      })
+      .mockResolvedValueOnce({ data: { code: '1000', data: [] } })
+      .mockResolvedValueOnce({ data: { code: '1000', data: [] } });
+
+    await patientRecordRepository.upsertMedicalRecordAnswers('105', {
+      answers: answersPayload,
+    });
+
+    expect(putSpy).toHaveBeenCalledWith('/api/v1/medical_records/105/answers', {
+      answers: [
+        { question_id: 'MAN_B6_CHI_TIET', answer_text: medJson },
+        { question_id: 'MAN_B8_GHI_RO', answer_text: famJson },
+        {
+          question_id: 'MAN_S3_BENH_NEN',
+          answer_text: null,
+          answer_value: ['hen', 'copd'],
+        },
+      ],
+    });
+  });
 });

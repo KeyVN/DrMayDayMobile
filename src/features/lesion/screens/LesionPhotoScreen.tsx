@@ -218,7 +218,11 @@ export function LesionPhotoScreen({
       }
 
       setFieldErrors({});
-      return createLesionPhoto(validation.data);
+      return createLesionPhoto({
+        ...validation.data,
+        ...(episodeId ? { episode_id: episodeId } : {}),
+        photo_url: annotatedUrl ?? uploadedAttachment?.file_url ?? null,
+      });
     },
     onSuccess: () => {
       setSubmitError(null);

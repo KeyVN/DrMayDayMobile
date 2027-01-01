@@ -162,11 +162,11 @@ export function LoginScreen({
           render={({ field: { onChange, onBlur, value } }) => (
             <FormField
               testID="login-identifier-input"
-              label="Số điện thoại hoặc Email"
+              label="Số điện thoại"
               required
-              placeholder="Số điện thoại hoặc email"
+              placeholder="Nhập số điện thoại (10 số)"
               autoCapitalize="none"
-              keyboardType="email-address"
+              keyboardType="phone-pad"
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}

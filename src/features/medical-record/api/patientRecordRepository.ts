@@ -926,6 +926,13 @@ function serializeFormBuilderAnswerValue(
     try {
       const parsed: unknown = JSON.parse(trimmed);
       if (Array.isArray(parsed)) {
+        const hasObjectEntry = parsed.some(
+          item => item !== null && typeof item === 'object',
+        );
+        if (hasObjectEntry) {
+          // Preserve structured JSON arrays (e.g. medication / family member lists) as raw text.
+          return raw;
+        }
         return parsed.map(item => String(item));
       }
     } catch {
@@ -1169,8 +1176,61 @@ function serializeFormBuilderAnswers(
       continue;
     }
 
+    // Text / date / structured-list-in-text (e.g. MAN_B6_CHI_TIET, MAN_B8_GHI_RO):
+    // backend strictly requires answer_text ONLY (never answer_value).
+    if (
+      q?.question_type === 'text' ||
+      q?.question_type === 'date' ||
+      q?.question_type === 'medication_list' ||
+      q?.question_type === 'matrix_cards' ||
+      q?.question_type === 'repeatable_list'
+    ) {
+      const rawText = !isBlankAnswerText(item.answer_text)
+        ? item.answer_text
+        : typeof item.answer_value === 'string' &&
+          item.answer_value.trim().length > 0
+        ? item.answer_value
+        : typeof serializedValue === 'string' &&
+          serializedValue.trim().length > 0
+        ? serializedValue
+        : null;
+      if (typeof rawText === 'string' && rawText.trim().length > 0) {
+        serialized.push({
+          question_id: item.question_id,
+          answer_text: rawText,
+        });
+      }
+      continue;
+    }
+
     // Checkbox (multi-choice): send array answer_value (omit answer_text when null/mirrored).
     if (q?.question_type === 'checkbox' || Array.isArray(serializedValue)) {
+      // Without template metadata, JSON arrays of objects (e.g. medication / family cards)
+      // belong to text questions, not multi-choice checkboxes.
+      if (
+        !q &&
+        Array.isArray(serializedValue) &&
+        serializedValue.length > 0 &&
+        !serializedValue.every(
+          el =>
+            typeof el === 'string' ||
+            typeof el === 'number' ||
+            typeof el === 'boolean',
+        )
+      ) {
+        const rawJsonText = !isBlankAnswerText(item.answer_text)
+          ? item.answer_text
+          : typeof item.answer_value === 'string' &&
+            item.answer_value.trim().length > 0
+          ? item.answer_value
+          : JSON.stringify(serializedValue);
+        serialized.push({
+          question_id: item.question_id,
+          answer_text: rawJsonText,
+        });
+        continue;
+      }
+
       const valuesArr = Array.isArray(serializedValue)
         ? serializedValue
         : typeof serializedValue === 'string' &&
@@ -1204,18 +1264,6 @@ function serializeFormBuilderAnswers(
     const hasScalarValue =
       typeof serializedValue === 'string' && serializedValue.trim().length > 0;
     if (!hasText && !hasScalarValue) {
-      continue;
-    }
-
-    // Text / date / free-text: send answer_text only, omit answer_value.
-    if (q?.question_type === 'text' || q?.question_type === 'date') {
-      const textValue = hasText
-        ? item.answer_text
-        : (serializedValue as string);
-      serialized.push({
-        question_id: item.question_id,
-        answer_text: textValue,
-      });
       continue;
     }
 

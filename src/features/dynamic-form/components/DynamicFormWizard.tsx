@@ -59,8 +59,11 @@ import {
   filterSectionsByRole,
   filterVisibleSections,
   getVisibleQuestionsForSection,
+  isRedundantAppScreeningSection,
   isSectionReadOnlyForRole,
 } from '../engine/visibilityEngine';
+
+export { isRedundantAppScreeningSection };
 import { AcuteSlideSectionRenderer } from './AcuteSlideSectionRenderer';
 import {
   CHRONIC_B3_SUBSTEP_QUESTION_IDS,
@@ -234,11 +237,19 @@ export function DynamicFormWizard({
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const visibleSections = useMemo(() => {
-    const filtered = filterVisibleSections(
+    let filtered = filterVisibleSections(
       template.sections,
       role,
       state.answers,
     );
+    if (role === 'patient' && isSlideMode) {
+      const withoutAppScreening = filtered.filter(
+        sec => !isRedundantAppScreeningSection(sec),
+      );
+      if (withoutAppScreening.length > 0) {
+        filtered = withoutAppScreening;
+      }
+    }
     if (isSlideMode && resolvedSlideTone === 'teal') {
       const withoutRedundantA0 = filtered.filter(sec => {
         const isA0 = /^A\.0(?:\.|\s|$)/i.test(sec.title.trim());
@@ -638,12 +649,16 @@ export function DynamicFormWizard({
     if (readOnly || isOffline) {
       return;
     }
+    const filterOptions = {
+      excludeRedundantAppScreening: role === 'patient' && isSlideMode,
+    };
     const validation = validateForm(
       template,
       state.answers,
       role,
       readOnly,
       allowEditPatientSections,
+      filterOptions,
     );
     if (!validation.isValid) {
       const filteredErrors = { ...validation.errors };
@@ -656,10 +671,14 @@ export function DynamicFormWizard({
       const remainingErrorIds = Object.keys(filteredErrors);
       if (remainingErrorIds.length > 0) {
         setErrors(filteredErrors);
-        const firstSectionIdx =
+        const rawInvalidIndex =
           validation.firstInvalidSectionIndex !== null
             ? validation.firstInvalidSectionIndex
             : safeStepIndex;
+        const firstSectionIdx = Math.min(
+          Math.max(0, rawInvalidIndex),
+          Math.max(0, visibleSections.length - 1),
+        );
         const targetSection = visibleSections[firstSectionIdx];
         let targetSubStep = 0;
         if (targetSection?.id === 'cb-sec-b3') {
@@ -679,11 +698,17 @@ export function DynamicFormWizard({
         return;
       }
     }
-    const stripped = stripHiddenAnswers(template, role, state.answers);
+    const stripped = stripHiddenAnswers(
+      template,
+      role,
+      state.answers,
+      filterOptions,
+    );
     await onSubmit(stripped);
   }, [
     allowEditPatientSections,
     isOffline,
+    isSlideMode,
     onSubmit,
     readOnly,
     role,
@@ -697,7 +722,10 @@ export function DynamicFormWizard({
     if (!(isSlideMode && resolvedSlideTone === 'ink')) {
       return sectionMapItems;
     }
-    const allRoleSections = filterSectionsByRole(template.sections, role);
+    const allRoleSections = filterSectionsByRole(
+      template.sections,
+      role,
+    ).filter(sec => !isRedundantAppScreeningSection(sec));
     const statusById = new Map(sectionMapItems.map(item => [item.id, item]));
     return allRoleSections.map((section, idx) => {
       const visibleMatch = statusById.get(section.id);

@@ -65,8 +65,7 @@ export function ForgotPasswordScreen({
       <View style={styles.header}>
         <Text style={styles.title}>Khôi phục mật khẩu</Text>
         <Text style={styles.subtitle}>
-          Nhập số điện thoại hoặc email đã đăng ký để nhận mã OTP đặt lại mật
-          khẩu
+          Nhập số điện thoại đã đăng ký để nhận mã OTP đặt lại mật khẩu
         </Text>
       </View>
 
@@ -83,11 +82,11 @@ export function ForgotPasswordScreen({
           render={({ field: { onChange, onBlur, value } }) => (
             <FormField
               testID="forgot-identifier-input"
-              label="Số điện thoại hoặc Email"
+              label="Số điện thoại"
               required
-              placeholder="Nhập số điện thoại hoặc email"
+              placeholder="Nhập số điện thoại (10 số)"
               autoCapitalize="none"
-              keyboardType="email-address"
+              keyboardType="phone-pad"
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}

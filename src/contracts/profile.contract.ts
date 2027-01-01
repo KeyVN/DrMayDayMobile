@@ -93,6 +93,7 @@ export interface PatientProfile {
   fullName: string;
   gender: SlideGender;
   yearOfBirth: number | null;
+  dateOfBirth?: string | null;
   career: string | null;
   ethnic: string | null;
   hamletAddress: string | null;

@@ -223,6 +223,7 @@ export async function getProfile(
   const personDto = unwrapDto(personRes.data);
   rememberPersonDob(personDto);
 
+  const fallback = options.previousProfile ?? undefined;
   if (role === 'DOCTOR') {
     let branchId: number | null = null;
     try {
@@ -258,7 +259,7 @@ export async function getProfile(
         branch_id: branchId,
         branch_name: branchName,
       },
-      options.previousProfile ?? undefined,
+      fallback,
     );
   }
 
@@ -274,10 +275,7 @@ export async function getProfile(
     }
   }
 
-  return mapDtoToPatientProfile(
-    { ...personDto, ...patientDto },
-    options.previousProfile ?? undefined,
-  );
+  return mapDtoToPatientProfile({ ...personDto, ...patientDto }, fallback);
 }
 
 export async function updateProfile(

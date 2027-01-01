@@ -33,7 +33,20 @@ const deviceTokenPayloadSchema = z.object({
   device_type: z.enum(['android', 'ios']),
 });
 
-const notificationTypeSchema = z.enum(['appointment', 'lab_result', 'general']);
+const KNOWN_NOTIFICATION_TYPES = new Set<string>([
+  'appointment',
+  'lab_result',
+  'general',
+]);
+
+const notificationTypeSchema = z
+  .string()
+  .transform((val): NotificationItem['type'] => {
+    const norm = val.trim().toLowerCase();
+    return KNOWN_NOTIFICATION_TYPES.has(norm)
+      ? (norm as NotificationItem['type'])
+      : 'general';
+  });
 
 export const notificationItemSchema: z.ZodType<NotificationItem> = z.object({
   id: z.union([z.string(), z.number()]).transform(String),

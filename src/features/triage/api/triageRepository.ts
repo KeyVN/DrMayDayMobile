@@ -47,6 +47,7 @@ export function sanitizeEmergencyPhone(raw?: string | null): string {
 }
 
 const rawQuestionSchema = z.object({
+  field_key: z.string().optional(),
   key: z.string().optional(),
   field: z.string().optional(),
   code: z.string().optional(),
@@ -72,7 +73,10 @@ const redAlertConfigSchema = z
 
     (raw.questions ?? []).forEach((item, index) => {
       const candidateKey =
-        item.key ?? item.field ?? (typeof item.id === 'string' ? item.id : '');
+        item.field_key ??
+        item.key ??
+        item.field ??
+        (typeof item.id === 'string' ? item.id : '');
       const fallbackQuestion = DEFAULT_RED_ALERT_QUESTIONS[index];
       const key: RedAlertSymptomKey | undefined = symptomKeySet.has(
         candidateKey,

@@ -1,4 +1,8 @@
-import { z } from 'zod';
+import {
+  DOB_INVALID_ERROR,
+  isValidCalendarYmd,
+  parseBirthDateInputToYmd,
+} from '../../auth/utils/authValidation';
 import type {
   AvatarResponse,
   BackendProfileDto,
@@ -416,6 +420,11 @@ export function mapDtoToPatientProfile(
       dto.date_of_birth,
       fallback?.yearOfBirth ?? null,
     ),
+    dateOfBirth:
+      typeof dto.date_of_birth === 'string' &&
+      /^\d{4}-\d{2}-\d{2}/.test(dto.date_of_birth.trim())
+        ? dto.date_of_birth.trim().slice(0, 10)
+        : fallback?.dateOfBirth ?? null,
     career:
       dto.career !== undefined || dto.occupation !== undefined
         ? normalizeNullableString(dto.career ?? dto.occupation)
@@ -592,13 +601,19 @@ export function mapProfileToSlideUpdateDto(
   return dto;
 }
 
+import { z } from 'zod';
+
 const OCCUPATION_ALIASES: Record<string, BackendOccupation> = {
   'cong nhan': 'Cong nhan',
   'công nhân': 'Cong nhan',
   'nong dan': 'Nong dan',
   'nông dân': 'Nong dan',
+  'hs-sv': 'Hoc sinh - Sinh vien',
+  'hs - sv': 'Hoc sinh - Sinh vien',
+  'hs/sv': 'Hoc sinh - Sinh vien',
   'hoc sinh - sinh vien': 'Hoc sinh - Sinh vien',
   'học sinh - sinh viên': 'Hoc sinh - Sinh vien',
+  'học sinh / sinh viên': 'Hoc sinh - Sinh vien',
   'học sinh': 'Hoc sinh - Sinh vien',
   'sinh viên': 'Hoc sinh - Sinh vien',
   'can bo cong chuc': 'Can bo cong chuc',
@@ -607,6 +622,14 @@ const OCCUPATION_ALIASES: Record<string, BackendOccupation> = {
   khác: 'Khac',
 };
 
+const VALID_BACKEND_OCCUPATIONS = new Set<BackendOccupation>([
+  'Cong nhan',
+  'Nong dan',
+  'Hoc sinh - Sinh vien',
+  'Can bo cong chuc',
+  'Khac',
+]);
+
 export function normalizeBackendOccupation(
   career: string | null | undefined,
 ): BackendOccupation {
@@ -614,8 +637,11 @@ export function normalizeBackendOccupation(
   if (!trimmed) {
     return 'Khac';
   }
+  if (VALID_BACKEND_OCCUPATIONS.has(trimmed as BackendOccupation)) {
+    return trimmed;
+  }
   const normalized = trimmed.toLowerCase();
-  return OCCUPATION_ALIASES[normalized] ?? trimmed;
+  return OCCUPATION_ALIASES[normalized] ?? 'Khac';
 }
 
 /**
@@ -642,7 +668,13 @@ export function mapProfileToPersonUpdateDto(
     dto.gender = 'Nu';
   }
 
-  if (payload.yearOfBirth !== undefined && payload.yearOfBirth !== null) {
+  const explicitDob = payload.dateOfBirth?.trim() ?? '';
+  if (isValidCalendarYmd(explicitDob)) {
+    dto.date_of_birth = explicitDob;
+  } else if (
+    payload.yearOfBirth !== undefined &&
+    payload.yearOfBirth !== null
+  ) {
     const year = Math.trunc(payload.yearOfBirth);
     const prevDob = options?.previousDateOfBirth?.trim();
     const prevBirthYear =
@@ -754,7 +786,8 @@ export function mapProfileToEmployeeUpdateDto(
 }
 
 export function createProfileFormSchema(
-  currentYear: number = new Date().getFullYear(),
+  _currentYear: number = new Date().getFullYear(),
+  options?: { allowLegacyBirthYear?: number | null },
 ) {
   return z.object({
     fullName: z.string().trim().min(1, 'Vui lòng nhập họ và tên.'),
@@ -767,13 +800,17 @@ export function createProfileFormSchema(
           if (value.length === 0) {
             return true;
           }
-          if (!/^\d{4}$/.test(value)) {
-            return false;
+          if (/^\d{4}$/.test(value)) {
+            return (
+              options?.allowLegacyBirthYear !== undefined &&
+              options?.allowLegacyBirthYear !== null &&
+              Number(value) === Math.trunc(options.allowLegacyBirthYear)
+            );
           }
-          return validateYearOfBirth(Number(value), currentYear).valid;
+          return isValidCalendarYmd(parseBirthDateInputToYmd(value));
         },
         {
-          message: `Năm sinh phải nằm trong khoảng ${MIN_BIRTH_YEAR}–${currentYear}.`,
+          message: DOB_INVALID_ERROR,
         },
       ),
     career: z.string(),

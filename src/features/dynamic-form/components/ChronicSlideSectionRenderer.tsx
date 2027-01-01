@@ -43,6 +43,7 @@ import {
 } from '../../patient-screening/ui';
 import { parseCheckboxValues } from '../engine/answerReducer';
 import { CHRONIC_B_QUESTION_IDS } from '../templates/chronicBTemplateFallback';
+import { QuestionItem } from './QuestionItem';
 import { MatrixCardField } from './MatrixCardField';
 import { MedicationListField } from './MedicationListField';
 
@@ -1207,6 +1208,7 @@ export function ChronicSlideSectionRenderer({
     const bridgeQ = questionsById.get(
       CHRONIC_B_QUESTION_IDS.b4Recent7DaysAas7Bridge,
     );
+    const photoQ = questionsById.get(CHRONIC_B_QUESTION_IDS.b4AngioedemaPhoto);
 
     const safeSub = Math.min(Math.max(0, subStepIndex), 2);
     const selectedLocs = locQ ? getCheckboxValues(answers, locQ.id) : [];
@@ -1703,6 +1705,24 @@ export function ChronicSlideSectionRenderer({
             })}
           </View>
         </View>
+
+        {photoQ ? (
+          <View style={styles.blockCompact}>
+            <QuestionItem
+              question={photoQ}
+              answer={answers[photoQ.id]}
+              readOnly={readOnly}
+              isOffline={isOffline}
+              medicalRecordId={medicalRecordId}
+              errorMessage={errors[photoQ.id]}
+              isSlideMode
+              onTextChange={onTextChange}
+              onRadioSelect={onRadioSelect}
+              onCheckboxToggle={onCheckboxToggle}
+              onAttachmentsChange={onAttachmentsChange}
+            />
+          </View>
+        ) : null}
 
         {bridgeQ ? (
           <View style={styles.blockCompact}>
@@ -2389,6 +2409,43 @@ export function ChronicSlideSectionRenderer({
       }
       if (/^B\.8(?:\.|\s|$)/i.test(trimmedTitle)) {
         return renderB8();
+      }
+      if (
+        /^S(?:\.|\s|$)/i.test(trimmedTitle) &&
+        (/sàng lọc|từ app/i.test(trimmedTitle) ||
+          (questions.length > 0 &&
+            questions.every(q => /^(?:MAN|CAP)_S\d+/i.test(q.id))))
+      ) {
+        const answeredLines = questions
+          .map(q => {
+            const ans = answers[q.id];
+            const rawVal = ans?.answer_value ?? ans?.answer_text ?? '';
+            if (!rawVal || rawVal.trim().length === 0) {
+              return null;
+            }
+            const opt = q.options?.find(o => o.option_value === rawVal);
+            const display = opt?.option_label ?? rawVal;
+            return { id: q.id, label: q.question_text, value: display };
+          })
+          .filter(
+            (item): item is { id: string; label: string; value: string } =>
+              item !== null,
+          );
+        return (
+          <View testID="chronic-section-s-readonly" style={styles.sectionStack}>
+            <SlideNoteCallout
+              variant="sand"
+              title="Tổng hợp sàng lọc ban đầu (Chỉ đọc)"
+              body={
+                answeredLines.length > 0
+                  ? answeredLines
+                      .map(line => `• ${line.label}: ${line.value}`)
+                      .join('\n')
+                  : 'Dữ liệu sàng lọc được tự động đồng bộ từ các bước trước.'
+              }
+            />
+          </View>
+        );
       }
       return <>{fallbackRender()}</>;
     }

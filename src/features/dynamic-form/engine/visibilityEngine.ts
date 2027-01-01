@@ -195,6 +195,27 @@ export function isSectionVisible(
   return true;
 }
 
+export interface FilterVisibleSectionsOptions {
+  excludeRedundantAppScreening?: boolean;
+}
+
+export function isRedundantAppScreeningSection(section: {
+  title: string;
+  questions: ReadonlyArray<{ id: string }>;
+}): boolean {
+  const title = section.title.trim();
+  if (!/^S(?:\.|\s|$)/i.test(title)) {
+    return false;
+  }
+  if (/sàng lọc|từ app/i.test(title)) {
+    return true;
+  }
+  return (
+    section.questions.length > 0 &&
+    section.questions.every(q => /^(?:MAN|CAP)_S\d+/i.test(q.id))
+  );
+}
+
 /**
  * Filters sections by active role and section-level visibility conditions.
  */
@@ -202,12 +223,13 @@ export function filterVisibleSections(
   sections: readonly TemplateSection[],
   role: DynamicFormRole,
   answersMap: Record<string, DynamicFormAnswerValue>,
+  options?: FilterVisibleSectionsOptions,
 ): TemplateSection[] {
   const roleSections = filterSectionsByRole(sections, role);
   const questionsById = buildQuestionsMap(roleSections);
   const sectionByQuestionId = buildQuestionToSectionMap(roleSections);
 
-  return roleSections.filter(section => {
+  const visible = roleSections.filter(section => {
     if (
       !isSectionVisible(section, questionsById, answersMap, sectionByQuestionId)
     ) {
@@ -221,6 +243,17 @@ export function filterVisibleSections(
     }
     return true;
   });
+
+  if (options?.excludeRedundantAppScreening) {
+    const withoutAppScreening = visible.filter(
+      section => !isRedundantAppScreeningSection(section),
+    );
+    if (withoutAppScreening.length > 0) {
+      return withoutAppScreening;
+    }
+  }
+
+  return visible;
 }
 
 /**

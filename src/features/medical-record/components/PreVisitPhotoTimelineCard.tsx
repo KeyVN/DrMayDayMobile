@@ -429,9 +429,16 @@ export function PreVisitPhotoTimelineCard({
                     medical_record_id: medicalRecordId,
                   }
                 : {}),
-              category: 'lesion',
+              category:
+                selectedLesionType === 'angioedema' ? 'phu_mach' : 'lesion',
               media_type: 'image',
-              purpose_category: 'lesion_photo',
+              purpose_category:
+                selectedLesionType === 'angioedema'
+                  ? 'phu_mach'
+                  : selectedLesionType === 'wheal'
+                  ? 'san_phu'
+                  : 'lesion_photo',
+              file_description: `previsit:${selectedLesionType}`,
             }}
             disabled={readOnly}
             isOffline={isOffline}

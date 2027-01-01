@@ -124,27 +124,24 @@ describe('Core Auth UI & AuthNavigator (LoginScreen)', () => {
     });
   });
 
-  it('supports login with email identifier as fallback (SLIDE 1)', async () => {
-    const loginSpy = jest.spyOn(authRepository, 'login').mockResolvedValue({
-      token: 'jwt-doctor-email',
-      role: 'DOCTOR',
-      user: {
-        id: '3',
-        role: 'DOCTOR',
-        fullName: 'BS. Nguyễn Văn C',
-        email: 'doctor@drmayday.vn',
-      },
-    });
+  it('blocks email identifier on LoginScreen and enforces phone-only input', async () => {
+    const loginSpy = jest.spyOn(authRepository, 'login');
 
     let tree: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
       tree = renderAuthNavigator();
     });
 
+    const identifierField = tree!.root.findByProps({
+      testID: 'login-identifier-input',
+    });
+    expect(identifierField.props.keyboardType).toBe('phone-pad');
+    expect(identifierField.props.placeholder).toBe(
+      'Nhập số điện thoại (10 số)',
+    );
+
     await act(async () => {
-      tree!.root
-        .findByProps({ testID: 'login-identifier-input' })
-        .props.onChangeText('doctor@drmayday.vn');
+      identifierField.props.onChangeText('doctor@drmayday.vn');
       tree!.root
         .findByProps({ testID: 'login-password-input' })
         .props.onChangeText('Doctor@123');
@@ -154,11 +151,11 @@ describe('Core Auth UI & AuthNavigator (LoginScreen)', () => {
       tree!.root.findByProps({ testID: 'login-submit-button' }).props.onPress();
     });
 
-    expect(loginSpy).toHaveBeenCalledWith({
-      email: 'doctor@drmayday.vn',
-      password: 'Doctor@123',
-    });
-    expect(useSessionStore.getState().role).toBe('DOCTOR');
+    expect(loginSpy).not.toHaveBeenCalled();
+    expect(
+      tree!.root.findByProps({ testID: 'login-identifier-input-error' }).props
+        .children,
+    ).toBe('Số điện thoại không hợp lệ (10 chữ số, bắt đầu bằng 0 hoặc +84).');
 
     await act(async () => {
       tree!.unmount();

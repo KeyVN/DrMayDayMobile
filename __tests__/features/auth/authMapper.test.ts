@@ -332,8 +332,8 @@ describe('authMapper', () => {
       expect(mapLogoutToBackendPayload('  ref-789  ')).toEqual({
         refresh_token: 'ref-789',
       });
-      expect(mapLogoutToBackendPayload('   ')).toBeUndefined();
-      expect(mapLogoutToBackendPayload(null)).toBeUndefined();
+      expect(mapLogoutToBackendPayload('   ')).toEqual({});
+      expect(mapLogoutToBackendPayload(null)).toEqual({});
 
       expect(
         mapSignupRequestToBackendPayload({
@@ -388,6 +388,54 @@ describe('authMapper', () => {
       });
       expect(session.user.id).toBe('94');
       expect(session.user.personId).toBe('113');
+    });
+
+    it('normalizes +84 Vietnam phone numbers to 0xxxxxxxxx for live OpenAPI endpoints', () => {
+      expect(
+        mapLoginRequestToBackendPayload({
+          phone: '+84912345678',
+          password: 'Password@123',
+        }),
+      ).toEqual({
+        login_identifier: '0912345678',
+        password: 'Password@123',
+      });
+
+      expect(
+        mapSignupRequestToBackendPayload({
+          full_name: 'Nguyễn Văn F',
+          phone: '+84912345678',
+          password: 'Password@123',
+          confirm_password: 'Password@123',
+          gender: 'Nam',
+          role: 'PATIENT',
+        }),
+      ).toEqual({
+        full_name: 'Nguyễn Văn F',
+        phone_number: '0912345678',
+        username: '0912345678',
+        password: 'Password@123',
+        confirm_password: 'Password@123',
+        gender: 'Nam',
+      });
+
+      expect(
+        mapForgotPasswordToBackendPayload({ phone: '+84912345678' }),
+      ).toEqual({ phone_number: '0912345678' });
+
+      expect(
+        mapResetPasswordToBackendPayload({
+          phone: '+84912345678',
+          otp: '123456',
+          new_password: 'NewPassword@123',
+          confirm_password: 'NewPassword@123',
+        }),
+      ).toEqual({
+        phone_number: '0912345678',
+        reset_token: '123456',
+        new_password: 'NewPassword@123',
+        confirm_password: 'NewPassword@123',
+      });
     });
   });
 });

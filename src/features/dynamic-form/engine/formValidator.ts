@@ -17,6 +17,7 @@ import {
   getVisibleQuestionsForSection,
   isSectionReadOnlyForRole,
   type DynamicFormRole,
+  type FilterVisibleSectionsOptions,
 } from './visibilityEngine';
 
 export interface QuestionValidationResult {
@@ -275,8 +276,14 @@ export function validateForm(
   role: DynamicFormRole,
   formReadOnly = false,
   allowEditPatientSections = false,
+  options?: FilterVisibleSectionsOptions,
 ): FormValidationResult {
-  const sections = filterVisibleSections(template.sections, role, answersMap);
+  const sections = filterVisibleSections(
+    template.sections,
+    role,
+    answersMap,
+    options,
+  );
   const questionsById = buildQuestionsMap(sections);
   const errors: Record<string, string> = {};
   const errorCodes: Record<string, string> = {};

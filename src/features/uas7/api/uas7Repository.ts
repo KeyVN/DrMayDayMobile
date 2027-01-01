@@ -305,7 +305,8 @@ function resolvePatientId(explicitPatientId?: string): string {
   if (trimmed) {
     return trimmed;
   }
-  return getSessionState().user?.id?.trim() ?? '';
+  const user = getSessionState().user;
+  return user?.personId?.trim() || user?.id?.trim() || '';
 }
 
 function unwrapEnvelopeData(raw: unknown): unknown {
@@ -555,6 +556,7 @@ export async function submitUas7DailyScore(
     hss_score: normalizedPayload.hss7,
     iss_score: normalizedPayload.iss7,
     date: normalizedPayload.score_date,
+    ...(normalizedPayload.note ? { note: normalizedPayload.note } : {}),
     ...(normalizedPayload.medication_adherence_status !== undefined
       ? {
           medication_adherence_status:
@@ -632,6 +634,7 @@ export async function updateUas7DailyScore(
   const requestBody = {
     hss_score: payload.hss7,
     iss_score: payload.iss7,
+    ...(payload.note !== undefined ? { note: payload.note } : {}),
     ...(payload.medication_adherence_status !== undefined
       ? {
           medication_adherence_status: payload.medication_adherence_status,

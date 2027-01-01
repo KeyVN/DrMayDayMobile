@@ -85,12 +85,16 @@ const lesionEpisodeSchema: z.ZodType<LesionEpisode> = z
         : zodOptionalStringNumber.parse(durationRaw);
 
     const unitRaw = raw.time_unit ?? raw.medication_unit;
-    const medicationUnit =
-      unitRaw === undefined
-        ? undefined
-        : unitRaw === null
-        ? null
-        : lesionMedicationUnitSchema.parse(unitRaw);
+    const medicationUnit = (() => {
+      if (unitRaw === undefined) return undefined;
+      if (unitRaw === null) return null;
+      const lower = String(unitRaw).trim().toLowerCase();
+      if (lower === 'hour' || lower === 'hours' || lower === 'gio')
+        return 'hour' as const;
+      if (lower === 'day' || lower === 'days' || lower === 'ngay')
+        return 'day' as const;
+      return null;
+    })();
 
     return {
       id: String(idRaw),
@@ -152,12 +156,16 @@ const lesionLocationSchema: z.ZodType<LesionLocation> = z
         : zodOptionalStringNumber.parse(durationRaw);
 
     const unitRaw = raw.time_unit ?? raw.medication_unit;
-    const medicationUnit =
-      unitRaw === undefined
-        ? undefined
-        : unitRaw === null
-        ? null
-        : lesionMedicationUnitSchema.parse(unitRaw);
+    const medicationUnit = (() => {
+      if (unitRaw === undefined) return undefined;
+      if (unitRaw === null) return null;
+      const lower = String(unitRaw).trim().toLowerCase();
+      if (lower === 'hour' || lower === 'hours' || lower === 'gio')
+        return 'hour' as const;
+      if (lower === 'day' || lower === 'days' || lower === 'ngay')
+        return 'day' as const;
+      return null;
+    })();
 
     const rawContext = raw.occurrence_context ?? raw.context_tags;
 
@@ -260,7 +268,10 @@ const lesionPhotoSchema: z.ZodType<LesionPhoto> = z
       location_id: String(locationIdRaw),
       attachment_id: String(attachmentIdRaw),
       ...(attachment ? { attachment } : {}),
-      milestone: lesionMilestoneSchema.parse(milestoneRaw),
+      milestone: (() => {
+        const parsed = lesionMilestoneSchema.safeParse(milestoneRaw);
+        return parsed.success ? parsed.data : 'normal';
+      })(),
       taken_at: takenAtRaw,
       itch_score: lesionSymptomScoreSchema.parse(itchRaw),
       pain_score: lesionSymptomScoreSchema.parse(painRaw),
@@ -440,6 +451,9 @@ function toPhotoWirePayload(
   payload: Partial<LesionPhotoCreatePayload>,
 ): Record<string, unknown> {
   const wire: Record<string, unknown> = {};
+  if (payload.episode_id !== undefined) {
+    wire.episode_id = payload.episode_id;
+  }
   if (payload.location_id !== undefined) {
     wire.location_id = payload.location_id;
   }
@@ -467,8 +481,9 @@ function toPhotoWirePayload(
   if (payload.local_auas !== undefined) {
     wire.local_auas_index = payload.local_auas;
   }
-  if (payload.annotated_url !== undefined) {
-    wire.annotated_url = payload.annotated_url;
+  const resolvedPhotoUrl = payload.photo_url ?? payload.annotated_url;
+  if (resolvedPhotoUrl !== undefined) {
+    wire.photo_url = resolvedPhotoUrl;
   }
   return wire;
 }

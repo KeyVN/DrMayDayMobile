@@ -266,7 +266,7 @@ export async function resolveActiveRecordIdFromServer(): Promise<
   try {
     const eligibilityRes = await apiClient.get<
       SlideApiEnvelope<{ active_record_id?: string | number | null }>
-    >('/api/v1/uas7/eligibility');
+    >('/api/v1/uas7-scores/eligibility');
     const resolved = eligibilityRes.data?.data?.active_record_id;
     if (resolved !== undefined && resolved !== null) {
       const trimmed = String(resolved).trim();

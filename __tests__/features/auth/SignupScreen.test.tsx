@@ -161,6 +161,9 @@ describe('SignupScreen', () => {
       tree!.root.findAllByProps({ testID: 'signup-role-patient' }).length,
     ).toBe(0);
     expect(
+      tree!.root.findAllByProps({ testID: 'signup-email-input' }).length,
+    ).toBe(0);
+    expect(
       tree!.root.findAllByProps({ testID: 'signup-his-note' }).length,
     ).toBeGreaterThan(0);
 
@@ -215,7 +218,6 @@ describe('SignupScreen', () => {
     expect(signupSpy).toHaveBeenCalledWith({
       full_name: 'Trần Thị Hoa',
       phone: '0955667788',
-      email: undefined,
       date_of_birth: '1995-08-20',
       gender: 'Nữ',
       his_code: 'DL-2026-0123',
@@ -223,6 +225,7 @@ describe('SignupScreen', () => {
       confirm_password: 'Password@123',
       role: 'PATIENT',
     });
+    expect(signupSpy.mock.calls[0][0]).not.toHaveProperty('email');
 
     expect(loadPatientLocalBiometrics('99')).toEqual(
       expect.objectContaining({
@@ -364,6 +367,76 @@ describe('SignupScreen', () => {
     expect(
       tree!.root.findAllByProps({ testID: 'login-success-banner' }).length,
     ).toBeGreaterThan(0);
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it('Bug 2: displays 8-72 password rule hint and rejects passwords shorter than 8 or longer than 72 chars', async () => {
+    const signupSpy = jest.spyOn(authRepository, 'signup');
+    let tree: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderAuthNavigator();
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: 'login-signup-button' }).props.onPress();
+    });
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-step1-next-button' })
+        .props.onPress();
+    });
+
+    expect(
+      tree!.root.findByProps({ testID: 'signup-password-rule-hint' }).props
+        .children,
+    ).toBe('Yêu cầu mật khẩu: từ 8 đến 72 ký tự.');
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-fullname-input' })
+        .props.onChangeText('Nguyễn Test Pwd');
+      tree!.root
+        .findByProps({ testID: 'signup-phone-input' })
+        .props.onChangeText('0988776655');
+      tree!.root
+        .findByProps({ testID: 'signup-password-input' })
+        .props.onChangeText('123456');
+      tree!.root
+        .findByProps({ testID: 'signup-confirm-password-input' })
+        .props.onChangeText('123456');
+    });
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-submit-button' })
+        .props.onPress();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(signupSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-password-input' })
+        .props.onChangeText('A'.repeat(73));
+      tree!.root
+        .findByProps({ testID: 'signup-confirm-password-input' })
+        .props.onChangeText('A'.repeat(73));
+    });
+    await act(async () => {
+      tree!.root
+        .findByProps({ testID: 'signup-submit-button' })
+        .props.onPress();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(signupSpy).not.toHaveBeenCalled();
 
     await act(async () => {
       tree!.unmount();

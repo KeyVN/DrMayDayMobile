@@ -13,6 +13,7 @@ import { WarmCard } from '../../../core/ui/WarmCard';
 import { getAuthErrorMessage, useChangePasswordMutation } from '../hooks';
 import {
   changePasswordFormSchema,
+  PASSWORD_RULE_HINT,
   type ChangePasswordFormValues,
 } from '../utils/authValidation';
 
@@ -119,7 +120,8 @@ export function ChangePasswordScreen(): React.JSX.Element {
               testID="change-new-password-input"
               label="Mật khẩu mới"
               required
-              placeholder="Tối thiểu 6 ký tự"
+              placeholder="Từ 8 đến 72 ký tự"
+              helperText={PASSWORD_RULE_HINT}
               secureTextEntry={!showNewPassword}
               autoCapitalize="none"
               value={value}

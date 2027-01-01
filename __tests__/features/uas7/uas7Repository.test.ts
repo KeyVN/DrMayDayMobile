@@ -510,13 +510,14 @@ describe('uas7Repository', () => {
 
     const result = await updateUas7DailyScore(
       '101',
-      { hss7: 3, iss7: 1 },
+      { hss7: 3, iss7: 1, note: 'Cập nhật ghi chú' },
       { useMock: false },
     );
 
     expect(putSpy).toHaveBeenCalledWith('/api/v1/uas7-scores/101', {
       hss_score: 3,
       iss_score: 1,
+      note: 'Cập nhật ghi chú',
     });
     expect(result).toMatchObject({
       id: '101',
@@ -768,5 +769,26 @@ describe('uas7Repository', () => {
     expect(result.eligible).toBe(false);
     expect(result.is_eligible).toBe(false);
     expect(result.reason).toContain('mạn tính');
+  });
+
+  it('Bug 12: prefers user.personId over user.id when resolving patient_id for UAS7 history', async () => {
+    await useSessionStore.getState().setSession({
+      token: 'tok-test',
+      role: 'PATIENT',
+      user: {
+        id: '301',
+        personId: '334',
+        role: 'PATIENT',
+      },
+    });
+    const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: { code: '1000', data: [] },
+    });
+
+    await getUas7History(undefined, { useMock: false });
+    expect(getSpy).toHaveBeenCalledWith(
+      '/api/v1/uas7-scores/patient/334',
+      undefined,
+    );
   });
 });

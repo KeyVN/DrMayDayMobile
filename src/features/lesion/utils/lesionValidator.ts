@@ -104,7 +104,10 @@ export function parseContextTags(raw: unknown): string[] {
     try {
       candidate = JSON.parse(trimmed);
     } catch {
-      return [];
+      candidate = trimmed
+        .split(',')
+        .map(item => item.trim())
+        .filter(Boolean);
     }
   }
 
@@ -172,7 +175,10 @@ function validateMedicationFields(
     medication_unit?: unknown;
   },
   errors: Record<string, string>,
-): { medication_taken_ago: number | null; medication_unit: LesionMedicationUnit | null } {
+): {
+  medication_taken_ago: number | null;
+  medication_unit: LesionMedicationUnit | null;
+} {
   let takenAgo: number | null = null;
   if (
     input.medication_taken_ago !== undefined &&
@@ -194,12 +200,14 @@ function validateMedicationFields(
     String(input.medication_unit).trim() !== ''
   ) {
     if (!isValidMedicationUnit(input.medication_unit)) {
-      errors.medication_unit = 'Đơn vị thời gian dùng thuốc phải là hour hoặc day.';
+      errors.medication_unit =
+        'Đơn vị thời gian dùng thuốc phải là hour hoặc day.';
     } else {
       unit = input.medication_unit;
     }
   } else if (takenAgo !== null) {
-    errors.medication_unit = 'Vui lòng chọn đơn vị thời gian dùng thuốc (giờ/ngày).';
+    errors.medication_unit =
+      'Vui lòng chọn đơn vị thời gian dùng thuốc (giờ/ngày).';
   }
 
   return { medication_taken_ago: takenAgo, medication_unit: unit };
